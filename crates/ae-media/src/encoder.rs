@@ -41,21 +41,21 @@ impl H264Encoder {
         matches!(self, Self::Nvenc | Self::Qsv | Self::Amf)
     }
 
-    /// Rate control arguments for a quality around CRF 28, or a bitrate of
-    /// `bitrate_kbps` for the encoders without a constant-quality mode.
-    pub(crate) fn quality_args(self, bitrate_kbps: u32) -> Vec<String> {
-        let args: &[&str] = match self {
-            Self::Nvenc => &["-preset", "p4", "-rc", "vbr", "-cq", "28", "-b:v", "0"],
-            Self::Qsv => &["-global_quality", "28"],
-            Self::Amf => &["-rc", "cqp", "-qp_i", "28", "-qp_p", "28"],
+    /// Rate control arguments: constant quality `quality` (like x264's CRF,
+    /// lower is better), or `bitrate_kbps` for the encoders without such a mode.
+    pub(crate) fn quality_args(self, quality: u8, bitrate_kbps: u32) -> Vec<String> {
+        let quality = quality.to_string();
+        let args: Vec<&str> = match self {
+            Self::Nvenc => vec!["-preset", "p4", "-rc", "vbr", "-cq", &quality, "-b:v", "0"],
+            Self::Qsv => vec!["-global_quality", &quality],
+            Self::Amf => vec!["-rc", "cqp", "-qp_i", &quality, "-qp_p", &quality],
             Self::MediaFoundation | Self::OpenH264 => {
                 return vec!["-b:v".to_owned(), format!("{bitrate_kbps}k")];
             }
         };
-        args.iter().map(|&arg| arg.to_owned()).collect()
+        args.into_iter().map(str::to_owned).collect()
     }
 }
-
 /// Encoders that actually work on this machine, in order of preference.
 ///
 /// Being listed by `ffmpeg -encoders` is not enough: a hardware encoder is
@@ -102,11 +102,12 @@ mod tests {
     #[test]
     fn quality_args_use_the_bitrate_only_when_needed() {
         assert_eq!(
-            H264Encoder::MediaFoundation.quality_args(2500),
+            H264Encoder::MediaFoundation.quality_args(28, 2500),
             ["-b:v", "2500k"]
         );
-        assert!(!H264Encoder::Qsv
-            .quality_args(2500)
-            .contains(&"2500k".to_owned()));
+        assert_eq!(
+            H264Encoder::Qsv.quality_args(20, 2500),
+            ["-global_quality", "20"]
+        );
     }
 }

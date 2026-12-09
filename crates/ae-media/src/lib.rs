@@ -1,5 +1,6 @@
 //! ffprobe/ffmpeg sidecar processes, proxy generation and the Windows Job Object.
 
+mod atomic;
 mod decode;
 mod encoder;
 mod error;
@@ -7,10 +8,15 @@ mod ffmpeg;
 mod platform;
 mod probe;
 mod proxy;
+mod thumbnails;
+mod transcode;
 
+pub use atomic::write_atomically;
 pub use decode::decode_mono_f32;
 pub use encoder::{available_h264_encoders, H264Encoder};
 pub use error::{classify_stderr, FfmpegErrorKind, MediaError};
 pub use ffmpeg::{Progress, RunningFfmpeg};
 pub use probe::{classify, parse_ffprobe_json, probe};
-pub use proxy::{generate_proxy, plan_proxy, ProxyPlan, ProxyRequest, PROXY_VERSION};
+pub use proxy::{generate_proxy, ProxyRequest, PROXY_VERSION};
+pub use thumbnails::{generate_sprite, plan_sprite, SpriteLayout, THUMBNAILS_VERSION};
+pub use transcode::{encode_h264_mp4, plan_transcode, EncodeSpec, TranscodePlan};

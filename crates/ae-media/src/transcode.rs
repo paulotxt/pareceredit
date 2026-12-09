@@ -1,0 +1,333 @@
+//! Re-encoding a source to H.264 + AAC in MP4: shared by the proxy and the export.
+
+use std::ffi::OsString;
+use std::path::Path;
+
+use ae_core::media::{MediaFlags, MediaInfo};
+use ae_core::time::Rational;
+use ae_tasks::CancelToken;
+
+use crate::encoder::H264Encoder;
+use crate::error::{FfmpegErrorKind, MediaError};
+use crate::ffmpeg::RunningFfmpeg;
+
+/// HDR (HLG or PQ) to SDR BT.709. Reference white (203 nits, BT.2408) maps to
+/// SDR white, and `mobius` leaves everything below 70% untouched and rolls
+/// off the highlights above it. Measured on the HLG fixture: mean luminance
+/// 3% under the SDR reference, against 19% under with `hable`.
+const TONEMAP: &str = "zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,\
+    tonemap=tonemap=mobius:param=0.7:desat=0,zscale=t=bt709:m=bt709:r=tv";
+
+/// Constant frame rates a variable-rate source is snapped to.
+const STANDARD_RATES: [(i64, i64); 8] = [
+    (24_000, 1_001),
+    (24, 1),
+    (25, 1),
+    (30_000, 1_001),
+    (30, 1),
+    (50, 1),
+    (60_000, 1_001),
+    (60, 1),
+];
+
+/// Picture of a re-encoded source: upright, SDR, constant frame rate.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TranscodePlan {
+    pub width: u32,
+    pub height: u32,
+    pub frame_rate: Rational,
+    /// FFmpeg video filter chain that produces it.
+    pub filter: String,
+}
+
+impl TranscodePlan {
+    /// Number of frames in `seconds`, at least one.
+    pub fn frames_in(&self, seconds: f64) -> u32 {
+        (as_f64(self.frame_rate) * seconds).round().max(1.0) as u32
+    }
+}
+
+fn as_f64(rate: Rational) -> f64 {
+    rate.num() as f64 / rate.den() as f64
+}
+
+fn rational(num: i64, den: i64) -> Option<Rational> {
+    Rational::new(num, den).ok()
+}
+
+/// Constant rate for the output: the source rate when it is constant, the
+/// nearest standard rate to the average when it is variable, never above 60.
+fn constant_rate(
+    nominal: Option<Rational>,
+    average: Option<Rational>,
+    vfr: bool,
+) -> Option<Rational> {
+    let source = if vfr {
+        average.or(nominal)
+    } else {
+        nominal.or(average)
+    };
+    let source = source.or(rational(30, 1))?;
+    if !vfr && as_f64(source) <= 60.0 {
+        return Some(source);
+    }
+    let target = as_f64(source).min(60.0);
+    STANDARD_RATES
+        .iter()
+        .filter_map(|&(num, den)| rational(num, den))
+        .min_by(|a, b| {
+            (as_f64(*a) - target)
+                .abs()
+                .total_cmp(&(as_f64(*b) - target).abs())
+        })
+}
+
+fn even(value: u32) -> u32 {
+    (value.max(2) / 2) * 2
+}
+
+/// Plans the re-encode of a source, or `None` when it has no picture.
+///
+/// The output is upright (rotation applied), at most `max_height` tall, never
+/// larger than the source, with even dimensions.
+pub fn plan_transcode(
+    info: &MediaInfo,
+    flags: &MediaFlags,
+    max_height: u32,
+) -> Option<TranscodePlan> {
+    let video = info.video.as_ref()?;
+    let (display_width, display_height) = video.display_size();
+    if display_width == 0 || display_height == 0 {
+        return None;
+    }
+    let height = even(display_height.min(max_height));
+    let scaled = u64::from(display_width) * u64::from(height) / u64::from(display_height);
+    let width = even(u32::try_from(scaled).ok()?);
+    let frame_rate = constant_rate(video.frame_rate, video.avg_frame_rate, flags.vfr)?;
+
+    // Scaling comes first so the costly tone mapping runs on fewer pixels.
+    let mut filter = format!("scale={width}:{height}:flags=bicubic");
+    if flags.hdr.is_some() {
+        filter.push(',');
+        filter.push_str(TONEMAP);
+    }
+    filter.push_str(&format!(
+        ",fps={}/{},format=yuv420p,setsar=1",
+        frame_rate.num(),
+        frame_rate.den()
+    ));
+    Some(TranscodePlan {
+        width,
+        height,
+        frame_rate,
+        filter,
+    })
+}
+
+/// One H.264 + AAC encode.
+#[derive(Debug, Clone, Copy)]
+pub struct EncodeSpec<'a> {
+    pub ffmpeg: &'a Path,
+    pub input: &'a Path,
+    pub info: &'a MediaInfo,
+    pub plan: &'a TranscodePlan,
+    /// Which audio track to keep, counted among the audio tracks.
+    pub voice_track: u32,
+    /// Encoders to try, best first; see `available_h264_encoders`.
+    pub encoders: &'a [H264Encoder],
+    /// Constant quality level (lower is better), like x264's CRF.
+    pub quality: u8,
+    /// Bits per pixel per frame for the encoders without a quality mode.
+    pub bits_per_pixel: f32,
+    /// Keyframe interval in seconds.
+    pub gop_seconds: f64,
+    pub b_frames: bool,
+    pub audio_kbps: u32,
+}
+
+fn encode_args(spec: &EncodeSpec<'_>, encoder: H264Encoder, output: &Path) -> Vec<OsString> {
+    let plan = spec.plan;
+    let mut args: Vec<OsString> = vec!["-y".into(), "-i".into(), spec.input.into()];
+    let mut push = |values: &[&str]| args.extend(values.iter().map(OsString::from));
+
+    if let Some(video) = &spec.info.video {
+        push(&["-map", &format!("0:{}", video.index)]);
+    }
+    if let Some(audio) = spec.info.audio.get(spec.voice_track as usize) {
+        push(&["-map", &format!("0:{}", audio.index)]);
+        push(&[
+            "-c:a",
+            "aac",
+            "-ar",
+            "48000",
+            "-ac",
+            "2",
+            "-b:a",
+            &format!("{}k", spec.audio_kbps),
+        ]);
+    }
+    push(&["-vf", &plan.filter, "-c:v", encoder.ffmpeg_name()]);
+    let pixels_per_second =
+        f64::from(plan.width) * f64::from(plan.height) * as_f64(plan.frame_rate);
+    let bitrate_kbps = (pixels_per_second * f64::from(spec.bits_per_pixel) / 1000.0) as u32;
+    let quality = encoder.quality_args(spec.quality, bitrate_kbps.clamp(300, 60_000));
+    push(&quality.iter().map(String::as_str).collect::<Vec<_>>());
+    push(&["-g", &plan.frames_in(spec.gop_seconds).to_string()]);
+    if !spec.b_frames {
+        push(&["-bf", "0"]);
+    }
+    // No source metadata: the rotation is already applied to the picture.
+    push(&["-map_metadata", "-1", "-map_chapters", "-1"]);
+    // The index goes first so playback can start before the whole file is read.
+    push(&["-movflags", "+faststart", "-f", "mp4"]);
+    args.push(output.into());
+    args
+}
+
+/// Encodes to `output`, reporting the fraction done, and returns the encoder
+/// that did it. If an encoder turns out not to work for this source, the
+/// next one in `spec.encoders` is tried.
+///
+/// `output` may be left incomplete on failure: wrap the call in
+/// `write_atomically`.
+pub fn encode_h264_mp4(
+    spec: &EncodeSpec<'_>,
+    output: &Path,
+    cancel: &CancelToken,
+    mut on_progress: impl FnMut(f32),
+) -> Result<H264Encoder, MediaError> {
+    let duration = spec.info.duration.0.max(1) as f32;
+    let mut last_error = MediaError::NoEncoder;
+    for &encoder in spec.encoders {
+        let result = RunningFfmpeg::spawn(spec.ffmpeg, encode_args(spec, encoder, output))
+            .and_then(|run| {
+                run.wait(cancel, |progress| {
+                    on_progress((progress.out_time.0 as f32 / duration).min(1.0))
+                })
+            });
+        match result {
+            Ok(()) => return Ok(encoder),
+            Err(MediaError::Ffmpeg {
+                kind: FfmpegErrorKind::EncoderUnavailable,
+                code,
+                stderr_tail,
+            }) => {
+                last_error = MediaError::Ffmpeg {
+                    kind: FfmpegErrorKind::EncoderUnavailable,
+                    code,
+                    stderr_tail,
+                };
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Err(last_error)
+}
+
+#[cfg(test)]
+mod tests {
+    use ae_core::media::{Hdr, VideoStream};
+    use ae_core::time::Micros;
+
+    use super::*;
+
+    fn info(width: u32, height: u32, rotation: u16) -> MediaInfo {
+        MediaInfo {
+            container: "mov,mp4".into(),
+            duration: Micros::from_secs(10),
+            start_time: Micros::ZERO,
+            size_bytes: 1,
+            video: Some(VideoStream {
+                index: 0,
+                codec: "h264".into(),
+                width,
+                height,
+                pix_fmt: None,
+                frame_rate: rational(30_000, 1_001),
+                avg_frame_rate: rational(30_000, 1_001),
+                color_transfer: None,
+                color_primaries: None,
+                rotation,
+                dolby_vision: false,
+            }),
+            audio: vec![],
+        }
+    }
+
+    fn size(width: u32, height: u32, rotation: u16, max_height: u32) -> (u32, u32) {
+        let plan = plan_transcode(
+            &info(width, height, rotation),
+            &MediaFlags::default(),
+            max_height,
+        )
+        .unwrap();
+        (plan.width, plan.height)
+    }
+
+    #[test]
+    fn sizes_are_upright_even_and_never_upscaled() {
+        assert_eq!(size(3840, 2160, 0, 720), (1280, 720));
+        // A phone video: stored 1920x1080, displayed 1080x1920.
+        assert_eq!(size(1920, 1080, 90, 720), (404, 720));
+        assert_eq!(size(640, 360, 0, 720), (640, 360));
+        assert_eq!(size(853, 481, 0, 720), (850, 480));
+        // No limit: the display size, made even.
+        assert_eq!(size(1920, 1080, 270, u32::MAX), (1080, 1920));
+    }
+
+    #[test]
+    fn constant_sources_keep_their_rate() {
+        let plan = plan_transcode(&info(1920, 1080, 0), &MediaFlags::default(), 720).unwrap();
+        assert_eq!(plan.frame_rate, Rational::new(30_000, 1_001).unwrap());
+        assert_eq!(plan.frames_in(0.5), 15);
+        assert_eq!(plan.frames_in(0.0), 1);
+        assert!(plan
+            .filter
+            .ends_with(",fps=30000/1001,format=yuv420p,setsar=1"));
+        assert!(!plan.filter.contains("tonemap"));
+    }
+
+    #[test]
+    fn variable_and_very_fast_sources_get_a_standard_rate() {
+        let rate = |nominal, average, vfr| constant_rate(nominal, average, vfr).unwrap();
+        // The VFR fixture: nominal 30, average 24.02.
+        assert_eq!(
+            rate(rational(30, 1), rational(10_640, 443), true),
+            rational(24, 1).unwrap()
+        );
+        // Phone VFR with a meaningless nominal rate.
+        assert_eq!(
+            rate(rational(90_000, 1), rational(2_995, 100), true),
+            rational(30_000, 1_001).unwrap()
+        );
+        assert_eq!(
+            rate(rational(240, 1), rational(240, 1), false),
+            rational(60, 1).unwrap()
+        );
+        assert_eq!(rate(None, None, false), rational(30, 1).unwrap());
+    }
+
+    #[test]
+    fn hdr_sources_are_tone_mapped_after_scaling() {
+        let flags = MediaFlags {
+            hdr: Some(Hdr::Hlg),
+            ..MediaFlags::default()
+        };
+        let plan = plan_transcode(&info(3840, 2160, 0), &flags, 720).unwrap();
+        let scale = plan.filter.find("scale=1280:720").unwrap();
+        let tonemap = plan.filter.find("tonemap=tonemap=mobius").unwrap();
+        assert!(scale < tonemap);
+    }
+
+    #[test]
+    fn audio_only_sources_have_no_plan() {
+        let audio_only = MediaInfo {
+            video: None,
+            ..info(0, 0, 0)
+        };
+        assert_eq!(
+            plan_transcode(&audio_only, &MediaFlags::default(), 720),
+            None
+        );
+    }
+}

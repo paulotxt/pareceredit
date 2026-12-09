@@ -397,3 +397,21 @@ fn a_proxy_without_encoders_fails_cleanly() {
     assert!(matches!(result, Err(MediaError::NoEncoder)), "{result:?}");
     assert!(!output.exists());
 }
+
+#[test]
+fn generates_a_thumbnail_sprite() {
+    let source = proxy_source("fonte das miniaturas.mp4", "7");
+    let layout = ae_media::plan_sprite(Micros(7_000_000), 360, 640).unwrap();
+    assert_eq!((layout.count, layout.columns, layout.rows), (4, 10, 1));
+    let output = scratch("ação e vídeos").join("miniaturas.jpg");
+    let _ = std::fs::remove_file(&output);
+    ae_media::generate_sprite(ffmpeg(), &source, &output, &layout, &CancelToken::new()).unwrap();
+
+    let size = ffprobe_csv(&output, "stream=codec_name,width,height");
+    assert_eq!(
+        size,
+        format!("mjpeg,{},{}", layout.tile_width * 10, layout.tile_height),
+        "{size}"
+    );
+    assert!(!output.with_file_name("miniaturas.jpg.part").exists());
+}
