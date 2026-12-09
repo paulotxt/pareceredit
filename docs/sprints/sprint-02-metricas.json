@@ -57,13 +57,40 @@
       "note": "9 cuts against the words of the answer key"
     },
     {
-      "id": "S2-A5",
+      "id": "S2-A1-deteccao",
+      "description": "edges of the pauses of the answer key found within 50 ms by the detector",
+      "value": 1.0,
+      "unit": "ratio",
+      "target": ">= 0.95, no word invaded by more than 30 ms",
+      "pass": true,
+      "note": "28 of 28 edges of the 15 pauses of 200 ms or more in the answer key, worst 10 ms; 17 silences detected; longest stretch of a word taken for silence 15 ms"
+    },
+    {
+      "id": "S2-INFO-ruido",
+      "description": "the same edges on the fixture with noise at 10 dB of signal to noise",
+      "value": 0.8214285714285714,
+      "unit": "ratio",
+      "target": "informative (docs/adr/0011)",
+      "pass": true,
+      "note": "23 of 28 edges of the 15 pauses of 200 ms or more in the answer key, worst 182 ms; 17 silences detected; longest stretch of a word taken for silence 182 ms; cuts of the balanced intensity take at most 0 ms of a word"
+    },
+    {
+      "id": "S2-A5-reabrir",
       "description": "analyses found in the cache when the project is opened again",
       "value": 10.0,
       "unit": "of 10",
       "target": "= 10",
       "pass": true,
-      "note": "5 analyses computed on the first run, 0 on the 2 later ones; that a new version of one algorithm invalidates only its result is covered by the tests of ae-analysis (run.rs)"
+      "note": "5 analyses computed on the first run, 0 on the 2 later ones, each a new process that opens the project file"
+    },
+    {
+      "id": "S2-A5-versao",
+      "description": "algorithms whose new version invalidated only their own result",
+      "value": 5.0,
+      "unit": "of 5",
+      "target": "= 5",
+      "pass": true,
+      "note": "for each analysis in turn: its version raised by one leaves it alone pending, and running it adds one file to the cache and changes no other"
     },
     {
       "id": "S2-A6-duracao",
@@ -72,21 +99,21 @@
       "unit": "ms",
       "target": "within +-33.4 (1 frame)",
       "pass": true,
-      "note": "9 cuts (dynamic); file of 36.900 s, kept pieces add up to 36.916 s"
+      "note": "9 cuts (dynamic), exported by `ae process`; file of 36.900 s, kept pieces add up to 36.916 s"
     },
     {
       "id": "S2-A6-emendas",
-      "description": "largest step between samples within 50 ms of a join",
-      "value": 0.002471923828125,
+      "description": "largest step between samples within 2 ms of a join made inside a word",
+      "value": 0.00408935546875,
       "unit": "of full scale",
-      "target": "<= 0.02",
+      "target": "<= 0.02, and above it without the fades",
       "pass": true,
-      "note": "8 joins in C:\\dev\\pareceredit\\target/accept/sprint02\\exportado\\fala-base - cortes.mp4"
+      "note": "12 joins inside words, exported by the product; the same joins without the fades step 0.163, 40 times more"
     },
     {
       "id": "S2-A7-analise",
       "description": "initial analysis of 10 min of 1080p30, from an empty cache",
-      "value": 35.5668121,
+      "value": 39.9604684,
       "unit": "s",
       "target": "<= 60",
       "pass": true,
@@ -94,12 +121,12 @@
     },
     {
       "id": "S2-app-fluxo",
-      "description": "steps of analyse, cut, undo, redo, export and reopen done by the built app",
-      "value": 5.0,
-      "unit": "of 5",
-      "target": "= 5",
+      "description": "steps of analyse, cut, review, preview, export and reopen done by the built app",
+      "value": 8.0,
+      "unit": "of 8",
+      "target": "= 8",
       "pass": true,
-      "note": "analysis: waveform of 1109 pairs, loudest peak 19029; suggest cuts: 9 cuts and 2 gains suggested; accept, undo and redo: 44340 ms cut down to 36916 ms; export with cuts: 6059 ms; edits survive reopening: 11 operations, undo is cuts.accept_all; from the outside: 9 accepted cuts in the project, export of 36.916 s"
+      "note": "analysis: waveform of 1109 pairs, loudest peak 19029; suggest cuts: 9 cuts and 2 gains suggested; accept, undo and redo: 44340 ms cut down to 36916 ms; adjust, reject and suggest again: after three more runs: 8 cuts accepted, the adjusted one and the rejected one untouched; preview skips the cuts: cut of 22 frames: 0 of them shown; last frame before it was frame 215, first after it frame 238, 17 ms apart; timeline stays fluid: 60.0 frames per second while zooming and scrolling (60.0 with the window idle), 95% of the frames within 17.1 ms, at display scale 1.25; export with cuts: 4656 ms; edits survive reopening: 11 operations, undo is cuts.accept_all; from the outside: 8 accepted cuts, 1 adjusted and 1 rejected in the project, export of 37.256 s"
     },
     {
       "id": "S2-INV-dados",
@@ -108,16 +135,16 @@
       "unit": "entries",
       "target": "= 0",
       "pass": true,
-      "note": "179 files under ParecerEdit, WebView2 profile included; the folders started empty and the user's real folders were left untouched"
+      "note": "180 files under ParecerEdit, WebView2 profile included; the folders started empty and the user's real folders were left untouched"
     },
     {
       "id": "S2-A7-timeline",
       "description": "frames per second of the timeline on a project of 2 h",
-      "value": 60.00199342170836,
+      "value": 59.99760009599615,
       "unit": "fps",
       "target": ">= 55 (60 Hz display)",
       "pass": true,
-      "note": "301 frames; 95% within 17.0 ms, worst 17.3 ms, 0 over 25 ms; 3000 cuts; zoom and scroll on every frame; Edge with simulated IPC"
+      "note": "300 frames; 95% within 17.1 ms, worst 17.2 ms, 0 over 25 ms; 3000 cuts, 240 thumbnails, canvas of 1968 device pixels (window of 1920x1080 at 150%); zoom and scroll on every frame; Edge with simulated IPC"
     }
   ]
 }

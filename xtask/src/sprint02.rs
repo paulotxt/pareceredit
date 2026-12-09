@@ -5,13 +5,21 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
-use ae_core::ops::{OpKind, Operation, SourceRange};
+use ae_analysis::{jobs, Job, Sources, Subject, Versions};
+use ae_core::analysis::AnalysisKind;
+use ae_core::ops::{OpKind, OpState, Operation, Origin, SourceRange};
 use ae_core::project::AssetId;
-use ae_core::time::Micros;
+use ae_core::time::{FrameRate, Micros};
 use ae_core::timemap::TimeMap;
 use ae_cuts::{suggest, CutInput, CutParams, Intensity};
+use ae_export::{
+    build_cut_graph_from, export_edited, Edits, ExportRequest, FrameRange, GraphSources,
+    AUDIO_LABEL, VIDEO_LABEL,
+};
+use ae_media::{available_h264_encoders, classify, plan_transcode, probe, RunningFfmpeg};
+use ae_tasks::CancelToken;
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
 use serde_json::Value;
@@ -24,13 +32,14 @@ const INTENSITIES: [(Intensity, &str); 3] = [
     (Intensity::Balanced, "balanced"),
     (Intensity::Dynamic, "dynamic"),
 ];
-/// Sample rate the exported sound is checked at.
-const SAMPLE_RATE: i64 = 48_000;
+/// Sample rate of the exported sound, and the one it is checked at.
+const SAMPLE_RATE: u32 = 48_000;
 
 /// One line of `ae process`.
 #[derive(Deserialize)]
 struct Processed {
     analyses_computed: Vec<String>,
+    speech: Vec<SourceRange>,
     cut_ranges: Vec<SourceRange>,
     output_duration_us: i64,
     exported: Option<Exported>,
@@ -83,34 +92,40 @@ fn known(fixtures: &Path) -> Result<Known> {
         .filter_map(|silence| silence.get("breath"))
         .map(span)
         .collect::<Result<_>>()?;
-    let words = list("/transcript/words")?
+    let mut words: Vec<SourceRange> = list("/transcript/words")?
         .iter()
         .map(span)
         .collect::<Result<_>>()?;
+    words.sort();
     let duration = Micros(
         manifest
             .pointer("/files/0/duration_us")
             .and_then(Value::as_i64)
             .context("the manifest lacks the duration of the base fixture")?,
     );
-    let mut speech = Vec::new();
-    let mut cursor = Micros::ZERO;
-    for silence in &silences {
-        if silence.start > cursor {
-            speech.push(SourceRange::new(cursor, silence.start));
-        }
-        cursor = silence.end;
-    }
-    if duration > cursor {
-        speech.push(SourceRange::new(cursor, duration));
-    }
     Ok(Known {
+        speech: outside(&silences, duration),
         silences,
-        speech,
         breaths,
         words,
         duration,
     })
+}
+
+/// What is left of `[0, duration)` outside the sorted `ranges`.
+fn outside(ranges: &[SourceRange], duration: Micros) -> Vec<SourceRange> {
+    let mut rest = Vec::new();
+    let mut cursor = Micros::ZERO;
+    for range in ranges {
+        if range.start > cursor {
+            rest.push(SourceRange::new(cursor, range.start));
+        }
+        cursor = cursor.max(range.end);
+    }
+    if duration > cursor {
+        rest.push(SourceRange::new(cursor, duration));
+    }
+    rest
 }
 
 fn process(
@@ -161,6 +176,40 @@ struct Run {
     processed: Processed,
 }
 
+/// Longest stretch, in milliseconds, that any of `ranges` takes from a word.
+fn invasion_ms(ranges: &[SourceRange], words: &[SourceRange]) -> i64 {
+    ranges
+        .iter()
+        .flat_map(|range| words.iter().filter_map(|word| range.intersection(*word)))
+        .map(|common| common.duration().0 / 1000)
+        .max()
+        .unwrap_or(0)
+}
+
+/// Distance, in milliseconds, from each of `edges` to the nearest of `others`.
+fn edge_errors(edges: &[Micros], others: &[Micros]) -> Vec<i64> {
+    edges
+        .iter()
+        .map(|edge| {
+            others
+                .iter()
+                .map(|other| (other.0 - edge.0).abs())
+                .min()
+                .unwrap_or(i64::MAX)
+                / 1000
+        })
+        .collect()
+}
+
+/// The start and end of each range that are not the start or the end of the file.
+fn inner_edges(ranges: &[SourceRange], duration: Micros) -> Vec<Micros> {
+    ranges
+        .iter()
+        .flat_map(|range| [range.start, range.end])
+        .filter(|edge| edge.0 > 0 && edge.0 < duration.0 - 50_000)
+        .collect()
+}
+
 /// Compares the cuts `ae process` made with those the engine makes from the
 /// answer key, as the criteria S2-A1 and S2-A2 ask.
 fn compare(known: &Known, intensity: Intensity, name: &'static str, processed: Processed) -> Run {
@@ -190,46 +239,17 @@ fn compare(known: &Known, intensity: Intensity, name: &'static str, processed: P
         1,
     )));
     let found = decided(processed.cut_ranges.clone());
-
-    // The first and last instants of the file are not edges of speech.
-    let inner = |edge: &Micros| edge.0 > 0 && edge.0 < known.duration.0 - 50_000;
-    let expected_edges: Vec<Micros> = expected
-        .iter()
-        .flat_map(|cut| [cut.start, cut.end])
-        .filter(inner)
-        .collect();
-    let errors: Vec<i64> = found
-        .iter()
-        .flat_map(|cut| [cut.start, cut.end])
-        .filter(inner)
-        .map(|edge| {
-            expected_edges
-                .iter()
-                .map(|expected| (expected.0 - edge.0).abs())
-                .min()
-                .unwrap_or(i64::MAX)
-                / 1000
-        })
-        .collect();
-    // Every cut, borderline ones included, against every word.
-    let invasion_ms = processed
-        .cut_ranges
-        .iter()
-        .flat_map(|cut| {
-            known
-                .words
-                .iter()
-                .filter_map(|word| cut.intersection(*word))
-        })
-        .map(|common| common.duration().0 / 1000)
-        .max()
-        .unwrap_or(0);
+    let errors = edge_errors(
+        &inner_edges(&found, known.duration),
+        &inner_edges(&expected, known.duration),
+    );
     Run {
         name,
         edges: errors.len(),
         edges_within: errors.iter().filter(|&&error| error <= 50).count(),
         worst_edge_ms: errors.iter().copied().max().unwrap_or(0),
-        invasion_ms,
+        // Every cut, borderline ones included, against every word.
+        invasion_ms: invasion_ms(&processed.cut_ranges, &known.words),
         borderline: borderline.len(),
         cuts: found.len(),
         expected_cuts: expected.len(),
@@ -280,8 +300,121 @@ fn cut_metrics(runs: &[Run]) -> Vec<Metric> {
     metrics
 }
 
-/// S2-A5: after the first run, opening the project again and running the
-/// engine twice more computed no analysis.
+/// A pause between two words this long must be found by the detector; the
+/// detector itself works from about 130 ms.
+const PAUSE_TO_FIND: Micros = Micros::from_millis(200);
+
+/// How the silences the detector found compare with the pauses between the
+/// words of the answer key.
+struct Detection {
+    pauses: usize,
+    edges: usize,
+    edges_within: usize,
+    worst_edge_ms: i64,
+    silences: usize,
+    invasion_ms: i64,
+}
+
+/// The detector alone, whatever the intensity: every pause of the answer key
+/// (between words, and at the start and end of the file) against the
+/// stretches the detector gave as not being speech.
+fn detection(known: &Known, speech: &[SourceRange]) -> Detection {
+    let silences = outside(speech, known.duration);
+    let pauses: Vec<SourceRange> = outside(&known.words, known.duration)
+        .into_iter()
+        .filter(|pause| pause.duration() >= PAUSE_TO_FIND)
+        .collect();
+    let errors = edge_errors(
+        &inner_edges(&pauses, known.duration),
+        &inner_edges(&silences, known.duration),
+    );
+    Detection {
+        pauses: pauses.len(),
+        edges: errors.len(),
+        edges_within: errors.iter().filter(|&&error| error <= 50).count(),
+        worst_edge_ms: errors.iter().copied().max().unwrap_or(0),
+        silences: silences.len(),
+        invasion_ms: invasion_ms(&silences, &known.words),
+    }
+}
+
+impl Detection {
+    fn ratio(&self) -> f64 {
+        if self.edges == 0 {
+            0.0
+        } else {
+            self.edges_within as f64 / self.edges as f64
+        }
+    }
+
+    fn note(&self) -> String {
+        format!(
+            "{} of {} edges of the {} pauses of {} ms or more in the answer key, worst {} ms; \
+             {} silences detected; longest stretch of a word taken for silence {} ms",
+            self.edges_within,
+            self.edges,
+            self.pauses,
+            PAUSE_TO_FIND.0 / 1000,
+            self.worst_edge_ms,
+            self.silences,
+            self.invasion_ms
+        )
+    }
+}
+
+/// S2-A1 and S2-A2 at the level of the detector, on the clean fixture.
+fn detection_metric(known: &Known, speech: &[SourceRange]) -> Metric {
+    let found = detection(known, speech);
+    Metric {
+        id: "S2-A1-deteccao".into(),
+        description: "edges of the pauses of the answer key found within 50 ms by the detector"
+            .into(),
+        value: found.ratio(),
+        unit: "ratio".into(),
+        target: ">= 0.95, no word invaded by more than 30 ms".into(),
+        pass: found.ratio() >= 0.95 && found.edges > 0 && found.invasion_ms <= 30,
+        note: Some(found.note()),
+    }
+}
+
+/// The same measurement on the fixture with noise at 10 dB of signal to
+/// noise. Informative: the criteria are defined on the clean fixture, and
+/// docs/adr/0011 records why the detector is weaker here.
+fn noisy_metric(
+    ae: &Path,
+    fixtures: &Path,
+    work: &Path,
+    cache: &Path,
+    known: &Known,
+) -> Result<Metric> {
+    let project = work.join("ruido.autoedit");
+    run_ae(
+        ae,
+        &[
+            OsString::from("import"),
+            project.clone().into(),
+            fixtures.join("fala-ruido-snr10.mp4").into(),
+        ],
+    )?;
+    let processed = process(ae, &project, cache, "balanced", None)?;
+    let found = detection(known, &processed.speech);
+    Ok(Metric {
+        id: "S2-INFO-ruido".into(),
+        description: "the same edges on the fixture with noise at 10 dB of signal to noise".into(),
+        value: found.ratio(),
+        unit: "ratio".into(),
+        target: "informative (docs/adr/0011)".into(),
+        pass: true,
+        note: Some(format!(
+            "{}; cuts of the balanced intensity take at most {} ms of a word",
+            found.note(),
+            invasion_ms(&processed.cut_ranges, &known.words)
+        )),
+    })
+}
+
+/// S2-A5, first half: after the first run, opening the project again and
+/// running the engine twice more computed no analysis.
 fn cache_metric(runs: &[Run]) -> Metric {
     let first = runs
         .first()
@@ -292,27 +425,124 @@ fn cache_metric(runs: &[Run]) -> Metric {
         .map(|run| run.processed.analyses_computed.len())
         .sum();
     let reopenings = runs.len().saturating_sub(1);
-    let hits = first * reopenings - later.min(first * reopenings);
+    let hits = (first * reopenings).saturating_sub(later);
     Metric {
-        id: "S2-A5".into(),
+        id: "S2-A5-reabrir".into(),
         description: "analyses found in the cache when the project is opened again".into(),
         value: hits as f64,
         unit: format!("of {}", first * reopenings),
         target: format!("= {}", first * reopenings),
         pass: first == 5 && later == 0 && reopenings > 0,
         note: Some(format!(
-            "{first} analyses computed on the first run, {later} on the {reopenings} later ones; \
-             that a new version of one algorithm invalidates only its result is covered by \
-             the tests of ae-analysis (run.rs)"
+            "{first} analyses computed on the first run, {later} on the {reopenings} later \
+             ones, each a new process that opens the project file"
         )),
     }
 }
 
+fn modified(path: &Path) -> Option<SystemTime> {
+    fs::metadata(path).and_then(|data| data.modified()).ok()
+}
+
+/// S2-A5, second half: on the cache the CLI just filled, a new version of
+/// one algorithm leaves exactly that analysis to compute, and computing it
+/// adds one file and touches no other.
+fn version_metric(ae: &Path, project: &Path, cache: &Path, source: &Path) -> Result<Metric> {
+    let listed = run_ae(ae, &[OsString::from("list"), project.into()])?;
+    let asset: Value = serde_json::from_str(listed.lines().next().unwrap_or_default())?;
+    let fast_hash = asset
+        .pointer("/fast_hash")
+        .and_then(Value::as_str)
+        .context("`ae list` gave no fast_hash")?;
+    let duration = Micros(
+        asset
+            .pointer("/probe/duration")
+            .and_then(Value::as_i64)
+            .context("`ae list` gave no duration")?,
+    );
+    let subject = Subject {
+        fast_hash,
+        voice_track: Some(0),
+        has_video: true,
+    };
+    let sources = Sources {
+        ffmpeg: Path::new("ffmpeg"),
+        original: source,
+        picture: source,
+        duration,
+    };
+    let current = jobs(cache, &subject, &Versions::default());
+    if current.len() != 5 || !current.iter().all(Job::is_cached) {
+        bail!("the cache does not hold the five analyses of the fixture");
+    }
+
+    let mut alone = 0usize;
+    let mut problems = Vec::new();
+    for kind in AnalysisKind::ALL {
+        let mut versions = Versions::default();
+        match kind {
+            AnalysisKind::Waveform => versions.waveform += 1,
+            AnalysisKind::Loudness => versions.loudness += 1,
+            AnalysisKind::Vad => versions.vad += 1,
+            AnalysisKind::Scenes => versions.scenes += 1,
+            AnalysisKind::Breaths => versions.breaths += 1,
+        }
+        let bumped = jobs(cache, &subject, &versions);
+        let pending: Vec<Job> = bumped
+            .iter()
+            .filter(|job| !job.is_cached())
+            .cloned()
+            .collect();
+        let pending_kinds: Vec<AnalysisKind> = pending.iter().map(|job| job.kind).collect();
+        if pending_kinds != [kind] {
+            problems.push(format!("{}: pending {pending_kinds:?}", kind.as_str()));
+            continue;
+        }
+        let files_before = crate::sprint00::count_files(cache);
+        let stamps: Vec<Option<SystemTime>> =
+            current.iter().map(|job| modified(&job.path)).collect();
+        ae_analysis::run(&pending, &subject, &sources, &CancelToken::new(), |_, _| {})?;
+        let added = crate::sprint00::count_files(cache) - files_before;
+        let untouched = current
+            .iter()
+            .zip(&stamps)
+            .all(|(job, stamp)| modified(&job.path) == *stamp);
+        if added == 1 && untouched && bumped.iter().all(Job::is_cached) {
+            alone += 1;
+        } else {
+            problems.push(format!(
+                "{}: {added} files added, other results untouched: {untouched}",
+                kind.as_str()
+            ));
+        }
+    }
+    Ok(Metric {
+        id: "S2-A5-versao".into(),
+        description: "algorithms whose new version invalidated only their own result".into(),
+        value: alone as f64,
+        unit: "of 5".into(),
+        target: "= 5".into(),
+        pass: alone == 5 && problems.is_empty(),
+        note: Some(if problems.is_empty() {
+            "for each analysis in turn: its version raised by one leaves it alone pending, and \
+             running it adds one file to the cache and changes no other"
+                .into()
+        } else {
+            problems.join("; ")
+        }),
+    })
+}
+
+/// Mono 16-bit samples of the first audio track, placed on the time of the file.
 fn decode_audio(media: &Path) -> Result<Vec<i16>> {
     let output = Command::new("ffmpeg")
         .args(["-v", "error", "-nostdin", "-i"])
         .arg(media)
-        .args(["-map", "0:a:0", "-ac", "1", "-ar", &SAMPLE_RATE.to_string()])
+        .args(["-map", "0:a:0", "-ac", "1"])
+        .args([
+            "-af",
+            &format!("aresample={SAMPLE_RATE}:async=1:first_pts=0"),
+        ])
         .args(["-f", "s16le", "pipe:1"])
         .output()
         .context("failed to run ffmpeg")?;
@@ -346,13 +576,8 @@ fn worst_step_near(samples: &[i16], joins: &[i64], reach: i64) -> f64 {
     f64::from(worst) / 32_768.0
 }
 
-/// A step this large between two samples in what should be a faded silence
-/// is a click.
-const CLICK_STEP: f64 = 0.02;
-
-/// S2-A6: the export with the most cuts lasts the sum of the kept pieces,
-/// and no join clicks.
-fn export_metrics(run: &Run) -> Result<Vec<Metric>> {
+/// S2-A6, length: the export with the most cuts lasts the sum of the kept pieces.
+fn export_length_metric(run: &Run) -> Result<Metric> {
     let exported = run
         .processed
         .exported
@@ -377,48 +602,146 @@ fn export_metrics(run: &Run) -> Result<Vec<Metric>> {
     let difference_ms = measured * 1000.0 - run.processed.output_duration_us as f64 / 1000.0;
     // The fixture is 30 fps.
     let frame_ms = 1000.0 / 30.0;
+    Ok(Metric {
+        id: "S2-A6-duracao".into(),
+        description: "exported length minus the sum of the kept pieces".into(),
+        value: difference_ms,
+        unit: "ms".into(),
+        target: "within +-33.4 (1 frame)".into(),
+        pass: difference_ms.abs() <= frame_ms + 0.1
+            && (exported.duration_us as f64 / 1000.0 - measured * 1000.0).abs() <= frame_ms,
+        note: Some(format!(
+            "{} cuts ({}), exported by `ae process`; file of {measured:.3} s, kept pieces add \
+             up to {:.3} s",
+            run.processed.cut_ranges.len(),
+            run.name,
+            run.processed.output_duration_us as f64 / 1e6
+        )),
+    })
+}
 
-    // The joins: where each kept piece starts in the output, as reported by
-    // the time map of the cuts. Frame rounding moves a join by up to a frame.
-    let map = TimeMap::from_cuts(Micros(i64::MAX / 4), &run.processed.cut_ranges);
-    let joins: Vec<i64> = map
-        .pieces()
+/// A step between two samples above this, right at a join, is a click.
+const CLICK_STEP: f64 = 0.02;
+/// Samples each side of a join that are examined: 2 ms, where the fades
+/// have brought the sound close to nothing.
+const JOIN_REACH: i64 = 96;
+/// Fade the exporter puts at each side of a join, in samples.
+const EXPORT_FADE: u32 = 480;
+
+/// S2-A6, joins. The silences the engine cuts are quiet on both sides, so a
+/// join there would not click even without a fade. Here the cuts are made in
+/// the middle of words, where it would: the product export must not click,
+/// and the same cuts rendered without the fades must, which shows that the
+/// measurement can tell.
+fn joins_metric(fixtures: &Path, work: &Path, known: &Known) -> Result<Metric> {
+    let source = fixtures.join("fala-base.mp4");
+    let (ffmpeg, ffprobe) = (Path::new("ffmpeg"), Path::new("ffprobe"));
+    let info = probe(ffprobe, &source)?;
+    let flags = classify(&info, &source);
+    let encoders = available_h264_encoders(ffmpeg);
+    let encoder = encoders.first().context("no usable H.264 encoder")?;
+
+    // 120 ms taken from the middle of every other long word.
+    let cuts: Vec<SourceRange> = known
+        .words
         .iter()
-        .skip(1)
-        .map(|piece| piece.output_start.0 * SAMPLE_RATE / 1_000_000)
+        .filter(|word| word.duration() >= Micros::from_millis(350))
+        .step_by(2)
+        .take(12)
+        .map(|word| {
+            let middle = Micros((word.start.0 + word.end.0) / 2);
+            SourceRange::new(
+                middle - Micros::from_millis(60),
+                middle + Micros::from_millis(60),
+            )
+        })
         .collect();
-    let samples = decode_audio(&exported.output)?;
-    let worst = worst_step_near(&samples, &joins, SAMPLE_RATE / 20);
-    Ok(vec![
-        Metric {
-            id: "S2-A6-duracao".into(),
-            description: "exported length minus the sum of the kept pieces".into(),
-            value: difference_ms,
-            unit: "ms".into(),
-            target: "within +-33.4 (1 frame)".into(),
-            pass: difference_ms.abs() <= frame_ms + 0.1
-                && (exported.duration_us as f64 / 1000.0 - measured * 1000.0).abs() <= frame_ms,
-            note: Some(format!(
-                "{} cuts ({}); file of {measured:.3} s, kept pieces add up to {:.3} s",
-                run.processed.cut_ranges.len(),
-                run.name,
-                run.processed.output_duration_us as f64 / 1e6
-            )),
-        },
-        Metric {
-            id: "S2-A6-emendas".into(),
-            description: "largest step between samples within 50 ms of a join".into(),
-            value: worst,
-            unit: "of full scale".into(),
-            target: format!("<= {CLICK_STEP}"),
-            pass: worst <= CLICK_STEP && !joins.is_empty(),
-            note: Some(format!(
-                "{} joins in {}",
-                joins.len(),
-                exported.output.display()
-            )),
-        },
-    ])
+    if cuts.len() < 6 {
+        bail!("the answer key has too few long words to cut through");
+    }
+    let map = TimeMap::from_cuts(info.duration, &cuts);
+
+    // The product export.
+    let with_fades = work.join("emendas com fade.mp4");
+    let request = ExportRequest {
+        ffmpeg,
+        ffprobe,
+        input: &source,
+        output: &with_fades,
+        info: &info,
+        flags: &flags,
+        voice_track: 0,
+        encoders: &encoders,
+    };
+    let edits = Edits {
+        cuts: &map,
+        gains: &[],
+    };
+    export_edited(&request, &edits, &CancelToken::new(), |_| {})?;
+
+    // Where the joins are, to the sample: the same frames the exporter keeps.
+    let plan = plan_transcode(&info, &flags, u32::MAX).context("the fixture has no picture")?;
+    let rate = FrameRate::try_from(plan.frame_rate)?;
+    let keep: Vec<FrameRange> = map
+        .kept_frames(rate)
+        .into_iter()
+        .map(|kept| FrameRange {
+            start: kept.start,
+            end: kept.end,
+        })
+        .collect();
+    let sources = GraphSources {
+        video_pad: "0:v",
+        video_filters: &plan.filter,
+        audio_pad: Some("0:a"),
+        audio_filters: "",
+    };
+    let joins = build_cut_graph_from(&keep, rate, SAMPLE_RATE, EXPORT_FADE, &sources)?.joins;
+
+    // The control: the same frames, joined without any fade.
+    let bare = build_cut_graph_from(&keep, rate, SAMPLE_RATE, 0, &sources)?;
+    let graph_file = work.join("emendas sem fade.graph.txt");
+    fs::write(&graph_file, &bare.filter)?;
+    let without_fades = work.join("emendas sem fade.mp4");
+    let mut args: Vec<OsString> = vec!["-y".into(), "-i".into(), source.clone().into()];
+    args.push("-/filter_complex".into());
+    args.push(graph_file.into());
+    args.extend(
+        [
+            "-map",
+            &format!("[{VIDEO_LABEL}]"),
+            "-map",
+            &format!("[{AUDIO_LABEL}]"),
+            "-c:v",
+            encoder.ffmpeg_name(),
+            "-b:v",
+            "2M",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "192k",
+        ]
+        .map(OsString::from),
+    );
+    args.push(without_fades.clone().into());
+    RunningFfmpeg::spawn(ffmpeg, args)?.wait(&CancelToken::new(), |_| {})?;
+
+    let faded = worst_step_near(&decode_audio(&with_fades)?, &joins, JOIN_REACH);
+    let hard = worst_step_near(&decode_audio(&without_fades)?, &joins, JOIN_REACH);
+    Ok(Metric {
+        id: "S2-A6-emendas".into(),
+        description: "largest step between samples within 2 ms of a join made inside a word".into(),
+        value: faded,
+        unit: "of full scale".into(),
+        target: format!("<= {CLICK_STEP}, and above it without the fades"),
+        pass: faded <= CLICK_STEP && hard > CLICK_STEP && hard >= 3.0 * faded,
+        note: Some(format!(
+            "{} joins inside words, exported by the product; the same joins without the \
+             fades step {hard:.3}, {:.0} times more",
+            joins.len(),
+            hard / faded.max(1e-6)
+        )),
+    })
 }
 
 /// S2-A7, first half: every analysis of ten minutes of 1080p, from nothing.
@@ -453,18 +776,22 @@ fn analysis_time(ae: &Path, root: &Path, work: &Path) -> Result<Metric> {
 }
 
 /// Steps of the flow probe of the app (`flowProbe.ts`) that belong to this sprint.
-const FLOW_STEPS: [&str; 5] = [
+const FLOW_STEPS: [&str; 8] = [
     "analysis",
     "suggest cuts",
     "accept, undo and redo",
+    "adjust, reject and suggest again",
+    "preview skips the cuts",
+    "timeline stays fluid",
     "export with cuts",
     "edits survive reopening",
 ];
 
 /// The sprint in the real app: after the Sprint 1 flow, the window waits for
-/// the analyses, suggests and accepts cuts, undoes and redoes, exports with
-/// the cuts and reopens the project. What it left on disk is then checked
-/// from the outside.
+/// the analyses, suggests and accepts cuts, undoes and redoes, adjusts one
+/// cut and rejects another and runs the engine again, plays across a cut,
+/// zooms and scrolls the timeline, exports with the cuts and reopens the
+/// project. What it left on disk is then checked from the outside.
 fn app_flow(ae: &Path, root: &Path, data: &Path, fixtures: &Path, work: &Path) -> Result<Metric> {
     let media = fixtures.join("ação e vídeos/fala base.mp4");
     let dir = work.join("sonda ação");
@@ -500,15 +827,28 @@ fn app_flow(ae: &Path, root: &Path, data: &Path, fixtures: &Path, work: &Path) -
         .collect::<Result<_, _>>()?;
     let cuts: Vec<SourceRange> = operations
         .iter()
-        .filter(|operation| {
-            operation.kind == OpKind::Cut && operation.state == ae_core::ops::OpState::Accepted
-        })
+        .filter(|operation| operation.kind == OpKind::Cut && operation.state == OpState::Accepted)
         .map(|operation| operation.range)
         .collect();
     if cuts.len() < 5 {
         problems.push(format!(
             "{} accepted cuts stored in the project",
             cuts.len()
+        ));
+    }
+    // The edge dragged in the app and the cut rejected there are in the file
+    // as the user's own: pinned and manual, and rejected.
+    let adjusted = operations
+        .iter()
+        .filter(|operation| operation.pinned && operation.origin == Origin::Manual)
+        .count();
+    let rejected = operations
+        .iter()
+        .filter(|operation| operation.state == OpState::Rejected)
+        .count();
+    if adjusted != 1 || rejected != 1 {
+        problems.push(format!(
+            "{adjusted} adjusted and {rejected} rejected operations stored, expected 1 of each"
         ));
     }
     let source_duration = Micros(44_340_958);
@@ -542,7 +882,8 @@ fn app_flow(ae: &Path, root: &Path, data: &Path, fixtures: &Path, work: &Path) -
 
     Ok(Metric {
         id: "S2-app-fluxo".into(),
-        description: "steps of analyse, cut, undo, redo, export and reopen done by the built app"
+        description: "steps of analyse, cut, review, preview, export and reopen done by the \
+                      built app"
             .into(),
         value: done as f64,
         unit: format!("of {}", FLOW_STEPS.len()),
@@ -550,7 +891,8 @@ fn app_flow(ae: &Path, root: &Path, data: &Path, fixtures: &Path, work: &Path) -
         pass: done == FLOW_STEPS.len() && problems.is_empty(),
         note: Some(if problems.is_empty() {
             format!(
-                "{}; from the outside: {} accepted cuts in the project, export of {:.3} s",
+                "{}; from the outside: {} accepted cuts, 1 adjusted and 1 rejected in the \
+                 project, export of {:.3} s",
                 own.iter()
                     .map(|step| format!("{}: {}", step.name, step.detail))
                     .collect::<Vec<_>>()
@@ -573,6 +915,7 @@ struct TimelineReport {
     worst_ms: f64,
     slow_frames: u32,
     picture_changed: bool,
+    canvas_width: u32,
 }
 
 /// S2-A7, second half: frames per second of the timeline while it is zoomed
@@ -606,9 +949,10 @@ fn timeline_fps(root: &Path, work: &Path) -> Result<Metric> {
         target: ">= 55 (60 Hz display)".into(),
         pass: status.success() && report.fps >= 55.0 && report.picture_changed,
         note: Some(format!(
-            "{} frames; 95% within {:.1} ms, worst {:.1} ms, {} over 25 ms; 3000 cuts; zoom \
-             and scroll on every frame; Edge with simulated IPC",
-            report.frames, report.p95_ms, report.worst_ms, report.slow_frames
+            "{} frames; 95% within {:.1} ms, worst {:.1} ms, {} over 25 ms; 3000 cuts, 240 \
+             thumbnails, canvas of {} device pixels (window of 1920x1080 at 150%); zoom and \
+             scroll on every frame; Edge with simulated IPC",
+            report.frames, report.p95_ms, report.worst_ms, report.slow_frames, report.canvas_width
         )),
     })
 }
@@ -628,12 +972,13 @@ pub fn measure(root: &Path) -> Result<Vec<Metric>> {
     // one cache: the first run analyses, the others must find everything.
     let project = work.join("aceite.autoedit");
     let cache = work.join("cache");
+    let source = fixtures.join("fala-base.mp4");
     run_ae(
         &ae,
         &[
             OsString::from("import"),
             project.clone().into(),
-            fixtures.join("fala-base.mp4").into(),
+            source.clone().into(),
         ],
     )?;
     let mut runs = Vec::new();
@@ -644,9 +989,13 @@ pub fn measure(root: &Path) -> Result<Vec<Metric>> {
     }
 
     let mut metrics = cut_metrics(&runs);
-    metrics.push(cache_metric(&runs));
     let dynamic = runs.last().context("no intensity was run")?;
-    metrics.extend(export_metrics(dynamic)?);
+    metrics.push(detection_metric(&known, &dynamic.processed.speech));
+    metrics.push(noisy_metric(&ae, &fixtures, &work, &cache, &known)?);
+    metrics.push(cache_metric(&runs));
+    metrics.push(version_metric(&ae, &project, &cache, &source)?);
+    metrics.push(export_length_metric(dynamic)?);
+    metrics.push(joins_metric(&fixtures, &work, &known)?);
     metrics.push(analysis_time(&ae, root, &work)?);
 
     crate::sprint00::build_app(root)?;
@@ -666,12 +1015,17 @@ pub fn measure(root: &Path) -> Result<Vec<Metric>> {
 mod tests {
     use super::*;
 
+    fn ms(start: i64, end: i64) -> SourceRange {
+        SourceRange::new(Micros::from_millis(start), Micros::from_millis(end))
+    }
+
     #[test]
     fn a_click_near_a_join_is_found_and_one_far_away_is_not() {
         let mut samples = vec![0i16; 48_000];
-        // A full-scale jump 10 ms after the join at half a second.
+        // A jump of most of the scale 10 ms after the join at half a second.
         samples[24_480] = 20_000;
         assert!(worst_step_near(&samples, &[24_000], 2400) > 0.5);
+        assert_eq!(worst_step_near(&samples, &[24_000], JOIN_REACH), 0.0);
         assert_eq!(worst_step_near(&samples, &[10_000], 2400), 0.0);
         assert_eq!(worst_step_near(&samples, &[], 2400), 0.0);
         // Joins at the very ends do not read outside the samples.
@@ -682,5 +1036,67 @@ mod tests {
     fn steps_of_this_sprint_are_told_from_the_others() {
         assert!(FLOW_STEPS.contains(&"suggest cuts"));
         assert!(!FLOW_STEPS.contains(&"create project"));
+    }
+
+    /// Words at 1-2 s and 2.3-3 s and 3.05-4 s in a file of 5 s.
+    fn sample() -> Known {
+        let words = vec![ms(1000, 2000), ms(2300, 3000), ms(3050, 4000)];
+        let silences = vec![ms(0, 1000), ms(2000, 2300), ms(4000, 5000)];
+        let duration = Micros::from_millis(5000);
+        Known {
+            speech: outside(&silences, duration),
+            silences,
+            breaths: Vec::new(),
+            words,
+            duration,
+        }
+    }
+
+    #[test]
+    fn what_is_outside_some_ranges_is_the_rest_of_the_file() {
+        let duration = Micros::from_millis(5000);
+        assert_eq!(
+            outside(&[ms(1000, 2000), ms(1500, 3000)], duration),
+            [ms(0, 1000), ms(3000, 5000)]
+        );
+        assert_eq!(outside(&[], duration), [ms(0, 5000)]);
+        assert!(outside(&[ms(0, 5000)], duration).is_empty());
+    }
+
+    #[test]
+    fn a_detector_that_matches_the_answer_key_scores_full() {
+        let known = sample();
+        // Off by 20 ms at one edge; the 50 ms pause between the last two
+        // words is too short to be expected.
+        let found = detection(&known, &[ms(1020, 2000), ms(2300, 4000)]);
+        assert_eq!((found.pauses, found.edges, found.edges_within), (3, 4, 4));
+        assert_eq!(found.worst_edge_ms, 20);
+        // The silence found runs 20 ms into the first word.
+        assert_eq!(found.invasion_ms, 20);
+        assert_eq!(found.ratio(), 1.0);
+    }
+
+    #[test]
+    fn missed_pauses_and_eaten_words_lower_the_score() {
+        let known = sample();
+        // The pause at 2-2.3 s is missed, and the first word is taken for
+        // silence up to 1.4 s.
+        let found = detection(&known, &[ms(1400, 4000)]);
+        assert_eq!((found.edges, found.edges_within), (4, 1));
+        assert_eq!(found.invasion_ms, 400);
+        assert!(found.ratio() < 0.95);
+        // Nothing detected as speech at all.
+        let nothing = detection(&known, &[]);
+        assert_eq!(nothing.edges_within, 0);
+        assert_eq!(nothing.invasion_ms, 1000);
+    }
+
+    #[test]
+    fn edges_at_the_ends_of_the_file_do_not_count() {
+        let duration = Micros::from_millis(5000);
+        assert_eq!(
+            inner_edges(&[ms(0, 1000), ms(4000, 5000)], duration),
+            [Micros::from_millis(1000), Micros::from_millis(4000)]
+        );
     }
 }
