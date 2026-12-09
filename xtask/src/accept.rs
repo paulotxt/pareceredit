@@ -70,8 +70,11 @@ fn hash_tree(dir: &Path) -> Result<BTreeMap<String, String>> {
     Ok(hashes)
 }
 
-fn measure(sprint: u32, _root: &Path) -> Result<Vec<Metric>> {
-    bail!("sprint {sprint} has no acceptance measurements registered")
+fn measure(sprint: u32, root: &Path) -> Result<Vec<Metric>> {
+    match sprint {
+        0 => crate::sprint00::measure(root),
+        _ => bail!("sprint {sprint} has no acceptance measurements registered"),
+    }
 }
 
 pub fn run(args: &[String]) -> Result<()> {

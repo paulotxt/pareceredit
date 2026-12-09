@@ -44,6 +44,12 @@ version = "0.1.0"
 [[package]]
 name = "ae-media"
 version = "0.1.0"
+dependencies = [
+ "ae-core",
+ "ae-tasks",
+ "thiserror 2.0.21",
+ "windows-sys 0.101.0",
+]
 
 [[package]]
 name = "ae-store"
@@ -4511,6 +4517,8 @@ dependencies = [
 name = "xtask"
 version = "0.1.0"
 dependencies = [
+ "ae-media",
+ "ae-tasks",
  "anyhow",
  "blake3",
  "serde",

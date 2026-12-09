@@ -5,7 +5,7 @@
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
 - **Sprint atual:** 0
-- **Tarefa atual:** T05
+- **Tarefa atual:** T07
 - **Última verificação completa:** —
 
 ## Sprints
@@ -35,7 +35,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 - [x] T02 (1625e47) — `xtask`: `doctor` (grava `docs/ambiente.md`), `verify [--quick]`, esqueleto de `accept` e `fixtures`
 - [x] T03 (05571b7) — App Tauri 2 + React/Vite/TS/Tailwind/shadcn/Zustand/i18n, layout base, `tauri-specta` e teste de bindings
 - [x] T04 (2d9d5e0) — ESLint, Prettier, Vitest, Playwright e CI no GitHub Actions
-- [ ] T05 — Gerador de fixtures sintéticas com gabarito (TTS pt-BR, silêncios, variantes)
+- [x] T05 (f045607) — Gerador de fixtures sintéticas com gabarito (TTS pt-BR, silêncios, variantes)
 - [x] T06 (2d9d5e0) — ADRs 0001 (stack), 0002 (tempo), 0003 (crates) e tipos `Micros`/`Rational` com proptest
 - [ ] T07 — P4: FFmpeg externo (progresso, cancelamento, Job Object, classificação do stderr) + ADR 0007
 - [ ] T08 — P5: exportação com 300 cortes (grafo em arquivo, fades, duração) + ADR 0008

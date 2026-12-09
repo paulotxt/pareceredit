@@ -1,0 +1,141 @@
+//! Runs the real `ffmpeg` from PATH. Uses only lavfi sources, so it needs no
+//! fixture files.
+
+// The clippy.toml exemption only covers `#[test]` functions, not their helpers.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use ae_core::time::Micros;
+use ae_media::{FfmpegErrorKind, MediaError, RunningFfmpeg};
+use ae_tasks::CancelToken;
+
+fn ffmpeg() -> &'static Path {
+    Path::new("ffmpeg")
+}
+
+fn scratch(name: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("ffmpeg_process");
+    std::fs::create_dir_all(&dir).unwrap();
+    dir.join(name)
+}
+
+#[test]
+fn reports_progress_until_the_end() {
+    let args = [
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=size=320x240:rate=30",
+        "-t",
+        "3",
+        "-f",
+        "null",
+        "-",
+    ];
+    let mut reports = Vec::new();
+    RunningFfmpeg::spawn(ffmpeg(), args)
+        .unwrap()
+        .wait(&CancelToken::new(), |progress| reports.push(progress))
+        .unwrap();
+
+    let last = reports.last().expect("at least one progress report");
+    assert_eq!(last.frame, 90);
+    assert!(
+        last.out_time >= Micros(2_900_000) && last.out_time <= Micros(3_000_000),
+        "{last:?}"
+    );
+    assert!(reports
+        .windows(2)
+        .all(|pair| pair[0].out_time <= pair[1].out_time));
+}
+
+#[test]
+fn cancel_stops_ffmpeg_within_a_second() {
+    let output = scratch("cancelled.mp4");
+    let args = [
+        "-y",
+        "-re",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=size=320x240:rate=30",
+        "-t",
+        "600",
+        "-c:v",
+        "mpeg4",
+    ];
+    let mut args: Vec<&std::ffi::OsStr> = args.iter().map(std::ffi::OsStr::new).collect();
+    args.push(output.as_os_str());
+
+    let cancel = CancelToken::new();
+    let mut cancelled_at = None;
+    let result = RunningFfmpeg::spawn(ffmpeg(), args)
+        .unwrap()
+        .wait(&cancel, |_| {
+            if cancelled_at.is_none() {
+                cancel.cancel();
+                cancelled_at = Some(Instant::now());
+            }
+        });
+
+    assert!(matches!(result, Err(MediaError::Cancelled)), "{result:?}");
+    let elapsed = cancelled_at
+        .expect("ffmpeg reported progress before the cancel")
+        .elapsed();
+    assert!(elapsed < Duration::from_secs(1), "cancel took {elapsed:?}");
+    // The process is gone, so nothing holds the partial file open any more.
+    std::fs::remove_file(&output).unwrap();
+}
+
+#[test]
+fn missing_input_is_classified() {
+    let missing = scratch("ação e vídeos não existe.mp4");
+    let args = [
+        "-i".as_ref(),
+        missing.as_os_str(),
+        "-f".as_ref(),
+        "null".as_ref(),
+        "-".as_ref(),
+    ];
+    let result = RunningFfmpeg::spawn(ffmpeg(), args)
+        .unwrap()
+        .wait(&CancelToken::new(), |_| {});
+    match result {
+        Err(MediaError::Ffmpeg { kind, .. }) => assert_eq!(kind, FfmpegErrorKind::InputNotFound),
+        other => panic!("unexpected result: {other:?}"),
+    }
+}
+
+#[test]
+fn unknown_encoder_is_classified() {
+    let args = [
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=size=320x240:rate=30",
+        "-t",
+        "1",
+        "-c:v",
+        "encoder_that_does_not_exist",
+        "-f",
+        "null",
+        "-",
+    ];
+    let result = RunningFfmpeg::spawn(ffmpeg(), args)
+        .unwrap()
+        .wait(&CancelToken::new(), |_| {});
+    match result {
+        Err(MediaError::Ffmpeg { kind, .. }) => {
+            assert_eq!(kind, FfmpegErrorKind::EncoderUnavailable)
+        }
+        other => panic!("unexpected result: {other:?}"),
+    }
+}
+
+#[test]
+fn missing_program_is_a_spawn_error() {
+    let result = RunningFfmpeg::spawn(Path::new("ffmpeg-that-is-not-installed"), ["-version"]);
+    assert!(matches!(result, Err(MediaError::Spawn { .. })));
+}

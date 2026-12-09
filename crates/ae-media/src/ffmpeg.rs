@@ -1,0 +1,235 @@
+//! Runs FFmpeg as an external process (docs/adr/0007-ffmpeg-externo.md).
+
+use std::collections::VecDeque;
+use std::ffi::OsStr;
+use std::io::{BufRead, BufReader, Read};
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
+
+use ae_core::time::Micros;
+use ae_tasks::CancelToken;
+
+use crate::error::{classify_stderr, MediaError};
+use crate::platform;
+
+/// How often a blocked wait checks the cancel token.
+const CANCEL_POLL: Duration = Duration::from_millis(50);
+/// Stderr lines kept for error reports.
+const STDERR_TAIL_LINES: usize = 40;
+
+/// One progress report from FFmpeg.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Progress {
+    /// Position in the output file.
+    pub out_time: Micros,
+    /// Video frames written so far (zero for audio-only outputs).
+    pub frame: u64,
+}
+
+/// Accumulates the `key=value` lines FFmpeg writes with `-progress`; a block
+/// ends with a `progress=continue|end` line.
+#[derive(Default)]
+struct ProgressParser {
+    out_time: Option<i64>,
+    frame: u64,
+}
+
+impl ProgressParser {
+    fn push_line(&mut self, line: &str) -> Option<Progress> {
+        let (key, value) = line.trim().split_once('=')?;
+        match key {
+            // `N/A` before the first frame simply fails to parse and is skipped.
+            "out_time_us" => self.out_time = value.parse().ok().or(self.out_time),
+            "frame" => self.frame = value.parse().unwrap_or(self.frame),
+            "progress" => {
+                return self.out_time.map(|out_time| Progress {
+                    out_time: Micros(out_time),
+                    frame: self.frame,
+                });
+            }
+            _ => {}
+        }
+        None
+    }
+}
+
+/// An FFmpeg process that has been started and not yet waited for.
+pub struct RunningFfmpeg {
+    child: Child,
+    progress: mpsc::Receiver<Progress>,
+    stderr: JoinHandle<String>,
+}
+
+impl RunningFfmpeg {
+    /// Starts `program` with `args`, adding the flags that make FFmpeg
+    /// non-interactive and make it report progress on stdout.
+    ///
+    /// The child is tied to this process: if this process dies in any way,
+    /// the operating system kills the child too.
+    pub fn spawn<I, S>(program: &Path, args: I) -> Result<Self, MediaError>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
+        let mut command = Command::new(program);
+        command
+            .args(["-hide_banner", "-nostdin", "-nostats", "-loglevel", "error"])
+            .args(["-progress", "pipe:1"])
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        hide_console_window(&mut command);
+
+        let mut child = command.spawn().map_err(|source| MediaError::Spawn {
+            program: program.display().to_string(),
+            source,
+        })?;
+        if let Err(error) = platform::kill_with_parent(&child) {
+            // An unsupervised child could outlive the app: do not let it run.
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(MediaError::Job(error));
+        }
+
+        let (stdout, stderr) = match (child.stdout.take(), child.stderr.take()) {
+            (Some(stdout), Some(stderr)) => (stdout, stderr),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(MediaError::Io(std::io::Error::other(
+                    "ffmpeg pipes are missing",
+                )));
+            }
+        };
+
+        let (sender, progress) = mpsc::channel();
+        thread::spawn(move || {
+            let mut parser = ProgressParser::default();
+            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                if let Some(report) = parser.push_line(&line) {
+                    if sender.send(report).is_err() {
+                        break;
+                    }
+                }
+            }
+        });
+        let stderr = thread::spawn(move || read_tail(stderr));
+
+        Ok(Self {
+            child,
+            progress,
+            stderr,
+        })
+    }
+
+    /// Operating-system id of the FFmpeg process.
+    pub fn id(&self) -> u32 {
+        self.child.id()
+    }
+
+    /// Waits for FFmpeg to finish, calling `on_progress` for each report.
+    ///
+    /// Returns [`MediaError::Cancelled`] as soon as `cancel` is set: the
+    /// process is killed and reaped before this returns, so its output file
+    /// is no longer being written.
+    pub fn wait(
+        mut self,
+        cancel: &CancelToken,
+        mut on_progress: impl FnMut(Progress),
+    ) -> Result<(), MediaError> {
+        loop {
+            if cancel.is_cancelled() {
+                let _ = self.child.kill();
+                let _ = self.child.wait();
+                return Err(MediaError::Cancelled);
+            }
+            match self.progress.recv_timeout(CANCEL_POLL) {
+                Ok(report) => on_progress(report),
+                Err(RecvTimeoutError::Timeout) => {}
+                // Stdout closed: FFmpeg is exiting.
+                Err(RecvTimeoutError::Disconnected) => break,
+            }
+        }
+
+        let status = self.child.wait()?;
+        let stderr_tail = self.stderr.join().unwrap_or_default();
+        if status.success() {
+            Ok(())
+        } else {
+            Err(MediaError::Ffmpeg {
+                kind: classify_stderr(&stderr_tail),
+                code: status.code(),
+                stderr_tail,
+            })
+        }
+    }
+}
+
+/// Reads a stream to the end, keeping only its last lines. Reading everything
+/// matters: a full stderr pipe would block FFmpeg.
+fn read_tail(stream: impl Read) -> String {
+    let mut tail: VecDeque<String> = VecDeque::with_capacity(STDERR_TAIL_LINES);
+    let mut reader = BufReader::new(stream);
+    let mut buffer = Vec::new();
+    // Bytes, not `lines()`: FFmpeg may print paths that are not valid UTF-8.
+    while reader
+        .read_until(b'\n', &mut buffer)
+        .is_ok_and(|read| read > 0)
+    {
+        if tail.len() == STDERR_TAIL_LINES {
+            tail.pop_front();
+        }
+        tail.push_back(String::from_utf8_lossy(&buffer).trim_end().to_owned());
+        buffer.clear();
+    }
+    Vec::from(tail).join("\n")
+}
+
+#[cfg(windows)]
+fn hide_console_window(command: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    command.creation_flags(CREATE_NO_WINDOW);
+}
+
+#[cfg(not(windows))]
+fn hide_console_window(_command: &mut Command) {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parser_reports_once_per_block() {
+        let mut parser = ProgressParser::default();
+        assert_eq!(parser.push_line("frame=12"), None);
+        assert_eq!(parser.push_line("out_time_us=400000"), None);
+        assert_eq!(parser.push_line("out_time=00:00:00.400000"), None);
+        assert_eq!(
+            parser.push_line("progress=continue"),
+            Some(Progress {
+                out_time: Micros(400_000),
+                frame: 12
+            })
+        );
+    }
+
+    #[test]
+    fn parser_ignores_blocks_without_a_time() {
+        let mut parser = ProgressParser::default();
+        assert_eq!(parser.push_line("out_time_us=N/A"), None);
+        assert_eq!(parser.push_line("progress=continue"), None);
+    }
+
+    #[test]
+    fn read_tail_keeps_the_last_lines() {
+        let text: String = (0..100).map(|i| format!("line {i}\n")).collect();
+        let tail = read_tail(text.as_bytes());
+        assert_eq!(tail.lines().count(), STDERR_TAIL_LINES);
+        assert!(tail.ends_with("line 99"));
+    }
+}

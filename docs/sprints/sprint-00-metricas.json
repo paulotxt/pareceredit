@@ -1,0 +1,22 @@
+{
+  "sprint": 0,
+  "fixtures_unchanged": true,
+  "metrics": [
+    {
+      "id": "S0-A7a",
+      "description": "worst cancel latency over 5 runs",
+      "value": 0.0037085,
+      "unit": "s",
+      "target": "<= 1",
+      "pass": true
+    },
+    {
+      "id": "S0-A7b",
+      "description": "ffmpeg died with its killed parent",
+      "value": 20.0,
+      "unit": "of 20",
+      "target": "= 20",
+      "pass": true
+    }
+  ]
+}

@@ -3,6 +3,7 @@
 mod accept;
 mod doctor;
 mod fixtures;
+mod sprint00;
 mod util;
 mod verify;
 
@@ -23,6 +24,8 @@ fn main() -> ExitCode {
         Some("doctor") => doctor::run(),
         Some("verify") => verify::run(args.iter().any(|a| a == "--quick")),
         Some("accept") => accept::run(&args[1..]),
+        // Internal: used by `accept` to test that ffmpeg dies with its parent.
+        Some("__ffmpeg-host") => sprint00::ffmpeg_host(),
         Some("fixtures") => fixtures::run(args.iter().any(|a| a == "--force")),
         _ => {
             eprintln!("{USAGE}");
