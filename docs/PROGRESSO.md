@@ -5,7 +5,7 @@
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
 - **Sprint atual:** 2
-- **Tarefa atual:** quebrar a Sprint 2 em tarefas
+- **Tarefa atual:** S2-T01
 - **Última verificação completa:** 2026-12-09, `verify`, `accept --sprint 0` e `accept --sprint 1` com exit code 0 (commit b0540c0; `verify` e `accept --sprint 1` repetidos pelo auditor)
 
 ## Sprints
@@ -16,7 +16,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 |---|---|---|---|---|---|---|---|
 | 0 | Fundação e provas técnicas | CONCLUÍDA | 2026-12-09 | 2026-12-09 | APROVADA (2ª auditoria) | [sprint-00.md](sprints/sprint-00.md) | sprint-00 |
 | 1 | Esqueleto ponta a ponta | CONCLUÍDA | 2026-12-09 | 2026-12-09 | APROVADA (3ª auditoria) | [sprint-01.md](sprints/sprint-01.md) | sprint-01 |
-| 2 | Análise, cortes e timeline básica | PENDENTE | | | | | |
+| 2 | Análise, cortes e timeline básica | EM ANDAMENTO | 2026-12-09 | | | | |
 | 3 | Transcrição e edição pelo texto | PENDENTE | | | | | |
 | 4 | Legendas | PENDENTE | | | | | |
 | 5 | Áudio essencial, receitas e lote | PENDENTE | | | | | |
@@ -31,24 +31,28 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 (O agente lista aqui as tarefas da sprint em andamento: `- [ ]` pendente, `- [x]` feita com o hash do commit.)
 
-Sprint 1 (as tarefas da Sprint 0 estão em `docs/sprints/sprint-00.md`):
+Sprint 2 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- [x] S1-T01 (9e62f94) — `ae-core`: `MediaInfo`, `MediaFlags`; `ae-media`: ffprobe e classificação (VFR, HDR, rotação, faixas de áudio, OneDrive)
-- [x] S1-T02 (a742fd5) — `ae-store`: projeto SQLite (WAL, migrações, backups rotativos), `fast_hash`, mídias do projeto
-- [x] S1-T03 (faf73fb) — `ae-tasks`: fila com prioridade, classes de recurso, cancelamento, progresso e eventos
-- [x] S1-T04 (26fb51f) — `ae-media`: proxy (CFR, GOP 0,5 s, tone mapping de HDR, encoder de hardware com fallback), escrita atômica
-- [x] S1-T05 (79c4aac) — `ae-media`: miniaturas em sprite
-- [x] S1-T06 (41cfaf0) — `ae-export`: exportação sem edição com validação (streams, duração, 5 pontos)
-- [x] S1-T07 (55b2b0f) — logs em arquivo e "Exportar diagnóstico"
-- [x] S1-T08 (55b2b0f) — shell Tauri: comandos e eventos de projeto, importação, tarefas, proxy, exportação
-- [x] S1-T09 (25d4529) — interface: layout completo, tela inicial, projetos, importação (arrastar, arquivo, pasta), player, painel de informações, tarefas, exportar
-- [x] S1-T10 (7ffbae4) — `ae-cli` e `accept --sprint 1` (S1-A1 a S1-A6), testes de travamento
-- [x] S1-T11 (95b0d2e) — pendências da auditoria da Sprint 0 (vigiar todo o `%LOCALAPPDATA%`; erro claro sem `LOCALAPPDATA`; barra superior na sonda de layout)
-- [x] S1-T12 (merge em `main`, tag `sprint-01`) — relatório, auditoria, merge e tag
+- [ ] S2-T01 — melhorias da 3ª auditoria da Sprint 1: métrica de dados exige `webview/EBWebView` na pasta isolada e compara o topo das pastas reais; sonda confere a fila pelo `tasksSnapshot`; teste unitário do proxy vindo do cache
+- [ ] S2-T02 — `ae-core`: `Operation`, `OpKind`, `Origin`, `OpState`, `SourceRange`, `Anchor`; `TimeMap` (monotonicidade, ida e volta, duração) com proptest
+- [ ] S2-T03 — `ae-store`: migração com `operation`, `analysis_record` e `command`; comandos com inverso em transação; desfazer e refazer persistidos (S2-A4)
+- [ ] S2-T04 — `ae-analysis`: áudio decodificado uma vez; waveform em pirâmide (binário) e loudness (`ebur128`)
+- [ ] S2-T05 — `ae-analysis`: VAD (Silero; ADR com o que foi tentado se não rodar em Rust puro) com parâmetros próprios para cortes
+- [ ] S2-T06 — `ae-analysis`: cenas (`scdet`) e respirações
+- [ ] S2-T07 — análises como tarefas com cache por conteúdo e `AnalysisRecord`; retomada ao reabrir; `algo_version` invalida só a própria análise (S2-A5)
+- [ ] S2-T08 — `ae-cuts`: três intensidades e personalizado, margens, pausa mantida, respiração; reprocessar preserva fixados e lembra rejeitados (S2-A1, S2-A2, S2-A3)
+- [ ] S2-T09 — `ae-export`: exportação com cortes a partir do `TimeMap`, fades nas emendas e atenuação de respiração; validação da duração (S2-A6)
+- [ ] S2-T10 — shell: comandos de análise, cortes, aceitar/rejeitar/ajustar, desfazer/refazer; waveform por trecho em binário
+- [ ] S2-T11 — interface: timeline em Canvas (vídeo, waveform, cortes, playhead, zoom, arraste de bordas), prévia com pulos, botão [CORTES] com estados, painel de intensidade, desfazer/refazer
+- [ ] S2-T12 — CLI: `ae process --cuts <intensidade>`
+- [ ] S2-T13 — `accept --sprint 2` (S2-A1, A2, A5, A6, A7) e pendências da Sprint 1 (duração de vídeo em MKV/WebM, pastas temporárias dos testes, `ae import` com pastas)
+- [ ] S2-T14 — relatório, auditoria, merge e tag
+
 ## Diário
 
 (Entradas curtas, a mais recente primeiro: data, sprint, o que foi feito, próximo passo.)
 
+- 2026-12-09 — Sprint 2 iniciada: branch `sprint/02-analise-cortes-timeline`, 14 tarefas listadas. Próximo passo: S2-T01.
 - 2026-12-09 — Sprint 1 CONCLUÍDA: terceira auditoria APROVADA, sem ressalvas; merge em `main` e tag `sprint-01`. Melhorias não bloqueantes do auditor a tratar na Sprint 2: métrica de dados não vê gravações feitas fora das variáveis de ambiente; passo "segundo projeto" da sonda confere a fila cedo demais; falta teste unitário do proxy vindo do cache. Outras pendências em `docs/sprints/sprint-01.md`. Próximo passo: Sprint 2.
 - 2026-12-09 — Sprint 1: segunda auditoria REPROVADA (accept com exit 1 na máquina do auditor: proxy vindo do cache não era gravado no projeto; sondas rodavam sobre os dados reais do usuário). Corrigido: `ensure_derived` grava a referência do proxy do cache; sondas com dados isolados em `target/accept`; passo "segundo projeto" na sonda; checagens de fora mais fortes; versão do Windows no diagnóstico; fechamento do log. `accept --sprint 1` passou duas vezes seguidas; `verify` completo e `accept --sprint 0` com exit 0. Próximo passo: terceira auditoria.
 - 2026-12-09 — Sprint 1: primeira auditoria REPROVADA (fluxo do app real nunca executado; dois rótulos de diálogo fora do i18n; sete ajustes menores). Corrigido: sonda de fluxo no app real (`S1-app-fluxo` 8 de 8), i18n dos diálogos, `ae list`, validação da duração do vídeo, controle no teste de long tasks, aviso nativo de falha ao iniciar, `S1-INV-dados`, ADR 0010 itens 9 a 12. Próximo passo: segunda auditoria.
