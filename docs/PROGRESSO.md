@@ -5,7 +5,7 @@
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
 - **Sprint atual:** 2
-- **Tarefa atual:** S2-T01
+- **Tarefa atual:** S2-T02
 - **Última verificação completa:** 2026-12-09, `verify`, `accept --sprint 0` e `accept --sprint 1` com exit code 0 (commit b0540c0; `verify` e `accept --sprint 1` repetidos pelo auditor)
 
 ## Sprints
@@ -33,7 +33,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 Sprint 2 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- [ ] S2-T01 — melhorias da 3ª auditoria da Sprint 1: métrica de dados exige `webview/EBWebView` na pasta isolada e compara o topo das pastas reais; sonda confere a fila pelo `tasksSnapshot`; teste unitário do proxy vindo do cache
+- [x] S2-T01 (338cd06) — melhorias da 3ª auditoria da Sprint 1: métrica de dados exige `webview/EBWebView` na pasta isolada e compara o topo das pastas reais; sonda confere a fila pelo `tasksSnapshot`; teste unitário do proxy vindo do cache
 - [ ] S2-T02 — `ae-core`: `Operation`, `OpKind`, `Origin`, `OpState`, `SourceRange`, `Anchor`; `TimeMap` (monotonicidade, ida e volta, duração) com proptest
 - [ ] S2-T03 — `ae-store`: migração com `operation`, `analysis_record` e `command`; comandos com inverso em transação; desfazer e refazer persistidos (S2-A4)
 - [ ] S2-T04 — `ae-analysis`: áudio decodificado uma vez; waveform em pirâmide (binário) e loudness (`ebur128`)
