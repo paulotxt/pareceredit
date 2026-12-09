@@ -110,6 +110,7 @@ pub fn export_unedited(
         height: plan.height,
         frame_rate: plan.frame_rate,
         duration: request.info.duration,
+        video_duration: request.info.video.as_ref().and_then(|video| video.duration),
         has_audio,
     };
     let encoder = write_atomically(request.output, |part| -> Result<H264Encoder, ExportError> {

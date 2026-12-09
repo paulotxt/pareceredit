@@ -39,6 +39,8 @@ struct RawStream {
     color_primaries: Option<String>,
     sample_rate: Option<String>,
     channels: Option<u16>,
+    /// Seconds; absent in containers that do not record it per stream (Matroska).
+    duration: Option<String>,
     #[serde(default)]
     disposition: RawDisposition,
     #[serde(default)]
@@ -126,6 +128,7 @@ fn video_stream(raw: &RawStream) -> Option<VideoStream> {
                 .as_deref()
                 .is_some_and(|kind| kind.starts_with("DOVI"))
         }),
+        duration: raw.duration.as_deref().and_then(parse_seconds),
     })
 }
 

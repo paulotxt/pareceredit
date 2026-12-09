@@ -213,6 +213,7 @@ fn validation_rejects_wrong_files() {
         height: 240,
         frame_rate: Rational::new(25, 1).unwrap(),
         duration: Micros(2_000_000),
+        video_duration: Some(Micros(2_000_000)),
         has_audio: true,
     };
     let check =
@@ -261,6 +262,12 @@ fn validation_rejects_wrong_files() {
         ..expected
     })
     .contains("duration"));
+    // The whole file has the right length, the picture alone does not.
+    assert!(wrong(ExpectedOutput {
+        video_duration: Some(Micros(1_500_000)),
+        ..expected
+    })
+    .contains("video duration"));
     assert!(wrong(ExpectedOutput {
         has_audio: false,
         ..expected

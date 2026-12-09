@@ -22,6 +22,7 @@ usage: ae <command>
 commands:
   probe <file>...             streams and flags of each media file
   import <project> <file>...  add media files to a project, creating it if needed
+  list <project>              media files stored in a project
   proxy <input> <output>      generate the editing proxy of a media file
   export <input> <output>     export a media file without edits and validate the result
   encoders                    H.264 encoders that work on this machine, best first
@@ -109,6 +110,18 @@ fn import_command(args: &[String]) -> Result<()> {
     Ok(())
 }
 
+fn list_command(args: &[String]) -> Result<()> {
+    let [project] = args else {
+        bail!("usage: ae list <project>");
+    };
+    let store = ProjectStore::open(Path::new(project))
+        .with_context(|| format!("cannot open the project `{project}`"))?;
+    for asset in store.assets()? {
+        println!("{}", serde_json::to_string(&asset)?);
+    }
+    Ok(())
+}
+
 fn proxy_command(args: &[String]) -> Result<()> {
     let [input, output] = args else {
         bail!("usage: ae proxy <input> <output>");
@@ -180,6 +193,7 @@ fn run(args: &[String]) -> Result<()> {
     match command.as_str() {
         "probe" => probe_command(rest),
         "import" => import_command(rest),
+        "list" => list_command(rest),
         "proxy" => proxy_command(rest),
         "export" => export_command(rest),
         "encoders" => {

@@ -5,7 +5,7 @@
     {
       "id": "S0-A7a",
       "description": "worst cancel latency over 5 runs",
-      "value": 0.0036202,
+      "value": 0.0031231,
       "unit": "s",
       "target": "<= 1",
       "pass": true
@@ -63,8 +63,8 @@
     },
     {
       "id": "S0-P3-speed",
-      "description": "transcription speed (44.3 s of audio in 25.4 s, 4 threads)",
-      "value": 1.7447302028333467,
+      "description": "transcription speed (44.3 s of audio in 21.3 s, 4 threads)",
+      "value": 2.0809099192109675,
       "unit": "x real time",
       "target": "informative",
       "pass": true
@@ -81,11 +81,11 @@
     {
       "id": "S0-A5b",
       "description": "wasm time per 1920x1080 frame, mean of 200",
-      "value": 1.3792550000000012,
+      "value": 0.8849300000000002,
       "unit": "ms",
       "target": "<= 8",
       "pass": true,
-      "note": "p95 1.74 ms; native 0.98 ms"
+      "note": "p95 0.98 ms; native 0.99 ms"
     },
     {
       "id": "S0-P2-overlay",
@@ -94,7 +94,7 @@
       "unit": "ratio",
       "target": ">= 0.95",
       "pass": true,
-      "note": "150 frames written (expected 150); 157 fps including encode"
+      "note": "150 frames written (expected 150); 226 fps including encode"
     },
     {
       "id": "S0-A2",
@@ -112,7 +112,7 @@
       "unit": "entries",
       "target": "= 0",
       "pass": true,
-      "note": "73 files written under ParecerEdit during the two runs"
+      "note": "67 files written under ParecerEdit during the runs"
     },
     {
       "id": "S0-A4",
@@ -121,7 +121,7 @@
       "unit": "ratio",
       "target": ">= 0.95",
       "pass": true,
-      "note": "delay from -0.02 to 0.01 frames; 0 jumps resumed on the wrong frame; cuts of 3, 7, 11 and 15 frames"
+      "note": "delay from -0.01 to 0.01 frames; 0 jumps resumed on the wrong frame; cuts of 3, 7, 11 and 15 frames"
     }
   ]
 }

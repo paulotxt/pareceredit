@@ -249,6 +249,7 @@ mod tests {
                 color_primaries: None,
                 rotation,
                 dolby_vision: false,
+                duration: None,
             }),
             audio: vec![],
         }

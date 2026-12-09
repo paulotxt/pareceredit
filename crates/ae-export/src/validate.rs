@@ -19,7 +19,11 @@ pub struct ExpectedOutput {
     pub width: u32,
     pub height: u32,
     pub frame_rate: Rational,
+    /// Length of the whole file: that of its longest stream.
     pub duration: Micros,
+    /// Length of the picture alone, when the source records it. Without this
+    /// a video cut short would hide behind an audio track of the right length.
+    pub video_duration: Option<Micros>,
     pub has_audio: bool,
 }
 
@@ -32,6 +36,22 @@ fn frame_duration(rate: Rational) -> Micros {
     let micros = (i128::from(rate.den()) * 1_000_000 + i128::from(rate.num()) - 1)
         / i128::from(rate.num().max(1));
     Micros(i64::try_from(micros).unwrap_or(i64::MAX))
+}
+
+/// Fails unless `found` is within `tolerance` of `expected`.
+fn check_duration(
+    what: &str,
+    found: Micros,
+    expected: Micros,
+    tolerance: Micros,
+) -> Result<(), ExportError> {
+    if (found - expected).0.abs() > tolerance.0 {
+        return Err(invalid(format!(
+            "the {what} is {} us, expected {} us (tolerance {} us)",
+            found.0, expected.0, tolerance.0
+        )));
+    }
+    Ok(())
 }
 
 /// Decodes one frame at `at` and fails unless a frame really came out.
@@ -90,12 +110,13 @@ pub fn validate_export(
     }
 
     let tolerance = frame_duration(expected.frame_rate);
-    let difference = (info.duration - expected.duration).0.abs();
-    if difference > tolerance.0 {
-        return Err(invalid(format!(
-            "the duration is {} us, expected {} us (tolerance {} us)",
-            info.duration.0, expected.duration.0, tolerance.0
-        )));
+    check_duration("duration", info.duration, expected.duration, tolerance)?;
+    if let Some(expected_video) = expected.video_duration {
+        // MP4 always records the length of each stream.
+        let found = video
+            .duration
+            .ok_or_else(|| invalid("the video stream has no duration".into()))?;
+        check_duration("video duration", found, expected_video, tolerance)?;
     }
 
     for percent in DECODE_POINTS {
@@ -107,6 +128,18 @@ pub fn validate_export(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_duration_may_differ_by_one_frame_at_most() {
+        let frame = Micros(33_334);
+        let expected = Micros(10_000_000);
+        assert!(check_duration("duration", Micros(10_033_334), expected, frame).is_ok());
+        assert!(check_duration("duration", Micros(9_966_666), expected, frame).is_ok());
+        let error = check_duration("video duration", Micros(9_900_000), expected, frame)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("video duration is 9900000 us"), "{error}");
+    }
 
     #[test]
     fn one_frame_is_rounded_up() {

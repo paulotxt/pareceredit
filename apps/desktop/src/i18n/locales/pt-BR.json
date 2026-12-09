@@ -156,8 +156,15 @@
       "done": "Diagnóstico salvo em {{path}}"
     }
   },
+  "dialogs": {
+    "video": "Vídeos",
+    "text": "Arquivo de texto",
+    "diagnosticsFile": "pareceredit-diagnostico.txt",
+    "exportFile": "{{name}} - ParecerEdit.mp4"
+  },
   "errors": {
     "title": "Algo deu errado",
+    "startup": "O ParecerEdit não conseguiu iniciar.",
     "noProject": "Nenhum projeto está aberto.",
     "alreadyExists": "Já existe um arquivo com esse nome. Escolha outro nome.",
     "notAProject": "Esse arquivo não é um projeto do ParecerEdit.",

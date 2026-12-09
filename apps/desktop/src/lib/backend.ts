@@ -7,6 +7,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
 
 import { commands } from "@/bindings";
+import i18n from "@/i18n";
 import { fileStem } from "@/lib/format";
 import type { AppEvent, AssetView, CommandError, ErrorCode } from "@/lib/types";
 import { useAppStore } from "@/store/app";
@@ -121,7 +122,7 @@ export function pickFilesToImport(): Promise<void> {
   return guarded(async () => {
     const paths = await open({
       multiple: true,
-      filters: [{ name: "Video", extensions: MEDIA_EXTENSIONS }],
+      filters: [{ name: i18n.t("dialogs.video"), extensions: MEDIA_EXTENSIONS }],
     });
     if (paths !== null) await importPaths(paths);
   });
@@ -138,7 +139,7 @@ export function exportAsset(asset: AssetView): Promise<void> {
   return guarded(async () => {
     const path = await save({
       filters: [{ name: "MP4", extensions: ["mp4"] }],
-      defaultPath: `${fileStem(asset.originalPath)} - ParecerEdit.mp4`,
+      defaultPath: i18n.t("dialogs.exportFile", { name: fileStem(asset.originalPath) }),
     });
     if (path !== null) await commands.exportAsset(asset.id, path);
   });
@@ -154,8 +155,8 @@ export function cancelTask(id: number): Promise<void> {
 export async function exportDiagnostics(): Promise<string | null> {
   try {
     const path = await save({
-      filters: [{ name: "Text", extensions: ["txt"] }],
-      defaultPath: "pareceredit-diagnostico.txt",
+      filters: [{ name: i18n.t("dialogs.text"), extensions: ["txt"] }],
+      defaultPath: i18n.t("dialogs.diagnosticsFile"),
     });
     if (path === null) return null;
     await commands.exportDiagnostics(path);

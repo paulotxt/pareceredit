@@ -8,6 +8,12 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("failed to run ParecerEdit: {error}");
+            // A release build has no console: without this the app would just not open.
+            rfd::MessageDialog::new()
+                .set_level(rfd::MessageLevel::Error)
+                .set_title("ParecerEdit")
+                .set_description(pareceredit_desktop::startup_failure_message(error.as_ref()))
+                .show();
             ExitCode::FAILURE
         }
     }

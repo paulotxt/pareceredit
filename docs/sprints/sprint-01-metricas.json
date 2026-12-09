@@ -4,12 +4,12 @@
   "metrics": [
     {
       "id": "S1-A1",
-      "description": "fixtures imported and classified as in the answer key",
+      "description": "fixtures imported and stored in the project as in the answer key",
       "value": 8.0,
       "unit": "of 8",
       "target": "= 8",
       "pass": true,
-      "note": "vfr, hdr, rotation, audio tracks and coded size match the manifest"
+      "note": "vfr, hdr, rotation, audio tracks and coded size read back from the project file; 8 assets stored"
     },
     {
       "id": "S1-A2",
@@ -23,20 +23,20 @@
     {
       "id": "S1-A3-sondagem",
       "description": "slowest open and probe of one fixture, process start included",
-      "value": 0.1025293,
+      "value": 0.0793392,
       "unit": "s",
       "target": "< 2",
       "pass": true,
-      "note": "slowest: accented_path; 8 files"
+      "note": "slowest: base; 8 files"
     },
     {
       "id": "S1-A3-proxy",
       "description": "time to make the proxy of 10 min of 1080p30, as a fraction of its duration",
-      "value": 0.10654399783333333,
+      "value": 0.10180342966666667,
       "unit": "x",
       "target": "<= 0.5",
       "pass": true,
-      "note": "64 s with h264_qsv (hardware), encoder detection included; proxy of 153 MB; synthetic source (testsrc2)"
+      "note": "61 s with h264_qsv (hardware), encoder detection included; proxy of 153 MB; synthetic source (testsrc2)"
     },
     {
       "id": "S1-A4",
@@ -48,13 +48,31 @@
       "note": "streams, duration within 1 frame and 5 decoded points"
     },
     {
+      "id": "S1-app-fluxo",
+      "description": "steps of create, import, proxy, play, export and reopen done by the built app",
+      "value": 8.0,
+      "unit": "of 8",
+      "target": "= 8",
+      "pass": true,
+      "note": "create project: C:\\dev\\pareceredit\\target/accept/sprint01\\sonda ação\\projeto da sonda.autoedit; import: fala base.mp4, 1280x720, 44340 ms; proxy and thumbnails: http://stream.localhost/proxy-36b4329e443385cee06c4dab3936fd19101ee33c303b0af10332beaf520d1b71; sprite of 23 tiles; play through stream://: 1280x720, reached 0.52 s; refuse to export over the source: refused; export: 5280 ms; export diagnostics: C:\\dev\\pareceredit\\target/accept/sprint01\\sonda ação\\diagnóstico.txt; close and reopen: Sonda, 1 asset, proxy from the cache, listed as recent"
+    },
+    {
       "id": "S1-A5-ram",
       "description": "private working set of the idle app, WebView2 processes included",
-      "value": 125.91796875,
+      "value": 107.52734375,
       "unit": "MB",
       "target": "< 300",
       "pass": true,
       "note": "7 processes, 20 s after start, debug build, no project open"
+    },
+    {
+      "id": "S1-INV-dados",
+      "description": "entries the app created or wrote in %LOCALAPPDATA% outside ParecerEdit",
+      "value": 0.0,
+      "unit": "entries",
+      "target": "= 0",
+      "pass": true,
+      "note": "84 files written under ParecerEdit during the runs"
     },
     {
       "id": "S1-A5-longtasks",
@@ -63,7 +81,7 @@
       "unit": "ms",
       "target": "<= 50 (no long task)",
       "pass": true,
-      "note": "182 progress events in 8.6 s, 0 long tasks; 0 means none was reported; Edge with simulated IPC"
+      "note": "182 progress events in 8.7 s (21 per second), 0 long tasks; 0 means none was              reported; control: a 120 ms block was reported as 120 ms; Edge with simulated IPC"
     }
   ]
 }

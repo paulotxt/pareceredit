@@ -3,8 +3,10 @@
 //!
 //! A probe is active only when `PARECEREDIT_PROBE_REPORT` names the file that
 //! receives the result. With `PARECEREDIT_PROBE_MEDIA` also set, the app plays
-//! a cut list and reports every jump; without it, the app reports the base
-//! layout it rendered. In normal use `probe_request` returns `None` and the
+//! a cut list and reports every jump; with `PARECEREDIT_PROBE_FLOW`, the app
+//! takes a media file through the whole Sprint 1 flow, using the same commands
+//! as the interface; with neither, the app reports the base layout it
+//! rendered. In normal use `probe_request` returns `None` and the
 //! report commands do nothing.
 
 use std::path::PathBuf;
@@ -17,6 +19,8 @@ use crate::stream::{self, MediaRegistry};
 
 /// Media file to play in the preview probe.
 const MEDIA_VAR: &str = "PARECEREDIT_PROBE_MEDIA";
+/// Media file to import, play and export in the flow probe.
+const FLOW_VAR: &str = "PARECEREDIT_PROBE_FLOW";
 /// File that receives the probe result as JSON.
 const REPORT_VAR: &str = "PARECEREDIT_PROBE_REPORT";
 const MEDIA_ID: &str = "preview-probe";
@@ -30,6 +34,7 @@ const FRAME_RATE: u32 = 30;
 pub struct ProbeTarget {
     report: Option<PathBuf>,
     preview: bool,
+    flow: Option<FlowProbeConfig>,
 }
 
 /// A piece of the source to play, in microseconds.
@@ -48,6 +53,26 @@ pub struct PreviewProbeConfig {
     pub segments: Vec<ProbeSegment>,
 }
 
+/// Files of the flow probe. Everything but the media file is created by the
+/// probe, in a folder next to the report.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct FlowProbeConfig {
+    pub media_path: String,
+    pub project_path: String,
+    pub export_path: String,
+    pub diagnostics_path: String,
+}
+
+/// One step of the flow probe, as the webview saw it.
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct FlowStep {
+    pub name: String,
+    pub ok: bool,
+    pub detail: String,
+}
+
 /// What the webview should do instead of, or after, starting normally.
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -58,6 +83,9 @@ pub enum ProbeRequest {
     Layout,
     /// Play the cut list and report every jump.
     Preview(PreviewProbeConfig),
+    /// Render the app as usual, then create a project, import the media
+    /// file, wait for its proxy, play it, export it and reopen the project.
+    Flow(FlowProbeConfig),
 }
 
 /// What the webview measured at one jump between two kept pieces.
@@ -112,7 +140,19 @@ pub fn setup(app: &AppHandle) {
     let mut target = ProbeTarget {
         report: std::env::var_os(REPORT_VAR).map(PathBuf::from),
         preview: false,
+        flow: None,
     };
+    if let (Some(report), Some(media)) = (&target.report, std::env::var_os(FLOW_VAR)) {
+        // The folder has an accent and a space on purpose (CLAUDE.md section 6).
+        let dir = report.with_file_name("sonda ação");
+        let file = |name: &str| dir.join(name).to_string_lossy().into_owned();
+        target.flow = Some(FlowProbeConfig {
+            media_path: PathBuf::from(media).to_string_lossy().into_owned(),
+            project_path: file("projeto da sonda.autoedit"),
+            export_path: file("exportado.mp4"),
+            diagnostics_path: file("diagnóstico.txt"),
+        });
+    }
     if let (Some(_), Some(media)) = (&target.report, std::env::var_os(MEDIA_VAR)) {
         app.state::<MediaRegistry>()
             .register(MEDIA_ID, PathBuf::from(media));
@@ -124,6 +164,9 @@ pub fn setup(app: &AppHandle) {
 /// What the webview should do at startup.
 #[tauri::command]
 pub fn probe_request(target: State<'_, ProbeTarget>) -> ProbeRequest {
+    if let (Some(_), Some(flow)) = (&target.report, &target.flow) {
+        return ProbeRequest::Flow(flow.clone());
+    }
     match (&target.report, target.preview) {
         (None, _) => ProbeRequest::None,
         (Some(_), false) => ProbeRequest::Layout,
@@ -171,6 +214,16 @@ pub fn layout_probe_report(
     layout: LayoutReport,
 ) -> Result<(), String> {
     finish(&app, &target, serde_json::to_string_pretty(&layout))
+}
+
+/// Stores the steps of the flow probe and closes the app. Does nothing outside a probe.
+#[tauri::command]
+pub fn flow_probe_report(
+    app: AppHandle,
+    target: State<'_, ProbeTarget>,
+    steps: Vec<FlowStep>,
+) -> Result<(), String> {
+    finish(&app, &target, serde_json::to_string_pretty(&steps))
 }
 
 #[cfg(test)]

@@ -59,7 +59,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::export_diagnostics,
         probe::probe_request,
         probe::preview_probe_report,
-        probe::layout_probe_report
+        probe::layout_probe_report,
+        probe::flow_probe_report
     ])
 }
 
@@ -89,6 +90,28 @@ fn open_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
         )
         .build()?;
     Ok(())
+}
+
+/// Texts of the interface, for the one message shown before there is a webview.
+const CATALOGUE: &str = include_str!("../../src/i18n/locales/pt-BR.json");
+
+/// What to tell the user when the app cannot start: the sentence from the
+/// catalogue followed by the technical cause.
+pub fn startup_failure_message(error: &dyn std::error::Error) -> String {
+    let catalogue: serde_json::Value = serde_json::from_str(CATALOGUE).unwrap_or_default();
+    let text = |pointer: &str| {
+        catalogue
+            .pointer(pointer)
+            .and_then(|value| value.as_str())
+            .unwrap_or_default()
+    };
+    let detail = text("/errors/detail").replace("{{detail}}", &error.to_string());
+    format!(
+        "{}
+
+{detail}",
+        text("/errors/startup")
+    )
 }
 
 /// Starts the application and blocks until the last window closes.
@@ -132,7 +155,18 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
 
-    use super::export_bindings;
+    use super::{export_bindings, startup_failure_message};
+
+    #[test]
+    fn the_startup_failure_message_comes_from_the_catalogue() {
+        let error = std::io::Error::other("LOCALAPPDATA is not set");
+        assert_eq!(
+            startup_failure_message(&error),
+            "O ParecerEdit não conseguiu iniciar.
+
+Detalhe técnico: LOCALAPPDATA is not set"
+        );
+    }
 
     fn committed_bindings() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../src/bindings.ts")

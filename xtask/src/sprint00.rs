@@ -801,9 +801,13 @@ pub(crate) fn build_app(root: &Path) -> Result<()> {
 }
 
 /// Starts the app in probe mode and returns the report it wrote before
-/// closing itself. With `media` the app runs the preview probe; without it,
-/// the layout probe.
-fn run_probe(root: &Path, report: &Path, media: Option<&Path>) -> Result<String> {
+/// closing itself. `input` is the variable that selects the probe and the
+/// media file it works on; without it the app runs the layout probe.
+pub(crate) fn run_probe(
+    root: &Path,
+    report: &Path,
+    input: Option<(&str, &Path)>,
+) -> Result<String> {
     if report.exists() {
         fs::remove_file(report)?;
     }
@@ -811,9 +815,10 @@ fn run_probe(root: &Path, report: &Path, media: Option<&Path>) -> Result<String>
     command
         .env("PARECEREDIT_PROBE_REPORT", report)
         .env_remove("PARECEREDIT_PROBE_MEDIA")
+        .env_remove("PARECEREDIT_PROBE_FLOW")
         .stdin(Stdio::null());
-    if let Some(media) = media {
-        command.env("PARECEREDIT_PROBE_MEDIA", media);
+    if let Some((variable, media)) = input {
+        command.env(variable, media);
     }
     let mut app = command.spawn().context("failed to start the app")?;
     let started = Instant::now();
@@ -865,11 +870,15 @@ fn real_app(root: &Path) -> Result<Vec<Metric>> {
     let started = SystemTime::now();
     let layout = run_probe(root, &work.join("layout.json"), None)?;
     let media = root.join("tests/fixtures/ação e vídeos/fala base.mp4");
-    let preview = run_probe(root, &work.join("previa-pulos.json"), Some(&media))?;
+    let preview = run_probe(
+        root,
+        &work.join("previa-pulos.json"),
+        Some(("PARECEREDIT_PROBE_MEDIA", &media)),
+    )?;
 
     Ok(vec![
         layout_metric(root, &layout)?,
-        data_folder_metric(&local, &known, started),
+        data_folder_metric("S0-INV-dados", &local, &known, started),
         jumps_metric(&preview)?,
     ])
 }
@@ -950,7 +959,7 @@ fn layout_metric(root: &Path, report: &str) -> Result<Metric> {
 const DATA_FOLDER: &str = "ParecerEdit";
 
 /// Names of the entries directly inside `dir`.
-fn top_level_names(dir: &Path) -> std::collections::BTreeSet<String> {
+pub(crate) fn top_level_names(dir: &Path) -> std::collections::BTreeSet<String> {
     fs::read_dir(dir)
         .into_iter()
         .flatten()
@@ -967,7 +976,8 @@ fn top_level_names(dir: &Path) -> std::collections::BTreeSet<String> {
 /// attributed to the app while other programs keep writing there: an entry
 /// that did not exist before the runs, and files written during the runs in
 /// any folder named after the app.
-fn data_folder_metric(
+pub(crate) fn data_folder_metric(
+    id: &str,
     local: &Path,
     known: &std::collections::BTreeSet<String>,
     started: SystemTime,
@@ -991,7 +1001,7 @@ fn data_folder_metric(
     }
     let inside = files_written_since(&local.join(DATA_FOLDER), started);
     Metric {
-        id: "S0-INV-dados".into(),
+        id: id.into(),
         description: "entries the app created or wrote in %LOCALAPPDATA% outside ParecerEdit"
             .into(),
         value: strays.len() as f64,
@@ -999,7 +1009,7 @@ fn data_folder_metric(
         target: "= 0".into(),
         pass: strays.is_empty() && inside > 0,
         note: Some(if strays.is_empty() {
-            format!("{inside} files written under ParecerEdit during the two runs")
+            format!("{inside} files written under ParecerEdit during the runs")
         } else {
             format!("outside ParecerEdit: {}", strays.join(", "))
         }),

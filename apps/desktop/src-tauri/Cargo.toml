@@ -30,6 +30,8 @@ specta = { version = "=2.0.0-rc.29", features = ["derive"] }
 specta-typescript = "=0.0.16"
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
+# Already in the tree through tauri-plugin-dialog: the startup error dialog.
+rfd = { version = "0.18", default-features = false }
 tauri-specta = { version = "=2.0.0-rc.30", features = ["derive", "typescript"] }
 tracing = "0.1.44"
 tracing-appender = "0.2.5"

@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
@@ -60,7 +60,17 @@ pub fn measure(root: &Path) -> Result<Vec<Metric>> {
         export_validation(&ae, &fixtures, &work, &manifest)?,
     ];
     crate::sprint00::build_app(root)?;
+    let local = PathBuf::from(std::env::var_os("LOCALAPPDATA").context("LOCALAPPDATA is not set")?);
+    let known = crate::sprint00::top_level_names(&local);
+    let started = SystemTime::now();
+    metrics.push(app_flow(&ae, root, &fixtures, &work)?);
     metrics.push(idle_memory(root)?);
+    metrics.push(crate::sprint00::data_folder_metric(
+        "S1-INV-dados",
+        &local,
+        &known,
+        started,
+    ));
     metrics.push(long_tasks(root, &work)?);
     Ok(metrics)
 }
@@ -95,7 +105,8 @@ fn run_ae<S: AsRef<OsStr>>(ae: &Path, args: &[S]) -> Result<String> {
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// What differs between an imported asset and the answer key, if anything.
+/// What differs between an asset as stored in the project (a line of
+/// `ae list`) and the answer key, if anything.
 fn differences(asset: &Value, expected: &Expected) -> Vec<String> {
     let found_hdr = asset.pointer("/flags/hdr").and_then(Value::as_str);
     let checks = [
@@ -111,7 +122,7 @@ fn differences(asset: &Value, expected: &Expected) -> Vec<String> {
         (
             "audio tracks",
             asset
-                .pointer("/info/audio")
+                .pointer("/probe/audio")
                 .and_then(Value::as_array)
                 .map(Vec::len)
                 == Some(expected.audio_tracks),
@@ -122,11 +133,11 @@ fn differences(asset: &Value, expected: &Expected) -> Vec<String> {
         ),
         (
             "width",
-            asset.pointer("/info/video/width").and_then(Value::as_u64) == Some(expected.width),
+            asset.pointer("/probe/video/width").and_then(Value::as_u64) == Some(expected.width),
         ),
         (
             "height",
-            asset.pointer("/info/video/height").and_then(Value::as_u64) == Some(expected.height),
+            asset.pointer("/probe/video/height").and_then(Value::as_u64) == Some(expected.height),
         ),
     ];
     checks
@@ -136,38 +147,54 @@ fn differences(asset: &Value, expected: &Expected) -> Vec<String> {
         .collect()
 }
 
-/// S1-A1: every fixture is imported into a project and classified as in the
-/// answer key. The project is then opened again to confirm what was stored.
+/// S1-A1: every fixture is imported into a project; the project is then
+/// opened again by another process and what it stored is compared with the
+/// answer key.
 fn classification(ae: &Path, fixtures: &Path, work: &Path, manifest: &Manifest) -> Result<Metric> {
     let project = work.join("aceite.autoedit");
     let mut wrong = Vec::new();
-    let mut right = 0usize;
     for fixture in &manifest.files {
         let args = [
             OsString::from("import"),
             project.clone().into(),
             fixtures.join(&fixture.path).into(),
         ];
-        let outcome = run_ae(ae, &args).and_then(|line| {
-            let asset: Value = serde_json::from_str(line.trim())?;
-            Ok(differences(&asset, &fixture.expected))
-        });
-        match outcome {
-            Ok(different) if different.is_empty() => right += 1,
-            Ok(different) => wrong.push(format!("{}: {}", fixture.id, different.join(", "))),
-            Err(error) => wrong.push(format!("{}: {error:#}", fixture.id)),
+        if let Err(error) = run_ae(ae, &args) {
+            wrong.push(format!("{}: {error:#}", fixture.id));
+        }
+    }
+
+    let listed = run_ae(ae, &[OsString::from("list"), project.into()])?;
+    let stored: Vec<Value> = listed
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<Result<_, _>>()?;
+    let mut right = 0usize;
+    for fixture in &manifest.files {
+        let path = fixtures.join(&fixture.path);
+        let asset = stored
+            .iter()
+            .find(|asset| asset.pointer("/original_path").and_then(Value::as_str) == path.to_str());
+        match asset.map(|asset| differences(asset, &fixture.expected)) {
+            Some(different) if different.is_empty() => right += 1,
+            Some(different) => wrong.push(format!("{}: {}", fixture.id, different.join(", "))),
+            None => wrong.push(format!("{}: not in the project", fixture.id)),
         }
     }
     let total = manifest.files.len();
     Ok(Metric {
         id: "S1-A1".into(),
-        description: "fixtures imported and classified as in the answer key".into(),
+        description: "fixtures imported and stored in the project as in the answer key".into(),
         value: right as f64,
         unit: format!("of {total}"),
         target: format!("= {total}"),
-        pass: right == total && total > 0,
+        pass: right == total && total > 0 && stored.len() == total && wrong.is_empty(),
         note: Some(if wrong.is_empty() {
-            "vfr, hdr, rotation, audio tracks and coded size match the manifest".into()
+            format!(
+                "vfr, hdr, rotation, audio tracks and coded size read back from the project \
+                 file; {} assets stored",
+                stored.len()
+            )
         } else {
             wrong.join("; ")
         }),
@@ -343,6 +370,102 @@ fn export_validation(
     })
 }
 
+#[derive(Deserialize)]
+struct FlowStep {
+    name: String,
+    ok: bool,
+    detail: String,
+}
+
+/// Steps the flow probe of the app goes through (`flowProbe.ts`).
+const FLOW_STEPS: usize = 8;
+
+/// The backbone of the sprint in the real app: the window is opened and the
+/// webview creates a project, imports the fixture of the folder with accents,
+/// waits for the proxy, plays it through `stream://`, exports, and reopens
+/// the project, all through the commands the interface uses. What the app
+/// left on disk is then checked from the outside.
+fn app_flow(ae: &Path, root: &Path, fixtures: &Path, work: &Path) -> Result<Metric> {
+    let media = fixtures.join("ação e vídeos/fala base.mp4");
+    let dir = work.join("sonda ação");
+    if dir.exists() {
+        fs::remove_dir_all(&dir)?;
+    }
+    fs::create_dir_all(&dir)?;
+    let report = crate::sprint00::run_probe(
+        root,
+        &work.join("fluxo-app.json"),
+        Some(("PARECEREDIT_PROBE_FLOW", &media)),
+    )?;
+    let steps: Vec<FlowStep> = serde_json::from_str(&report)?;
+    let mut problems: Vec<String> = steps
+        .iter()
+        .filter(|step| !step.ok)
+        .map(|step| format!("{}: {}", step.name, step.detail))
+        .collect();
+    let done = steps.iter().filter(|step| step.ok).count();
+
+    // From the outside: the exported file, the project file and the report.
+    let exported = dir.join("exportado.mp4");
+    match run_ae(ae, &[OsString::from("probe"), exported.into()]) {
+        Ok(line) => {
+            let probed: Value = serde_json::from_str(line.trim())?;
+            let codec = probed.pointer("/info/video/codec").and_then(Value::as_str);
+            let duration = probed.pointer("/info/duration").and_then(Value::as_i64);
+            // The source lasts 44.34 s.
+            if codec != Some("h264") || !duration.is_some_and(|us| (us - 44_340_958).abs() < 50_000)
+            {
+                problems.push(format!("exported file: codec {codec:?}, {duration:?} us"));
+            }
+        }
+        Err(error) => problems.push(format!("exported file: {error:#}")),
+    }
+    let project = dir.join("projeto da sonda.autoedit");
+    match run_ae(ae, &[OsString::from("list"), project.into()]) {
+        Ok(listed) => {
+            let assets: Vec<Value> = listed
+                .lines()
+                .map(serde_json::from_str)
+                .collect::<Result<_, _>>()?;
+            let with_proxy = assets
+                .iter()
+                .filter(|asset| asset.pointer("/proxy/cache_key").is_some())
+                .count();
+            if assets.len() != 1 || with_proxy != 1 {
+                problems.push(format!(
+                    "project file: {} assets, {with_proxy} with a proxy",
+                    assets.len()
+                ));
+            }
+        }
+        Err(error) => problems.push(format!("project file: {error:#}")),
+    }
+    let diagnostics = fs::metadata(dir.join("diagnóstico.txt")).map_or(0, |data| data.len());
+    if diagnostics == 0 {
+        problems.push("the diagnostics report is missing or empty".into());
+    }
+
+    Ok(Metric {
+        id: "S1-app-fluxo".into(),
+        description: "steps of create, import, proxy, play, export and reopen done by the \
+                      built app"
+            .into(),
+        value: done as f64,
+        unit: format!("of {FLOW_STEPS}"),
+        target: format!("= {FLOW_STEPS}"),
+        pass: done == FLOW_STEPS && problems.is_empty(),
+        note: Some(if problems.is_empty() {
+            steps
+                .iter()
+                .map(|step| format!("{}: {}", step.name, step.detail))
+                .collect::<Vec<_>>()
+                .join("; ")
+        } else {
+            problems.join("; ")
+        }),
+    })
+}
+
 const IDLE_WAIT: Duration = Duration::from_secs(20);
 const IDLE_LIMIT_MB: f64 = 300.0;
 
@@ -405,6 +528,8 @@ struct LongTaskReport {
     events: u32,
     seconds: f64,
     long_tasks: Vec<f64>,
+    /// Longest task seen while the test blocked the thread for 120 ms on purpose.
+    control_ms: f64,
 }
 
 /// S1-A5, second half: long tasks on the main thread while the interface
@@ -434,13 +559,17 @@ fn long_tasks(root: &Path, work: &Path) -> Result<Metric> {
         value: worst,
         unit: "ms".into(),
         target: "<= 50 (no long task)".into(),
-        pass: status.success() && report.long_tasks.is_empty() && report.events > 0,
+        pass: status.success()
+            && report.long_tasks.is_empty()
+            && report.events > 0
+            && report.control_ms >= 100.0,
         note: Some(format!(
-            "{} progress events in {:.1} s, {} long tasks; 0 means none was reported; \
-             Edge with simulated IPC",
+            "{} progress events in {:.1} s ({:.0} per second), {} long tasks; 0 means none was              reported; control: a 120 ms block was reported as {:.0} ms; Edge with simulated IPC",
             report.events,
             report.seconds,
-            report.long_tasks.len()
+            f64::from(report.events) / report.seconds,
+            report.long_tasks.len(),
+            report.control_ms
         )),
     })
 }
@@ -466,7 +595,7 @@ mod tests {
     fn an_asset_like_the_answer_key_has_no_differences() {
         let asset = json!({
             "flags": { "vfr": false, "hdr": "hlg", "rotation": 270, "multi_audio": true },
-            "info": { "audio": [{}, {}], "video": { "width": 1280, "height": 720 } },
+            "probe": { "audio": [{}, {}], "video": { "width": 1280, "height": 720 } },
         });
         assert!(differences(&asset, &expected()).is_empty());
     }
@@ -475,7 +604,7 @@ mod tests {
     fn every_wrong_field_is_named() {
         let asset = json!({
             "flags": { "vfr": true, "hdr": null, "rotation": 0, "multi_audio": false },
-            "info": { "audio": [{}], "video": { "width": 720, "height": 1280 } },
+            "probe": { "audio": [{}], "video": { "width": 720, "height": 1280 } },
         });
         assert_eq!(
             differences(&asset, &expected()),

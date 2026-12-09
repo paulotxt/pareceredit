@@ -35,6 +35,10 @@ pub struct VideoStream {
     /// Clockwise rotation needed to display the picture upright: 0, 90, 180 or 270.
     pub rotation: u16,
     pub dolby_vision: bool,
+    /// Length of the video stream alone, when the container records it. The
+    /// container duration is that of its longest stream, often the audio.
+    #[serde(default)]
+    pub duration: Option<Micros>,
 }
 
 impl VideoStream {
@@ -153,6 +157,7 @@ mod tests {
             color_primaries: Some("bt709".into()),
             rotation: 0,
             dolby_vision: false,
+            duration: None,
         }
     }
 
@@ -210,6 +215,7 @@ mod tests {
         let with = |transfer: &str, dolby_vision| VideoStream {
             color_transfer: Some(transfer.into()),
             dolby_vision,
+            duration: None,
             ..video()
         };
         let hdr = |video| info(video, vec![]).stream_flags().hdr;

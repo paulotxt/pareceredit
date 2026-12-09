@@ -2,7 +2,10 @@ import { writeFileSync } from "node:fs";
 
 import { expect, test } from "@playwright/test";
 
-/** Progress events sent per second: far more than FFmpeg reports (about 2). */
+/**
+ * Progress events asked for per second. Timers run late, so about 20 are
+ * really sent: still far more than FFmpeg reports (about 2).
+ */
 const EVENTS_PER_SECOND = 30;
 const SECONDS = 6;
 
@@ -147,11 +150,28 @@ test("following a proxy being generated causes no long task", async ({ page }) =
     { perSecond: EVENTS_PER_SECOND, seconds: SECONDS },
   );
 
+  // Control: the same observer must report a task that does block the thread,
+  // or "no long task" above would mean nothing.
+  const controlMs = await page.evaluate(async () => {
+    const probe = (
+      window as unknown as { __proxyProbe: { longTasks: { start: number; duration: number }[] } }
+    ).__proxyProbe;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const started = performance.now();
+    while (performance.now() - started < 120) {
+      // Busy on purpose.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const seen = probe.longTasks.filter((entry) => entry.start >= started - 1);
+    return Math.max(0, ...seen.map((entry) => entry.duration));
+  });
+
   const report = process.env.PARECEREDIT_LONGTASK_REPORT;
-  if (report !== undefined) writeFileSync(report, JSON.stringify(result));
+  if (report !== undefined) writeFileSync(report, JSON.stringify({ ...result, controlMs }));
 
   // The events did reach the screen.
   expect(result.lastProgress).toBe("100");
   await expect(page.getByText("Concluída")).toBeVisible();
+  expect(controlMs).toBeGreaterThanOrEqual(100);
   expect(result.longTasks).toEqual([]);
 });

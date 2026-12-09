@@ -43,6 +43,7 @@ fn info() -> MediaInfo {
             color_primaries: None,
             rotation: 90,
             dolby_vision: false,
+            duration: None,
         }),
         audio: vec![AudioStream {
             index: 1,

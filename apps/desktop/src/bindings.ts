@@ -35,6 +35,8 @@ export const commands = {
 	previewProbeReport: (jumps: ProbeJump[], options?: InvokeOptions) => __TAURI_INVOKE<null>("preview_probe_report", { jumps }, options),
 	/** Stores the layout texts and closes the app. Does nothing outside a probe. */
 	layoutProbeReport: (layout: LayoutReport, options?: InvokeOptions) => __TAURI_INVOKE<null>("layout_probe_report", { layout }, options),
+	/** Stores the steps of the flow probe and closes the app. Does nothing outside a probe. */
+	flowProbeReport: (steps: FlowStep[], options?: InvokeOptions) => __TAURI_INVOKE<null>("flow_probe_report", { steps }, options),
 };
 
 /** Built-in Tauri events */
@@ -178,6 +180,24 @@ export type CommandError = {
 
 export type ErrorCode = "noProject" | "alreadyExists" | "notAProject" | "newerVersion" | "corrupt" | "unknownAsset" | "wouldOverwriteSource" | "io" | "internal";
 
+/**
+ *  Files of the flow probe. Everything but the media file is created by the
+ *  probe, in a folder next to the report.
+ */
+export type FlowProbeConfig = {
+	mediaPath: string,
+	projectPath: string,
+	exportPath: string,
+	diagnosticsPath: string,
+};
+
+/**  One step of the flow probe, as the webview saw it. */
+export type FlowStep = {
+	name: string,
+	ok: boolean,
+	detail: string,
+};
+
 export type HdrView = "hlg" | "pq" | "dolbyVision";
 
 export type ImportIssue = {
@@ -233,7 +253,14 @@ export type ProbeRequest =
 /**  Play the cut list and report every jump. */
 {
 	kind: "preview",
-} & PreviewProbeConfig;
+} & PreviewProbeConfig | 
+/**
+ *  Render the app as usual, then create a project, import the media
+ *  file, wait for its proxy, play it, export it and reopen the project.
+ */
+{
+	kind: "flow",
+} & FlowProbeConfig;
 
 /**  A piece of the source to play, in microseconds. */
 export type ProbeSegment = {
