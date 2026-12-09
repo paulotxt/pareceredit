@@ -7,5 +7,14 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# GPU inference through Vulkan. Needs the Vulkan SDK at build time.
+vulkan = ["whisper-rs/vulkan"]
+
+[dependencies]
+ae-core = { path = "../ae-core" }
+thiserror = "2"
+whisper-rs = "0.16"
+
 [lints]
 workspace = true

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use ae_core::time::Micros;
-use ae_media::{FfmpegErrorKind, MediaError, RunningFfmpeg};
+use ae_media::{decode_mono_f32, FfmpegErrorKind, MediaError, RunningFfmpeg};
 use ae_tasks::CancelToken;
 
 fn ffmpeg() -> &'static Path {
@@ -138,4 +138,38 @@ fn unknown_encoder_is_classified() {
 fn missing_program_is_a_spawn_error() {
     let result = RunningFfmpeg::spawn(Path::new("ffmpeg-that-is-not-installed"), ["-version"]);
     assert!(matches!(result, Err(MediaError::Spawn { .. })));
+}
+
+#[test]
+fn decodes_audio_from_a_path_with_accents_and_spaces() {
+    let dir = scratch("ação e vídeos");
+    std::fs::create_dir_all(&dir).unwrap();
+    let media = dir.join("tom de teste.wav");
+    let args = [
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=frequency=440:sample_rate=48000:duration=2",
+    ];
+    let mut args: Vec<&std::ffi::OsStr> = args.iter().map(std::ffi::OsStr::new).collect();
+    args.push(media.as_os_str());
+    RunningFfmpeg::spawn(ffmpeg(), args)
+        .unwrap()
+        .wait(&CancelToken::new(), |_| {})
+        .unwrap();
+
+    let pcm = decode_mono_f32(ffmpeg(), &media, 0, 16_000).unwrap();
+    assert_eq!(pcm.len(), 32_000);
+    let peak = pcm.iter().fold(0f32, |peak, sample| peak.max(sample.abs()));
+    assert!(peak > 0.05 && peak <= 1.0, "peak {peak}");
+}
+
+#[test]
+fn decoding_a_missing_file_is_classified() {
+    let result = decode_mono_f32(ffmpeg(), &scratch("não existe.wav"), 0, 16_000);
+    match result {
+        Err(MediaError::Ffmpeg { kind, .. }) => assert_eq!(kind, FfmpegErrorKind::InputNotFound),
+        other => panic!("unexpected result: {other:?}"),
+    }
 }

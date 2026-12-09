@@ -5,7 +5,7 @@
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
 - **Sprint atual:** 0
-- **Tarefa atual:** T08
+- **Tarefa atual:** T09
 - **Última verificação completa:** —
 
 ## Sprints
@@ -38,7 +38,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 - [x] T05 (f045607) — Gerador de fixtures sintéticas com gabarito (TTS pt-BR, silêncios, variantes)
 - [x] T06 (2d9d5e0) — ADRs 0001 (stack), 0002 (tempo), 0003 (crates) e tipos `Micros`/`Rational` com proptest
 - [x] T07 (68e730e) — P4: FFmpeg externo (progresso, cancelamento, Job Object, classificação do stderr) + ADR 0007
-- [ ] T08 — P5: exportação com 300 cortes (grafo em arquivo, fades, duração) + ADR 0008
+- [x] T08 (db414eb) — P5: exportação com 300 cortes (grafo em arquivo, fades, duração) + ADR 0008
 - [ ] T09 — P3: transcrição com `whisper-rs` (PCM, pasta com acento, WER, VAD/DTW) + ADR 0006
 - [ ] T10 — P2: motor de legendas nativo + WASM (diferença de pixels, tempo por quadro, sobreposição) + ADR 0005
 - [ ] T11 — P1: prévia com pulos (`stream://` com Range, dois `<video>`, rVFC) + ADR 0004

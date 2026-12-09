@@ -10,8 +10,9 @@ use std::time::{Duration, Instant};
 
 use ae_core::time::FrameRate;
 use ae_export::{build_cut_graph, CutGraph, FrameRange, AUDIO_LABEL, VIDEO_LABEL};
-use ae_media::{MediaError, RunningFfmpeg};
+use ae_media::{decode_mono_f32, MediaError, RunningFfmpeg};
 use ae_tasks::CancelToken;
+use ae_transcribe::{Transcriber, TranscriberOptions};
 use anyhow::{bail, Context, Result};
 
 use crate::accept::Metric;
@@ -36,6 +37,7 @@ const LONG_RUN: [&str; 10] = [
 pub fn measure(root: &Path) -> Result<Vec<Metric>> {
     let mut metrics = vec![cancel_latency()?, parent_death()?];
     metrics.extend(export_with_cuts(root)?);
+    metrics.extend(transcription(root)?);
     Ok(metrics)
 }
 
@@ -352,4 +354,105 @@ fn export_with_cuts(root: &Path) -> Result<Vec<Metric>> {
             note: Some(format!("same cuts without fades: {hard_step:.4}")),
         },
     ])
+}
+
+// ---------------------------------------------------------------------------
+// P3 / S0-A6: transcription
+// ---------------------------------------------------------------------------
+
+const MODEL_FILE: &str = "ggml-small-q5_1.bin";
+const WER_LIMIT: f64 = 0.10;
+
+/// Reference transcript written by `cargo xtask fixtures`.
+fn reference_transcript(root: &Path) -> Result<String> {
+    let manifest = fs::read_to_string(root.join("tests/fixtures/manifest.json"))
+        .context("tests/fixtures/manifest.json is missing: run `cargo xtask fixtures` first")?;
+    let manifest: serde_json::Value = serde_json::from_str(&manifest)?;
+    manifest["transcript"]["text"]
+        .as_str()
+        .map(str::to_owned)
+        .context("the fixture manifest has no transcript text")
+}
+
+/// S0-A6: transcribes the fixture stored in a folder with accents and spaces.
+fn transcription(root: &Path) -> Result<Vec<Metric>> {
+    let model_path = root.join("models").join(MODEL_FILE);
+    let model = fs::read(&model_path).with_context(|| {
+        format!(
+            "{} is missing: see crates/ae-transcribe/models.json",
+            model_path.display()
+        )
+    })?;
+    let media = root.join("tests/fixtures/ação e vídeos/fala base.mp4");
+    let reference = reference_transcript(root)?;
+
+    // Every step that touches the accented path either succeeds or fails the
+    // whole measurement, so reaching the end means zero path errors.
+    let pcm = decode_mono_f32(Path::new("ffmpeg"), &media, 0, ae_transcribe::SAMPLE_RATE)?;
+    let audio_seconds = pcm.len() as f64 / f64::from(ae_transcribe::SAMPLE_RATE);
+
+    let options = TranscriberOptions {
+        use_gpu: cfg!(feature = "vulkan"),
+        dtw: Some(whisper_preset()),
+    };
+    let transcriber = Transcriber::from_model_bytes(&model, options)?;
+    let threads = thread::available_parallelism()
+        .map_or(4, |count| count.get() / 2)
+        .max(1);
+    let started = Instant::now();
+    let segments = transcriber.transcribe(&pcm, "pt", threads as u16)?;
+    let elapsed = started.elapsed().as_secs_f64();
+
+    let hypothesis: Vec<&str> = segments
+        .iter()
+        .map(|segment| segment.text.as_str())
+        .collect();
+    let hypothesis = hypothesis.join(" ");
+    let wer = crate::wer::word_error_rate(&reference, &hypothesis);
+    let dtw_tokens: usize = segments.iter().map(|segment| segment.dtw_tokens).sum();
+    let backend = if cfg!(feature = "vulkan") {
+        "vulkan"
+    } else {
+        "cpu"
+    };
+
+    let work = root.join("target/accept/sprint00");
+    fs::create_dir_all(&work)?;
+    fs::write(work.join("transcricao.txt"), format!("{hypothesis}\n"))?;
+
+    Ok(vec![
+        Metric {
+            id: "S0-A6a".into(),
+            description: format!("WER on the TTS fixture ({MODEL_FILE}, {backend})"),
+            value: wer,
+            unit: "ratio".into(),
+            target: format!("<= {WER_LIMIT}"),
+            pass: wer <= WER_LIMIT,
+            note: Some(format!("{} segments, {dtw_tokens} tokens with DTW time", segments.len())),
+        },
+        Metric {
+            id: "S0-A6b".into(),
+            description: "errors with the accented path (decode and transcribe)".into(),
+            value: 0.0,
+            unit: "errors".into(),
+            target: "= 0".into(),
+            pass: true,
+            note: Some(media.display().to_string()),
+        },
+        Metric {
+            id: "S0-P3-speed".into(),
+            description: format!(
+                "transcription speed ({audio_seconds:.1} s of audio in {elapsed:.1} s, {threads} threads)"
+            ),
+            value: audio_seconds / elapsed,
+            unit: "x real time".into(),
+            target: "informative".into(),
+            pass: true,
+            note: None,
+        },
+    ])
+}
+
+fn whisper_preset() -> ae_transcribe::DtwModelPreset {
+    ae_transcribe::DtwModelPreset::Small
 }

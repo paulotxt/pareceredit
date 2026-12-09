@@ -5,7 +5,7 @@
     {
       "id": "S0-A7a",
       "description": "worst cancel latency over 5 runs",
-      "value": 0.0032206,
+      "value": 0.0033966,
       "unit": "s",
       "target": "<= 1",
       "pass": true
@@ -42,6 +42,32 @@
       "target": "<= 0.01",
       "pass": true,
       "note": "same cuts without fades: 0.3379"
+    },
+    {
+      "id": "S0-A6a",
+      "description": "WER on the TTS fixture (ggml-small-q5_1.bin, cpu)",
+      "value": 0.0,
+      "unit": "ratio",
+      "target": "<= 0.1",
+      "pass": true,
+      "note": "6 segments, 114 tokens with DTW time"
+    },
+    {
+      "id": "S0-A6b",
+      "description": "errors with the accented path (decode and transcribe)",
+      "value": 0.0,
+      "unit": "errors",
+      "target": "= 0",
+      "pass": true,
+      "note": "C:\\dev\\pareceredit\\tests/fixtures/ação e vídeos/fala base.mp4"
+    },
+    {
+      "id": "S0-P3-speed",
+      "description": "transcription speed (44.3 s of audio in 24.1 s, 4 threads)",
+      "value": 1.8392669059452267,
+      "unit": "x real time",
+      "target": "informative",
+      "pass": true
     }
   ]
 }

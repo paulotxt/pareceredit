@@ -51,3 +51,6 @@ coverage/
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# The model manifest is source, not a downloaded model
+!crates/ae-transcribe/models.json

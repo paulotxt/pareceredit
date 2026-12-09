@@ -6,6 +6,7 @@ mod fixtures;
 mod sprint00;
 mod util;
 mod verify;
+mod wer;
 
 use std::process::ExitCode;
 
