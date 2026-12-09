@@ -61,3 +61,4 @@ Cada ADR fica em `docs/adr/NNNN-titulo.md`, com as seções Contexto, Decisão, 
 | [0008](adr/0008-exportacao-com-cortes.md) | Exportação com muitos cortes (prova P5) | 0 | aceito |
 | [0009](adr/0009-identidade-visual.md) | Identidade visual | 0 | aceito |
 | [0010](adr/0010-decisoes-da-sprint-1.md) | Decisões da Sprint 1 (tarefas, eventos, importação, proxy, CLI) | 1 | aceito |
+| [0011](adr/0011-vad-silero-com-tract.md) | VAD Silero rodando com tract | 2 | aceito |

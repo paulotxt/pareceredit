@@ -19,6 +19,8 @@ O produto será vendido, então só entram licenças compatíveis com distribui�
 | serde, serde_json, thiserror, anyhow | serialização e erros | MIT ou Apache-2.0 |
 | windows-sys | Job Object do Windows | MIT ou Apache-2.0 |
 | blake3 | hash das fixtures (só no `xtask`) | CC0-1.0 ou Apache-2.0 |
+| tract-onnx | inferência ONNX em Rust puro, para o VAD | MIT ou Apache-2.0 |
+| rusqlite (com SQLite embutido) | arquivo de projeto | MIT; SQLite em domínio público |
 | proptest | testes (só em desenvolvimento) | MIT ou Apache-2.0 |
 
 ## JavaScript
@@ -44,11 +46,12 @@ O produto será vendido, então só entram licenças compatíveis com distribui�
 
 ## Modelos de IA
 
-Baixados sob demanda, não distribuídos no repositório. A lista com URL e SHA-256 está em `crates/ae-transcribe/models.json`.
+Os modelos do Whisper são baixados sob demanda e não ficam no repositório; a lista com URL e SHA-256 está em `crates/ae-transcribe/models.json`. O modelo do VAD é pequeno e vai embutido.
 
 | Modelo | Origem | Licença |
 |---|---|---|
 | Whisper `small`, `base` e `large-v3-turbo` quantizados (formato ggml) | huggingface.co/ggerganov/whisper.cpp | MIT |
+| Silero VAD v5, exportação de 16 kHz (`crates/ae-analysis/models/silero_vad_16k_op15.onnx`), embutido no binário e versionado no repositório (ADR 0011) | github.com/snakers4/silero-vad | MIT |
 
 ## FFmpeg
 
