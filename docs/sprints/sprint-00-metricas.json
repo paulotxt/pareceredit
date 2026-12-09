@@ -5,7 +5,7 @@
     {
       "id": "S0-A7a",
       "description": "worst cancel latency over 5 runs",
-      "value": 0.0033966,
+      "value": 0.0032953,
       "unit": "s",
       "target": "<= 1",
       "pass": true
@@ -64,10 +64,37 @@
     {
       "id": "S0-P3-speed",
       "description": "transcription speed (44.3 s of audio in 24.1 s, 4 threads)",
-      "value": 1.8392669059452267,
+      "value": 1.8416047214856028,
       "unit": "x real time",
       "target": "informative",
       "pass": true
+    },
+    {
+      "id": "S0-A5a",
+      "description": "pixels that differ between native and wasm at 1920x1080",
+      "value": 0.0,
+      "unit": "ratio",
+      "target": "<= 0.005",
+      "pass": true,
+      "note": "0 of 2073600 pixels differ; 49524 pixels drawn"
+    },
+    {
+      "id": "S0-A5b",
+      "description": "wasm time per 1920x1080 frame, mean of 200",
+      "value": 1.0308579999999987,
+      "unit": "ms",
+      "target": "<= 8",
+      "pass": true,
+      "note": "p95 1.23 ms; native 1.02 ms"
+    },
+    {
+      "id": "S0-P2-overlay",
+      "description": "text pixels visible after a raw RGBA pipe overlay at 1280x720",
+      "value": 0.9598411871908357,
+      "unit": "ratio",
+      "target": ">= 0.95",
+      "pass": true,
+      "note": "150 frames written (expected 150); 205 fps including encode"
     }
   ]
 }

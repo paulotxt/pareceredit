@@ -2,7 +2,7 @@
 
 use std::ffi::OsString;
 use std::fs;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::thread;
@@ -38,6 +38,8 @@ pub fn measure(root: &Path) -> Result<Vec<Metric>> {
     let mut metrics = vec![cancel_latency()?, parent_death()?];
     metrics.extend(export_with_cuts(root)?);
     metrics.extend(transcription(root)?);
+    metrics.extend(subtitles(root)?);
+    metrics.push(preview_jumps(root)?);
     Ok(metrics)
 }
 
@@ -455,4 +457,361 @@ fn transcription(root: &Path) -> Result<Vec<Metric>> {
 
 fn whisper_preset() -> ae_transcribe::DtwModelPreset {
     ae_transcribe::DtwModelPreset::Small
+}
+
+// ---------------------------------------------------------------------------
+// P2 / S0-A5: subtitle engine, native versus WebAssembly
+// ---------------------------------------------------------------------------
+
+const SUBTITLE_FONT: &str = "assets/fonts/Poppins-Bold.ttf";
+const HD: (u32, u32) = (1920, 1080);
+/// Word highlighted in the frame compared between the two targets; the Node
+/// script uses the same one.
+const REFERENCE_WORD: usize = 3;
+const WASM_FRAMES: u32 = 200;
+const PIXEL_DIFF_LIMIT: f64 = 0.005;
+const WASM_FRAME_LIMIT_MS: f64 = 8.0;
+const OVERLAY_FRAMES: u32 = 150;
+
+fn subtitles(root: &Path) -> Result<Vec<Metric>> {
+    let work = root.join("target/accept/sprint00");
+    fs::create_dir_all(&work)?;
+    let font = fs::read(root.join(SUBTITLE_FONT)).context("subtitle font is missing")?;
+    let mut engine = ae_subtitles::Engine::new([font]);
+
+    // Native reference frame and native time per frame.
+    let mut canvas = ae_subtitles::Canvas::new(HD.0, HD.1);
+    engine.render(
+        &ae_subtitles::demo::block(&canvas, Some(REFERENCE_WORD)),
+        &mut canvas,
+    );
+    let native = canvas.pixels().to_vec();
+    let started = Instant::now();
+    for frame in 0..WASM_FRAMES as usize {
+        canvas.clear();
+        let word = Some(frame % ae_subtitles::demo::WORDS.len());
+        engine.render(&ae_subtitles::demo::block(&canvas, word), &mut canvas);
+    }
+    let native_ms = started.elapsed().as_secs_f64() * 1000.0 / f64::from(WASM_FRAMES);
+
+    // The same frame from the WebAssembly build, run in V8.
+    let status = Command::new(env!("CARGO"))
+        .args(["build", "--quiet", "--release", "-p", "ae-subtitles"])
+        .args(["--target", "wasm32-unknown-unknown"])
+        .current_dir(root)
+        .status()
+        .context("failed to start cargo")?;
+    if !status.success() {
+        bail!("the wasm build of ae-subtitles failed");
+    }
+    let wasm_frame = work.join("legenda-wasm.rgba");
+    let output = Command::new("node")
+        .arg(root.join("xtask/scripts/subtitle-wasm.mjs"))
+        .arg(root.join("target/wasm32-unknown-unknown/release/ae_subtitles.wasm"))
+        .arg(root.join(SUBTITLE_FONT))
+        .args([HD.0.to_string(), HD.1.to_string(), WASM_FRAMES.to_string()])
+        .arg(&wasm_frame)
+        .output()
+        .context("failed to run node")?;
+    if !output.status.success() {
+        bail!(
+            "the wasm run failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    let timing: serde_json::Value = serde_json::from_slice(&output.stdout)?;
+    let wasm_ms = timing["mean_ms"].as_f64().context("missing mean_ms")?;
+    let wasm_p95 = timing["p95_ms"].as_f64().context("missing p95_ms")?;
+
+    let wasm = fs::read(&wasm_frame)?;
+    if wasm.len() != native.len() {
+        bail!(
+            "frame sizes differ: native {} bytes, wasm {} bytes",
+            native.len(),
+            wasm.len()
+        );
+    }
+    let pixels = native.len() / 4;
+    let different = native
+        .chunks_exact(4)
+        .zip(wasm.chunks_exact(4))
+        .filter(|(a, b)| a != b)
+        .count();
+    let drawn = native.chunks_exact(4).filter(|pixel| pixel[3] > 0).count();
+    let diff = different as f64 / pixels as f64;
+
+    let mut metrics = vec![
+        Metric {
+            id: "S0-A5a".into(),
+            description: format!(
+                "pixels that differ between native and wasm at {}x{}",
+                HD.0, HD.1
+            ),
+            value: diff,
+            unit: "ratio".into(),
+            target: format!("<= {PIXEL_DIFF_LIMIT}"),
+            pass: diff <= PIXEL_DIFF_LIMIT && drawn > 0,
+            note: Some(format!(
+                "{different} of {pixels} pixels differ; {drawn} pixels drawn"
+            )),
+        },
+        Metric {
+            id: "S0-A5b".into(),
+            description: format!(
+                "wasm time per {}x{} frame, mean of {WASM_FRAMES}",
+                HD.0, HD.1
+            ),
+            value: wasm_ms,
+            unit: "ms".into(),
+            target: format!("<= {WASM_FRAME_LIMIT_MS}"),
+            pass: wasm_ms <= WASM_FRAME_LIMIT_MS,
+            note: Some(format!("p95 {wasm_p95:.2} ms; native {native_ms:.2} ms")),
+        },
+    ];
+    metrics.push(overlay_through_pipe(root, &work, &mut engine)?);
+    Ok(metrics)
+}
+
+/// Width and height of the first video stream.
+fn probe_size(media: &Path) -> Result<(u32, u32)> {
+    let output = Command::new("ffprobe")
+        .args(["-v", "error", "-select_streams", "v:0"])
+        .args(["-show_entries", "stream=width,height", "-of", "csv=p=0"])
+        .arg(media)
+        .output()
+        .context("failed to run ffprobe")?;
+    let text = String::from_utf8_lossy(&output.stdout);
+    let (width, height) = text
+        .trim()
+        .split_once(',')
+        .context("unexpected video size")?;
+    Ok((width.parse()?, height.parse()?))
+}
+
+/// Export strategy test: subtitle frames rendered natively and sent to FFmpeg
+/// as raw RGBA through a pipe, composited with `overlay`.
+fn overlay_through_pipe(
+    root: &Path,
+    work: &Path,
+    engine: &mut ae_subtitles::Engine,
+) -> Result<Metric> {
+    let source = root.join("tests/fixtures/fala-base.mp4");
+    let (width, height) = probe_size(&source)?;
+    let rate = probe_frame_rate(&source)?.as_rational();
+    let output = work.join("legenda-sobreposta.mp4");
+    let errors = fs::File::create(work.join("legenda-sobreposta.stderr.txt"))?;
+
+    let mut ffmpeg = Command::new("ffmpeg")
+        .args(["-hide_banner", "-nostats", "-loglevel", "error", "-y", "-i"])
+        .arg(&source)
+        .args(["-f", "rawvideo", "-pix_fmt", "rgba"])
+        .args(["-video_size", &format!("{width}x{height}")])
+        .args([
+            "-framerate",
+            &format!("{}/{}", rate.num(), rate.den()),
+            "-i",
+            "pipe:0",
+        ])
+        .args([
+            "-filter_complex",
+            "[0:v][1:v]overlay=shortest=1[v]",
+            "-map",
+            "[v]",
+        ])
+        .args([
+            "-map",
+            "0:a:0",
+            "-shortest",
+            "-c:v",
+            "h264_mf",
+            "-b:v",
+            "4M",
+            "-c:a",
+            "aac",
+        ])
+        .arg(&output)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(errors)
+        .spawn()
+        .context("failed to start ffmpeg")?;
+    let mut pipe = ffmpeg.stdin.take().context("ffmpeg stdin is missing")?;
+
+    let mut canvas = ae_subtitles::Canvas::new(width, height);
+    let mut reference = Vec::new();
+    let started = Instant::now();
+    for frame in 0..OVERLAY_FRAMES {
+        canvas.clear();
+        // One word every five frames, like a karaoke highlight.
+        let word = (frame / 5) as usize % ae_subtitles::demo::WORDS.len();
+        engine.render(&ae_subtitles::demo::block(&canvas, Some(word)), &mut canvas);
+        if frame == 0 {
+            reference = canvas.pixels().to_vec();
+        }
+        pipe.write_all(canvas.pixels())
+            .context("ffmpeg closed the subtitle pipe")?;
+    }
+    drop(pipe);
+    let status = ffmpeg.wait()?;
+    let elapsed = started.elapsed().as_secs_f64();
+    if !status.success() {
+        bail!(
+            "the overlay export failed: see {}",
+            work.join("legenda-sobreposta.stderr.txt").display()
+        );
+    }
+
+    // The first output frame must show the white text where the overlay had it.
+    let frames = count_video_frames(&output)?;
+    let decoded = Command::new("ffmpeg")
+        .args(["-v", "error", "-nostdin", "-i"])
+        .arg(&output)
+        .args([
+            "-frames:v",
+            "1",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgb24",
+            "pipe:1",
+        ])
+        .output()
+        .context("failed to run ffmpeg")?;
+    let (mut text_pixels, mut bright) = (0u32, 0u32);
+    for (overlay, video) in reference
+        .chunks_exact(4)
+        .zip(decoded.stdout.chunks_exact(3))
+    {
+        if overlay == [255, 255, 255, 255] {
+            text_pixels += 1;
+            bright += u32::from(video.iter().all(|&channel| channel >= 200));
+        }
+    }
+    let visible = if text_pixels == 0 {
+        0.0
+    } else {
+        f64::from(bright) / f64::from(text_pixels)
+    };
+    let fps = f64::from(OVERLAY_FRAMES) / elapsed;
+
+    Ok(Metric {
+        id: "S0-P2-overlay".into(),
+        description: format!(
+            "text pixels visible after a raw RGBA pipe overlay at {width}x{height}"
+        ),
+        value: visible,
+        unit: "ratio".into(),
+        target: ">= 0.95".into(),
+        pass: visible >= 0.95 && frames == i64::from(OVERLAY_FRAMES),
+        note: Some(format!(
+            "{frames} frames written (expected {OVERLAY_FRAMES}); {fps:.0} fps including encode"
+        )),
+    })
+}
+
+// ---------------------------------------------------------------------------
+// P1 / S0-A4: preview with jumps, measured inside the real app
+// ---------------------------------------------------------------------------
+
+const PROBE_TIMEOUT: Duration = Duration::from_secs(180);
+const PROBE_JUMPS: usize = 50;
+/// Layout of the probe cut list; must match `apps/desktop/src-tauri/src/probe.rs`.
+const PROBE_PERIOD_FRAMES: f64 = 24.0;
+const PROBE_FRAME_US: f64 = 1_000_000.0 / 30.0;
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProbeJump {
+    delay_frames: f64,
+    resumed_us: f64,
+}
+
+/// S0-A4: builds the app, lets it play the probe cut list through the
+/// `stream://` protocol and reads back what `requestVideoFrameCallback` saw.
+fn preview_jumps(root: &Path) -> Result<Metric> {
+    let work = root.join("target/accept/sprint00");
+    fs::create_dir_all(&work)?;
+    let media = root.join("tests/fixtures/ação e vídeos/fala base.mp4");
+
+    let log = fs::File::create(root.join("logs/accept-tauri-build.log"))?;
+    let status = crate::util::shim("pnpm")
+        .args([
+            "-C",
+            "apps/desktop",
+            "tauri",
+            "build",
+            "--debug",
+            "--no-bundle",
+        ])
+        .current_dir(root)
+        .stdin(Stdio::null())
+        .stdout(log.try_clone()?)
+        .stderr(log)
+        .status()
+        .context("failed to start pnpm")?;
+    if !status.success() {
+        bail!("the app build failed: see logs/accept-tauri-build.log");
+    }
+
+    let report = work.join("previa-pulos.json");
+    if report.exists() {
+        fs::remove_file(&report)?;
+    }
+    let mut app = Command::new(root.join("target/debug/pareceredit.exe"))
+        .env("PARECEREDIT_PROBE_MEDIA", &media)
+        .env("PARECEREDIT_PROBE_REPORT", &report)
+        .stdin(Stdio::null())
+        .spawn()
+        .context("failed to start the app")?;
+    let started = Instant::now();
+    loop {
+        if app.try_wait()?.is_some() {
+            break;
+        }
+        if started.elapsed() > PROBE_TIMEOUT {
+            let _ = app.kill();
+            let _ = app.wait();
+            bail!(
+                "the preview probe did not finish in {} s",
+                PROBE_TIMEOUT.as_secs()
+            );
+        }
+        thread::sleep(Duration::from_millis(200));
+    }
+
+    let text = fs::read_to_string(&report).context("the app closed without writing the report")?;
+    let jumps: Vec<ProbeJump> = serde_json::from_str(&text)?;
+    if jumps.len() != PROBE_JUMPS {
+        bail!(
+            "expected {PROBE_JUMPS} jumps, the app reported {}",
+            jumps.len()
+        );
+    }
+
+    let mut on_time = 0usize;
+    let mut wrong_frame = 0usize;
+    let mut worst = f64::MIN;
+    for (index, jump) in jumps.iter().enumerate() {
+        worst = worst.max(jump.delay_frames);
+        // Playback must resume on the second frame of the next piece.
+        let expected = ((index + 1) as f64 * PROBE_PERIOD_FRAMES + 1.0) * PROBE_FRAME_US;
+        let right_frame = (jump.resumed_us - expected).abs() < PROBE_FRAME_US / 2.0;
+        wrong_frame += usize::from(!right_frame);
+        on_time += usize::from(right_frame && jump.delay_frames <= 1.0);
+    }
+    let ratio = on_time as f64 / jumps.len() as f64;
+
+    Ok(Metric {
+        id: "S0-A4".into(),
+        description: format!(
+            "jumps resumed within 1 frame, of {PROBE_JUMPS} (WebView2, stream://)"
+        ),
+        value: ratio,
+        unit: "ratio".into(),
+        target: ">= 0.95".into(),
+        pass: ratio >= 0.95,
+        note: Some(format!(
+            "worst delay {worst:.2} frames; {wrong_frame} jumps resumed on the wrong frame"
+        )),
+    })
 }
