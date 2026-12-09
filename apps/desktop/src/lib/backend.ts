@@ -109,7 +109,8 @@ export function importPaths(paths: string[]): Promise<void> {
     try {
       const outcome = await commands.importPaths(paths);
       // Only worth a notice when something was left out or nothing was found.
-      if (outcome.issues.length > 0 || outcome.found === 0) store.notify({ kind: "import", outcome });
+      if (outcome.issues.length > 0 || outcome.found === 0)
+        store.notify({ kind: "import", outcome });
     } finally {
       store.setImporting(false);
     }

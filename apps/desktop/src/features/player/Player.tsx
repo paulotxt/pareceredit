@@ -1,0 +1,175 @@
+import { Pause, Play } from "lucide-react";
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { useTranslation } from "react-i18next";
+
+import { Button } from "@/components/ui/button";
+import { formatTimecode, framesPerSecond } from "@/lib/format";
+import type { AssetView } from "@/lib/types";
+
+export interface PlayerHandle {
+  /** Jumps to a time in seconds. */
+  seek: (seconds: number) => void;
+}
+
+const isTyping = (target: EventTarget | null): boolean =>
+  target instanceof HTMLInputElement ||
+  target instanceof HTMLTextAreaElement ||
+  target instanceof HTMLSelectElement ||
+  (target instanceof HTMLElement && target.isContentEditable);
+
+/**
+ * Plays the proxy of one asset.
+ *
+ * The timecode and the position bar are written straight to the DOM on every
+ * presented frame: going through React state would re-render on each frame.
+ */
+export function Player({ asset, ref }: { asset: AssetView; ref?: Ref<PlayerHandle> }) {
+  const { t } = useTranslation();
+  const video = useRef<HTMLVideoElement>(null);
+  const timecode = useRef<HTMLSpanElement>(null);
+  const position = useRef<HTMLInputElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const fps = framesPerSecond(asset.proxyFrameRate) ?? 30;
+  const duration = asset.durationMs / 1000;
+
+  useImperativeHandle(ref, () => ({
+    seek: (seconds) => {
+      if (video.current !== null) video.current.currentTime = seconds;
+    },
+  }));
+
+  // Timecode and position follow the video, outside the React render cycle.
+  useEffect(() => {
+    const element = video.current;
+    if (element === null) return;
+    const show = (): void => {
+      if (timecode.current !== null) {
+        timecode.current.textContent = formatTimecode(element.currentTime, fps);
+      }
+      if (position.current !== null && document.activeElement !== position.current) {
+        position.current.value = String(element.currentTime);
+      }
+    };
+    let handle = 0;
+    const onFrame = (): void => {
+      show();
+      handle = element.requestVideoFrameCallback(onFrame);
+    };
+    handle = element.requestVideoFrameCallback(onFrame);
+    element.addEventListener("seeked", show);
+    show();
+    return () => {
+      element.cancelVideoFrameCallback(handle);
+      element.removeEventListener("seeked", show);
+    };
+  }, [asset.proxyUrl, fps]);
+
+  // Space, arrows and J/K/L, as in every editor.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      const element = video.current;
+      if (
+        element === null ||
+        isTyping(event.target) ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.metaKey
+      ) {
+        return;
+      }
+      const step = (seconds: number): void => {
+        element.pause();
+        element.currentTime = Math.min(duration, Math.max(0, element.currentTime + seconds));
+      };
+      switch (event.key) {
+        case " ":
+          // A focused button already reacts to Space.
+          if (event.target instanceof HTMLButtonElement) return;
+          void (element.paused ? element.play() : element.pause());
+          break;
+        case "k":
+          element.pause();
+          break;
+        case "l":
+          void element.play();
+          break;
+        case "j":
+          step(-5);
+          break;
+        case "ArrowLeft":
+          step(event.shiftKey ? -1 : -1 / fps);
+          break;
+        case "ArrowRight":
+          step(event.shiftKey ? 1 : 1 / fps);
+          break;
+        default:
+          return;
+      }
+      event.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [duration, fps]);
+
+  if (asset.proxyUrl === null) {
+    return <p className="text-sm text-muted">{t("player.waitingProxy")}</p>;
+  }
+
+  return (
+    <div
+      aria-label={t("player.label")}
+      role="group"
+      className="flex min-h-0 w-full flex-1 flex-col gap-2"
+    >
+      <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-lg bg-black">
+        <video
+          // A new element per source: no frame of the previous asset lingers.
+          key={asset.proxyUrl}
+          ref={video}
+          src={asset.proxyUrl}
+          preload="auto"
+          playsInline
+          className="max-h-full max-w-full"
+          onPlay={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+          onClick={(event) =>
+            void (event.currentTarget.paused
+              ? event.currentTarget.play()
+              : event.currentTarget.pause())
+          }
+        />
+      </div>
+      <div className="flex shrink-0 items-center gap-3">
+        <Button
+          size="icon"
+          aria-label={playing ? t("player.pause") : t("player.play")}
+          onClick={() => {
+            const element = video.current;
+            if (element !== null) void (element.paused ? element.play() : element.pause());
+          }}
+        >
+          {playing ? <Pause aria-hidden /> : <Play aria-hidden />}
+        </Button>
+        <input
+          ref={position}
+          type="range"
+          aria-label={t("player.position")}
+          min={0}
+          max={duration}
+          step={1 / fps}
+          defaultValue={0}
+          className="min-w-0 flex-1 accent-accent"
+          onInput={(event) => {
+            if (video.current !== null)
+              video.current.currentTime = Number(event.currentTarget.value);
+          }}
+          // Give the keyboard back to the player shortcuts.
+          onPointerUp={(event) => event.currentTarget.blur()}
+        />
+        <span ref={timecode} className="font-mono text-sm tabular-nums">
+          {formatTimecode(0, fps)}
+        </span>
+      </div>
+    </div>
+  );
+}

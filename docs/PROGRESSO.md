@@ -5,7 +5,7 @@
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
 - **Sprint atual:** 1
-- **Tarefa atual:** S1-T07
+- **Tarefa atual:** S1-T09
 - **Última verificação completa:** 2026-12-09, `verify` e `accept --sprint 0` com exit code 0 (commit e8f57c5)
 
 ## Sprints
@@ -15,7 +15,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | Sprint | Nome | Status | Início | Fim | Auditor | Relatório | Tag |
 |---|---|---|---|---|---|---|---|
 | 0 | Fundação e provas técnicas | CONCLUÍDA | 2026-12-09 | 2026-12-09 | APROVADA (2ª auditoria) | [sprint-00.md](sprints/sprint-00.md) | sprint-00 |
-| 1 | Esqueleto ponta a ponta | PENDENTE | | | | | |
+| 1 | Esqueleto ponta a ponta | EM ANDAMENTO | 2026-12-09 | | | | |
 | 2 | Análise, cortes e timeline básica | PENDENTE | | | | | |
 | 3 | Transcrição e edição pelo texto | PENDENTE | | | | | |
 | 4 | Legendas | PENDENTE | | | | | |
@@ -39,8 +39,8 @@ Sprint 1 (as tarefas da Sprint 0 estão em `docs/sprints/sprint-00.md`):
 - [x] S1-T04 (26fb51f) — `ae-media`: proxy (CFR, GOP 0,5 s, tone mapping de HDR, encoder de hardware com fallback), escrita atômica
 - [x] S1-T05 (79c4aac) — `ae-media`: miniaturas em sprite
 - [x] S1-T06 (41cfaf0) — `ae-export`: exportação sem edição com validação (streams, duração, 5 pontos)
-- [ ] S1-T07 — logs em arquivo e "Exportar diagnóstico"
-- [ ] S1-T08 — shell Tauri: comandos e eventos de projeto, importação, tarefas, proxy, exportação
+- [x] S1-T07 (55b2b0f) — logs em arquivo e "Exportar diagnóstico"
+- [x] S1-T08 (55b2b0f) — shell Tauri: comandos e eventos de projeto, importação, tarefas, proxy, exportação
 - [ ] S1-T09 — interface: layout completo, tela inicial, projetos, importação (arrastar, arquivo, pasta), player, painel de informações, tarefas, exportar
 - [ ] S1-T10 — `ae-cli` e `accept --sprint 1` (S1-A1 a S1-A6), testes de travamento
 - [ ] S1-T11 — pendências da auditoria da Sprint 0 (vigiar todo o `%LOCALAPPDATA%`; erro claro sem `LOCALAPPDATA`; barra superior na sonda de layout)

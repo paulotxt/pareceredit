@@ -1,17 +1,30 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import i18n from "@/i18n";
 import ptBR from "@/i18n/locales/pt-BR.json";
+import { closeProject, exportAsset, openProject } from "@/lib/backend";
+import { useAppStore } from "@/store/app";
 import { useUiStore } from "@/store/ui";
+import { makeAsset, makeProject } from "@/test/fixtures";
 
 import { AppShell } from "./AppShell";
 
+vi.mock("@/lib/backend");
+
+const app = () => useAppStore.getState();
+
 describe("AppShell", () => {
-  beforeEach(() => useUiStore.setState({ section: "home" }));
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useUiStore.setState({ section: "home" });
+    useAppStore.setState(useAppStore.getInitialState(), true);
+  });
 
   it("renders the base layout with texts from i18n", () => {
     render(<AppShell />);
     expect(screen.getByRole("navigation", { name: ptBR.nav.label })).toBeInTheDocument();
+    expect(screen.getByRole("banner", { name: ptBR.topbar.label })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: ptBR.sections.home.title })).toBeVisible();
     expect(screen.getByRole("complementary", { name: ptBR.panel.label })).toBeInTheDocument();
     expect(screen.getByText(ptBR.timeline.empty)).toBeInTheDocument();
@@ -27,5 +40,131 @@ describe("AppShell", () => {
       "aria-current",
       "page",
     );
+  });
+
+  it("waits for the backend before offering anything", () => {
+    render(<AppShell />);
+    expect(screen.getByText(ptBR.start.loading)).toBeVisible();
+    expect(screen.queryByRole("button", { name: ptBR.start.new })).not.toBeInTheDocument();
+  });
+
+  it("offers to create or open a project, with the recent ones, when none is open", () => {
+    app().setProject(null);
+    app().setRecents([{ path: "C:\\p\\antigo.autoedit", name: "Antigo", openedAt: 1_700_000_000 }]);
+    render(<AppShell />);
+
+    expect(screen.getByText(ptBR.topbar.noProject)).toBeVisible();
+    expect(screen.getByRole("button", { name: ptBR.start.new })).toBeVisible();
+    expect(screen.queryByRole("button", { name: ptBR.topbar.export })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Antigo/ }));
+    expect(openProject).toHaveBeenCalledExactlyOnceWith("C:\\p\\antigo.autoedit");
+  });
+
+  it("asks for media in an empty project and cannot export yet", () => {
+    app().setProject(makeProject());
+    render(<AppShell />);
+
+    expect(screen.getByText("Meu projeto")).toBeVisible();
+    expect(screen.getByRole("heading", { level: 2, name: ptBR.import.title })).toBeVisible();
+    expect(screen.getByRole("button", { name: ptBR.import.files })).toBeEnabled();
+    expect(screen.getByRole("button", { name: ptBR.topbar.export })).toBeDisabled();
+    expect(screen.getByText(ptBR.tasks.empty)).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: ptBR.topbar.close }));
+    expect(closeProject).toHaveBeenCalledOnce();
+  });
+
+  it("shows the selected asset and exports it by the button and by Ctrl+E", () => {
+    const asset = makeAsset();
+    app().setProject(makeProject([asset]));
+    render(<AppShell />);
+
+    expect(screen.getByText(ptBR.player.waitingProxy)).toBeVisible();
+    const info = screen.getByRole("region", { name: ptBR.info.title });
+    expect(within(info).getByText("entrevista.mp4")).toBeVisible();
+    expect(within(info).getByText("C:\\vídeos\\ação e vídeos")).toBeVisible();
+    expect(within(info).getByText("1280 × 720")).toBeVisible();
+    expect(within(info).queryByText(ptBR.info.warnings)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: ptBR.topbar.export }));
+    expect(exportAsset).toHaveBeenCalledExactlyOnceWith(asset);
+    fireEvent.keyDown(window, { key: "e", ctrlKey: true });
+    expect(exportAsset).toHaveBeenCalledTimes(2);
+  });
+
+  it("warns about what is unusual in the selected asset", () => {
+    app().setProject(
+      makeProject([
+        makeAsset({
+          vfr: true,
+          hdr: "hlg",
+          rotation: 90,
+          inOnedrive: true,
+          voiceTrack: 1,
+          audio: [
+            { codec: "aac", sampleRate: 48_000, channels: 2, language: null },
+            { codec: "aac", sampleRate: 44_100, channels: 1, language: null },
+          ],
+          mixedSampleRates: true,
+        }),
+      ]),
+    );
+    render(<AppShell />);
+
+    const info = screen.getByRole("region", { name: ptBR.info.title });
+    for (const warning of [
+      ptBR.info.warning.vfr,
+      ptBR.info.warning.hdr,
+      i18n.t("info.warning.rotated", { degrees: 90 }),
+      i18n.t("info.warning.multiAudio", { index: 2 }),
+      ptBR.info.warning.mixedRates,
+      ptBR.info.warning.onedrive,
+    ]) {
+      expect(within(info).getByText(warning)).toBeVisible();
+    }
+  });
+
+  it("lists the media and opens the one that is clicked", () => {
+    app().setProject(
+      makeProject([makeAsset({ id: 1 }), makeAsset({ id: 2, fileName: "b-roll.mov", hdr: "pq" })]),
+    );
+    useUiStore.setState({ section: "media" });
+    render(<AppShell />);
+
+    const list = screen.getByRole("list", { name: ptBR.media.listLabel });
+    expect(within(list).getByText(ptBR.media.badge.hdr)).toBeVisible();
+    fireEvent.click(within(list).getByRole("button", { name: /b-roll\.mov/ }));
+    expect(app().selectedAssetId).toBe(2);
+    expect(useUiStore.getState().section).toBe("home");
+  });
+
+  it("shows errors and import summaries until they are closed", () => {
+    app().setProject(null);
+    app().notify({ kind: "error", code: "wouldOverwriteSource", detail: "same file" });
+    app().notify({
+      kind: "import",
+      outcome: {
+        found: 2,
+        imported: 1,
+        issues: [{ path: "C:\\v\\repetido.mp4", kind: "alreadyImported", detail: "" }],
+      },
+    });
+    render(<AppShell />);
+
+    const alert = screen.getByRole("alert");
+    expect(within(alert).getByText(ptBR.errors.wouldOverwriteSource)).toBeVisible();
+    expect(within(alert).getByText(i18n.t("errors.detail", { detail: "same file" }))).toBeVisible();
+    const notices = screen.getByRole("region", { name: ptBR.notices.label });
+    expect(
+      within(notices).getByText(i18n.t("import.summary", { count: 1, found: 2 })),
+    ).toBeVisible();
+    expect(
+      within(notices).getByText(`repetido.mp4: ${ptBR.import.issue.alreadyImported}`),
+    ).toBeVisible();
+
+    fireEvent.click(within(alert).getByRole("button", { name: ptBR.notices.dismiss }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(app().notices).toHaveLength(1);
   });
 });
