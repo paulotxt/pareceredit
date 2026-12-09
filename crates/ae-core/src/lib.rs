@@ -1,5 +1,6 @@
 //! Time model, data model, operations, commands and the time map.
 
+pub mod analysis;
 pub mod media;
 pub mod ops;
 pub mod project;

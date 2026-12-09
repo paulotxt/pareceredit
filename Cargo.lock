@@ -76,6 +76,7 @@ version = "0.1.0"
 dependencies = [
  "ae-core",
  "blake3",
+ "proptest",
  "rusqlite",
  "serde",
  "serde_json",
