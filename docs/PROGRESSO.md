@@ -5,7 +5,7 @@
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
 - **Sprint atual:** 1
-- **Tarefa atual:** S1-T02
+- **Tarefa atual:** S1-T03
 - **Última verificação completa:** 2026-12-09, `verify` e `accept --sprint 0` com exit code 0 (commit e8f57c5)
 
 ## Sprints
@@ -34,7 +34,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 Sprint 1 (as tarefas da Sprint 0 estão em `docs/sprints/sprint-00.md`):
 
 - [x] S1-T01 (9e62f94) — `ae-core`: `MediaInfo`, `MediaFlags`; `ae-media`: ffprobe e classificação (VFR, HDR, rotação, faixas de áudio, OneDrive)
-- [ ] S1-T02 — `ae-store`: projeto SQLite (WAL, migrações, backups rotativos), `fast_hash`, mídias do projeto
+- [x] S1-T02 (a742fd5) — `ae-store`: projeto SQLite (WAL, migrações, backups rotativos), `fast_hash`, mídias do projeto
 - [ ] S1-T03 — `ae-tasks`: fila com prioridade, classes de recurso, cancelamento, progresso e eventos
 - [ ] S1-T04 — `ae-media`: proxy (CFR, GOP 0,5 s, tone mapping de HDR, encoder de hardware com fallback), escrita atômica
 - [ ] S1-T05 — `ae-media`: miniaturas em sprite
