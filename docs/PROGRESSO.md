@@ -4,9 +4,9 @@
 
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
-- **Sprint atual:** 0
-- **Tarefa atual:** T12
-- **Última verificação completa:** —
+- **Sprint atual:** 1
+- **Tarefa atual:** — (Sprint 1 ainda não iniciada)
+- **Última verificação completa:** 2026-12-09, `verify` e `accept --sprint 0` com exit code 0 (commit e8f57c5)
 
 ## Sprints
 
@@ -14,7 +14,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 | Sprint | Nome | Status | Início | Fim | Auditor | Relatório | Tag |
 |---|---|---|---|---|---|---|---|
-| 0 | Fundação e provas técnicas | EM AUDITORIA | 2026-12-09 | | | [sprint-00.md](sprints/sprint-00.md) | |
+| 0 | Fundação e provas técnicas | CONCLUÍDA | 2026-12-09 | 2026-12-09 | APROVADA (2ª auditoria) | [sprint-00.md](sprints/sprint-00.md) | sprint-00 |
 | 1 | Esqueleto ponta a ponta | PENDENTE | | | | | |
 | 2 | Análise, cortes e timeline básica | PENDENTE | | | | | |
 | 3 | Transcrição e edição pelo texto | PENDENTE | | | | | |
@@ -42,12 +42,13 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 - [x] T09 (9f09167) — P3: transcrição com `whisper-rs` (PCM, pasta com acento, WER, VAD/DTW) + ADR 0006
 - [x] T10 (ce24e89) — P2: motor de legendas nativo + WASM (diferença de pixels, tempo por quadro, sobreposição) + ADR 0005
 - [x] T11 (9647035) — P1: prévia com pulos (`stream://` com Range, dois `<video>`, rVFC) + ADR 0004
-- [ ] T12 — `accept --sprint 00` completo, relatório `docs/sprints/sprint-00.md`, auditoria, merge e tag
+- [x] T12 (45fd649, e8f57c5) — `accept --sprint 00` completo, relatório `docs/sprints/sprint-00.md`, auditoria, merge e tag
 
 ## Diário
 
 (Entradas curtas, a mais recente primeiro: data, sprint, o que foi feito, próximo passo.)
 
+- 2026-12-09 — Sprint 0 CONCLUÍDA: segunda auditoria APROVADA; merge em `main` e tag `sprint-00`. Melhorias não bloqueantes do auditor a tratar na Sprint 1: vigiar todo o `%LOCALAPPDATA%` na métrica de dados; erro claro sem `LOCALAPPDATA`; conferir a barra superior na sonda de layout. Próximo passo: Sprint 1.
 - 2026-12-09 — Sprint 0: primeira auditoria REPROVADA (dados do WebView2 fora de `ParecerEdit`; S0-A2 sem teste da janela real). Nove pontos corrigidos; segunda auditoria pedida.
 - 2026-12-09 — Sprint 0: T01 a T11 feitas; T12 em andamento; `verify` e `accept --sprint 0` com exit code 0; relatório escrito. Próximo passo: auditoria, merge em `main` e tag `sprint-00`.
 - 2026-12-09 — Fase 0: diagnóstico, entrevista (14 respostas em `DECISOES.md`), ambiente instalado (`ambiente.md`), repositório criado. Próximo passo: Sprint 0, numa sessão aberta em `C:\dev\pareceredit`.
