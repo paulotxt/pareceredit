@@ -23,6 +23,7 @@ A Sprint 1 ligou o núcleo à interface pela primeira vez. Várias escolhas pequ
 10. **A espinha dorsal é provada no app real por uma terceira sonda** (`PARECEREDIT_PROBE_FLOW`): o webview cria um projeto, importa a fixture da pasta com acento, espera o proxy, toca pelo `stream://`, exporta, exporta o diagnóstico e reabre o projeto, pelos mesmos comandos da interface. O `accept` confere depois, de fora, o arquivo exportado e o projeto. Como as outras duas sondas, ela fica no binário até a Sprint 6 (ressalva dos ADRs 0004 e 0005).
 11. **A validação da exportação compara também a duração do stream de vídeo** com a do vídeo da fonte (tolerância de 1 quadro), além da duração do arquivo. A duração do arquivo é a do stream mais longo, quase sempre o áudio.
 12. **Falha ao iniciar aparece numa caixa de diálogo nativa** (`rfd`, que já vinha com o `tauri-plugin-dialog`), com o texto do catálogo pt-BR. O build de release não tem console.
+13. **O `accept` roda o app com `LOCALAPPDATA` e `APPDATA` apontando para pastas vazias em `target/accept/sprint-NN/appdata`.** Assim cada execução parte do zero (sem cache nem projetos recentes), os dados reais do usuário não são tocados e tudo o que aparece nessas pastas foi escrito pelo app. A segunda auditoria da Sprint 1 mostrou o custo de não fazer isso: a sonda passava com o cache vazio e reprovava com o cache cheio, o que escondia um defeito (proxy do cache não era gravado no projeto).
 
 ## Alternativas consideradas
 

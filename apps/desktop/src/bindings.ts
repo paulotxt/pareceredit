@@ -187,6 +187,8 @@ export type ErrorCode = "noProject" | "alreadyExists" | "notAProject" | "newerVe
 export type FlowProbeConfig = {
 	mediaPath: string,
 	projectPath: string,
+	/**  A second project that imports the same media, to find the proxy in the cache. */
+	secondProjectPath: string,
 	exportPath: string,
 	diagnosticsPath: string,
 };

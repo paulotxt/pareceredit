@@ -117,8 +117,8 @@ pub fn startup_failure_message(error: &dyn std::error::Error) -> String {
 /// Starts the application and blocks until the last window closes.
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let paths = AppPaths::from_environment()?;
-    // Dropped when `run` returns, which flushes the log file.
-    let _log_guard = diagnostics::init_logging(&paths.logs)?;
+    // Dropping the guard flushes the log file.
+    let mut log_guard = Some(diagnostics::init_logging(&paths.logs)?);
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "starting");
 
     let builder = specta_builder();
@@ -145,8 +145,15 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             });
             Ok(())
         })
-        .run(tauri::generate_context!())?;
-    tracing::info!("closed");
+        .build(tauri::generate_context!())?
+        // The event loop ends the process without returning, so the log is
+        // closed here and not after `run`.
+        .run(move |_app, event| {
+            if let tauri::RunEvent::Exit = event {
+                tracing::info!("closed");
+                drop(log_guard.take());
+            }
+        });
     Ok(())
 }
 

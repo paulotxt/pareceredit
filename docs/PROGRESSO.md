@@ -6,7 +6,7 @@
 - **Escopo:** v1 + v2, Sprints 0 a 11
 - **Sprint atual:** 1
 - **Tarefa atual:** S1-T12
-- **Última verificação completa:** 2026-12-09, `verify`, `accept --sprint 0` e `accept --sprint 1` com exit code 0 (commit e689147)
+- **Última verificação completa:** 2026-12-09, `verify`, `accept --sprint 0` e `accept --sprint 1` (duas vezes) com exit code 0, sobre as correções da segunda auditoria
 
 ## Sprints
 
@@ -15,7 +15,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | Sprint | Nome | Status | Início | Fim | Auditor | Relatório | Tag |
 |---|---|---|---|---|---|---|---|
 | 0 | Fundação e provas técnicas | CONCLUÍDA | 2026-12-09 | 2026-12-09 | APROVADA (2ª auditoria) | [sprint-00.md](sprints/sprint-00.md) | sprint-00 |
-| 1 | Esqueleto ponta a ponta | EM AUDITORIA | 2026-12-09 | | REPROVADA (1ª auditoria) | [sprint-01.md](sprints/sprint-01.md) | |
+| 1 | Esqueleto ponta a ponta | EM AUDITORIA | 2026-12-09 | | REPROVADA (1ª e 2ª auditorias) | [sprint-01.md](sprints/sprint-01.md) | |
 | 2 | Análise, cortes e timeline básica | PENDENTE | | | | | |
 | 3 | Transcrição e edição pelo texto | PENDENTE | | | | | |
 | 4 | Legendas | PENDENTE | | | | | |
@@ -49,6 +49,7 @@ Sprint 1 (as tarefas da Sprint 0 estão em `docs/sprints/sprint-00.md`):
 
 (Entradas curtas, a mais recente primeiro: data, sprint, o que foi feito, próximo passo.)
 
+- 2026-12-09 — Sprint 1: segunda auditoria REPROVADA (accept com exit 1 na máquina do auditor: proxy vindo do cache não era gravado no projeto; sondas rodavam sobre os dados reais do usuário). Corrigido: `ensure_derived` grava a referência do proxy do cache; sondas com dados isolados em `target/accept`; passo "segundo projeto" na sonda; checagens de fora mais fortes; versão do Windows no diagnóstico; fechamento do log. `accept --sprint 1` passou duas vezes seguidas; `verify` completo e `accept --sprint 0` com exit 0. Próximo passo: terceira auditoria.
 - 2026-12-09 — Sprint 1: primeira auditoria REPROVADA (fluxo do app real nunca executado; dois rótulos de diálogo fora do i18n; sete ajustes menores). Corrigido: sonda de fluxo no app real (`S1-app-fluxo` 8 de 8), i18n dos diálogos, `ae list`, validação da duração do vídeo, controle no teste de long tasks, aviso nativo de falha ao iniciar, `S1-INV-dados`, ADR 0010 itens 9 a 12. Próximo passo: segunda auditoria.
 - 2026-12-09 — Sprint 1: `cargo deny` reprovou o `verify` completo por RUSTSEC-2026-0459 no SQLite embutido; `rusqlite` atualizado para 0.43.0 (e689147). Relatório escrito (f2cb3f6). T11 conferida pelo `accept --sprint 0` (S0-A2 6 de 6, S0-INV-dados 0).
 - 2026-12-09 — Sprint 1: T10 feita (7ffbae4): CLI `ae`, `accept --sprint 1` com os 7 itens medidos passando (S1-A1 8/8, A2 −3,2%, A3 0,10 s e 0,12x, A4 8/8, A5 122 MB e nenhuma long task), ADR 0010. T11 commitada (95b0d2e), aguardando `accept --sprint 0`. Próximo passo: `verify` completo, os dois `accept`, relatório e auditoria (T12).

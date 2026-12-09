@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
@@ -60,17 +60,10 @@ pub fn measure(root: &Path) -> Result<Vec<Metric>> {
         export_validation(&ae, &fixtures, &work, &manifest)?,
     ];
     crate::sprint00::build_app(root)?;
-    let local = PathBuf::from(std::env::var_os("LOCALAPPDATA").context("LOCALAPPDATA is not set")?);
-    let known = crate::sprint00::top_level_names(&local);
-    let started = SystemTime::now();
-    metrics.push(app_flow(&ae, root, &fixtures, &work)?);
-    metrics.push(idle_memory(root)?);
-    metrics.push(crate::sprint00::data_folder_metric(
-        "S1-INV-dados",
-        &local,
-        &known,
-        started,
-    ));
+    let data = crate::sprint00::fresh_app_data(&work)?;
+    metrics.push(app_flow(&ae, root, &data, &fixtures, &work)?);
+    metrics.push(idle_memory(root, &data)?);
+    metrics.push(crate::sprint00::data_folder_metric("S1-INV-dados", &data));
     metrics.push(long_tasks(root, &work)?);
     Ok(metrics)
 }
@@ -378,14 +371,14 @@ struct FlowStep {
 }
 
 /// Steps the flow probe of the app goes through (`flowProbe.ts`).
-const FLOW_STEPS: usize = 8;
+const FLOW_STEPS: usize = 9;
 
 /// The backbone of the sprint in the real app: the window is opened and the
 /// webview creates a project, imports the fixture of the folder with accents,
 /// waits for the proxy, plays it through `stream://`, exports, and reopens
 /// the project, all through the commands the interface uses. What the app
 /// left on disk is then checked from the outside.
-fn app_flow(ae: &Path, root: &Path, fixtures: &Path, work: &Path) -> Result<Metric> {
+fn app_flow(ae: &Path, root: &Path, data: &Path, fixtures: &Path, work: &Path) -> Result<Metric> {
     let media = fixtures.join("ação e vídeos/fala base.mp4");
     let dir = work.join("sonda ação");
     if dir.exists() {
@@ -394,6 +387,7 @@ fn app_flow(ae: &Path, root: &Path, fixtures: &Path, work: &Path) -> Result<Metr
     fs::create_dir_all(&dir)?;
     let report = crate::sprint00::run_probe(
         root,
+        data,
         &work.join("fluxo-app.json"),
         Some(("PARECEREDIT_PROBE_FLOW", &media)),
     )?;
@@ -405,40 +399,67 @@ fn app_flow(ae: &Path, root: &Path, fixtures: &Path, work: &Path) -> Result<Metr
         .collect();
     let done = steps.iter().filter(|step| step.ok).count();
 
-    // From the outside: the exported file, the project file and the report.
+    // From the outside: the exported file, the project files, the cache and the report.
     let exported = dir.join("exportado.mp4");
     match run_ae(ae, &[OsString::from("probe"), exported.into()]) {
         Ok(line) => {
             let probed: Value = serde_json::from_str(line.trim())?;
             let codec = probed.pointer("/info/video/codec").and_then(Value::as_str);
-            let duration = probed.pointer("/info/duration").and_then(Value::as_i64);
-            // The source lasts 44.34 s.
-            if codec != Some("h264") || !duration.is_some_and(|us| (us - 44_340_958).abs() < 50_000)
+            let audio = probed
+                .pointer("/info/audio")
+                .and_then(Value::as_array)
+                .map_or(0, Vec::len);
+            // The source: 44.34 s in all, 44.33 s of picture.
+            let close = |pointer: &str, expected: i64| {
+                probed
+                    .pointer(pointer)
+                    .and_then(Value::as_i64)
+                    .is_some_and(|us| (us - expected).abs() < 50_000)
+            };
+            if codec != Some("h264")
+                || audio != 1
+                || !close("/info/duration", 44_340_958)
+                || !close("/info/video/duration", 44_333_333)
             {
-                problems.push(format!("exported file: codec {codec:?}, {duration:?} us"));
+                problems.push(format!(
+                    "exported file: codec {codec:?}, {audio} audio tracks, durations {:?} and {:?}",
+                    probed.pointer("/info/duration"),
+                    probed.pointer("/info/video/duration")
+                ));
             }
         }
         Err(error) => problems.push(format!("exported file: {error:#}")),
     }
-    let project = dir.join("projeto da sonda.autoedit");
-    match run_ae(ae, &[OsString::from("list"), project.into()]) {
-        Ok(listed) => {
-            let assets: Vec<Value> = listed
-                .lines()
-                .map(serde_json::from_str)
-                .collect::<Result<_, _>>()?;
-            let with_proxy = assets
-                .iter()
-                .filter(|asset| asset.pointer("/proxy/cache_key").is_some())
-                .count();
-            if assets.len() != 1 || with_proxy != 1 {
-                problems.push(format!(
-                    "project file: {} assets, {with_proxy} with a proxy",
-                    assets.len()
-                ));
+    // The first project had its proxy generated; the second found it in the cache.
+    for name in ["projeto da sonda.autoedit", "segundo projeto.autoedit"] {
+        match run_ae(ae, &[OsString::from("list"), dir.join(name).into()]) {
+            Ok(listed) => {
+                let assets: Vec<Value> = listed
+                    .lines()
+                    .map(serde_json::from_str)
+                    .collect::<Result<_, _>>()?;
+                let with_proxy = assets
+                    .iter()
+                    .filter(|asset| {
+                        asset
+                            .pointer("/proxy/cache_key")
+                            .is_some_and(Value::is_string)
+                    })
+                    .count();
+                if assets.len() != 1 || with_proxy != 1 {
+                    problems.push(format!(
+                        "{name}: {} assets, {with_proxy} with a proxy",
+                        assets.len()
+                    ));
+                }
             }
+            Err(error) => problems.push(format!("{name}: {error:#}")),
         }
-        Err(error) => problems.push(format!("project file: {error:#}")),
+    }
+    // The data folder started empty, so the one proxy in it was made by this run.
+    let proxies = crate::sprint00::count_files(&data.join("Local/ParecerEdit/cache/proxy"));
+    if proxies != 1 {
+        problems.push(format!("{proxies} proxies in the cache, expected 1"));
     }
     let diagnostics = fs::metadata(dir.join("diagnóstico.txt")).map_or(0, |data| data.len());
     if diagnostics == 0 {
@@ -471,11 +492,8 @@ const IDLE_LIMIT_MB: f64 = 300.0;
 
 /// S1-A5, first half: private working set of the app and of the WebView2
 /// processes it started, with the window open and nothing to do.
-fn idle_memory(root: &Path) -> Result<Metric> {
-    let mut app = Command::new(root.join("target/debug/pareceredit.exe"))
-        .env_remove("PARECEREDIT_PROBE_REPORT")
-        .env_remove("PARECEREDIT_PROBE_MEDIA")
-        .stdin(Stdio::null())
+fn idle_memory(root: &Path, data: &Path) -> Result<Metric> {
+    let mut app = crate::sprint00::app_command(root, data)?
         .spawn()
         .context("failed to start the app")?;
     thread::sleep(IDLE_WAIT);
@@ -564,7 +582,7 @@ fn long_tasks(root: &Path, work: &Path) -> Result<Metric> {
             && report.events > 0
             && report.control_ms >= 100.0,
         note: Some(format!(
-            "{} progress events in {:.1} s ({:.0} per second), {} long tasks; 0 means none was              reported; control: a 120 ms block was reported as {:.0} ms; Edge with simulated IPC",
+            "{} progress events in {:.1} s ({:.0} per second), {} long tasks; control block of 120 ms seen as {:.0} ms; Edge with simulated IPC",
             report.events,
             report.seconds,
             f64::from(report.events) / report.seconds,

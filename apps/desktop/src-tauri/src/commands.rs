@@ -358,13 +358,24 @@ pub async fn export_asset(
     .await
 }
 
+/// `Windows 10.0.19045.3803` from the line `ver` prints, whatever its language.
+fn windows_build(ver_line: &str) -> Option<String> {
+    let number = ver_line
+        .split(|character: char| !(character.is_ascii_digit() || character == '.'))
+        .find(|part| part.matches('.').count() >= 2)?;
+    Some(format!("Windows {number}"))
+}
+
 fn os_description() -> String {
     let fallback = || std::env::consts::OS.to_owned();
     if !cfg!(windows) {
         return fallback();
     }
-    // `ver` prints the product name and build number.
-    tool_version(Path::new("cmd"), &["/C", "ver"]).unwrap_or_else(fallback)
+    // `ver` prints the localized product name, in the OEM code page, and the
+    // build number. Only the number is kept: it reads the same everywhere.
+    tool_version(Path::new("cmd"), &["/C", "ver"])
+        .and_then(|line| windows_build(&line))
+        .unwrap_or_else(fallback)
 }
 
 /// Writes the diagnostics report to `output_path`.
@@ -393,4 +404,22 @@ pub async fn export_diagnostics(app: AppHandle, output_path: String) -> Result<(
         Ok(())
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::windows_build;
+
+    #[test]
+    fn the_windows_build_is_read_in_any_language() {
+        assert_eq!(
+            windows_build("Microsoft Windows [vers\u{fffd}o 10.0.19045.3803]").as_deref(),
+            Some("Windows 10.0.19045.3803")
+        );
+        assert_eq!(
+            windows_build("Microsoft Windows [Version 10.0.26100.1]").as_deref(),
+            Some("Windows 10.0.26100.1")
+        );
+        assert_eq!(windows_build("no numbers here"), None);
+    }
 }

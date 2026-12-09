@@ -195,6 +195,24 @@ fn task_error(error: MediaError) -> TaskError {
     }
 }
 
+/// Writes in the project which proxy `asset` uses, if `project_path` is
+/// still the open project. Returns whether it was written.
+fn record_proxy(
+    state: &AppState,
+    project_path: &Path,
+    asset: &MediaAsset,
+    proxy: &ProxyRef,
+) -> Result<bool, ae_store::StoreError> {
+    match state
+        .project()
+        .as_ref()
+        .filter(|open| open.path == project_path)
+    {
+        Some(open) => open.store.set_proxy(asset.id, Some(proxy)),
+        None => Ok(false),
+    }
+}
+
 /// Queues the generation of the proxy and the thumbnails of `asset` if they
 /// are not in the cache. Safe to call again: finished work is reused.
 pub fn ensure_derived(app: &AppHandle, project_path: &Path, asset: &MediaAsset) {
@@ -202,6 +220,19 @@ pub fn ensure_derived(app: &AppHandle, project_path: &Path, asset: &MediaAsset) 
     let files = derived_files(&state.paths, asset);
     let original = Path::new(&asset.original_path);
     let ready = files.proxy.is_file() && (files.layout.is_none() || files.sprite.is_file());
+    if let (true, Some(plan)) = (ready, &files.plan) {
+        // Another project already made this proxy: this one only has to point at it.
+        let proxy = ProxyRef {
+            cache_key: files.proxy_key.clone(),
+            width: plan.width,
+            height: plan.height,
+        };
+        if asset.proxy.as_ref() != Some(&proxy) {
+            if let Err(error) = record_proxy(&state, project_path, asset, &proxy) {
+                tracing::warn!(%error, "could not record the cached proxy in the project");
+            }
+        }
+    }
     if ready || files.plan.is_none() || !original.is_file() {
         return;
     }
@@ -258,17 +289,8 @@ pub fn ensure_derived(app: &AppHandle, project_path: &Path, asset: &MediaAsset) 
             width: plan.width,
             height: plan.height,
         };
-        let recorded = match state
-            .project()
-            .as_ref()
-            .filter(|open| open.path == project_path)
-        {
-            Some(open) => open
-                .store
-                .set_proxy(asset.id, Some(&proxy))
-                .map_err(|error| TaskError::Failed(error.to_string()))?,
-            None => false,
-        };
+        let recorded = record_proxy(&state, &project_path, &asset, &proxy)
+            .map_err(|error| TaskError::Failed(error.to_string()))?;
         if recorded {
             let asset = MediaAsset {
                 proxy: Some(proxy),

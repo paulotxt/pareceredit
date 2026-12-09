@@ -2,7 +2,7 @@
 
 - **Período:** 2026-12-09
 - **Branch:** `sprint/01-importar-ver-exportar`
-- **Resultado:** todos os critérios cumpridos. A primeira auditoria reprovou a sprint; as correções estão na seção "Auditoria". Os limites de método das medições estão no ADR 0010 e na seção "Pendências".
+- **Resultado:** todos os critérios cumpridos. As duas primeiras auditorias reprovaram a sprint; as correções estão na seção "Auditoria". Os limites de método das medições estão no ADR 0010 e na seção "Pendências".
 
 ## O que foi feito
 
@@ -29,15 +29,17 @@ Lista completa: `git diff --name-status main..sprint/01-importar-ver-exportar`.
 | Área | Arquivos |
 |---|---|
 | `(raiz)` | 2 |
-| `apps/desktop` | 42 |
+| `apps/desktop` | 44 |
 | `crates/ae-cli` | 2 |
 | `crates/ae-core` | 3 |
 | `crates/ae-export` | 5 |
 | `crates/ae-media` | 12 |
 | `crates/ae-store` | 6 |
 | `crates/ae-tasks` | 3 |
-| `docs` | 5 |
+| `docs` | 6 |
 | `xtask` | 6 |
+
+89 arquivos em relação ao `main`.
 
 Principais arquivos novos:
 
@@ -56,7 +58,7 @@ Principais arquivos novos:
 
 ### `cargo xtask verify`
 
-Exit code 0 depois das correções da primeira auditoria: rustfmt, clippy, testes Rust, ESLint, typecheck, Prettier, Vitest (28 testes), Playwright (2 testes), licenças do npm e `cargo deny`. Log em `logs/verify.log`.
+Exit code 0 depois das correções da segunda auditoria: rustfmt, clippy, testes Rust, ESLint, typecheck, Prettier, Vitest (28 testes), Playwright (2 testes), licenças do npm e `cargo deny`. Log em `logs/verify.log`.
 
 ### `cargo xtask accept --sprint 1`
 
@@ -66,19 +68,19 @@ Máquina: i7-1165G7, Iris Xe, Windows 10, FFmpeg 9.1. Métricas completas em [`s
 |---|---|---|---|---|
 | `S1-A1` Fixtures importadas e lidas de volta do projeto como no gabarito | 8 of 8 | = 8 | sim | vfr, hdr, rotation, audio tracks and coded size read back from the project file; 8 assets stored |
 | `S1-A2` Luminância do proxy HDR contra a referência SDR | -3,208 % | within +-10 | sim | proxy 121.8, reference 125.8 (8-bit luma, fixture hdr_hlg) |
-| `S1-A3-sondagem` Abrir e sondar, pior arquivo | 0,079 s | < 2 | sim | slowest: base; 8 files |
-| `S1-A3-proxy` Proxy de 10 min em 1080p30, fração da duração | 0,102 x | <= 0.5 | sim | 61 s with h264_qsv (hardware), encoder detection included; proxy of 153 MB; synthetic source (testsrc2) |
+| `S1-A3-sondagem` Abrir e sondar, pior arquivo | 0,062 s | < 2 | sim | slowest: uhd; 8 files |
+| `S1-A3-proxy` Proxy de 10 min em 1080p30, fração da duração | 0,098 x | <= 0.5 | sim | 59 s with h264_qsv (hardware), encoder detection included; proxy of 153 MB; synthetic source (testsrc2) |
 | `S1-A4` Fixtures exportadas e validadas | 8 of 8 | = 8 | sim | streams, duration within 1 frame and 5 decoded points |
-| `S1-app-fluxo` Fluxo completo no app real (criar, importar, proxy, tocar, exportar, reabrir) | 8 of 8 | = 8 | sim | 8 passos; detalhe de cada um no JSON |
-| `S1-A5-ram` RAM ociosa (app + WebView2) | 107,527 MB | < 300 | sim | 7 processes, 20 s after start, debug build, no project open |
-| `S1-INV-dados` Entradas em `%LOCALAPPDATA%` fora de `ParecerEdit` | 0 entries | = 0 | sim | 84 files written under ParecerEdit during the runs |
-| `S1-A5-longtasks` Maior tarefa na thread principal durante o proxy | 0 ms | <= 50 (no long task) | sim | 182 progress events in 8.7 s (21 per second), 0 long tasks; 0 means none was              reported; control: a 120 ms block was reported as 120 ms; Edge with simulated IPC |
+| `S1-app-fluxo` Fluxo completo no app real (criar, importar, proxy, tocar, exportar, reabrir, segundo projeto) | 9 of 9 | = 9 | sim | 9 passos; detalhe de cada um no JSON |
+| `S1-A5-ram` RAM ociosa (app + WebView2) | 107,34 MB | < 300 | sim | 7 processes, 20 s after start, debug build, no project open |
+| `S1-INV-dados` Entradas em `%LOCALAPPDATA%` e `%APPDATA%` fora de `ParecerEdit` | 0 entries | = 0 | sim | 197 files under ParecerEdit; both folders started empty for the runs |
+| `S1-A5-longtasks` Maior tarefa na thread principal durante o proxy | 0 ms | <= 50 (no long task) | sim | 182 progress events in 8.7 s (21 per second), 0 long tasks; control block of 120 ms seen as 120 ms; Edge with simulated IPC |
 
-Exit code 0. `fixtures unchanged: true`.
+Exit code 0, em duas execuções seguidas. `fixtures unchanged: true`.
 
 ### `cargo xtask accept --sprint 0`
 
-Repetido por causa das mudanças nas sondas (commit `95b0d2e` e correções da auditoria): exit code 0, 14 de 14 itens. `S0-A2` passou a conferir 6 regiões (a barra superior entrou) e encontrou as 6; `S0-INV-dados` encontrou 0 entradas criadas ou gravadas em `%LOCALAPPDATA%` fora de `ParecerEdit`.
+Repetido por causa das mudanças nas sondas (commit `95b0d2e` e correções da auditoria): exit code 0, 14 de 14 itens. `S0-A2` passou a conferir 6 regiões (a barra superior entrou) e encontrou as 6; `S0-INV-dados` encontrou 0 entradas fora de `ParecerEdit` nas pastas de dados isoladas.
 
 ## Critérios de aceite
 
@@ -102,7 +104,7 @@ Repetido por causa das mudanças nas sondas (commit `95b0d2e` e correções da a
 
 | # | Apontamento | Correção |
 |---|---|---|
-| 1 | O fluxo do app real nunca foi executado: o accept media tudo pela CLI e os testes de interface usavam IPC simulado | Sonda de fluxo no app real e métrica `S1-app-fluxo` (8 de 8) |
+| 1 | O fluxo do app real nunca foi executado: o accept media tudo pela CLI e os testes de interface usavam IPC simulado | Sonda de fluxo no app real e métrica `S1-app-fluxo` |
 | 2 | C5: rótulos "Video" e "Text" dos diálogos e nome do diagnóstico fixos em `backend.ts` | Chaves `dialogs.*` em `pt-BR.json` |
 | 3 | `S1-A1` comparava o que o `ae import` imprimia, não o que foi gravado | `ae list` reabre o projeto e o accept compara os assets lidos |
 | 4 | A validação comparava só a duração do contêiner | Compara também a duração do stream de vídeo (`validate.rs`, com teste) |
@@ -112,7 +114,21 @@ Repetido por causa das mudanças nas sondas (commit `95b0d2e` e correções da a
 | 8 | Relatório listava `cancel.rs` como novo; diário e tabela do `PROGRESSO.md` incompletos | Corrigidos |
 | 9 | Exceção do SQLite à regra de caminho para biblioteca C sem registro | ADR 0010, item 9 |
 
-**Segunda auditoria:** pendente.
+**Segunda auditoria (commit `17de1ec`): REPROVADA.** O `verify` passou; o `accept --sprint 1` saiu com exit 1 na execução do auditor (`S1-app-fluxo`: projeto sem proxy gravado). Sete dos nove apontamentos anteriores foram dados como resolvidos.
+
+| # | Apontamento | Correção |
+|---|---|---|
+| 1 | Com o proxy já no cache, `ensure_derived` voltava cedo e o projeto ficava com `"proxy": null` | `state.rs`: a referência é gravada também quando o proxy vem do cache; a sonda ganhou o passo "segundo projeto reusa o cache" e o accept confere os dois projetos |
+| 2 | O accept rodava o app sobre os dados reais do usuário, então o resultado dependia de execuções anteriores e a lista de recentes do usuário recebia o projeto da sonda | `fresh_app_data`: `LOCALAPPDATA` e `APPDATA` do app apontam para pastas vazias em `target/accept`; o accept exige exatamente um proxy no cache; passou duas vezes seguidas |
+| 3 | Relatório e `PROGRESSO.md` com contagens e commit desatualizados | Corrigidos; a tabela de arquivos é gerada do `git diff` |
+| 5 | Versão do Windows com caractere quebrado no diagnóstico | Só o número do build é mantido (`windows_build`, com teste) |
+| 6 | A linha "closed" nunca chegava ao log | O log é fechado no evento `Exit` do Tauri |
+| 7 | Espaços sobrando na nota de uma métrica | Corrigido |
+| 10 | Checagem de fora do exportado olhava só codec e duração do contêiner | Confere também a faixa de áudio e a duração do stream de vídeo |
+
+Os itens 4, 8 e 9 da segunda auditoria (não bloqueantes) ficaram como pendências, abaixo.
+
+**Terceira auditoria:** pendente.
 
 ## Problemas encontrados
 
@@ -129,8 +145,11 @@ Repetido por causa das mudanças nas sondas (commit `95b0d2e` e correções da a
 - **RAM ociosa medida no build de debug** e sem projeto aberto.
 - **Proxy de 10 minutos medido numa fonte sintética** (`testsrc2`), mais fácil de decodificar que vídeo de câmera. Vídeos reais do usuário entram nas métricas a partir da Sprint 3.
 - **O app não foi usado à mão.** O fluxo completo roda no app real pela sonda (`S1-app-fluxo`), com uma fixture sintética de 44 s. Arrastar e soltar, os diálogos de arquivo, os atalhos do player e o cancelamento de tarefa pela interface não são exercitados pela sonda; têm só testes de componente.
-- **O aviso nativo de falha ao iniciar** tem teste do texto, mas a caixa de diálogo em si não foi vista.
-- **A métrica de dados** não vê gravações em pastas de terceiros que já existiam em `%LOCALAPPDATA%` (por exemplo `Temp`): outros programas gravam ali o tempo todo e não há como atribuir a autoria.
+- **A duração do vídeo não é validada quando a fonte não a registra por stream** (MKV e WebM, o padrão do OBS). Nesses casos vale só a duração do arquivo. Contar quadros ou ler a tag `DURATION` resolve; fica para a Sprint 2, junto com os cortes.
+- **Os testes Rust deixam pastas `pareceredit-*-<pid>` em `%TEMP%`.**
+- **Templates, Receitas e Histórico** aparecem na sidebar e levam a telas vazias, como na Sprint 0 (a especificação pede o layout completo desde o início). Avaliar feature flag quando as telas existirem.
+- **As execuções do accept anteriores ao isolamento** deixaram o projeto da sonda em `%APPDATA%\ParecerEdit\recent.json` e cache em `%LOCALAPPDATA%\ParecerEdit` desta máquina. Não foram apagados (fora da pasta do projeto); podem ser removidos pelo usuário.
+- **A métrica de dados** vale para `%LOCALAPPDATA%` e `%APPDATA%` (pastas isoladas e vazias no início). O que o app grava em `%TEMP%` não é medido.
 - **A CLI não recebe pastas** no `import`; a busca recursiva existe só no app (`src-tauri/src/import.rs`).
 - **CI do GitHub Actions** continua sem conferência (`gh` sem login).
 - **Bloqueios humanos** B1 a B3 em `docs/BLOQUEIOS.md` seguem abertos.

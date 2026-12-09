@@ -60,6 +60,8 @@ pub struct PreviewProbeConfig {
 pub struct FlowProbeConfig {
     pub media_path: String,
     pub project_path: String,
+    /// A second project that imports the same media, to find the proxy in the cache.
+    pub second_project_path: String,
     pub export_path: String,
     pub diagnostics_path: String,
 }
@@ -149,6 +151,7 @@ pub fn setup(app: &AppHandle) {
         target.flow = Some(FlowProbeConfig {
             media_path: PathBuf::from(media).to_string_lossy().into_owned(),
             project_path: file("projeto da sonda.autoedit"),
+            second_project_path: file("segundo projeto.autoedit"),
             export_path: file("exportado.mp4"),
             diagnostics_path: file("diagnóstico.txt"),
         });

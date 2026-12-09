@@ -144,6 +144,19 @@ export async function runFlowProbe(config: FlowProbeConfig): Promise<void> {
         return `${project.name}, 1 asset, proxy from the cache, listed as recent`;
       },
     ],
+    [
+      "second project reuses the cache",
+      async () => {
+        store().setProject(await commands.createProject(config.secondProjectPath, "Sonda 2"));
+        const outcome = await commands.importPaths([config.mediaPath]);
+        if (outcome.imported !== 1) throw new Error(JSON.stringify(outcome));
+        const asset = await until("the imported asset", 5000, () => store().assets[0] ?? null);
+        if (asset.proxyUrl === null) throw new Error("the proxy was not found in the cache");
+        const tasks = Object.values(store().tasks).filter((task) => task.kind === "proxy");
+        if (tasks.length > 0) throw new Error("a proxy was generated again");
+        return "proxy from the cache, no task queued";
+      },
+    ],
   ];
 
   for (const [name, action] of flow) {
