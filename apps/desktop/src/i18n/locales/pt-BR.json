@@ -19,7 +19,13 @@
     "saved": "Salvo automaticamente",
     "export": "Exportar",
     "exportHint": "Exportar o vídeo selecionado (Ctrl+E)",
-    "close": "Fechar projeto"
+    "close": "Fechar projeto",
+    "undo": "Desfazer",
+    "redo": "Refazer",
+    "undoHint": "Desfazer: {{action}} (Ctrl+Z)",
+    "redoHint": "Refazer: {{action}} (Ctrl+Shift+Z)",
+    "nothingToUndo": "Nada para desfazer (Ctrl+Z)",
+    "nothingToRedo": "Nada para refazer (Ctrl+Shift+Z)"
   },
   "sections": {
     "home": {
@@ -200,6 +206,92 @@
   "timeline": {
     "label": "Linha do tempo",
     "empty": "A linha do tempo aparece quando houver mídia no projeto.",
-    "thumbnail": "Ir para {{time}}"
+    "zoomIn": "Aproximar (+)",
+    "zoomOut": "Afastar (−)",
+    "fit": "Ver tudo",
+    "canvas": "Linha do tempo de {{file}}: {{cuts}} cortes aceitos, {{suggested}} sugestões",
+    "help": "Clique para ir a um ponto. Arraste a borda de um corte para ajustar. Role para aproximar; Shift + rolar desloca."
+  },
+  "edits": {
+    "action": {
+      "cuts": {
+        "suggest": "sugerir cortes",
+        "accept": "aceitar corte",
+        "reject": "rejeitar corte",
+        "reset": "voltar para sugestão",
+        "accept_all": "aceitar todos",
+        "adjust": "ajustar borda",
+        "state": "mudar corte"
+      },
+      "other": "última edição"
+    }
+  },
+  "cuts": {
+    "title": "Cortes",
+    "button": {
+      "notAnalysed": "Aguardando análise",
+      "analysing": "Analisando: {{percent}}%",
+      "noAudio": "Sem áudio para analisar",
+      "suggest": "Sugerir cortes",
+      "again": "Sugerir de novo",
+      "label": "CORTES"
+    },
+    "state": {
+      "notAnalysed": "Não analisado",
+      "analysing": "Analisando",
+      "ready": "Pronto para sugerir",
+      "suggestions_one": "{{count}} sugestão para revisar",
+      "suggestions_other": "{{count}} sugestões para revisar",
+      "applied": "Aplicado"
+    },
+    "intensity": {
+      "label": "Intensidade",
+      "soft": "Suave",
+      "balanced": "Equilibrado",
+      "dynamic": "Dinâmico",
+      "custom": "Personalizado",
+      "softHint": "Corta silêncios acima de 1 s e mantém as respirações.",
+      "balancedHint": "Corta silêncios acima de 0,6 s e atenua as respirações.",
+      "dynamicHint": "Corta silêncios acima de 0,3 s, com margens curtas.",
+      "customHint": "Você define todas as regras."
+    },
+    "custom": {
+      "minSilence": "Cortar silêncios maiores que (ms)",
+      "keptPause": "Pausa mantida (ms)",
+      "marginBefore": "Margem antes da fala (ms)",
+      "marginAfter": "Margem depois da fala (ms)",
+      "breaths": "Respirações",
+      "breathKeep": "Manter",
+      "breathAttenuate": "Atenuar",
+      "breathCut": "Cortar",
+      "breathGain": "Atenuação (dB)"
+    },
+    "acceptAll": "Aceitar todos",
+    "summary": "Original {{source}} · Resultado {{output}} · {{saved}} a menos",
+    "list": {
+      "label": "Cortes e ajustes sugeridos",
+      "empty": "Nenhum corte sugerido ainda.",
+      "hint": "Teclas: A aceita, R rejeita, setas mudam de item.",
+      "more_one": "Mostrar mais ({{count}} restante)",
+      "more_other": "Mostrar mais ({{count}} restantes)"
+    },
+    "item": {
+      "cut": "Corte",
+      "gain": "Respiração atenuada",
+      "range": "{{start}} a {{end}}",
+      "length": "{{seconds}} s",
+      "gain_value": "{{db}} dB",
+      "manual": "ajustado à mão",
+      "confidence": "confiança {{percent}}%",
+      "accept": "Aceitar",
+      "reject": "Rejeitar",
+      "reset": "Voltar para sugestão",
+      "goTo": "Ir para {{time}}"
+    },
+    "status": {
+      "suggested": "Sugestão",
+      "accepted": "Aceito",
+      "rejected": "Rejeitado"
+    }
   }
 }

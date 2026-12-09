@@ -1,9 +1,10 @@
-import { Download, X } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Download, Redo2, Undo2, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { commands } from "@/bindings";
 import { Button } from "@/components/ui/button";
+import { CutsPanel } from "@/features/cuts/CutsPanel";
 import { ImportPrompt } from "@/features/media/ImportButtons";
 import { InfoPanel } from "@/features/media/InfoPanel";
 import { MediaList } from "@/features/media/MediaList";
@@ -11,9 +12,17 @@ import { Player, type PlayerHandle } from "@/features/player/Player";
 import { ProjectStart } from "@/features/project/ProjectStart";
 import { SettingsView } from "@/features/settings/SettingsView";
 import { TaskList } from "@/features/tasks/TaskList";
-import { ThumbnailStrip } from "@/features/timeline/ThumbnailStrip";
-import { closeProject, exportAsset } from "@/lib/backend";
+import { Timeline } from "@/features/timeline/Timeline";
+import {
+  adjustOperation,
+  closeProject,
+  exportAsset,
+  loadEdits,
+  redoEdit,
+  undoEdit,
+} from "@/lib/backend";
 import { useAppStore } from "@/store/app";
+import { playhead } from "@/store/playhead";
 import { useUiStore } from "@/store/ui";
 
 import { Notices } from "./Notices";
@@ -40,7 +49,7 @@ function useAppVersion(): string | null {
 }
 
 export function AppShell() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const section = useUiStore((state) => state.section);
   const setSection = useUiStore((state) => state.setSection);
   const project = useAppStore((state) => state.project);
@@ -49,18 +58,51 @@ export function AppShell() {
   const selected = assets.find((asset) => asset.id === selectedId) ?? null;
   const version = useAppVersion();
   const player = useRef<PlayerHandle>(null);
+  const allEdits = useAppStore((state) => state.edits);
+  const edits = allEdits !== null && allEdits.assetId === selectedId ? allEdits : null;
+  const selectedAssetId = selected?.id ?? null;
+  const analysed = selected?.analysed ?? false;
 
-  // Ctrl+E exports the selected asset from anywhere in the app.
+  // The edits of the selection, asked again when its analyses finish.
+  useEffect(() => {
+    if (selectedAssetId !== null) void loadEdits(selectedAssetId);
+  }, [selectedAssetId, analysed]);
+
+  // Playback jumps over the accepted cuts.
+  const skips = useMemo(
+    () =>
+      (edits?.operations ?? [])
+        .filter((operation) => operation.kind === "cut" && operation.state === "accepted")
+        .map((operation) => ({ start: operation.startMs / 1000, end: operation.endMs / 1000 })),
+    [edits],
+  );
+  const seek = (seconds: number): void => {
+    setSection("home");
+    playhead.seconds = seconds;
+    player.current?.seek(seconds);
+  };
+
+  // Ctrl+E exports the selected asset; Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y)
+  // undo and redo, from anywhere in the app.
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
-      if (event.ctrlKey && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "e") {
-        event.preventDefault();
-        if (selected !== null) void exportAsset(selected);
-      }
+      if (!event.ctrlKey || event.altKey || selected === null) return;
+      const key = event.key.toLowerCase();
+      if (key === "e" && !event.shiftKey) void exportAsset(selected);
+      else if (key === "z" && !event.shiftKey) void undoEdit(selected.id);
+      else if ((key === "z" && event.shiftKey) || key === "y") void redoEdit(selected.id);
+      else return;
+      event.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [selected]);
+
+  /** Sentence for an undo or redo button, from the kind of the command. */
+  const actionName = (kind: string): string => {
+    const key = `edits.action.${kind}`;
+    return i18n.exists(key) ? t(key as never) : t("edits.action.other");
+  };
 
   const hasProject = project !== null && project !== undefined;
   let content: ReactNode;
@@ -73,7 +115,7 @@ export function AppShell() {
     else if (assets.length === 0) content = <ImportPrompt />;
     else if (selected === null)
       content = <p className="text-sm text-muted">{t("player.noSelection")}</p>;
-    else content = <Player ref={player} asset={selected} />;
+    else content = <Player ref={player} asset={selected} skips={skips} />;
   } else if (section === "media") {
     content = hasProject ? (
       <MediaList onOpen={() => setSection("home")} />
@@ -105,6 +147,40 @@ export function AppShell() {
           <div className="flex shrink-0 items-center gap-2">
             {version !== null && (
               <span className="font-mono text-xs text-muted">{t("app.version", { version })}</span>
+            )}
+            {selected !== null && (
+              <>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-8"
+                  disabled={edits === null || edits.undo === null}
+                  aria-label={t("topbar.undo")}
+                  title={
+                    edits?.undo
+                      ? t("topbar.undoHint", { action: actionName(edits.undo) })
+                      : t("topbar.nothingToUndo")
+                  }
+                  onClick={() => void undoEdit(selected.id)}
+                >
+                  <Undo2 aria-hidden />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-8"
+                  disabled={edits === null || edits.redo === null}
+                  aria-label={t("topbar.redo")}
+                  title={
+                    edits?.redo
+                      ? t("topbar.redoHint", { action: actionName(edits.redo) })
+                      : t("topbar.nothingToRedo")
+                  }
+                  onClick={() => void redoEdit(selected.id)}
+                >
+                  <Redo2 aria-hidden />
+                </Button>
+              </>
             )}
             {hasProject && (
               <>
@@ -138,15 +214,16 @@ export function AppShell() {
             </section>
             <section
               aria-label={t("timeline.label")}
-              className="flex h-24 shrink-0 items-center border-t border-border bg-surface px-4"
+              className="flex h-36 shrink-0 items-center border-t border-border bg-surface px-4 py-2"
             >
-              {selected?.sprite ? (
-                <ThumbnailStrip
-                  sprite={selected.sprite}
-                  onSeek={(seconds) => {
-                    setSection("home");
-                    player.current?.seek(seconds);
-                  }}
+              {selected !== null ? (
+                <Timeline
+                  asset={selected}
+                  operations={edits?.operations ?? []}
+                  onSeek={seek}
+                  onAdjust={(operationId, startMs, endMs) =>
+                    void adjustOperation(selected.id, operationId, startMs, endMs)
+                  }
                 />
               ) : (
                 <p className="w-full text-center text-sm text-muted">{t("timeline.empty")}</p>
@@ -158,7 +235,10 @@ export function AppShell() {
             className="flex w-80 shrink-0 flex-col gap-6 overflow-y-auto border-l border-border bg-surface p-4"
           >
             {selected !== null ? (
-              <InfoPanel asset={selected} />
+              <>
+                <CutsPanel asset={selected} onSeek={seek} />
+                <InfoPanel asset={selected} />
+              </>
             ) : (
               <section className="flex flex-col gap-2">
                 <h2 className="text-sm font-semibold">{t("panel.title")}</h2>

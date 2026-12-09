@@ -5,10 +5,26 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { formatTimecode, framesPerSecond } from "@/lib/format";
 import type { AssetView } from "@/lib/types";
+import { playhead } from "@/store/playhead";
 
 export interface PlayerHandle {
   /** Jumps to a time in seconds. */
   seek: (seconds: number) => void;
+}
+
+/** A stretch of the media that playback jumps over, in seconds. */
+export interface Skip {
+  start: number;
+  end: number;
+}
+
+/** Where to jump to when `time` falls in a stretch to skip; `null` otherwise. */
+export function skipTarget(skips: readonly Skip[], time: number, frame: number): number | null {
+  // Half a frame early, so the first frame of the cut is not shown.
+  const skip = skips.find(
+    (range) => time >= range.start - frame / 2 && time < range.end - frame / 2,
+  );
+  return skip === undefined ? null : skip.end;
 }
 
 const isTyping = (target: EventTarget | null): boolean =>
@@ -22,18 +38,38 @@ const isTyping = (target: EventTarget | null): boolean =>
  *
  * The timecode and the position bar are written straight to the DOM on every
  * presented frame: going through React state would re-render on each frame.
+ *
+ * While playing, the stretches in `skips` (the accepted cuts) are jumped
+ * over, so what is heard and seen is the result. Paused, any point of the
+ * original can still be reached. The jump is a plain seek on one element:
+ * simpler than the two-element player measured in ADR 0004, at the cost of a
+ * short hitch at each cut.
  */
-export function Player({ asset, ref }: { asset: AssetView; ref?: Ref<PlayerHandle> }) {
+export function Player({
+  asset,
+  skips = [],
+  ref,
+}: {
+  asset: AssetView;
+  skips?: readonly Skip[];
+  ref?: Ref<PlayerHandle>;
+}) {
   const { t } = useTranslation();
   const video = useRef<HTMLVideoElement>(null);
   const timecode = useRef<HTMLSpanElement>(null);
   const position = useRef<HTMLInputElement>(null);
   const [playing, setPlaying] = useState(false);
   const fps = framesPerSecond(asset.proxyFrameRate) ?? 30;
+  // Read by the frame callback, which must not restart when the cuts change.
+  const skipList = useRef(skips);
+  useEffect(() => {
+    skipList.current = skips;
+  }, [skips]);
   const duration = asset.durationMs / 1000;
 
   useImperativeHandle(ref, () => ({
     seek: (seconds) => {
+      playhead.seconds = seconds;
       if (video.current !== null) video.current.currentTime = seconds;
     },
   }));
@@ -43,6 +79,7 @@ export function Player({ asset, ref }: { asset: AssetView; ref?: Ref<PlayerHandl
     const element = video.current;
     if (element === null) return;
     const show = (): void => {
+      playhead.seconds = element.currentTime;
       if (timecode.current !== null) {
         timecode.current.textContent = formatTimecode(element.currentTime, fps);
       }
@@ -52,6 +89,10 @@ export function Player({ asset, ref }: { asset: AssetView; ref?: Ref<PlayerHandl
     };
     let handle = 0;
     const onFrame = (): void => {
+      if (!element.paused) {
+        const target = skipTarget(skipList.current, element.currentTime, 1 / fps);
+        if (target !== null) element.currentTime = Math.min(target, element.duration || target);
+      }
       show();
       handle = element.requestVideoFrameCallback(onFrame);
     };

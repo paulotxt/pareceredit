@@ -9,7 +9,16 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { commands } from "@/bindings";
 import i18n from "@/i18n";
 import { fileStem } from "@/lib/format";
-import type { AppEvent, AssetView, CommandError, ErrorCode } from "@/lib/types";
+import type {
+  AppEvent,
+  AssetView,
+  CommandError,
+  CutsRequest,
+  EditView,
+  ErrorCode,
+  OperationStateView,
+  WaveformWindow,
+} from "@/lib/types";
 import { useAppStore } from "@/store/app";
 
 const PROJECT_FILTER = { name: "ParecerEdit", extensions: ["autoedit"] };
@@ -163,6 +172,73 @@ export async function exportDiagnostics(): Promise<string | null> {
     return path;
   } catch (error) {
     reportError(error);
+    return null;
+  }
+}
+
+/** Runs a command that answers with the edits of an asset and shows them. */
+function editing(call: () => Promise<EditView>): Promise<void> {
+  return guarded(async () => {
+    useAppStore.getState().setEdits(await call());
+  });
+}
+
+export function loadEdits(assetId: number): Promise<void> {
+  return editing(() => commands.editView(assetId));
+}
+
+export function suggestCuts(assetId: number, request: CutsRequest): Promise<void> {
+  return editing(() => commands.suggestCuts(assetId, request));
+}
+
+export function setOperationState(
+  assetId: number,
+  operationId: number,
+  state: OperationStateView,
+): Promise<void> {
+  return editing(() => commands.setOperationState(assetId, operationId, state));
+}
+
+export function acceptAllCuts(assetId: number): Promise<void> {
+  return editing(() => commands.acceptAllCuts(assetId));
+}
+
+export function adjustOperation(
+  assetId: number,
+  operationId: number,
+  startMs: number,
+  endMs: number,
+): Promise<void> {
+  return editing(() => commands.adjustOperation(assetId, operationId, startMs, endMs));
+}
+
+export function undoEdit(assetId: number): Promise<void> {
+  return editing(() => commands.undo(assetId));
+}
+
+export function redoEdit(assetId: number): Promise<void> {
+  return editing(() => commands.redo(assetId));
+}
+
+/**
+ * The waveform of a stretch, for `pixels` of width. Resolves to `null` when
+ * it cannot be read: the timeline then simply draws no waveform.
+ */
+export async function fetchWaveform(
+  assetId: number,
+  startMs: number,
+  endMs: number,
+  pixels: number,
+): Promise<WaveformWindow | null> {
+  try {
+    return await commands.waveformWindow(
+      assetId,
+      Math.max(0, Math.floor(startMs)),
+      Math.ceil(endMs),
+      Math.round(pixels),
+    );
+  } catch (error) {
+    console.warn("waveform not available", error);
     return null;
   }
 }

@@ -6,11 +6,20 @@ import {
   formatBytes,
   formatDuration,
   formatFps,
+  formatPrecise,
   formatTimecode,
   framesPerSecond,
 } from "./format";
 
 describe("format", () => {
+  it("formats precise times with tenths", () => {
+    expect(formatPrecise(0)).toBe("0:00.0");
+    expect(formatPrecise(11_688)).toBe("0:11.7");
+    expect(formatPrecise(59_960)).toBe("1:00.0");
+    expect(formatPrecise(3_723_450)).toBe("62:03.5");
+    expect(formatPrecise(-5)).toBe("0:00.0");
+  });
+
   it("formats durations", () => {
     expect(formatDuration(0)).toBe("0:00");
     expect(formatDuration(44_333_333)).toBe("0:44");

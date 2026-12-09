@@ -11,6 +11,13 @@ export function formatDuration(micros: number): string {
   return hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${minutes}:${pad(seconds)}`;
 }
 
+/** `2:03.4` for a time in milliseconds: minutes, seconds and tenths, for lists of cuts. */
+export function formatPrecise(millis: number): string {
+  const tenths = Math.max(0, Math.round(millis / 100));
+  const minutes = Math.floor(tenths / 600);
+  return `${minutes}:${pad(Math.floor((tenths % 600) / 10))}.${tenths % 10}`;
+}
+
 /** `HH:MM:SS:FF` for a time in seconds at `fps` frames per second. */
 export function formatTimecode(seconds: number, fps: number): string {
   const rate = Math.max(1, Math.round(fps));
