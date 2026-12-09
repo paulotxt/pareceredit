@@ -77,6 +77,7 @@ pub struct ProbeJump {
 pub struct LayoutReport {
     pub navigation_label: String,
     pub navigation_items: Vec<String>,
+    pub topbar_label: String,
     pub heading: String,
     pub panel_label: String,
     pub timeline_label: String,

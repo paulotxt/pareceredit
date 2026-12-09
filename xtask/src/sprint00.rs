@@ -770,13 +770,14 @@ struct PreviewReport {
 struct LayoutReport {
     navigation_label: String,
     navigation_items: Vec<String>,
+    topbar_label: String,
     heading: String,
     panel_label: String,
     timeline_label: String,
 }
 
 /// Builds the desktop app in debug mode, without the installer.
-fn build_app(root: &Path) -> Result<()> {
+pub(crate) fn build_app(root: &Path) -> Result<()> {
     let log = fs::File::create(root.join("logs/accept-tauri-build.log"))?;
     let status = crate::util::shim("pnpm")
         .args([
@@ -860,6 +861,7 @@ fn real_app(root: &Path) -> Result<Vec<Metric>> {
     build_app(root)?;
 
     let local = PathBuf::from(std::env::var_os("LOCALAPPDATA").context("LOCALAPPDATA is not set")?);
+    let known = top_level_names(&local);
     let started = SystemTime::now();
     let layout = run_probe(root, &work.join("layout.json"), None)?;
     let media = root.join("tests/fixtures/ação e vídeos/fala base.mp4");
@@ -867,7 +869,7 @@ fn real_app(root: &Path) -> Result<Vec<Metric>> {
 
     Ok(vec![
         layout_metric(root, &layout)?,
-        data_folder_metric(&local, started),
+        data_folder_metric(&local, &known, started),
         jumps_metric(&preview)?,
     ])
 }
@@ -901,6 +903,10 @@ fn layout_metric(root: &Path, report: &str) -> Result<Metric> {
         (
             "sidebar items",
             items.len() == sections.len() && layout.navigation_items == items,
+        ),
+        (
+            "top bar",
+            Some(layout.topbar_label.as_str()) == text("/topbar/label"),
         ),
         (
             "heading",
@@ -940,22 +946,63 @@ fn layout_metric(root: &Path, report: &str) -> Result<Metric> {
     })
 }
 
+/// Folder of the app inside `%LOCALAPPDATA%`.
+const DATA_FOLDER: &str = "ParecerEdit";
+
+/// Names of the entries directly inside `dir`.
+fn top_level_names(dir: &Path) -> std::collections::BTreeSet<String> {
+    fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect()
+}
+
 /// Invariant: nothing is written to `%LOCALAPPDATA%` outside `ParecerEdit`.
 /// Tauri's default would put the WebView2 data in a folder named after the
 /// app identifier.
-fn data_folder_metric(local: &Path, started: SystemTime) -> Metric {
-    let outside = files_written_since(&local.join("com.pareceredit.app"), started);
-    let inside = files_written_since(&local.join("ParecerEdit"), started);
+///
+/// The whole of `%LOCALAPPDATA%` is watched, in the two ways that can be
+/// attributed to the app while other programs keep writing there: an entry
+/// that did not exist before the runs, and files written during the runs in
+/// any folder named after the app.
+fn data_folder_metric(
+    local: &Path,
+    known: &std::collections::BTreeSet<String>,
+    started: SystemTime,
+) -> Metric {
+    let mut strays = Vec::new();
+    for name in top_level_names(local) {
+        if name == DATA_FOLDER {
+            continue;
+        }
+        let ours = name.to_lowercase().contains("pareceredit");
+        let written = if ours {
+            files_written_since(&local.join(&name), started)
+        } else {
+            0
+        };
+        if written > 0 {
+            strays.push(format!("{name} ({written} files)"));
+        } else if !known.contains(&name) {
+            strays.push(format!("{name} (created during the runs)"));
+        }
+    }
+    let inside = files_written_since(&local.join(DATA_FOLDER), started);
     Metric {
         id: "S0-INV-dados".into(),
-        description: "files the app wrote to %LOCALAPPDATA% outside ParecerEdit".into(),
-        value: outside as f64,
-        unit: "files".into(),
+        description: "entries the app created or wrote in %LOCALAPPDATA% outside ParecerEdit"
+            .into(),
+        value: strays.len() as f64,
+        unit: "entries".into(),
         target: "= 0".into(),
-        pass: outside == 0 && inside > 0,
-        note: Some(format!(
-            "{inside} files written under ParecerEdit during the two runs"
-        )),
+        pass: strays.is_empty() && inside > 0,
+        note: Some(if strays.is_empty() {
+            format!("{inside} files written under ParecerEdit during the two runs")
+        } else {
+            format!("outside ParecerEdit: {}", strays.join(", "))
+        }),
     }
 }
 

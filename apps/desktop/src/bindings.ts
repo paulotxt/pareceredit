@@ -201,6 +201,7 @@ export type ImportOutcome = {
 export type LayoutReport = {
 	navigationLabel: string,
 	navigationItems: string[],
+	topbarLabel: string,
 	heading: string,
 	panelLabel: string,
 	timelineLabel: string,
