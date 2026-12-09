@@ -114,7 +114,7 @@ mod tests {
     }
 
     /// Criterion S2-A3: after five manual adjustments, changing the
-    /// intensity keeps all five and the rejected cuts do not come back.
+    /// intensity keeps all five, and the rejected cuts do not come back.
     #[test]
     fn manual_work_survives_a_change_of_intensity() {
         let mut project = Vec::new();
@@ -124,16 +124,14 @@ mod tests {
         apply(&mut project, first, &mut next_id);
         assert_eq!(project.len(), 8);
 
-        // Five adjustments by hand: two edges dragged, one cut drawn by the
-        // user, and two suggestions rejected.
-        for index in [0, 1] {
+        // Five adjustments by hand: four edges dragged and one cut drawn by
+        // the user, inside a stretch of speech.
+        for index in [0, 1, 2, 3] {
             project[index].range.end -= Micros::from_millis(150);
             project[index].origin = Origin::Manual;
             project[index].pinned = true;
             project[index].state = OpState::Accepted;
         }
-        project[2].state = OpState::Rejected;
-        project[3].state = OpState::Rejected;
         let mut drawn = project[4].clone();
         drawn.id = ae_core::ops::OpId(next_id);
         next_id += 1;
@@ -141,16 +139,20 @@ mod tests {
         drawn.origin = Origin::Manual;
         drawn.pinned = true;
         drawn.state = OpState::Accepted;
-        project.push(drawn);
+        // Two suggestions rejected.
+        project[4].state = OpState::Rejected;
+        project[5].state = OpState::Rejected;
         // And one plain acceptance, which is not an adjustment.
-        project[5].state = OpState::Accepted;
+        project[6].state = OpState::Accepted;
+        project.push(drawn);
         project.sort_by_key(|operation| operation.range.start);
         let manual: Vec<Operation> = project
             .iter()
             .filter(|operation| operation.pinned || operation.state == OpState::Rejected)
             .cloned()
             .collect();
-        assert_eq!(manual.len(), 5);
+        let adjusted = manual.iter().filter(|operation| operation.pinned).count();
+        assert_eq!((adjusted, manual.len() - adjusted), (5, 2));
         let accepted_range = project
             .iter()
             .find(|operation| operation.state == OpState::Accepted && !operation.pinned)
@@ -170,7 +172,8 @@ mod tests {
                 .all(|operation| !manual.contains(operation)));
             apply(&mut project, replacement, &mut next_id);
 
-            // All five are still there, untouched.
+            // The five adjustments and the two rejections are still there,
+            // untouched.
             for operation in &manual {
                 assert!(
                     project.contains(operation),
