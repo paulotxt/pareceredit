@@ -9,3 +9,10 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+ae-core = { path = "../ae-core" }
+ae-media = { path = "../ae-media" }
+ae-tasks = { path = "../ae-tasks" }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"

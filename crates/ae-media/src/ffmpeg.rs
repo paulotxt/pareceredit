@@ -169,6 +169,77 @@ impl RunningFfmpeg {
     }
 }
 
+/// Runs `program` with `args` to the end and returns what it wrote to
+/// stdout. For the FFmpeg filters that print measurements
+/// (`metadata=mode=print:file=-`) and for anything else whose result is text.
+///
+/// Like [`RunningFfmpeg`], the child dies with this process and is killed as
+/// soon as `cancel` is set.
+pub fn capture_stdout<I, S>(
+    program: &Path,
+    args: I,
+    cancel: &CancelToken,
+) -> Result<Vec<u8>, MediaError>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<OsStr>,
+{
+    let mut command = Command::new(program);
+    command
+        .args(["-hide_banner", "-nostdin", "-nostats", "-loglevel", "error"])
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    hide_console_window(&mut command);
+    let mut child = command.spawn().map_err(|source| MediaError::Spawn {
+        program: program.display().to_string(),
+        source,
+    })?;
+    if let Err(error) = platform::kill_with_parent(&child) {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(MediaError::Job(error));
+    }
+    let (Some(mut stdout), Some(stderr)) = (child.stdout.take(), child.stderr.take()) else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(MediaError::Io(std::io::Error::other(
+            "ffmpeg pipes are missing",
+        )));
+    };
+    let output = thread::spawn(move || {
+        let mut bytes = Vec::new();
+        stdout.read_to_end(&mut bytes).map(|_| bytes)
+    });
+    let errors = thread::spawn(move || read_tail(stderr));
+
+    let status = loop {
+        if cancel.is_cancelled() {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(MediaError::Cancelled);
+        }
+        match child.try_wait()? {
+            Some(status) => break status,
+            None => thread::sleep(CANCEL_POLL),
+        }
+    };
+    let bytes = output
+        .join()
+        .unwrap_or_else(|_| Err(std::io::Error::other("the reader thread failed")))?;
+    let stderr_tail = errors.join().unwrap_or_default();
+    if status.success() {
+        Ok(bytes)
+    } else {
+        Err(MediaError::Ffmpeg {
+            kind: classify_stderr(&stderr_tail),
+            code: status.code(),
+            stderr_tail,
+        })
+    }
+}
+
 /// Reads a stream to the end, keeping only its last lines. Reading everything
 /// matters: a full stderr pipe would block FFmpeg.
 fn read_tail(stream: impl Read) -> String {

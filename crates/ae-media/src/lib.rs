@@ -12,10 +12,10 @@ mod thumbnails;
 mod transcode;
 
 pub use atomic::write_atomically;
-pub use decode::decode_mono_f32;
+pub use decode::{decode_mono_f32, decode_mono_f32_stream};
 pub use encoder::{available_h264_encoders, H264Encoder};
 pub use error::{classify_stderr, FfmpegErrorKind, MediaError};
-pub use ffmpeg::{Progress, RunningFfmpeg};
+pub use ffmpeg::{capture_stdout, Progress, RunningFfmpeg};
 pub use probe::{classify, is_cloud_only, parse_ffprobe_json, probe, tool_version};
 pub use proxy::{generate_proxy, ProxyRequest, PROXY_VERSION};
 pub use thumbnails::{generate_sprite, plan_sprite, SpriteLayout, THUMBNAILS_VERSION};
