@@ -5,7 +5,7 @@
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
 - **Sprint atual:** 1
-- **Tarefa atual:** S1-T05
+- **Tarefa atual:** S1-T06
 - **Última verificação completa:** 2026-12-09, `verify` e `accept --sprint 0` com exit code 0 (commit e8f57c5)
 
 ## Sprints
@@ -37,7 +37,7 @@ Sprint 1 (as tarefas da Sprint 0 estão em `docs/sprints/sprint-00.md`):
 - [x] S1-T02 (a742fd5) — `ae-store`: projeto SQLite (WAL, migrações, backups rotativos), `fast_hash`, mídias do projeto
 - [x] S1-T03 (faf73fb) — `ae-tasks`: fila com prioridade, classes de recurso, cancelamento, progresso e eventos
 - [x] S1-T04 (26fb51f) — `ae-media`: proxy (CFR, GOP 0,5 s, tone mapping de HDR, encoder de hardware com fallback), escrita atômica
-- [ ] S1-T05 — `ae-media`: miniaturas em sprite
+- [x] S1-T05 (79c4aac) — `ae-media`: miniaturas em sprite
 - [ ] S1-T06 — `ae-export`: exportação sem edição com validação (streams, duração, 5 pontos)
 - [ ] S1-T07 — logs em arquivo e "Exportar diagnóstico"
 - [ ] S1-T08 — shell Tauri: comandos e eventos de projeto, importação, tarefas, proxy, exportação

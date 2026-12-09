@@ -42,6 +42,8 @@ name = "ae-export"
 version = "0.1.0"
 dependencies = [
  "ae-core",
+ "ae-media",
+ "ae-tasks",
  "proptest",
  "thiserror 2.0.21",
 ]
