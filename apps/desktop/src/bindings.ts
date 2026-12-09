@@ -8,6 +8,10 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 export const commands = {
 	/** Returns the product name and version of the running build. */
 	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
+	/** Probe parameters, or `None` when the app was started normally. */
+	previewProbeConfig: (options?: InvokeOptions) => __TAURI_INVOKE<PreviewProbeConfig | null>("preview_probe_config", undefined, options),
+	/** Stores the measurements and closes the app. Does nothing outside the probe. */
+	previewProbeReport: (jumps: ProbeJump[], options?: InvokeOptions) => __TAURI_INVOKE<null>("preview_probe_report", { jumps }, options),
 };
 
 /** Built-in Tauri events */
@@ -51,6 +55,29 @@ export const tauriEvents = {
 export type AppInfo = {
 	name: string,
 	version: string,
+};
+
+export type PreviewProbeConfig = {
+	mediaUrl: string,
+	frameRate: number,
+	segments: ProbeSegment[],
+};
+
+/**  What the webview measured at one jump between two kept pieces. */
+export type ProbeJump = {
+	/**  How late playback resumed after the jump, in frames. Zero is perfect. */
+	delayFrames: number | null,
+	/**
+	 *  Media time of the second frame of the next piece as presented, in
+	 *  microseconds. Tells whether a frame was skipped or repeated.
+	 */
+	resumedUs: number,
+};
+
+/**  A piece of the source to play, in microseconds. */
+export type ProbeSegment = {
+	startUs: number,
+	endUs: number,
 };
 
 /* Tauri Specta runtime */

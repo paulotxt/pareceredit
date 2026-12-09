@@ -1,11 +1,17 @@
 //! ParecerEdit desktop shell: Tauri commands, events, media protocol and window.
 
+mod probe;
+mod stream;
+
 use std::path::Path;
 
 use serde::Serialize;
 use specta::Type;
 use specta_typescript::Typescript;
+use tauri::Manager;
 use tauri_specta::{collect_commands, Builder};
+
+use crate::stream::MediaRegistry;
 
 /// Product name and version shown in the interface.
 #[derive(Debug, Clone, Serialize, Type)]
@@ -28,7 +34,11 @@ fn app_info(app: tauri::AppHandle) -> AppInfo {
 /// Single registry of commands: the invoke handler and the TypeScript
 /// bindings are both derived from it, so they cannot drift apart.
 fn specta_builder() -> Builder<tauri::Wry> {
-    Builder::<tauri::Wry>::new().commands(collect_commands![app_info])
+    Builder::<tauri::Wry>::new().commands(collect_commands![
+        app_info,
+        probe::preview_probe_config,
+        probe::preview_probe_report
+    ])
 }
 
 /// Writes the TypeScript bindings for every command to `path`.
@@ -42,7 +52,19 @@ pub fn export_bindings(path: &Path) -> Result<(), String> {
 pub fn run() -> tauri::Result<()> {
     let builder = specta_builder();
     tauri::Builder::default()
+        .manage(MediaRegistry::default())
+        .register_asynchronous_uri_scheme_protocol(stream::SCHEME, |context, request, responder| {
+            let app = context.app_handle().clone();
+            // File reads happen on the blocking pool, never on the UI thread.
+            tauri::async_runtime::spawn_blocking(move || {
+                responder.respond(stream::respond(&app.state::<MediaRegistry>(), &request));
+            });
+        })
         .invoke_handler(builder.invoke_handler())
+        .setup(|app| {
+            probe::setup(app.handle());
+            Ok(())
+        })
         .run(tauri::generate_context!())
 }
 

@@ -51,6 +51,9 @@
     "title": "Ferramentas",
     "empty": "Abra um projeto para ver as ferramentas."
   },
+  "probe": {
+    "running": "Medindo a prévia com cortes. A janela fecha sozinha ao terminar."
+  },
   "timeline": {
     "label": "Linha do tempo",
     "empty": "A linha do tempo aparece quando houver mídia no projeto."
