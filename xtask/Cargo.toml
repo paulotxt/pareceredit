@@ -8,6 +8,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+ae-core = { path = "../crates/ae-core" }
+ae-export = { path = "../crates/ae-export" }
 ae-media = { path = "../crates/ae-media" }
 ae-tasks = { path = "../crates/ae-tasks" }
 anyhow = "1"

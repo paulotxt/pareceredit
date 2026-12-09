@@ -40,6 +40,11 @@ version = "0.1.0"
 [[package]]
 name = "ae-export"
 version = "0.1.0"
+dependencies = [
+ "ae-core",
+ "proptest",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "ae-media"
@@ -4517,6 +4522,8 @@ dependencies = [
 name = "xtask"
 version = "0.1.0"
 dependencies = [
+ "ae-core",
+ "ae-export",
  "ae-media",
  "ae-tasks",
  "anyhow",

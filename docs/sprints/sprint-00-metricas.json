@@ -5,7 +5,7 @@
     {
       "id": "S0-A7a",
       "description": "worst cancel latency over 5 runs",
-      "value": 0.0037085,
+      "value": 0.0032206,
       "unit": "s",
       "target": "<= 1",
       "pass": true
@@ -17,6 +17,31 @@
       "unit": "of 20",
       "target": "= 20",
       "pass": true
+    },
+    {
+      "id": "S0-A8a",
+      "description": "video length error with 300 cuts (900 frames, expected 900)",
+      "value": 0.0,
+      "unit": "frames",
+      "target": "<= 1",
+      "pass": true
+    },
+    {
+      "id": "S0-A8b",
+      "description": "audio length error (1440000 samples, expected 1440000)",
+      "value": 0.0,
+      "unit": "frames",
+      "target": "<= 1",
+      "pass": true
+    },
+    {
+      "id": "S0-A8c",
+      "description": "worst sample step at the 299 joins",
+      "value": 0.002593994140625,
+      "unit": "of full scale",
+      "target": "<= 0.01",
+      "pass": true,
+      "note": "same cuts without fades: 0.3379"
     }
   ]
 }

@@ -7,5 +7,12 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[dependencies]
+ae-core = { path = "../ae-core" }
+thiserror = "2"
+
+[dev-dependencies]
+proptest = "1"
+
 [lints]
 workspace = true
