@@ -272,6 +272,8 @@ export type FlowProbeConfig = {
 	/**  A second project that imports the same media, to find the proxy in the cache. */
 	secondProjectPath: string,
 	exportPath: string,
+	/**  Where the export made after the cuts are accepted goes. */
+	cutsExportPath: string,
 	diagnosticsPath: string,
 };
 
@@ -378,7 +380,9 @@ export type ProbeRequest =
 } & PreviewProbeConfig | 
 /**
  *  Render the app as usual, then create a project, import the media
- *  file, wait for its proxy, play it, export it and reopen the project.
+ *  file, wait for its proxy, play it, export it and reopen the project;
+ *  then wait for the analyses, cut the silences, undo and redo, export
+ *  with the cuts and reopen again.
  */
 {
 	kind: "flow",

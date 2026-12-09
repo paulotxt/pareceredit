@@ -742,7 +742,7 @@ fn overlay_through_pipe(
 // The real app: base layout (S0-A2), data folder and preview jumps (P1 / S0-A4)
 // ---------------------------------------------------------------------------
 
-const PROBE_TIMEOUT: Duration = Duration::from_secs(180);
+const PROBE_TIMEOUT: Duration = Duration::from_secs(420);
 const PROBE_JUMPS: usize = 50;
 const PROBE_FRAME_US: f64 = 1_000_000.0 / 30.0;
 

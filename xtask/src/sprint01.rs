@@ -74,7 +74,7 @@ pub fn measure(root: &Path) -> Result<Vec<Metric>> {
 }
 
 /// Builds the `ae` CLI and returns the path of its executable.
-fn build_cli(root: &Path) -> Result<PathBuf> {
+pub(crate) fn build_cli(root: &Path) -> Result<PathBuf> {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let status = Command::new(cargo)
         .args(["build", "--quiet", "-p", "ae-cli"])
@@ -91,7 +91,7 @@ fn build_cli(root: &Path) -> Result<PathBuf> {
 }
 
 /// Runs `ae` and returns what it printed, or its error message.
-fn run_ae<S: AsRef<OsStr>>(ae: &Path, args: &[S]) -> Result<String> {
+pub(crate) fn run_ae<S: AsRef<OsStr>>(ae: &Path, args: &[S]) -> Result<String> {
     let output = Command::new(ae)
         .args(args)
         .stdin(Stdio::null())
@@ -262,7 +262,7 @@ fn probe_time(ae: &Path, fixtures: &Path, manifest: &Manifest) -> Result<Metric>
 const LONG_SOURCE_SECONDS: f64 = 600.0;
 
 /// Ten minutes of 1080p30 with sound. Kept between runs: it takes minutes to make.
-fn long_source(root: &Path) -> Result<PathBuf> {
+pub(crate) fn long_source(root: &Path) -> Result<PathBuf> {
     let dir = root.join("target/accept/cache");
     let source = dir.join("dez-minutos-1080p.mp4");
     if source.exists() {
@@ -369,14 +369,25 @@ fn export_validation(
 }
 
 #[derive(Deserialize)]
-struct FlowStep {
-    name: String,
-    ok: bool,
-    detail: String,
+pub(crate) struct FlowStep {
+    pub(crate) name: String,
+    pub(crate) ok: bool,
+    pub(crate) detail: String,
 }
 
-/// Steps the flow probe of the app goes through (`flowProbe.ts`).
-const FLOW_STEPS: usize = 9;
+/// Steps of the flow probe of the app (`flowProbe.ts`) that belong to this
+/// sprint; later sprints append their own.
+const FLOW_STEPS: [&str; 9] = [
+    "create project",
+    "import",
+    "proxy and thumbnails",
+    "play through stream://",
+    "refuse to export over the source",
+    "export",
+    "export diagnostics",
+    "close and reopen",
+    "second project reuses the cache",
+];
 
 /// The backbone of the sprint in the real app: the window is opened and the
 /// webview creates a project, imports the fixture of the folder with accents,
@@ -397,6 +408,10 @@ fn app_flow(ae: &Path, root: &Path, data: &Path, fixtures: &Path, work: &Path) -
         Some(("PARECEREDIT_PROBE_FLOW", &media)),
     )?;
     let steps: Vec<FlowStep> = serde_json::from_str(&report)?;
+    let steps: Vec<FlowStep> = steps
+        .into_iter()
+        .filter(|step| FLOW_STEPS.contains(&step.name.as_str()))
+        .collect();
     let mut problems: Vec<String> = steps
         .iter()
         .filter(|step| !step.ok)
@@ -477,9 +492,9 @@ fn app_flow(ae: &Path, root: &Path, data: &Path, fixtures: &Path, work: &Path) -
                       built app"
             .into(),
         value: done as f64,
-        unit: format!("of {FLOW_STEPS}"),
-        target: format!("= {FLOW_STEPS}"),
-        pass: done == FLOW_STEPS && problems.is_empty(),
+        unit: format!("of {}", FLOW_STEPS.len()),
+        target: format!("= {}", FLOW_STEPS.len()),
+        pass: done == FLOW_STEPS.len() && problems.is_empty(),
         note: Some(if problems.is_empty() {
             steps
                 .iter()

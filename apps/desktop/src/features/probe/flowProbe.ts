@@ -3,6 +3,7 @@ import { useAppStore } from "@/store/app";
 
 const PROXY_TIMEOUT_MS = 180_000;
 const EXPORT_TIMEOUT_MS = 180_000;
+const ANALYSIS_TIMEOUT_MS = 180_000;
 const PLAYBACK_TIMEOUT_MS = 20_000;
 /// Playback must really advance, not just show the first frame.
 const PLAYED_SECONDS = 0.5;
@@ -158,6 +159,108 @@ export async function runFlowProbe(config: FlowProbeConfig): Promise<void> {
         const tasks = (await commands.tasksSnapshot()).filter((task) => task.kind === "proxy");
         if (tasks.length > 0) throw new Error("a proxy was generated again");
         return "proxy from the cache, no proxy task after 1 s";
+      },
+    ],
+    // From here on, the Sprint 2 flow, on the second project.
+    [
+      "analysis",
+      async () => {
+        const asset = await until("the analyses", ANALYSIS_TIMEOUT_MS, () => {
+          const current = store().assets[0];
+          return current?.analysed === true ? current : null;
+        });
+        const window = await commands.waveformWindow(asset.id, 0, asset.durationMs, 800);
+        const loudest = window.peaks.reduce((most, peak) => Math.max(most, Math.abs(peak)), 0);
+        if (window.peaks.length < 400 || loudest < 1000) {
+          throw new Error(`waveform: ${window.peaks.length} values, loudest ${loudest}`);
+        }
+        return `waveform of ${window.peaks.length / 2} pairs, loudest peak ${loudest}`;
+      },
+    ],
+    [
+      "suggest cuts",
+      async () => {
+        const asset = store().assets[0];
+        if (asset === undefined) throw new Error("no asset");
+        const edits = await commands.suggestCuts(asset.id, {
+          mode: "preset",
+          intensity: "dynamic",
+        });
+        store().setEdits(edits);
+        const cuts = edits.operations.filter((operation) => operation.kind === "cut");
+        if (cuts.length < 5 || cuts.some((operation) => operation.state !== "suggested")) {
+          throw new Error(`${cuts.length} cuts suggested`);
+        }
+        // Nothing is removed until a suggestion is accepted.
+        if (edits.outputDurationMs !== edits.sourceDurationMs) {
+          throw new Error("suggestions already changed the result");
+        }
+        return `${cuts.length} cuts and ${edits.operations.length - cuts.length} gains suggested`;
+      },
+    ],
+    [
+      "accept, undo and redo",
+      async () => {
+        const asset = store().assets[0];
+        if (asset === undefined) throw new Error("no asset");
+        const accepted = await commands.acceptAllCuts(asset.id);
+        if (accepted.operations.some((operation) => operation.state !== "accepted")) {
+          throw new Error("not everything was accepted");
+        }
+        if (accepted.outputDurationMs >= accepted.sourceDurationMs) {
+          throw new Error("accepting the cuts did not shorten the result");
+        }
+        const undone = await commands.undo(asset.id);
+        if (undone.operations.some((operation) => operation.state !== "suggested")) {
+          throw new Error("undo did not bring the suggestions back");
+        }
+        const redone = await commands.redo(asset.id);
+        if (JSON.stringify(redone.operations) !== JSON.stringify(accepted.operations)) {
+          throw new Error("redo did not restore the accepted cuts");
+        }
+        store().setEdits(redone);
+        return `${redone.sourceDurationMs} ms cut down to ${redone.outputDurationMs} ms`;
+      },
+    ],
+    [
+      "export with cuts",
+      async () => {
+        const asset = store().assets[0];
+        if (asset === undefined) throw new Error("no asset");
+        const id = await commands.exportAsset(asset.id, config.cutsExportPath);
+        const task = await until("the export", EXPORT_TIMEOUT_MS, () => {
+          const current = store().tasks[id];
+          const done = current !== undefined && !["queued", "running"].includes(current.status);
+          return done ? current : null;
+        });
+        if (task.status !== "succeeded") throw new Error(`${task.status}: ${task.error ?? ""}`);
+        return `${task.elapsedMs} ms`;
+      },
+    ],
+    [
+      "edits survive reopening",
+      async () => {
+        const asset = store().assets[0];
+        if (asset === undefined) throw new Error("no asset");
+        const before = await commands.editView(asset.id);
+        await commands.closeProject();
+        store().setProject(null);
+        const project = await commands.openProject(config.secondProjectPath);
+        store().setProject(project);
+        const reopened = project.assets[0];
+        if (reopened === undefined || !reopened.analysed) {
+          throw new Error("the analyses were not found after reopening");
+        }
+        const after = await commands.editView(reopened.id);
+        if (JSON.stringify(after.operations) !== JSON.stringify(before.operations)) {
+          throw new Error("the operations changed after reopening");
+        }
+        if (after.undo !== before.undo) throw new Error("the undo stack changed after reopening");
+        // Nothing is analysed again: no analysis task shows up.
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        const tasks = (await commands.tasksSnapshot()).filter((task) => task.kind === "analysis");
+        if (tasks.length > 0) throw new Error("the media was analysed again");
+        return `${after.operations.length} operations, undo is ${after.undo ?? "empty"}`;
       },
     ],
   ];

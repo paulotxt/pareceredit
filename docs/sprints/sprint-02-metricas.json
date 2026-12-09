@@ -1,0 +1,123 @@
+{
+  "sprint": 2,
+  "fixtures_unchanged": true,
+  "metrics": [
+    {
+      "id": "S2-A1-soft",
+      "description": "cut edges within 50 ms of where the answer key puts them",
+      "value": 1.0,
+      "unit": "ratio",
+      "target": ">= 0.95",
+      "pass": true,
+      "note": "4 of 4 edges, worst 3 ms; 2 cuts for 2 expected; 2 silences at the minimum length left out"
+    },
+    {
+      "id": "S2-A2-soft",
+      "description": "longest stretch of a word taken by a cut",
+      "value": 0.0,
+      "unit": "ms",
+      "target": "<= 30",
+      "pass": true,
+      "note": "3 cuts against the words of the answer key"
+    },
+    {
+      "id": "S2-A1-balanced",
+      "description": "cut edges within 50 ms of where the answer key puts them",
+      "value": 1.0,
+      "unit": "ratio",
+      "target": ">= 0.95",
+      "pass": true,
+      "note": "8 of 8 edges, worst 5 ms; 5 cuts for 5 expected; 0 silences at the minimum length left out"
+    },
+    {
+      "id": "S2-A2-balanced",
+      "description": "longest stretch of a word taken by a cut",
+      "value": 0.0,
+      "unit": "ms",
+      "target": "<= 30",
+      "pass": true,
+      "note": "5 cuts against the words of the answer key"
+    },
+    {
+      "id": "S2-A1-dynamic",
+      "description": "cut edges within 50 ms of where the answer key puts them",
+      "value": 1.0,
+      "unit": "ratio",
+      "target": ">= 0.95",
+      "pass": true,
+      "note": "16 of 16 edges, worst 25 ms; 9 cuts for 9 expected; 2 silences at the minimum length left out"
+    },
+    {
+      "id": "S2-A2-dynamic",
+      "description": "longest stretch of a word taken by a cut",
+      "value": 0.0,
+      "unit": "ms",
+      "target": "<= 30",
+      "pass": true,
+      "note": "9 cuts against the words of the answer key"
+    },
+    {
+      "id": "S2-A5",
+      "description": "analyses found in the cache when the project is opened again",
+      "value": 10.0,
+      "unit": "of 10",
+      "target": "= 10",
+      "pass": true,
+      "note": "5 analyses computed on the first run, 0 on the 2 later ones; that a new version of one algorithm invalidates only its result is covered by the tests of ae-analysis (run.rs)"
+    },
+    {
+      "id": "S2-A6-duracao",
+      "description": "exported length minus the sum of the kept pieces",
+      "value": -16.0,
+      "unit": "ms",
+      "target": "within +-33.4 (1 frame)",
+      "pass": true,
+      "note": "9 cuts (dynamic); file of 36.900 s, kept pieces add up to 36.916 s"
+    },
+    {
+      "id": "S2-A6-emendas",
+      "description": "largest step between samples within 50 ms of a join",
+      "value": 0.002471923828125,
+      "unit": "of full scale",
+      "target": "<= 0.02",
+      "pass": true,
+      "note": "8 joins in C:\\dev\\pareceredit\\target/accept/sprint02\\exportado\\fala-base - cortes.mp4"
+    },
+    {
+      "id": "S2-A7-analise",
+      "description": "initial analysis of 10 min of 1080p30, from an empty cache",
+      "value": 35.5668121,
+      "unit": "s",
+      "target": "<= 60",
+      "pass": true,
+      "note": "5 analyses (waveform, loudness, vad, scenes, breaths), scenes read from the original; synthetic source (testsrc2 and a sine tone)"
+    },
+    {
+      "id": "S2-app-fluxo",
+      "description": "steps of analyse, cut, undo, redo, export and reopen done by the built app",
+      "value": 5.0,
+      "unit": "of 5",
+      "target": "= 5",
+      "pass": true,
+      "note": "analysis: waveform of 1109 pairs, loudest peak 19029; suggest cuts: 9 cuts and 2 gains suggested; accept, undo and redo: 44340 ms cut down to 36916 ms; export with cuts: 6059 ms; edits survive reopening: 11 operations, undo is cuts.accept_all; from the outside: 9 accepted cuts in the project, export of 36.916 s"
+    },
+    {
+      "id": "S2-INV-dados",
+      "description": "entries the app created in %LOCALAPPDATA% and %APPDATA% outside ParecerEdit",
+      "value": 0.0,
+      "unit": "entries",
+      "target": "= 0",
+      "pass": true,
+      "note": "179 files under ParecerEdit, WebView2 profile included; the folders started empty and the user's real folders were left untouched"
+    },
+    {
+      "id": "S2-A7-timeline",
+      "description": "frames per second of the timeline on a project of 2 h",
+      "value": 60.00199342170836,
+      "unit": "fps",
+      "target": ">= 55 (60 Hz display)",
+      "pass": true,
+      "note": "301 frames; 95% within 17.0 ms, worst 17.3 ms, 0 over 25 ms; 3000 cuts; zoom and scroll on every frame; Edge with simulated IPC"
+    }
+  ]
+}

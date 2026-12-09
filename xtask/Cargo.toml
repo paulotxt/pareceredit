@@ -13,6 +13,7 @@ vulkan = ["ae-transcribe/vulkan"]
 
 [dependencies]
 ae-core = { path = "../crates/ae-core" }
+ae-cuts = { path = "../crates/ae-cuts" }
 ae-export = { path = "../crates/ae-export" }
 ae-subtitles = { path = "../crates/ae-subtitles" }
 ae-media = { path = "../crates/ae-media" }

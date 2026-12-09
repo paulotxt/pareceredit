@@ -63,6 +63,8 @@ pub struct FlowProbeConfig {
     /// A second project that imports the same media, to find the proxy in the cache.
     pub second_project_path: String,
     pub export_path: String,
+    /// Where the export made after the cuts are accepted goes.
+    pub cuts_export_path: String,
     pub diagnostics_path: String,
 }
 
@@ -86,7 +88,9 @@ pub enum ProbeRequest {
     /// Play the cut list and report every jump.
     Preview(PreviewProbeConfig),
     /// Render the app as usual, then create a project, import the media
-    /// file, wait for its proxy, play it, export it and reopen the project.
+    /// file, wait for its proxy, play it, export it and reopen the project;
+    /// then wait for the analyses, cut the silences, undo and redo, export
+    /// with the cuts and reopen again.
     Flow(FlowProbeConfig),
 }
 
@@ -153,6 +157,7 @@ pub fn setup(app: &AppHandle) {
             project_path: file("projeto da sonda.autoedit"),
             second_project_path: file("segundo projeto.autoedit"),
             export_path: file("exportado.mp4"),
+            cuts_export_path: file("exportado com cortes.mp4"),
             diagnostics_path: file("diagnóstico.txt"),
         });
     }

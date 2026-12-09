@@ -28,6 +28,7 @@ commands:
   probe <file>...             streams and flags of each media file
   import <project> <file>...  add media files to a project, creating it if needed
   list <project>              media files stored in a project
+  operations <project>        cuts and other edits stored in a project
   process <project> --cuts <soft|balanced|dynamic> [--export <folder>] [--cache <folder>]
                               analyse every media file of a project, cut its silences
                               and, with --export, write the result of each one
@@ -126,6 +127,18 @@ fn list_command(args: &[String]) -> Result<()> {
         .with_context(|| format!("cannot open the project `{project}`"))?;
     for asset in store.assets()? {
         println!("{}", serde_json::to_string(&asset)?);
+    }
+    Ok(())
+}
+
+fn operations_command(args: &[String]) -> Result<()> {
+    let [project] = args else {
+        bail!("usage: ae operations <project>");
+    };
+    let store = ProjectStore::open(Path::new(project))
+        .with_context(|| format!("cannot open the project `{project}`"))?;
+    for operation in store.operations(None)? {
+        println!("{}", serde_json::to_string(&operation)?);
     }
     Ok(())
 }
@@ -329,6 +342,7 @@ fn run(args: &[String]) -> Result<()> {
         "probe" => probe_command(rest),
         "import" => import_command(rest),
         "list" => list_command(rest),
+        "operations" => operations_command(rest),
         "process" => process_command(rest),
         "proxy" => proxy_command(rest),
         "export" => export_command(rest),

@@ -5,7 +5,7 @@
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
 - **Sprint atual:** 2
-- **Tarefa atual:** S2-T11
+- **Tarefa atual:** S2-T13
 - **Última verificação completa:** 2026-12-09, `verify`, `accept --sprint 0` e `accept --sprint 1` com exit code 0 (commit b0540c0; `verify` e `accept --sprint 1` repetidos pelo auditor)
 
 ## Sprints
@@ -43,7 +43,7 @@ Sprint 2 (as tarefas das sprints anteriores estão nos relatórios em `docs/spri
 - [x] S2-T08 (7b11c37) — `ae-cuts`: três intensidades e personalizado, margens, pausa mantida, respiração; reprocessar preserva fixados e lembra rejeitados (S2-A1, S2-A2, S2-A3)
 - [x] S2-T09 (0bead34) — `ae-export`: exportação com cortes a partir do `TimeMap`, fades nas emendas e atenuação de respiração; validação da duração (S2-A6)
 - [x] S2-T10 (dc6f93d) — shell: comandos de análise, cortes, aceitar/rejeitar/ajustar, desfazer/refazer; waveform por trecho em binário
-- [ ] S2-T11 — interface: timeline em Canvas (vídeo, waveform, cortes, playhead, zoom, arraste de bordas), prévia com pulos, botão [CORTES] com estados, painel de intensidade, desfazer/refazer
+- [x] S2-T11 (f158ead) — interface: timeline em Canvas (vídeo, waveform, cortes, playhead, zoom, arraste de bordas), prévia com pulos, botão [CORTES] com estados, painel de intensidade, desfazer/refazer
 - [x] S2-T12 (0df7851) — CLI: `ae process --cuts <intensidade>`
 - [ ] S2-T13 — `accept --sprint 2` (S2-A1, A2, A5, A6, A7) e pendências da Sprint 1 (duração de vídeo em MKV/WebM, pastas temporárias dos testes, `ae import` com pastas)
 - [ ] S2-T14 — relatório, auditoria, merge e tag
