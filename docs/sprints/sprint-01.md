@@ -2,7 +2,7 @@
 
 - **Período:** 2026-12-09
 - **Branch:** `sprint/01-importar-ver-exportar`
-- **Resultado:** todos os critérios cumpridos. As duas primeiras auditorias reprovaram a sprint; as correções estão na seção "Auditoria". Os limites de método das medições estão no ADR 0010 e na seção "Pendências".
+- **Resultado:** todos os critérios cumpridos. As duas primeiras auditorias reprovaram a sprint e a terceira aprovou; as correções estão na seção "Auditoria". Os limites de método das medições estão no ADR 0010 e na seção "Pendências".
 
 ## O que foi feito
 
@@ -128,7 +128,11 @@ Repetido por causa das mudanças nas sondas (commit `95b0d2e` e correções da a
 
 Os itens 4, 8 e 9 da segunda auditoria (não bloqueantes) ficaram como pendências, abaixo.
 
-**Terceira auditoria:** pendente.
+**Terceira auditoria (commit `b0540c0`): APROVADA**, sem ressalvas. O auditor rodou o `verify` (exit 0) e o `accept --sprint 1` duas vezes seguidas sem limpar nada (exit 0 nas duas, 9 de 9 itens), deu os três apontamentos bloqueantes como resolvidos e conferiu por fora que os dados reais do app não foram tocados. Melhorias não bloqueantes que ele deixou, a tratar na Sprint 2:
+
+1. A métrica de dados (`data_folder_metric`) só enxerga gravações feitas pelas variáveis de ambiente. Uma gravação pela API de pastas conhecidas do Windows cairia na pasta real e a métrica passaria. Exigir que `webview/EBWebView` exista na pasta isolada e comparar o topo das pastas reais antes e depois.
+2. O passo "segundo projeto" da sonda confere "nenhuma tarefa na fila" cedo demais para pegar uma tarefa enfileirada depois do evento. Esperar um pouco e consultar `tasksSnapshot`, ou comparar a data do proxy.
+3. O caminho do proxy vindo do cache (`state.rs`) só é coberto pela sonda; falta teste unitário.
 
 ## Problemas encontrados
 
@@ -148,7 +152,7 @@ Os itens 4, 8 e 9 da segunda auditoria (não bloqueantes) ficaram como pendênci
 - **A duração do vídeo não é validada quando a fonte não a registra por stream** (MKV e WebM, o padrão do OBS). Nesses casos vale só a duração do arquivo. Contar quadros ou ler a tag `DURATION` resolve; fica para a Sprint 2, junto com os cortes.
 - **Os testes Rust deixam pastas `pareceredit-*-<pid>` em `%TEMP%`.**
 - **Templates, Receitas e Histórico** aparecem na sidebar e levam a telas vazias, como na Sprint 0 (a especificação pede o layout completo desde o início). Avaliar feature flag quando as telas existirem.
-- **As execuções do accept anteriores ao isolamento** deixaram o projeto da sonda em `%APPDATA%\ParecerEdit\recent.json` e cache em `%LOCALAPPDATA%\ParecerEdit` desta máquina. Não foram apagados (fora da pasta do projeto); podem ser removidos pelo usuário.
+- **As execuções do accept anteriores ao isolamento** deixaram o projeto da sonda em `%APPDATA%\ParecerEdit\recent.json` e cache em `%LOCALAPPDATA%\ParecerEdit` desta máquina; da Sprint 0 sobrou também `%LOCALAPPDATA%\com.pareceredit.app`. Não foram apagados (fora da pasta do projeto); podem ser removidos pelo usuário.
 - **A métrica de dados** vale para `%LOCALAPPDATA%` e `%APPDATA%` (pastas isoladas e vazias no início). O que o app grava em `%TEMP%` não é medido.
 - **A CLI não recebe pastas** no `import`; a busca recursiva existe só no app (`src-tauri/src/import.rs`).
 - **CI do GitHub Actions** continua sem conferência (`gh` sem login).
