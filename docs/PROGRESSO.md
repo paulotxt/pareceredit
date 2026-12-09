@@ -5,7 +5,7 @@
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
 - **Sprint atual:** 2
-- **Tarefa atual:** S2-T06
+- **Tarefa atual:** S2-T07
 - **Última verificação completa:** 2026-12-09, `verify`, `accept --sprint 0` e `accept --sprint 1` com exit code 0 (commit b0540c0; `verify` e `accept --sprint 1` repetidos pelo auditor)
 
 ## Sprints
@@ -38,7 +38,7 @@ Sprint 2 (as tarefas das sprints anteriores estão nos relatórios em `docs/spri
 - [x] S2-T03 (8475cff) — `ae-store`: migração com `operation`, `analysis_record` e `command`; comandos com inverso em transação; desfazer e refazer persistidos (S2-A4)
 - [x] S2-T04 (b34e953, com a detecção de cenas da T06) — `ae-analysis`: áudio decodificado uma vez; waveform em pirâmide (binário) e loudness (`ebur128`)
 - [x] S2-T05 (18b513a) — `ae-analysis`: VAD (Silero; ADR com o que foi tentado se não rodar em Rust puro) com parâmetros próprios para cortes
-- [ ] S2-T06 — `ae-analysis`: cenas (`scdet`) e respirações
+- [x] S2-T06 (a01c989; cenas em b34e953) — `ae-analysis`: cenas (`scdet`) e respirações
 - [ ] S2-T07 — análises como tarefas com cache por conteúdo e `AnalysisRecord`; retomada ao reabrir; `algo_version` invalida só a própria análise (S2-A5)
 - [ ] S2-T08 — `ae-cuts`: três intensidades e personalizado, margens, pausa mantida, respiração; reprocessar preserva fixados e lembra rejeitados (S2-A1, S2-A2, S2-A3)
 - [ ] S2-T09 — `ae-export`: exportação com cortes a partir do `TimeMap`, fades nas emendas e atenuação de respiração; validação da duração (S2-A6)
