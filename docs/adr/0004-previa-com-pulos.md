@@ -1,6 +1,6 @@
 # ADR 0004 — Prévia com pulos (prova P1)
 
-- **Status:** aceito
+- **Status:** aceito; a escolha dos dois `<video>` foi revista no ADR 0012 (item 15), com nova medição. O restante vale.
 - **Data:** 2026-12-09
 - **Sprint:** 0
 

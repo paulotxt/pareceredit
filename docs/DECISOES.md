@@ -62,3 +62,4 @@ Cada ADR fica em `docs/adr/NNNN-titulo.md`, com as seções Contexto, Decisão, 
 | [0009](adr/0009-identidade-visual.md) | Identidade visual | 0 | aceito |
 | [0010](adr/0010-decisoes-da-sprint-1.md) | Decisões da Sprint 1 (tarefas, eventos, importação, proxy, CLI) | 1 | aceito |
 | [0011](adr/0011-vad-silero-com-tract.md) | VAD Silero rodando com tract | 2 | aceito |
+| [0012](adr/0012-decisoes-da-sprint-2.md) | Decisões da Sprint 2 (operações, cortes, análises, timeline, prévia) | 2 | aceito |
