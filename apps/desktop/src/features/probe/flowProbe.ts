@@ -223,6 +223,184 @@ export async function runFlowProbe(config: FlowProbeConfig): Promise<void> {
       },
     ],
     [
+      "adjust, reject and suggest again",
+      async () => {
+        const asset = store().assets[0];
+        if (asset === undefined) throw new Error("no asset");
+        const start = await commands.editView(asset.id);
+        const [first, second] = start.operations.filter((operation) => operation.kind === "cut");
+        if (first === undefined || second === undefined) throw new Error("fewer than two cuts");
+        // The end of one cut is dragged 100 ms earlier and another is rejected.
+        await commands.adjustOperation(asset.id, first.id, first.startMs, first.endMs - 100);
+        let edits = await commands.setOperationState(asset.id, second.id, "rejected");
+        const find = (id: number) => edits.operations.find((operation) => operation.id === id);
+        const adjusted = JSON.stringify(find(first.id));
+        const rejected = JSON.stringify(find(second.id));
+        const manual = find(first.id);
+        if (
+          manual === undefined ||
+          !manual.manual ||
+          manual.state !== "accepted" ||
+          manual.endMs !== first.endMs - 100
+        ) {
+          throw new Error(`the adjusted cut is ${adjusted}`);
+        }
+        if (find(second.id)?.state !== "rejected") throw new Error(`rejected is ${rejected}`);
+
+        // The engine runs again in every intensity: both must stay exactly
+        // as the user left them, and nothing new may be suggested over them.
+        const overlaps = (a: { startMs: number; endMs: number }, id: number): boolean => {
+          const b = find(id);
+          return b !== undefined && a.startMs < b.endMs && b.startMs < a.endMs;
+        };
+        for (const intensity of ["soft", "balanced", "dynamic"] as const) {
+          edits = await commands.suggestCuts(asset.id, { mode: "preset", intensity });
+          if (JSON.stringify(find(first.id)) !== adjusted) {
+            throw new Error(`${intensity} changed the adjusted cut`);
+          }
+          if (JSON.stringify(find(second.id)) !== rejected) {
+            throw new Error(`${intensity} changed the rejected cut`);
+          }
+          const intruders = edits.operations.filter(
+            (operation) =>
+              operation.kind === "cut" &&
+              operation.id !== first.id &&
+              operation.id !== second.id &&
+              (overlaps(operation, first.id) || overlaps(operation, second.id)),
+          );
+          if (intruders.length > 0) {
+            throw new Error(`${intensity} suggested ${intruders.length} cuts over the user's`);
+          }
+        }
+        edits = await commands.acceptAllCuts(asset.id);
+        store().setEdits(edits);
+        const accepted = edits.operations.filter(
+          (operation) => operation.kind === "cut" && operation.state === "accepted",
+        );
+        return `after three more runs: ${accepted.length} cuts accepted, the adjusted one and the rejected one untouched`;
+      },
+    ],
+    [
+      "preview skips the cuts",
+      async () => {
+        const asset = store().assets[0];
+        const video = document.querySelector("video");
+        if (asset === undefined || video === null) throw new Error("no player");
+        const [num, den] = asset.proxyFrameRate ?? [30, 1];
+        const frame = den / num;
+        // A cut away from the start, so there is something to play before it.
+        const cut = (store().edits?.operations ?? []).find(
+          (operation) =>
+            operation.kind === "cut" && operation.state === "accepted" && operation.startMs > 2000,
+        );
+        if (cut === undefined) throw new Error("no accepted cut to play across");
+        const [cutStart, cutEnd] = [cut.startMs / 1000, cut.endMs / 1000];
+
+        video.pause();
+        const seeked = new Promise((resolve) =>
+          video.addEventListener("seeked", resolve, { once: true }),
+        );
+        video.currentTime = cutStart - 0.5;
+        await seeked;
+        // Every frame the element presents while it plays across the cut.
+        const seen: { media: number; at: number }[] = [];
+        let handle: number;
+        const onFrame = (now: number, metadata: VideoFrameCallbackMetadata): void => {
+          seen.push({ media: metadata.mediaTime, at: now });
+          handle = video.requestVideoFrameCallback(onFrame);
+        };
+        handle = video.requestVideoFrameCallback(onFrame);
+        await video.play();
+        await until("playback to pass the cut", PLAYBACK_TIMEOUT_MS, () =>
+          video.currentTime > cutEnd + 0.3 ? true : null,
+        );
+        video.pause();
+        video.cancelVideoFrameCallback(handle);
+
+        // The frames the cut removes, counted like the player and the
+        // export count them.
+        const firstCut = Math.round(cutStart / frame);
+        const firstKept = Math.round(cutEnd / frame);
+        const index = (shown: { media: number }): number => Math.round(shown.media / frame);
+        const fromTheCut = seen.filter(
+          (shown) => index(shown) >= firstCut && index(shown) < firstKept,
+        );
+        const before = seen.filter((shown) => index(shown) < firstCut).pop();
+        const after = seen.find((shown) => index(shown) >= firstKept);
+        if (before === undefined || after === undefined) {
+          throw new Error(`playback did not cross the cut (${seen.length} frames seen)`);
+        }
+        // The jump is made as the last frame before the cut is shown; one
+        // frame of the cut may already be on its way to the screen by then.
+        if (fromTheCut.length > 1) {
+          throw new Error(`${fromTheCut.length} frames of the cut were shown`);
+        }
+        const gapMs = Math.round(after.at - before.at);
+        return `cut of ${firstKept - firstCut} frames: ${fromTheCut.length} of them shown; last frame before it was frame ${index(before)}, first after it frame ${index(after)}, ${gapMs} ms apart`;
+      },
+    ],
+    [
+      "timeline stays fluid",
+      async () => {
+        const canvas = document.querySelector("canvas");
+        if (canvas === null) throw new Error("no timeline");
+        const box = canvas.getBoundingClientRect();
+        const wheel = (deltaY: number, x: number, shiftKey: boolean): void => {
+          canvas.dispatchEvent(
+            new WheelEvent("wheel", {
+              deltaY,
+              clientX: box.left + x,
+              clientY: box.top + box.height / 2,
+              shiftKey,
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+        };
+        const nextFrame = (): Promise<number> =>
+          new Promise((resolve) => requestAnimationFrame(resolve));
+        const rate = (intervals: number[]): number =>
+          (intervals.length * 1000) /
+          Math.max(
+            1,
+            intervals.reduce((sum, value) => sum + value, 0),
+          );
+        // First, two seconds with nothing happening: what this window, on
+        // this display, gives when the timeline does no work.
+        const idle: number[] = [];
+        let previous = await nextFrame();
+        for (const idleStart = performance.now(); performance.now() - idleStart < 2000;) {
+          const now = await nextFrame();
+          idle.push(now - previous);
+          previous = now;
+        }
+        // Then three seconds of zooming and scrolling on every frame, with
+        // the real waveform and thumbnails.
+        const frames: number[] = [];
+        const started = performance.now();
+        for (let index = 0; performance.now() - started < 3000; index += 1) {
+          const phase = (performance.now() - started) / 3000;
+          if (phase < 0.4) wheel(-100, box.width * (0.2 + 0.6 * phase), false);
+          else if (phase < 0.8) wheel(index % 60 < 30 ? 120 : -120, box.width / 2, true);
+          else wheel(100, box.width / 2, false);
+          const now = await nextFrame();
+          frames.push(now - previous);
+          previous = now;
+        }
+        // Back to the whole media.
+        for (let notch = 0; notch < 40; notch += 1) wheel(100, box.width / 2, false);
+        const perSecond = rate(frames);
+        const sorted = [...frames].sort((a, b) => a - b);
+        const slowest = sorted[Math.floor(sorted.length * 0.95)] ?? 0;
+        // Half the rate of a common display: under that something is wrong
+        // (or the window is hidden, which stops the frames altogether).
+        if (perSecond < 30) {
+          throw new Error(`${perSecond.toFixed(1)} frames per second; is the window visible?`);
+        }
+        return `${perSecond.toFixed(1)} frames per second while zooming and scrolling (${rate(idle).toFixed(1)} with the window idle), 95% of the frames within ${slowest.toFixed(1)} ms, at display scale ${window.devicePixelRatio}`;
+      },
+    ],
+    [
       "export with cuts",
       async () => {
         const asset = store().assets[0];

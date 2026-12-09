@@ -35,7 +35,8 @@ const clock = (ms: number): string => formatDuration(ms * 1000);
 const PAGE = 100;
 
 /** State of the module, as the [CORTES] button shows it. */
-type Phase = "noAudio" | "notAnalysed" | "analysing" | "ready" | "suggestions" | "applied";
+type Phase =
+  "noAudio" | "missing" | "notAnalysed" | "analysing" | "ready" | "suggestions" | "applied";
 
 function NumberField({
   label,
@@ -242,9 +243,12 @@ export function CutsPanel({
     asset.audio.length === 0
       ? "noAudio"
       : !asset.analysed
-        ? analysis === null
-          ? "notAnalysed"
-          : "analysing"
+        ? analysis !== null
+          ? "analysing"
+          : // Without the original there is nothing to analyse.
+            asset.missing
+            ? "missing"
+            : "notAnalysed"
         : undecided > 0
           ? "suggestions"
           : accepted
@@ -264,6 +268,7 @@ export function CutsPanel({
 
   const buttonText = {
     noAudio: t("cuts.button.noAudio"),
+    missing: t("media.missing"),
     notAnalysed: t("cuts.button.notAnalysed"),
     analysing: t("cuts.button.analysing", {
       percent: Math.round((analysis?.progress ?? 0) * 100),
@@ -274,6 +279,7 @@ export function CutsPanel({
   }[phase];
   const stateText = {
     noAudio: t("cuts.button.noAudio"),
+    missing: t("cuts.state.notAnalysed"),
     notAnalysed: t("cuts.state.notAnalysed"),
     analysing: t("cuts.state.analysing"),
     ready: t("cuts.state.ready"),

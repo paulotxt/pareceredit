@@ -18,13 +18,28 @@ export interface Skip {
   end: number;
 }
 
-/** Where to jump to when `time` falls in a stretch to skip; `null` otherwise. */
-export function skipTarget(skips: readonly Skip[], time: number, frame: number): number | null {
-  // Half a frame early, so the first frame of the cut is not shown.
-  const skip = skips.find(
-    (range) => time >= range.start - frame / 2 && time < range.end - frame / 2,
-  );
-  return skip === undefined ? null : skip.end;
+/**
+ * Where playback must jump to when the frame at `mediaTime` is presented,
+ * or `null` when it just goes on.
+ *
+ * Frames are counted at `fps`. A cut removes the frames from the one nearest
+ * to its start up to, not including, the one nearest to its end, as the
+ * export does. The jump is made when the last frame before the cut is
+ * presented, so no frame of the cut gets to the screen, and goes to the
+ * middle of the first frame after the cut, so rounding cannot land on the
+ * frame before it.
+ */
+export function skipTarget(skips: readonly Skip[], mediaTime: number, fps: number): number | null {
+  const frame = Math.round(mediaTime * fps);
+  for (const skip of skips) {
+    const firstCut = Math.round(skip.start * fps);
+    const firstKept = Math.round(skip.end * fps);
+    // A cut shorter than half a frame removes no frame.
+    if (firstKept > firstCut && frame >= firstCut - 1 && frame < firstKept) {
+      return (firstKept + 0.5) / fps;
+    }
+  }
+  return null;
 }
 
 const isTyping = (target: EventTarget | null): boolean =>
@@ -42,8 +57,9 @@ const isTyping = (target: EventTarget | null): boolean =>
  * While playing, the stretches in `skips` (the accepted cuts) are jumped
  * over, so what is heard and seen is the result. Paused, any point of the
  * original can still be reached. The jump is a plain seek on one element:
- * simpler than the two-element player measured in ADR 0004, at the cost of a
- * short hitch at each cut.
+ * simpler than the two-element player measured in ADR 0004, at the cost of
+ * the last frame before each cut staying on screen while the seek completes
+ * (docs/adr/0012).
  */
 export function Player({
   asset,
@@ -88,9 +104,10 @@ export function Player({
       }
     };
     let handle = 0;
-    const onFrame = (): void => {
+    const onFrame = (_now: number, metadata: VideoFrameCallbackMetadata): void => {
       if (!element.paused) {
-        const target = skipTarget(skipList.current, element.currentTime, 1 / fps);
+        // The time of the frame itself: `currentTime` has already moved on.
+        const target = skipTarget(skipList.current, metadata.mediaTime, fps);
         if (target !== null) element.currentTime = Math.min(target, element.duration || target);
       }
       show();

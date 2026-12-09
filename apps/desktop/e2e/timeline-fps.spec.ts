@@ -8,6 +8,10 @@ const DURATION_MS = 2 * 60 * 60 * 1000;
 const CUTS = 3000;
 const SECONDS = 5;
 
+// A large window on a display scaled to 150%: more pixels to draw per frame
+// than the default size of the app.
+test.use({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1.5 });
+
 /**
  * Criterion S2-A7: the timeline runs at 60 frames per second on a project
  * of two hours. The Rust side is simulated: an analysed asset of two hours,
@@ -18,6 +22,15 @@ const SECONDS = 5;
 test("the timeline of a two hour project runs at 60 fps", async ({ page }) => {
   await page.addInitScript(
     ({ durationMs, cuts }) => {
+      // A sprite of 240 thumbnails, one per 30 s, painted here.
+      const sheet = document.createElement("canvas");
+      sheet.width = 12 * 160;
+      sheet.height = 20 * 90;
+      const paint = sheet.getContext("2d");
+      for (let tile = 0; tile < 240 && paint !== null; tile += 1) {
+        paint.fillStyle = `hsl(${(tile * 37) % 360} 45% ${30 + (tile % 5) * 6}%)`;
+        paint.fillRect((tile % 12) * 160, Math.floor(tile / 12) * 90, 160, 90);
+      }
       const asset = {
         id: 1,
         fileName: "aula de duas horas.mp4",
@@ -39,7 +52,15 @@ test("the timeline of a two hour project runs at 60 fps", async ({ page }) => {
         inOnedrive: false,
         proxyUrl: null,
         proxyFrameRate: null,
-        sprite: null,
+        sprite: {
+          url: sheet.toDataURL("image/png"),
+          columns: 12,
+          rows: 20,
+          tileWidth: 160,
+          tileHeight: 90,
+          intervalMs: 30_000,
+          count: 240,
+        },
         analysed: true,
       };
       const operations = Array.from({ length: cuts }, (_, index) => ({
@@ -165,13 +186,11 @@ test("the timeline of a two hour project runs at 60 fps", async ({ page }) => {
       new Promise((resolve) => requestAnimationFrame(resolve));
 
     await new Promise((resolve) => setTimeout(resolve, 500));
-    const whole = { drawn: drawn(), signature: signature() };
 
-    // On every frame: zoom in around a moving point for the first half,
-    // then scroll back and forth and zoom out.
+    // On every frame: zoom in around a moving point for the first part,
+    // then scroll back and forth, then zoom out. The canvas is not read
+    // while frames are timed: reading it back is something the app never does.
     const frames: number[] = [];
-    // The picture half-way through, zoomed in: must differ from the whole.
-    let midway = "";
     const started = performance.now();
     let previous = await nextFrame();
     let index = 0;
@@ -181,25 +200,33 @@ test("the timeline of a two hour project runs at 60 fps", async ({ page }) => {
       else if (phase < 0.8) wheel(index % 120 < 60 ? 180 : -180, box.width / 2, true);
       else wheel(100, box.width / 2, false);
       const now = await nextFrame();
-      if (midway === "" && phase >= 0.5) midway = signature();
       frames.push(now - previous);
       previous = now;
       index += 1;
     }
+    const elapsed = performance.now() - started;
+
+    // After the timing: the whole media is back on screen and was drawn, and
+    // zooming in changes the picture.
+    for (let notch = 0; notch < 40; notch += 1) wheel(100, box.width / 2, false);
     await new Promise((resolve) => setTimeout(resolve, 400));
+    const whole = { drawn: drawn(), signature: signature() };
+    for (let notch = 0; notch < 12; notch += 1) wheel(-100, box.width / 2, false);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const zoomed = signature();
     const probe = (window as unknown as { __timelineProbe: { waveformRequests: number } })
       .__timelineProbe;
     const sorted = [...frames].sort((a, b) => a - b);
     return {
       frames: frames.length,
-      seconds: (performance.now() - started) / 1000,
+      seconds: elapsed / 1000,
       fps: (frames.length * 1000) / frames.reduce((sum, value) => sum + value, 0),
       medianMs: sorted[Math.floor(sorted.length / 2)] ?? 0,
       p95Ms: sorted[Math.floor(sorted.length * 0.95)] ?? 0,
       worstMs: sorted[sorted.length - 1] ?? 0,
       slowFrames: frames.filter((value) => value > 25).length,
       drawnAtStart: whole.drawn,
-      pictureChanged: midway !== "" && midway !== whole.signature,
+      pictureChanged: zoomed !== whole.signature,
       waveformRequests: probe.waveformRequests,
       canvasWidth: element.width,
     };

@@ -220,25 +220,17 @@ export function redoEdit(assetId: number): Promise<void> {
   return editing(() => commands.redo(assetId));
 }
 
-/**
- * The waveform of a stretch, for `pixels` of width. Resolves to `null` when
- * it cannot be read: the timeline then simply draws no waveform.
- */
-export async function fetchWaveform(
+/** The waveform of a stretch, for `pixels` of width. Rejects when it cannot be read. */
+export function fetchWaveform(
   assetId: number,
   startMs: number,
   endMs: number,
   pixels: number,
-): Promise<WaveformWindow | null> {
-  try {
-    return await commands.waveformWindow(
-      assetId,
-      Math.max(0, Math.floor(startMs)),
-      Math.ceil(endMs),
-      Math.round(pixels),
-    );
-  } catch (error) {
-    console.warn("waveform not available", error);
-    return null;
-  }
+): Promise<WaveformWindow> {
+  return commands.waveformWindow(
+    assetId,
+    Math.max(0, Math.floor(startMs)),
+    Math.ceil(endMs),
+    Math.round(pixels),
+  );
 }

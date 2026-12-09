@@ -4,6 +4,9 @@ import { defineConfig } from "@playwright/test";
 export default defineConfig({
   testDir: "./e2e",
   timeout: 60_000,
+  // One test at a time: two of them measure frame times and long tasks, and
+  // must not compete for the processor.
+  workers: 1,
   reporter: [["list"]],
   use: { baseURL: "http://localhost:4173", channel: "msedge" },
   webServer: {

@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
-import { fetchWaveform } from "@/lib/backend";
+import { fetchWaveform, reportError } from "@/lib/backend";
 import { formatDuration } from "@/lib/format";
 import type { AssetView, OperationView, WaveformWindow } from "@/lib/types";
 import { playhead } from "@/store/playhead";
@@ -63,12 +63,15 @@ interface Scene {
   view: TimelineView;
   width: number;
   height: number;
+  /** Device pixels per CSS pixel of the canvas. */
+  ratio: number;
   waveform: WaveformWindow | null;
   sprite: HTMLImageElement | null;
   /** An edge being dragged, with the region as it would become. */
   drag: { id: number; edge: Edge; startMs: number; endMs: number } | null;
   dirty: boolean;
-  lastPlayheadX: number;
+  /** Where the playhead was when the view last followed it. */
+  lastPlayheadMs: number;
 }
 
 function draw(context: CanvasRenderingContext2D, scene: Scene, colors: Colors): void {
@@ -100,7 +103,9 @@ function draw(context: CanvasRenderingContext2D, scene: Scene, colors: Colors): 
   // Thumbnails: one tile per slot, picked by the time at the middle of the slot.
   let top = RULER_HEIGHT;
   const sprite = asset.sprite;
-  if (sprite !== null && scene.sprite !== null && scene.sprite.complete) {
+  // An image that failed to load is "complete" too, and drawing it throws.
+  const image = scene.sprite;
+  if (sprite !== null && image !== null && image.complete && image.naturalWidth > 0) {
     const tileWidth = Math.max(
       1,
       Math.round((sprite.tileWidth * THUMBNAIL_HEIGHT) / sprite.tileHeight),
@@ -109,7 +114,7 @@ function draw(context: CanvasRenderingContext2D, scene: Scene, colors: Colors): 
       const ms = timeAt(view, x + tileWidth / 2);
       const index = Math.min(sprite.count - 1, Math.max(0, Math.floor(ms / sprite.intervalMs)));
       context.drawImage(
-        scene.sprite,
+        image,
         (index % sprite.columns) * sprite.tileWidth,
         Math.floor(index / sprite.columns) * sprite.tileHeight,
         sprite.tileWidth,
@@ -123,22 +128,30 @@ function draw(context: CanvasRenderingContext2D, scene: Scene, colors: Colors): 
     top += THUMBNAIL_HEIGHT;
   }
 
-  // Waveform: one vertical line per pixel, from the lowest to the highest
-  // peak that falls in it.
+  // Waveform: one bar per device pixel, from the lowest to the highest peak
+  // that falls in it. The bars are placed in device pixels, on the pixel
+  // grid: on a display scaled to 125% or 150%, lines placed in CSS pixels
+  // fall between pixels and have to be smoothed one by one, which cost half
+  // of the frame rate when it was measured.
   const waveHeight = height - top;
-  const middle = top + waveHeight / 2;
   const waveform = scene.waveform;
   if (waveform !== null && waveform.peaks.length > 0 && waveHeight > 4) {
+    const { ratio } = scene;
     const pairsPerMs = waveform.peaksPerKilosecond / 1_000_000;
-    const scale = waveHeight / 2 / 32768;
     const pairs = waveform.peaks.length / 2;
-    context.strokeStyle = colors.accent;
-    context.beginPath();
-    for (let x = 0; x < endX; x += 1) {
-      const from = Math.floor((timeAt(view, x) - waveform.startMs) * pairsPerMs);
+    const topPx = Math.round(top * ratio);
+    const heightPx = Math.round(waveHeight * ratio);
+    const middlePx = topPx + heightPx / 2;
+    const scale = heightPx / 2 / 32768;
+    const columns = Math.round(endX * ratio);
+    context.save();
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.fillStyle = colors.accent;
+    for (let column = 0; column < columns; column += 1) {
+      const from = Math.floor((timeAt(view, column / ratio) - waveform.startMs) * pairsPerMs);
       const to = Math.max(
         from + 1,
-        Math.ceil((timeAt(view, x + 1) - waveform.startMs) * pairsPerMs),
+        Math.ceil((timeAt(view, (column + 1) / ratio) - waveform.startMs) * pairsPerMs),
       );
       if (to <= 0 || from >= pairs) continue;
       let low = 0;
@@ -147,10 +160,11 @@ function draw(context: CanvasRenderingContext2D, scene: Scene, colors: Colors): 
         low = Math.min(low, waveform.peaks[pair * 2] ?? 0);
         high = Math.max(high, waveform.peaks[pair * 2 + 1] ?? 0);
       }
-      context.moveTo(x + 0.5, middle - high * scale);
-      context.lineTo(x + 0.5, middle - low * scale + 1);
+      const barTop = Math.round(middlePx - high * scale);
+      const barBottom = Math.round(middlePx - low * scale) + 1;
+      context.fillRect(column, barTop, 1, barBottom - barTop);
     }
-    context.stroke();
+    context.restore();
   }
 
   // Cuts and gains over everything below the ruler.
@@ -181,7 +195,6 @@ function draw(context: CanvasRenderingContext2D, scene: Scene, colors: Colors): 
 
   // Playhead.
   const playheadX = Math.round(xAt(view, playhead.seconds * 1000));
-  scene.lastPlayheadX = playheadX;
   if (playheadX >= 0 && playheadX <= width) {
     context.fillStyle = colors.foreground;
     context.fillRect(playheadX, 0, 1.5, height);
@@ -244,11 +257,12 @@ export function Timeline({
       view: fitView(asset.durationMs, Math.max(1, element.clientWidth)),
       width: Math.max(1, element.clientWidth),
       height: Math.max(1, element.clientHeight),
+      ratio: 1,
       waveform: null,
       sprite: null,
       drag: null,
       dirty: true,
-      lastPlayheadX: -1,
+      lastPlayheadMs: -1,
     };
     scene.current = state;
     if (asset.sprite !== null) {
@@ -261,6 +275,7 @@ export function Timeline({
     // The backing store follows the size of the element and the pixel density.
     const resize = (): void => {
       const ratio = window.devicePixelRatio || 1;
+      state.ratio = ratio;
       state.width = Math.max(1, element.clientWidth);
       state.height = Math.max(1, element.clientHeight);
       element.width = Math.round(state.width * ratio);
@@ -278,30 +293,44 @@ export function Timeline({
     let wanted = "";
     let timer = 0;
     let disposed = false;
+    // A waveform that cannot be read is reported once, not on every scroll.
+    let failed = false;
     const requestWaveform = (): void => {
-      if (!state.asset.analysed) return;
-      const key = `${Math.round(state.view.startMs)}:${state.view.msPerPixel}:${state.width}`;
+      if (!state.asset.analysed || failed) return;
+      // One pair of peaks per device pixel is what gets drawn.
+      const columns = Math.round(state.width * state.ratio);
+      const key = `${Math.round(state.view.startMs)}:${state.view.msPerPixel}:${columns}`;
       if (key === wanted) return;
       wanted = key;
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
         const start = state.view.startMs;
         const end = Math.min(state.asset.durationMs, timeAt(state.view, state.width));
-        void fetchWaveform(state.asset.id, start, end, state.width).then((result) => {
-          if (disposed || result === null) return;
-          state.waveform = result;
-          state.dirty = true;
-        });
+        fetchWaveform(state.asset.id, start, end, columns)
+          .then((result) => {
+            if (disposed) return;
+            state.waveform = result;
+            state.dirty = true;
+          })
+          .catch((error: unknown) => {
+            if (disposed || failed) return;
+            failed = true;
+            reportError(error);
+          });
       }, 80);
     };
 
     let frame = 0;
     const tick = (): void => {
       const playheadMs = playhead.seconds * 1000;
-      // Follow the playhead while it plays, unless the user is dragging.
-      if (state.drag === null && Math.round(xAt(state.view, playheadMs)) !== state.lastPlayheadX) {
-        const next = reveal(state.view, playheadMs, state.asset.durationMs, state.width);
-        state.view = next;
+      // The view follows the playhead when the playhead moves (playing, or
+      // after a seek), never when it is the user who moved the view: with
+      // the player paused the timeline can be scrolled anywhere.
+      if (playheadMs !== state.lastPlayheadMs) {
+        state.lastPlayheadMs = playheadMs;
+        if (state.drag === null) {
+          state.view = reveal(state.view, playheadMs, state.asset.durationMs, state.width);
+        }
         state.dirty = true;
       }
       if (state.dirty && context !== null) {

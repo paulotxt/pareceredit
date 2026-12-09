@@ -78,9 +78,14 @@ describe("CutsPanel", () => {
     expect(mainButton(i18n.t("cuts.button.analysing", { percent: 37 }))).toBeDisabled();
   });
 
-  it("says so when the media has no audio", () => {
-    show(makeAsset({ analysed: false, audio: [] }));
+  it("says so when the media has no audio or the original is gone", () => {
+    const { unmount } = render(
+      <CutsPanel asset={makeAsset({ analysed: false, audio: [] })} onSeek={vi.fn()} />,
+    );
     expect(mainButton(ptBR.cuts.button.noAudio)).toBeDisabled();
+    unmount();
+    render(<CutsPanel asset={makeAsset({ analysed: false, missing: true })} onSeek={vi.fn()} />);
+    expect(mainButton(ptBR.media.missing)).toBeDisabled();
   });
 
   it("suggests with the chosen intensity", async () => {
