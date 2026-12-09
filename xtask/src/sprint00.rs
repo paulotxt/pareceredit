@@ -6,7 +6,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use ae_core::time::FrameRate;
 use ae_export::{build_cut_graph, CutGraph, FrameRange, AUDIO_LABEL, VIDEO_LABEL};
@@ -887,6 +887,7 @@ fn real_app(root: &Path) -> Result<Vec<Metric>> {
     build_app(root)?;
 
     let data = fresh_app_data(&work)?;
+    let real = RealData::snapshot();
     let layout = run_probe(root, &data, &work.join("layout.json"), None)?;
     let media = root.join("tests/fixtures/ação e vídeos/fala base.mp4");
     let preview = run_probe(
@@ -898,7 +899,7 @@ fn real_app(root: &Path) -> Result<Vec<Metric>> {
 
     Ok(vec![
         layout_metric(root, &layout)?,
-        data_folder_metric("S0-INV-dados", &data),
+        data_folder_metric("S0-INV-dados", &data, &real),
         jumps_metric(&preview)?,
     ])
 }
@@ -977,15 +978,101 @@ fn layout_metric(root: &Path, report: &str) -> Result<Metric> {
 
 /// Folder of the app inside `%LOCALAPPDATA%` and `%APPDATA%`.
 const DATA_FOLDER: &str = "ParecerEdit";
+/// Folder Tauri would use by default: named after the app identifier.
+const IDENTIFIER_FOLDER: &str = "com.pareceredit.app";
+
+/// The user's real `%LOCALAPPDATA%` and `%APPDATA%` as they were before the
+/// app ran. The app is pointed elsewhere, but only through the environment:
+/// a library that asks Windows for the folders directly would still land here.
+pub(crate) struct RealData {
+    folders: Vec<(PathBuf, std::collections::BTreeSet<String>)>,
+    started: SystemTime,
+}
+
+fn top_level_names(dir: &Path) -> std::collections::BTreeSet<String> {
+    fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect()
+}
+
+/// Number of files under `dir` written at or after `since`.
+fn files_written_since(dir: &Path, since: SystemTime) -> usize {
+    let mut count = 0;
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(current) = pending.pop() {
+        let Ok(entries) = fs::read_dir(&current) else {
+            continue;
+        };
+        for entry in entries.filter_map(Result::ok) {
+            let path = entry.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else if entry
+                .metadata()
+                .and_then(|data| data.modified())
+                .is_ok_and(|at| at >= since)
+            {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+impl RealData {
+    pub(crate) fn snapshot() -> Self {
+        let folders = ["LOCALAPPDATA", "APPDATA"]
+            .iter()
+            .filter_map(|name| std::env::var_os(name).map(PathBuf::from))
+            .map(|dir| {
+                let names = top_level_names(&dir);
+                (dir, names)
+            })
+            .collect();
+        Self {
+            folders,
+            started: SystemTime::now(),
+        }
+    }
+
+    /// What appeared in the real folders since the snapshot that can be
+    /// attributed to the app: files written in its own folders, and entries
+    /// that did not exist. Other programs also create entries there, so a
+    /// name listed here must be checked by hand before blaming the app.
+    fn strays(&self) -> Vec<String> {
+        let mut strays = Vec::new();
+        for (dir, before) in &self.folders {
+            for name in top_level_names(dir) {
+                let ours = name == DATA_FOLDER || name == IDENTIFIER_FOLDER;
+                let written = if ours {
+                    files_written_since(&dir.join(&name), self.started)
+                } else {
+                    0
+                };
+                if written > 0 {
+                    strays.push(format!("real {name} ({written} files written)"));
+                } else if !before.contains(&name) {
+                    strays.push(format!("real {name} (new entry)"));
+                }
+            }
+        }
+        strays
+    }
+}
 
 /// Invariant: nothing is written to `%LOCALAPPDATA%` or `%APPDATA%` outside
 /// `ParecerEdit`. Tauri's default would put the WebView2 data in a folder
 /// named after the app identifier.
 ///
 /// `data` started empty (`fresh_app_data`) and only the app was pointed at
-/// it, so any other entry in it is the app's doing.
-pub(crate) fn data_folder_metric(id: &str, data: &Path) -> Metric {
-    let mut strays = Vec::new();
+/// it, so any other entry in it is the app's doing. The WebView2 profile
+/// must be inside it, and the user's real folders (`real`) must show nothing
+/// from the app: that catches a write that ignores the environment.
+pub(crate) fn data_folder_metric(id: &str, data: &Path, real: &RealData) -> Metric {
+    let mut strays = real.strays();
     for base in ["Local", "Roaming"] {
         let entries = fs::read_dir(data.join(base)).into_iter().flatten();
         for entry in entries.filter_map(Result::ok) {
@@ -995,7 +1082,9 @@ pub(crate) fn data_folder_metric(id: &str, data: &Path) -> Metric {
             }
         }
     }
-    let inside = count_files(&data.join("Local").join(DATA_FOLDER));
+    let product = data.join("Local").join(DATA_FOLDER);
+    let inside = count_files(&product);
+    let webview = product.join("webview/EBWebView").is_dir();
     Metric {
         id: id.into(),
         description: "entries the app created in %LOCALAPPDATA% and %APPDATA% outside ParecerEdit"
@@ -1003,11 +1092,16 @@ pub(crate) fn data_folder_metric(id: &str, data: &Path) -> Metric {
         value: strays.len() as f64,
         unit: "entries".into(),
         target: "= 0".into(),
-        pass: strays.is_empty() && inside > 0,
-        note: Some(if strays.is_empty() {
-            format!("{inside} files under ParecerEdit; both folders started empty for the runs")
-        } else {
+        pass: strays.is_empty() && inside > 0 && webview,
+        note: Some(if !strays.is_empty() {
             format!("outside ParecerEdit: {}", strays.join(", "))
+        } else if !webview {
+            "the WebView2 profile is not under ParecerEdit/webview".into()
+        } else {
+            format!(
+                "{inside} files under ParecerEdit, WebView2 profile included; the folders \
+                 started empty and the user's real folders were left untouched"
+            )
         }),
     }
 }

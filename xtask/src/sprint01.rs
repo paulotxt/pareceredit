@@ -61,9 +61,14 @@ pub fn measure(root: &Path) -> Result<Vec<Metric>> {
     ];
     crate::sprint00::build_app(root)?;
     let data = crate::sprint00::fresh_app_data(&work)?;
+    let real = crate::sprint00::RealData::snapshot();
     metrics.push(app_flow(&ae, root, &data, &fixtures, &work)?);
     metrics.push(idle_memory(root, &data)?);
-    metrics.push(crate::sprint00::data_folder_metric("S1-INV-dados", &data));
+    metrics.push(crate::sprint00::data_folder_metric(
+        "S1-INV-dados",
+        &data,
+        &real,
+    ));
     metrics.push(long_tasks(root, &work)?);
     Ok(metrics)
 }

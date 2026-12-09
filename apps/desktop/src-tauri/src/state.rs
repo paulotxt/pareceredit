@@ -213,6 +213,36 @@ fn record_proxy(
     }
 }
 
+/// What `ensure_derived` has to do for one asset.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DerivedStep {
+    /// Everything is in place, or nothing can be done (no video, no original).
+    Nothing,
+    /// The files are in the cache, made for another project: this project
+    /// only has to point at them.
+    Record,
+    /// The files are missing: queue the task that makes them.
+    Generate,
+}
+
+/// Decides the step from what is on disk (`ready`: proxy and thumbnails in
+/// the cache), what the project has `recorded` and the proxy the asset should
+/// have (`expected`; `None` when it has no video).
+fn derived_step(
+    ready: bool,
+    original_exists: bool,
+    recorded: Option<&ProxyRef>,
+    expected: Option<&ProxyRef>,
+) -> DerivedStep {
+    match (expected, ready) {
+        (None, _) => DerivedStep::Nothing,
+        (Some(expected), true) if recorded != Some(expected) => DerivedStep::Record,
+        (Some(_), true) => DerivedStep::Nothing,
+        (Some(_), false) if original_exists => DerivedStep::Generate,
+        (Some(_), false) => DerivedStep::Nothing,
+    }
+}
+
 /// Queues the generation of the proxy and the thumbnails of `asset` if they
 /// are not in the cache. Safe to call again: finished work is reused.
 pub fn ensure_derived(app: &AppHandle, project_path: &Path, asset: &MediaAsset) {
@@ -220,20 +250,23 @@ pub fn ensure_derived(app: &AppHandle, project_path: &Path, asset: &MediaAsset) 
     let files = derived_files(&state.paths, asset);
     let original = Path::new(&asset.original_path);
     let ready = files.proxy.is_file() && (files.layout.is_none() || files.sprite.is_file());
-    if let (true, Some(plan)) = (ready, &files.plan) {
-        // Another project already made this proxy: this one only has to point at it.
-        let proxy = ProxyRef {
-            cache_key: files.proxy_key.clone(),
-            width: plan.width,
-            height: plan.height,
-        };
-        if asset.proxy.as_ref() != Some(&proxy) {
-            if let Err(error) = record_proxy(&state, project_path, asset, &proxy) {
-                tracing::warn!(%error, "could not record the cached proxy in the project");
-            }
+    let cached = files.plan.as_ref().map(|plan| ProxyRef {
+        cache_key: files.proxy_key.clone(),
+        width: plan.width,
+        height: plan.height,
+    });
+    let step = derived_step(
+        ready,
+        original.is_file(),
+        asset.proxy.as_ref(),
+        cached.as_ref(),
+    );
+    if let (DerivedStep::Record, Some(proxy)) = (step, &cached) {
+        if let Err(error) = record_proxy(&state, project_path, asset, proxy) {
+            tracing::warn!(%error, "could not record the cached proxy in the project");
         }
     }
-    if ready || files.plan.is_none() || !original.is_file() {
+    if step != DerivedStep::Generate {
         return;
     }
     let subject = original
@@ -300,4 +333,62 @@ pub fn ensure_derived(app: &AppHandle, project_path: &Path, asset: &MediaAsset) 
         }
         Ok(())
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn proxy(key: &str) -> ProxyRef {
+        ProxyRef {
+            cache_key: key.into(),
+            width: 1280,
+            height: 720,
+        }
+    }
+
+    #[test]
+    fn a_proxy_found_in_the_cache_is_recorded_once() {
+        let expected = proxy("a");
+        // Imported into a second project: the files exist, the project does not know.
+        assert_eq!(
+            derived_step(true, true, None, Some(&expected)),
+            DerivedStep::Record
+        );
+        // The recipe changed since the project recorded its proxy.
+        assert_eq!(
+            derived_step(true, true, Some(&proxy("old")), Some(&expected)),
+            DerivedStep::Record
+        );
+        // Reopened later: nothing to write.
+        assert_eq!(
+            derived_step(true, true, Some(&expected), Some(&expected)),
+            DerivedStep::Nothing
+        );
+        // The original may be gone; the cached proxy still serves.
+        assert_eq!(
+            derived_step(true, false, None, Some(&expected)),
+            DerivedStep::Record
+        );
+    }
+
+    #[test]
+    fn missing_files_are_generated_only_when_possible() {
+        let expected = proxy("a");
+        assert_eq!(
+            derived_step(false, true, None, Some(&expected)),
+            DerivedStep::Generate
+        );
+        // A recorded proxy whose file was cleaned from the cache is made again.
+        assert_eq!(
+            derived_step(false, true, Some(&expected), Some(&expected)),
+            DerivedStep::Generate
+        );
+        assert_eq!(
+            derived_step(false, false, None, Some(&expected)),
+            DerivedStep::Nothing
+        );
+        // No video stream: there is no proxy to make.
+        assert_eq!(derived_step(false, true, None, None), DerivedStep::Nothing);
+    }
 }
