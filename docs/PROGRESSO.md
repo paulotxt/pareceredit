@@ -5,7 +5,7 @@
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
 - **Sprint atual:** 0
-- **Tarefa atual:** T09
+- **Tarefa atual:** T12
 - **Última verificação completa:** —
 
 ## Sprints
@@ -14,7 +14,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 | Sprint | Nome | Status | Início | Fim | Auditor | Relatório | Tag |
 |---|---|---|---|---|---|---|---|
-| 0 | Fundação e provas técnicas | EM ANDAMENTO | 2026-12-09 | | | | |
+| 0 | Fundação e provas técnicas | EM AUDITORIA | 2026-12-09 | | | [sprint-00.md](sprints/sprint-00.md) | |
 | 1 | Esqueleto ponta a ponta | PENDENTE | | | | | |
 | 2 | Análise, cortes e timeline básica | PENDENTE | | | | | |
 | 3 | Transcrição e edição pelo texto | PENDENTE | | | | | |
@@ -39,13 +39,14 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 - [x] T06 (2d9d5e0) — ADRs 0001 (stack), 0002 (tempo), 0003 (crates) e tipos `Micros`/`Rational` com proptest
 - [x] T07 (68e730e) — P4: FFmpeg externo (progresso, cancelamento, Job Object, classificação do stderr) + ADR 0007
 - [x] T08 (db414eb) — P5: exportação com 300 cortes (grafo em arquivo, fades, duração) + ADR 0008
-- [ ] T09 — P3: transcrição com `whisper-rs` (PCM, pasta com acento, WER, VAD/DTW) + ADR 0006
-- [ ] T10 — P2: motor de legendas nativo + WASM (diferença de pixels, tempo por quadro, sobreposição) + ADR 0005
-- [ ] T11 — P1: prévia com pulos (`stream://` com Range, dois `<video>`, rVFC) + ADR 0004
+- [x] T09 (9f09167) — P3: transcrição com `whisper-rs` (PCM, pasta com acento, WER, VAD/DTW) + ADR 0006
+- [x] T10 (ce24e89) — P2: motor de legendas nativo + WASM (diferença de pixels, tempo por quadro, sobreposição) + ADR 0005
+- [x] T11 (9647035) — P1: prévia com pulos (`stream://` com Range, dois `<video>`, rVFC) + ADR 0004
 - [ ] T12 — `accept --sprint 00` completo, relatório `docs/sprints/sprint-00.md`, auditoria, merge e tag
 
 ## Diário
 
 (Entradas curtas, a mais recente primeiro: data, sprint, o que foi feito, próximo passo.)
 
+- 2026-12-09 — Sprint 0: 12 tarefas feitas; `verify` e `accept --sprint 0` com exit code 0; relatório escrito. Próximo passo: auditoria, merge em `main` e tag `sprint-00`.
 - 2026-12-09 — Fase 0: diagnóstico, entrevista (14 respostas em `DECISOES.md`), ambiente instalado (`ambiente.md`), repositório criado. Próximo passo: Sprint 0, numa sessão aberta em `C:\dev\pareceredit`.

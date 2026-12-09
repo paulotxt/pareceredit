@@ -13,7 +13,7 @@
 | rustc | rustc 1.100.1 (20ddd0171 2026-11-25) |
 | cargo | cargo 1.100.1 (3acc79c0c 2026-11-05) |
 | Targets Rust | wasm32-unknown-unknown, x86_64-pc-windows-msvc |
-| cargo-deny | AUSENTE |
+| cargo-deny | cargo-deny 0.22.3 |
 | MSVC Build Tools | Ferramentas de Build do Visual Studio 2022 |
 | Node | v26.14.0 |
 | pnpm | 12.28.0 |
@@ -47,7 +47,7 @@
 | GPU | MS Idd Device (AdapterRAM 0 GB, driver 10.52.13.68) |
 | GPU | MS Idd Device (AdapterRAM 0 GB, driver 10.50.47.889) |
 | GPU | Intel(R) Iris(R) Xe Graphics (AdapterRAM 2 GB, driver 32.0.101.7088) |
-| Disco C: | 433.8 GB livres de 951.9 GB |
+| Disco C: | 418.9 GB livres de 951.9 GB |
 | Perfil de transcrição | CPU comum: small quantizado (large-v3-turbo opcional, mais lento) |
 
 ## Pastas

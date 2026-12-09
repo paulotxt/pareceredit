@@ -29,5 +29,7 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      # The ae-media tests run the real ffmpeg.
+      - run: choco install ffmpeg --no-progress -y
       - run: pnpm install --frozen-lockfile
       - run: cargo xtask verify

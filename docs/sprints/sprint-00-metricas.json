@@ -5,7 +5,7 @@
     {
       "id": "S0-A7a",
       "description": "worst cancel latency over 5 runs",
-      "value": 0.0032953,
+      "value": 0.0032175,
       "unit": "s",
       "target": "<= 1",
       "pass": true
@@ -63,8 +63,8 @@
     },
     {
       "id": "S0-P3-speed",
-      "description": "transcription speed (44.3 s of audio in 24.1 s, 4 threads)",
-      "value": 1.8416047214856028,
+      "description": "transcription speed (44.3 s of audio in 23.2 s, 4 threads)",
+      "value": 1.911724635659353,
       "unit": "x real time",
       "target": "informative",
       "pass": true
@@ -81,11 +81,11 @@
     {
       "id": "S0-A5b",
       "description": "wasm time per 1920x1080 frame, mean of 200",
-      "value": 1.0308579999999987,
+      "value": 0.9867109999999986,
       "unit": "ms",
       "target": "<= 8",
       "pass": true,
-      "note": "p95 1.23 ms; native 1.02 ms"
+      "note": "p95 1.17 ms; native 1.00 ms"
     },
     {
       "id": "S0-P2-overlay",
@@ -94,7 +94,16 @@
       "unit": "ratio",
       "target": ">= 0.95",
       "pass": true,
-      "note": "150 frames written (expected 150); 205 fps including encode"
+      "note": "150 frames written (expected 150); 204 fps including encode"
+    },
+    {
+      "id": "S0-A4",
+      "description": "jumps resumed within 1 frame, of 50 (WebView2, stream://)",
+      "value": 1.0,
+      "unit": "ratio",
+      "target": ">= 0.95",
+      "pass": true,
+      "note": "worst delay 0.00 frames; 0 jumps resumed on the wrong frame"
     }
   ]
 }

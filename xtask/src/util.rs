@@ -1,5 +1,6 @@
 //! Small process and path helpers shared by the xtask commands.
 
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -14,17 +15,49 @@ pub fn repo_root() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
-/// Builds a command for a tool that may be a `.cmd` shim on Windows (pnpm, npm).
-pub fn shim(program: &str) -> Command {
-    if cfg!(windows) {
-        let mut command = Command::new("cmd");
-        command.args(["/C", program]);
-        command
-    } else {
-        Command::new(program)
+/// `path_var` without the entries that point inside `target_dir`.
+fn without_build_dirs(path_var: &OsStr, target_dir: &Path) -> Option<OsString> {
+    let kept = std::env::split_paths(path_var).filter(|entry| !entry.starts_with(target_dir));
+    std::env::join_paths(kept).ok()
+}
+
+/// Removes cargo's build directories from this process's PATH.
+///
+/// `cargo run` prepends every native link-search directory of the dependency
+/// graph to PATH, and whisper-rs-sys alone registers over a hundred. The
+/// result is around 14 000 characters, and `cmd.exe` and the pnpm launcher
+/// stop finding programs when PATH is longer than about 8 000. Nothing this
+/// tool starts needs those directories.
+///
+/// Call once at the start of `main`, before any thread exists.
+pub fn trim_path() {
+    let trimmed = std::env::var_os("PATH")
+        .and_then(|path_var| without_build_dirs(&path_var, &repo_root().join("target")));
+    if let Some(trimmed) = trimmed {
+        std::env::set_var("PATH", trimmed);
     }
 }
 
+/// Full path of `program` found in `path_var`, trying the Windows script and
+/// executable extensions.
+fn find_in(path_var: &OsStr, program: &str) -> Option<PathBuf> {
+    std::env::split_paths(path_var)
+        .flat_map(|dir| ["cmd", "exe"].map(|extension| dir.join(format!("{program}.{extension}"))))
+        .find(|candidate| candidate.is_file())
+}
+
+/// Builds a command for a tool that may be a `.cmd` shim on Windows (pnpm, npm).
+///
+/// The program is located here instead of through `cmd /C <name>`, so the
+/// lookup does not depend on how much of a long PATH `cmd.exe` searches.
+pub fn shim(program: &str) -> Command {
+    let found = if cfg!(windows) {
+        std::env::var_os("PATH").and_then(|path_var| find_in(&path_var, program))
+    } else {
+        None
+    };
+    Command::new(found.unwrap_or_else(|| PathBuf::from(program)))
+}
 /// Runs a command and returns stdout followed by stderr, or `None` when the
 /// program is missing or exits with an error.
 pub fn capture(mut command: Command) -> Option<String> {
@@ -59,4 +92,56 @@ pub fn powershell(script: &str) -> Result<String> {
         .output()
         .context("failed to start powershell")?;
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use std::path::Path;
+
+    use super::{find_in, without_build_dirs};
+
+    #[test]
+    fn drops_only_the_build_directories() {
+        let target = Path::new("C:/repo/target");
+        let entries = [
+            "C:/repo/target/debug/build/whisper-rs-sys/abc/out/build",
+            "C:/Windows/system32",
+            "C:/repo/target/debug/deps",
+            "C:/repo/targets-are-not-target",
+        ];
+        let path_var = std::env::join_paths(entries).unwrap();
+        let trimmed = without_build_dirs(&path_var, target).unwrap();
+        let kept: Vec<_> = std::env::split_paths(&trimmed).collect();
+        assert_eq!(
+            kept,
+            [
+                Path::new("C:/Windows/system32"),
+                Path::new("C:/repo/targets-are-not-target")
+            ]
+        );
+    }
+
+    #[test]
+    fn finds_a_script_at_the_end_of_a_very_long_path() {
+        let dir = std::env::temp_dir().join(format!("xtask-shim-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("some-tool.cmd"), "@echo off\n").unwrap();
+
+        // Longer than what cmd.exe searches.
+        let mut entries: Vec<_> = (0..200)
+            .map(|index| dir.join(format!("missing-directory-number-{index}")))
+            .collect();
+        entries.push(dir.clone());
+        let path_var = std::env::join_paths(entries).unwrap();
+        assert!(path_var.len() > 4096);
+
+        assert_eq!(
+            find_in(&path_var, "some-tool"),
+            Some(dir.join("some-tool.cmd"))
+        );
+        assert_eq!(find_in(&path_var, "another-tool"), None);
+        fs::remove_dir_all(&dir).unwrap();
+    }
 }

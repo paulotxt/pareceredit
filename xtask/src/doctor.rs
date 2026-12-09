@@ -329,14 +329,54 @@ fn render(system: &System) -> Result<String> {
     Ok(md)
 }
 
-pub fn run() -> Result<()> {
+/// Queries this machine and renders the profile as Markdown.
+fn report() -> Result<String> {
     let json = powershell(SYSTEM_QUERY)?;
     let system: System =
         serde_json::from_str(json.trim()).context("failed to parse the system query output")?;
-    let markdown = render(&system)?;
+    render(&system)
+}
+
+pub fn run() -> Result<()> {
+    let markdown = report()?;
     print!("{markdown}");
     let path = repo_root().join("docs/ambiente.md");
     fs::write(&path, &markdown).with_context(|| format!("failed to write {}", path.display()))?;
     println!("\nperfil gravado em {}", path.display());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::report;
+
+    /// Criterion S0-A1: the profile covers tools, FFmpeg, hardware, folders
+    /// and TTS voices of the machine it runs on.
+    #[test]
+    fn report_covers_environment_and_hardware() {
+        let markdown = report().unwrap();
+        for section in [
+            "## Ferramentas",
+            "## FFmpeg",
+            "## Hardware",
+            "## Pastas",
+            "## Vozes de TTS",
+        ] {
+            assert!(markdown.contains(section), "missing section {section}");
+        }
+        for row in [
+            "| rustc |",
+            "| Node |",
+            "| CPU |",
+            "| RAM |",
+            "| GPU |",
+            "Perfil de transcrição",
+        ] {
+            assert!(markdown.contains(row), "missing row {row}");
+        }
+        assert!(
+            markdown.contains("| rustc | rustc "),
+            "rustc version was not detected"
+        );
+    }
 }
