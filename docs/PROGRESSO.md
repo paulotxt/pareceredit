@@ -4,8 +4,8 @@
 
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
-- **Sprint atual:** 0 (ainda não iniciada)
-- **Tarefa atual:** —
+- **Sprint atual:** 0
+- **Tarefa atual:** T01
 - **Última verificação completa:** —
 
 ## Sprints
@@ -14,7 +14,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 | Sprint | Nome | Status | Início | Fim | Auditor | Relatório | Tag |
 |---|---|---|---|---|---|---|---|
-| 0 | Fundação e provas técnicas | PENDENTE | | | | | |
+| 0 | Fundação e provas técnicas | EM ANDAMENTO | 2026-12-09 | | | | |
 | 1 | Esqueleto ponta a ponta | PENDENTE | | | | | |
 | 2 | Análise, cortes e timeline básica | PENDENTE | | | | | |
 | 3 | Transcrição e edição pelo texto | PENDENTE | | | | | |
@@ -30,6 +30,19 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 ## Tarefas da sprint atual
 
 (O agente lista aqui as tarefas da sprint em andamento: `- [ ]` pendente, `- [x]` feita com o hash do commit.)
+
+- [ ] T01 — Workspace Cargo com os 12 crates `ae-*` vazios, `rustfmt.toml`, `clippy.toml`, `deny.toml`
+- [ ] T02 — `xtask`: `doctor` (grava `docs/ambiente.md`), `verify [--quick]`, esqueleto de `accept` e `fixtures`
+- [ ] T03 — App Tauri 2 + React/Vite/TS/Tailwind/shadcn/Zustand/i18n, layout base, `tauri-specta` e teste de bindings
+- [ ] T04 — ESLint, Prettier, Vitest, Playwright e CI no GitHub Actions
+- [ ] T05 — Gerador de fixtures sintéticas com gabarito (TTS pt-BR, silêncios, variantes)
+- [ ] T06 — ADRs 0001 (stack), 0002 (tempo), 0003 (crates) e tipos `Micros`/`Rational` com proptest
+- [ ] T07 — P4: FFmpeg externo (progresso, cancelamento, Job Object, classificação do stderr) + ADR 0007
+- [ ] T08 — P5: exportação com 300 cortes (grafo em arquivo, fades, duração) + ADR 0008
+- [ ] T09 — P3: transcrição com `whisper-rs` (PCM, pasta com acento, WER, VAD/DTW) + ADR 0006
+- [ ] T10 — P2: motor de legendas nativo + WASM (diferença de pixels, tempo por quadro, sobreposição) + ADR 0005
+- [ ] T11 — P1: prévia com pulos (`stream://` com Range, dois `<video>`, rVFC) + ADR 0004
+- [ ] T12 — `accept --sprint 00` completo, relatório `docs/sprints/sprint-00.md`, auditoria, merge e tag
 
 ## Diário
 
