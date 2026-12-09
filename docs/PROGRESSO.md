@@ -5,7 +5,7 @@
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
 - **Sprint atual:** 1
-- **Tarefa atual:** — (Sprint 1 ainda não iniciada)
+- **Tarefa atual:** S1-T01
 - **Última verificação completa:** 2026-12-09, `verify` e `accept --sprint 0` com exit code 0 (commit e8f57c5)
 
 ## Sprints
@@ -31,19 +31,20 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 (O agente lista aqui as tarefas da sprint em andamento: `- [ ]` pendente, `- [x]` feita com o hash do commit.)
 
-- [x] T01 (8c73b23) — Workspace Cargo com os 12 crates `ae-*` vazios, `rustfmt.toml`, `clippy.toml`, `deny.toml`
-- [x] T02 (1625e47) — `xtask`: `doctor` (grava `docs/ambiente.md`), `verify [--quick]`, esqueleto de `accept` e `fixtures`
-- [x] T03 (05571b7) — App Tauri 2 + React/Vite/TS/Tailwind/shadcn/Zustand/i18n, layout base, `tauri-specta` e teste de bindings
-- [x] T04 (05571b7 ferramentas, 2d9d5e0 CI) — ESLint, Prettier, Vitest, Playwright e CI no GitHub Actions
-- [x] T05 (f045607) — Gerador de fixtures sintéticas com gabarito (TTS pt-BR, silêncios, variantes)
-- [x] T06 (2d9d5e0) — ADRs 0001 (stack), 0002 (tempo), 0003 (crates) e tipos `Micros`/`Rational` com proptest
-- [x] T07 (68e730e) — P4: FFmpeg externo (progresso, cancelamento, Job Object, classificação do stderr) + ADR 0007
-- [x] T08 (db414eb) — P5: exportação com 300 cortes (grafo em arquivo, fades, duração) + ADR 0008
-- [x] T09 (9f09167) — P3: transcrição com `whisper-rs` (PCM, pasta com acento, WER, VAD/DTW) + ADR 0006
-- [x] T10 (ce24e89) — P2: motor de legendas nativo + WASM (diferença de pixels, tempo por quadro, sobreposição) + ADR 0005
-- [x] T11 (9647035) — P1: prévia com pulos (`stream://` com Range, dois `<video>`, rVFC) + ADR 0004
-- [x] T12 (45fd649, e8f57c5) — `accept --sprint 00` completo, relatório `docs/sprints/sprint-00.md`, auditoria, merge e tag
+Sprint 1 (as tarefas da Sprint 0 estão em `docs/sprints/sprint-00.md`):
 
+- [ ] S1-T01 — `ae-core`: `MediaInfo`, `MediaFlags`; `ae-media`: ffprobe e classificação (VFR, HDR, rotação, faixas de áudio, OneDrive)
+- [ ] S1-T02 — `ae-store`: projeto SQLite (WAL, migrações, backups rotativos), `fast_hash`, mídias do projeto
+- [ ] S1-T03 — `ae-tasks`: fila com prioridade, classes de recurso, cancelamento, progresso e eventos
+- [ ] S1-T04 — `ae-media`: proxy (CFR, GOP 0,5 s, tone mapping de HDR, encoder de hardware com fallback), escrita atômica
+- [ ] S1-T05 — `ae-media`: miniaturas em sprite
+- [ ] S1-T06 — `ae-export`: exportação sem edição com validação (streams, duração, 5 pontos)
+- [ ] S1-T07 — logs em arquivo e "Exportar diagnóstico"
+- [ ] S1-T08 — shell Tauri: comandos e eventos de projeto, importação, tarefas, proxy, exportação
+- [ ] S1-T09 — interface: layout completo, tela inicial, projetos, importação (arrastar, arquivo, pasta), player, painel de informações, tarefas, exportar
+- [ ] S1-T10 — `ae-cli` e `accept --sprint 1` (S1-A1 a S1-A6), testes de travamento
+- [ ] S1-T11 — pendências da auditoria da Sprint 0 (vigiar todo o `%LOCALAPPDATA%`; erro claro sem `LOCALAPPDATA`; barra superior na sonda de layout)
+- [ ] S1-T12 — relatório, auditoria, merge e tag
 ## Diário
 
 (Entradas curtas, a mais recente primeiro: data, sprint, o que foi feito, próximo passo.)

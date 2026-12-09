@@ -52,6 +52,8 @@ version = "0.1.0"
 dependencies = [
  "ae-core",
  "ae-tasks",
+ "serde",
+ "serde_json",
  "thiserror 2.0.21",
  "windows-sys 0.101.0",
 ]

@@ -1,6 +1,8 @@
 use std::io;
 use std::mem::{size_of, zeroed};
+use std::os::windows::fs::MetadataExt;
 use std::os::windows::io::AsRawHandle;
+use std::path::Path;
 use std::process::Child;
 use std::ptr::null;
 use std::sync::OnceLock;
@@ -60,4 +62,18 @@ pub fn assign_to_kill_on_close_job(child: &Child) -> io::Result<()> {
         return Err(io::Error::last_os_error());
     }
     Ok(())
+}
+
+/// Set on files whose content is not fully on the local disk.
+const FILE_ATTRIBUTE_OFFLINE: u32 = 0x0000_1000;
+const FILE_ATTRIBUTE_RECALL_ON_OPEN: u32 = 0x0004_0000;
+const FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS: u32 = 0x0040_0000;
+
+/// True for a cloud placeholder ("online-only" file). Reading the attributes
+/// does not trigger the download.
+pub fn is_cloud_placeholder(path: &Path) -> bool {
+    const CLOUD: u32 = FILE_ATTRIBUTE_OFFLINE
+        | FILE_ATTRIBUTE_RECALL_ON_OPEN
+        | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS;
+    std::fs::metadata(path).is_ok_and(|metadata| metadata.file_attributes() & CLOUD != 0)
 }

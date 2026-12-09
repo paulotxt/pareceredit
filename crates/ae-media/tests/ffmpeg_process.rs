@@ -173,3 +173,59 @@ fn decoding_a_missing_file_is_classified() {
         other => panic!("unexpected result: {other:?}"),
     }
 }
+
+#[test]
+fn probes_a_generated_file_in_a_path_with_accents() {
+    let dir = scratch("ação e vídeos");
+    std::fs::create_dir_all(&dir).unwrap();
+    let media = dir.join("sondagem ç.mp4");
+    let args = [
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=size=320x240:rate=25",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=frequency=440:sample_rate=48000",
+        "-t",
+        "2",
+        "-c:v",
+        "mpeg4",
+        "-c:a",
+        "aac",
+        "-metadata:s:v:0",
+        "rotate=90",
+    ];
+    let mut args: Vec<&std::ffi::OsStr> = args.iter().map(std::ffi::OsStr::new).collect();
+    args.push(media.as_os_str());
+    RunningFfmpeg::spawn(ffmpeg(), args)
+        .unwrap()
+        .wait(&CancelToken::new(), |_| {})
+        .unwrap();
+
+    let info = ae_media::probe(Path::new("ffprobe"), &media).unwrap();
+    let video = info.video.as_ref().unwrap();
+    assert_eq!((video.width, video.height), (320, 240));
+    assert_eq!(video.frame_rate, ae_core::time::Rational::new(25, 1).ok());
+    assert_eq!(info.audio.len(), 1);
+    assert_eq!(info.audio[0].sample_rate, 48_000);
+    assert!(
+        (1_900_000..=2_100_000).contains(&info.duration.0),
+        "{:?}",
+        info.duration
+    );
+
+    let flags = ae_media::classify(&info, &media);
+    assert!(!flags.vfr && flags.hdr.is_none() && !flags.multi_audio && !flags.cloud_only);
+}
+
+#[test]
+fn probing_a_missing_file_is_classified() {
+    let result = ae_media::probe(Path::new("ffprobe"), &scratch("não existe.mp4"));
+    match result {
+        Err(MediaError::Ffmpeg { kind, .. }) => assert_eq!(kind, FfmpegErrorKind::InputNotFound),
+        other => panic!("unexpected result: {other:?}"),
+    }
+}

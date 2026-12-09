@@ -24,6 +24,8 @@ pub enum MediaError {
     Job(io::Error),
     #[error("i/o error while talking to ffmpeg: {0}")]
     Io(#[from] io::Error),
+    #[error("could not read the media description: {0}")]
+    Probe(String),
     #[error("cancelled")]
     Cancelled,
     #[error("ffmpeg failed ({kind:?}, exit code {code:?}): {stderr_tail}")]
