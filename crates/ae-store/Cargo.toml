@@ -9,3 +9,11 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+ae-core = { version = "0.1.0", path = "../ae-core" }
+blake3 = "1.8.9"
+rusqlite = { version = "0.40.2", features = ["bundled"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+thiserror = "2"
