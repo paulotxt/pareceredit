@@ -1,0 +1,53 @@
+# Decisões
+
+Entrevista: CONCLUÍDA (2026-12-09)
+
+## Respostas da Fase 0
+
+| # | Pergunta | Resposta | Origem (usuário / padrão) |
+|---|---|---|---|
+| 1 | Distribuição do app | Venda comercial: só licenças compatíveis com qualquer uso; FFmpeg distribuído em build LGPL | usuário |
+| 2 | Escopo desta execução | v1 + v2, Sprints 0 a 11 | usuário |
+| 3 | Formato prioritário | Todos, com vertical 9:16 em primeiro | usuário |
+| 4 | Nome e identificador | Nome visível **ParecerEdit**; identificador `com.pareceredit.app`; dados em `%LOCALAPPDATA%\ParecerEdit` e `%APPDATA%\ParecerEdit` | usuário |
+| 5 | Aceleração da transcrição | Vulkan + CPU | usuário |
+| 6 | Limite do cache | 20 GB | usuário |
+| 7 | Download de modelos | Sim, das fontes da ESPECIFICACAO §15, com SHA-256 | usuário |
+| 8 | Repositório remoto | URL existente: `https://github.com/paulotxt/pareceredit.git` (o usuário informou que existe e está vazio); push a cada sprint | usuário |
+| 9 | Vídeos reais para teste | Duas pastas, somente leitura (ver "Vídeos reais") | usuário |
+| 10 | Sound effects e fontes | Sound effects procedurais e fontes OFL do Google Fonts | usuário |
+| 11 | Glossário inicial | Nenhum | usuário |
+| 12 | Cor de destaque | Não escolheu cor: a identidade visual vem do kit SnowUI exportado (ver "Identidade visual") | usuário |
+| 13 | Pasta do projeto | `C:\dev\pareceredit` (cópia do kit; o kit original fica intacto em `Documents\02_PROJETOS_CLAUDE\autoedit-studio-kit`) | usuário |
+| 14 | Autor dos commits | `paulotxt` / `paulotxt@users.noreply.github.com`, configurado só neste repositório | usuário |
+
+## Consequências das respostas
+
+### Nome do produto
+
+Os documentos do kit dizem "AutoEdit Studio". Onde aparecer esse nome como nome do produto, identificador ou pasta de dados, vale **ParecerEdit** / `com.pareceredit.app` / `ParecerEdit`. Os prefixos internos de crates (`ae-*`) e o nome da CLI (`ae`) da especificação continuam como estão.
+
+### Vídeos reais
+
+- `C:\Users\User\Documents\01_PRODUCAO\02_PROJETOS_FINALIZADOS\VIDEO` — 50 vídeos (.mov, .mp4), 6,4 GB.
+- `C:\Users\User\Documents\01_PRODUCAO\01_PROJETOS_EM_ANDAMENTO\VIDEO` — 1.154 vídeos (.mp4, .mov), 265,6 GB no total da pasta.
+
+Regras: somente leitura; nunca copiar para o repositório nem gravar nada nessas pastas (invariante 1). É material de produção em andamento. Os testes usam uma amostra pequena escolhida por sondagem com ffprobe (celular, câmera, áudio ruidoso, mais de uma voz, HDR), não a pasta inteira. Os caminhos ficam numa configuração local fora do Git.
+
+### Identidade visual
+
+- Fonte: `C:\Users\User\Documents\02_PROJETOS_CLAUDE\identidade visual` — 105 PDFs e 1 PNG exportados do Figma "SnowUI Design System (Community)", incluindo `Colors.pdf`, `Spacing, Size, Corner Radius.pdf`, `Effect Styles.pdf` e os componentes.
+- Os tokens de cor, tipografia, espaçamento, raio e efeitos da interface são extraídos desses arquivos na Sprint 0 e registrados em ADR. A cor de destaque sai do `Colors.pdf`.
+- O usuário também citou o arquivo Figma "MCP Apps for Claude (Community)". Não há acesso ao Figma nesta sessão e nenhum arquivo exportado com esse nome foi encontrado na pasta. Se ele não estiver entre os PDFs, fica como bloqueio em `BLOQUEIOS.md`.
+- A licença do SnowUI precisa ser conferida e registrada em `THIRD_PARTY.md` antes da venda (resposta 1).
+
+### Hardware de desenvolvimento
+
+i7-1165G7 (4 núcleos, 8 threads), 15,7 GB de RAM, GPU Intel Iris Xe integrada. Dos encoders de hardware do FFmpeg, só QSV e Media Foundation funcionam nesta máquina; NVENC e AMF não são testáveis aqui. As metas da ESPECIFICACAO §12 que o hardware não alcançar são ajustadas por ADR com a medição real.
+
+## Índice de ADRs
+
+Cada ADR fica em `docs/adr/NNNN-titulo.md`, com as seções Contexto, Decisão, Alternativas consideradas e Consequências.
+
+| ADR | Título | Sprint | Status |
+|---|---|---|---|

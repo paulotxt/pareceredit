@@ -1,0 +1,53 @@
+# Build
+/target/
+**/target/
+node_modules/
+dist/
+dist-ssr/
+*.tsbuildinfo
+.vite/
+
+# Tauri
+src-tauri/gen/schemas/
+*.msi
+*.nsis.zip
+
+# Runtime e saídas longas (CLAUDE.md §1)
+/logs/
+*.log
+
+# Mídia, modelos e binários baixados
+/vendor/
+/models/
+/fixtures/generated/
+*.mp4
+*.mov
+*.mkv
+*.wav
+*.gguf
+*.bin
+*.onnx
+
+# Testes
+playwright-report/
+test-results/
+coverage/
+*.snap.new
+
+# Segredos e configuração local
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+/config-local/
+.claude/settings.local.json
+
+# Editor e sistema
+.vscode/*
+!.vscode/extensions.json
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store

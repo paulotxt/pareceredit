@@ -1,0 +1,298 @@
+# Plano de sprints
+
+## Regras gerais (valem para todas as sprints)
+
+- Toda sprint termina com algo **exportável**, com `cargo xtask verify` e `cargo xtask accept --sprint NN` terminando em exit code 0.
+- Os critérios marcados **[M]** são medidos pelo `accept` e gravados em `docs/sprints/sprint-NN-metricas.json`. Os demais são verificados por testes automatizados citados no relatório da sprint.
+- Uma sprint da v2 só começa se a Fase 0 escolheu o escopo v1 + v2.
+
+### Critérios comuns a toda sprint
+
+- **C1:** o `verify` completo passa: fmt, clippy com `-D warnings`, testes Rust, lint, typecheck e testes do frontend, e `cargo deny`.
+- **C2:** o código de produção não tem `todo!()`, `unimplemented!()`, `TODO` sem ADR, dado falso nem botão sem ação. O auditor faz essa busca.
+- **C3:** os originais ficam intocados: o hash das fixtures é o mesmo antes e depois do `accept`.
+- **C4:** o relatório `docs/sprints/sprint-NN.md` está completo e o `PROGRESSO.md` está atualizado.
+- **C5:** todo texto novo da interface passa pelo i18n.
+
+---
+
+## Sprint 0 — Fundação e provas técnicas
+
+**Objetivo:** preparar o ambiente e o esqueleto do repositório, e eliminar os riscos técnicos antes de construir em cima deles.
+
+**Entregas:**
+
+1. Workspace Cargo com os crates da `ESPECIFICACAO` §2.1 (vazios, mas compilando).
+2. App Tauri 2 com React, Vite, TypeScript, Tailwind, shadcn/ui, Zustand e i18n, com o `tauri-specta` gerando os bindings.
+3. `xtask` com `doctor`, `verify`, `accept` e `fixtures`. Configurações de ferramentas: `.gitignore`, `rustfmt.toml`, `clippy.toml`, `deny.toml`, ESLint, Prettier, Vitest e Playwright.
+4. CI no GitHub Actions, se houver remoto.
+5. Gerador de fixtures sintéticas com gabarito (`ESPECIFICACAO` §13).
+6. ADRs iniciais: 0001 (stack e versões fixadas), 0002 (modelo de tempo) e 0003 (estrutura de crates).
+7. Provas técnicas. Cada uma vira um ADR com o resultado e a decisão. Se uma falhar, adote o plano B indicado e registre.
+
+| Prova | O que testar | Plano B |
+|---|---|---|
+| **P1 — Prévia com pulos** | Proxy servido por `stream://` com suporte a Range. Reproduzir uma lista de 50 cortes com dois `<video>` que se revezam, `requestVideoFrameCallback` e fades no Web Audio. | Gerar uma prévia rápida em baixa resolução já cortada. |
+| **P2 — Motor de legendas nativo + WASM** | Renderizar o mesmo bloco nos dois alvos, medir a diferença de pixels e o tempo por quadro. Testar a estratégia de sobreposição na exportação (pipe rawvideo ou segmentos com alfa). | Prévia em Canvas 2D a partir do layout calculado pelo motor (display list), aceitando diferença de antialiasing. |
+| **P3 — Transcrição** | `whisper-rs` com Vulkan (ou CPU) transcrevendo a fixture de fala numa pasta com acento, recebendo PCM e nunca um caminho. Medir WER e tempo. Verificar se os bindings expõem o VAD e o DTW do whisper.cpp. | — |
+| **P4 — FFmpeg externo** | Progresso por `-progress pipe:1`, cancelamento, Job Object (matar o app de teste e confirmar que o ffmpeg morre junto), classificação do stderr. | — |
+| **P5 — Exportação com 300 cortes** | Grafo em arquivo, cortes alinhados a quadro, fades de áudio, duração correta. | — |
+
+**Critérios de aceite:**
+
+- **S0-A1:** `cargo xtask doctor` imprime o perfil completo de ambiente e hardware e o grava em `docs/ambiente.md`.
+- **S0-A2:** o app abre uma janela com o layout base e textos vindos do i18n, e `pnpm tauri build` gera o executável (debug é aceitável).
+- **S0-A3:** os bindings TypeScript são gerados, e um teste falha se estiverem desatualizados.
+- **S0-A4 [M] (P1):** o atraso do pulo é de até 1 quadro em pelo menos 95% dos 50 cortes, medido por `requestVideoFrameCallback`.
+- **S0-A5 [M] (P2):** a diferença de pixels entre nativo e WASM é de até 0,5%, e o WASM renderiza um bloco em até 8 ms por quadro 1080p.
+- **S0-A6 [M] (P3):** WER de até 10% na fixture TTS, sem nenhum erro com caminho acentuado.
+- **S0-A7 [M] (P4):** o cancelamento encerra o ffmpeg em até 1 s, e o ffmpeg não sobrevive à morte do processo pai (20 de 20 tentativas).
+- **S0-A8 [M] (P5):** a duração exportada é a esperada ± 1 quadro, sem descontinuidade de amostra acima do limiar nas emendas.
+- **S0-A9:** ADRs 0001 a 0008 escritos (stack, tempo, crates e P1 a P5).
+
+---
+
+## Sprint 1 — Esqueleto ponta a ponta
+
+**Objetivo:** importar, ver e exportar, ainda sem edição. Prova a espinha dorsal do app.
+
+**Entregas:**
+
+1. Layout completo (sidebar, área central, painel direito, barra superior), tela inicial e tela de projetos.
+2. Projetos: criar, abrir e salvar, em SQLite com migrações e backups.
+3. Importação: arrastar e soltar, arquivo, pasta e vários arquivos.
+4. ffprobe e classificação da mídia: VFR, HDR, rotação, várias faixas de áudio, OneDrive.
+5. Geração de proxy com tone mapping, progresso e cancelamento.
+6. Miniaturas.
+7. Player com o protocolo `stream://` e painel de informações do material.
+8. Exportação sem edição, com validação.
+9. Gerenciador de tarefas básico: fila, prioridade, cancelamento e eventos.
+10. Logs em arquivo e o botão "Exportar diagnóstico".
+
+**Critérios de aceite:**
+
+- **S1-A1 [M]:** todas as fixtures (normal, VFR, HDR, rotação, duas faixas, 4K, pasta com acento) importam sem erro e são classificadas como no gabarito.
+- **S1-A2 [M]:** o proxy da fixture HDR tem luminância média a ±10% da referência SDR do gabarito, ou seja, não sai "lavado".
+- **S1-A3 [M]:** abrir e sondar leva menos de 2 s por arquivo, e o proxy de 10 min fica dentro da meta da §12.
+- **S1-A4 [M]:** a exportação sem edição passa na validação (streams, duração ± 1 quadro, 5 pontos decodificados).
+- **S1-A5 [M]:** RAM ociosa abaixo de 300 MB, e nenhuma long task acima de 50 ms na thread principal durante a geração de proxy (medido no Playwright).
+- **S1-A6:** fechar e reabrir o projeto restaura tudo, e matar o processo durante a importação e reabrir não corrompe o projeto (teste).
+
+---
+
+## Sprint 2 — Análise, cortes e timeline básica
+
+**Objetivo:** primeira automação de verdade, já com a arquitetura não destrutiva completa.
+
+**Entregas:**
+
+1. Análises com cache endereçado por conteúdo: waveform em pirâmide, VAD, cenas, loudness e respiração.
+2. Gerenciador de tarefas completo: classes de recurso, paralelismo e retomada.
+3. Motor de cortes com 3 intensidades e o modo personalizado, margens, fades e atenuação de respiração.
+4. Operações sugeridas, aceitas e rejeitadas, com fixação dos ajustes manuais.
+5. Mapa de tempo.
+6. Pilha global de desfazer e refazer, persistida.
+7. Timeline em Canvas: vídeo, waveform, regiões de corte, playhead, zoom e arraste de bordas.
+8. Prévia com pulos.
+9. Botão [CORTES] com estados.
+10. Exportação com cortes.
+11. CLI: `ae process --cuts <intensidade>`.
+
+**Critérios de aceite:**
+
+- **S2-A1 [M]:** na fixture com silêncios de gabarito, pelo menos 95% das bordas detectadas ficam a até 50 ms do gabarito, em cada intensidade.
+- **S2-A2 [M]:** nenhum corte invade a fala por mais de 30 ms (comparado às palavras do gabarito).
+- **S2-A3:** trocar a intensidade depois de 5 ajustes manuais preserva 100% deles, e cortes rejeitados não voltam (teste).
+- **S2-A4:** proptest com 200 sequências aleatórias de comandos: desfazer tudo volta ao estado inicial byte a byte, e refazer tudo volta ao estado final.
+- **S2-A5 [M]:** reabrir o projeto não recalcula nenhuma análise (100% de acerto no cache), e mudar o `algo_version` de uma análise invalida só ela.
+- **S2-A6 [M]:** na exportação com cortes, a duração é a soma dos trechos ± 1 quadro, sem estalos nas emendas.
+- **S2-A7 [M]:** a análise inicial de 10 min fica dentro da meta, e a timeline roda a 60 fps num projeto de 2 h (Playwright com dados simulados).
+
+---
+
+## Sprint 3 — Transcrição e edição pelo texto
+
+**Entregas:**
+
+1. Gerenciador de modelos: manifesto, download com retomada e SHA-256, importação offline e seleção por perfil de hardware.
+2. Transcrição com VAD, glossário, timestamps de palavra refinados e confiança.
+3. Painel de transcrição sincronizado com o player.
+4. Edição pelo texto: apagar palavras corta o vídeo.
+5. Detecção de vícios de linguagem e de takes repetidos.
+6. Fila de revisão: cortes no limite, palavras com baixa confiança, vícios e takes.
+7. Buscar e substituir.
+8. CLI: `ae process --transcribe`.
+
+**Critérios de aceite:**
+
+- **S3-A1 [M]:** WER de até 10% na fixture TTS. Nas amostras reais, se houver, reporte o WER sem meta fixa.
+- **S3-A2 [M]:** erro mediano de início de palavra de até 80 ms contra o gabarito do TTS.
+- **S3-A3:** apagar N palavras no texto gera exatamente os cortes correspondentes, e a exportação bate com o texto restante (retranscrever a saída dá WER de até 10% em relação ao texto esperado).
+- **S3-A4 [M]:** nos vícios inseridos na fixture, precisão de pelo menos 0,9 e revocação de pelo menos 0,7.
+- **S3-A5 [M]:** na fixture de take repetido, o sistema sugere manter o último take.
+- **S3-A6:** um download de modelo interrompido é retomado, um SHA-256 inválido é rejeitado e a importação manual funciona sem rede (testes).
+- **S3-A7 [M]:** a transcrição de 10 min fica dentro da meta do perfil de hardware.
+
+---
+
+## Sprint 4 — Legendas
+
+**Entregas:**
+
+1. Motor de legendas completo (nativo + WASM) e schema de template versionado.
+2. Os 6 templates da v1 e a galeria renderizada pelo motor.
+3. Painel de estilo e importação de fontes.
+4. Segmentação PT-BR e blocos derivados dos cortes.
+5. Edição individual de blocos, com fixação.
+6. Camada de prévia no player e áreas seguras.
+7. Exportação com a legenda gravada na imagem, mais SRT, VTT e ASS.
+8. Botão [LEGENDAS].
+
+**Critérios de aceite:**
+
+- **S4-A1 [M]:** em 20 quadros amostrados, a diferença de pixels entre prévia e exportação é de até 0,5%.
+- **S4-A2:** os testes de segmentação cobrem limite de caracteres, caracteres por segundo, duração mínima e a regra de não quebrar depois de artigo ou preposição (snapshot de 30 casos).
+- **S4-A3:** alterar os cortes atualiza os blocos, e os blocos fixados não mudam (teste).
+- **S4-A4 [M]:** com legenda animada a 30 fps na prévia, pelo menos 97% dos quadros são apresentados (`requestVideoFrameCallback`).
+- **S4-A5:** os SRT, VTT e ASS exportados passam num parser, e os tempos batem com a timeline editada.
+- **S4-A6 [M]:** a exportação de 10 min com cortes e legendas fica dentro da meta da §12.
+
+---
+
+## Sprint 5 — Áudio essencial, receitas e lote
+
+**Entregas:**
+
+1. Cadeia de áudio da voz com DeepFilterNet, presets, normalização em duas passagens e limitador.
+2. Comparação antes/depois, medidor de LUFS e botão [ÁUDIO].
+3. Receitas: salvar, editar e aplicar.
+4. Processamento em lote de uma pasta, com relatório.
+5. Presets de exportação por plataforma.
+6. CLI: `ae batch <pasta> --recipe <nome>`.
+
+**Critérios de aceite:**
+
+- **S5-A1 [M]:** o loudness integrado da exportação fica a ±0,5 LU do alvo do preset, com true peak de até −1,0 dBTP.
+- **S5-A2 [M]:** na fixture com ruído, o piso de ruído dos trechos sem fala cai pelo menos 15 dB, e o loudness da fala muda no máximo 1 dB antes da normalização.
+- **S5-A3 [M]:** uma receita aplicada em lote a 3 fixtures gera 3 exportações validadas sem nenhuma interação, e uma fixture corrompida falha sozinha, sem interromper as outras.
+- **S5-A4:** o bypass antes/depois alterna sem interromper a reprodução (teste de interface).
+
+---
+
+## Sprint 6 — Estabilidade e distribuição da v1
+
+**Entregas:**
+
+1. Testes com arquivos de 2 h e de 4K.
+2. Perfil de memória e as correções que ele apontar.
+3. Recuperação após travamento.
+4. Revisão de todos os estados de erro.
+5. Tela de configurações completa: modelos, cache, pastas, encoder e "usar meu FFmpeg".
+6. `THIRD_PARTY.md`.
+7. Instalador NSIS e atualizador configurado (a assinatura fica pendente, registrada).
+8. Documentação do usuário em PT-BR, em `docs/usuario/`.
+9. Tag `v1.0.0`.
+
+**Critérios de aceite:**
+
+- **S6-A1 [M]:** importar, analisar e transcrever um arquivo de 2 h sem passar de 1,5 GB de RAM (sem contar o modelo).
+- **S6-A2 [M]:** matar o processo em pontos aleatórios da edição e reabrir dá projeto íntegro em 20 de 20 vezes, sem perder nenhum comando confirmado.
+- **S6-A3:** o instalador é gerado e instala, e o app instalado abre, importa e exporta uma fixture (smoke test automatizado pela CLI instalada).
+- **S6-A4:** o `THIRD_PARTY.md` cobre 100% das dependências (verificado por script).
+- **S6-A5:** não há bloqueio técnico aberto na v1, só bloqueios humanos.
+
+---
+
+## Sprint 7 — Sound effects (v2)
+
+**Entregas:**
+
+1. Biblioteca procedural com geradores de whoosh, impact, pop, click, glitch, riser, bass hit, transition, cinematic e ambient, normalizada em loudness.
+2. Importação de efeitos do usuário, com licença registrada.
+3. Navegador da biblioteca com player.
+4. Motor de sugestões a partir de cenas, entradas de legenda e palavras destacadas, com as regras de densidade.
+5. Modos Automático, Sugestões e Manual.
+6. Faixa de efeitos na timeline.
+7. Integração legendas × efeitos: pop no destaque, whoosh na entrada, bass hit no impacto, click na animação.
+8. Botão [SOUND EFFECTS].
+
+**Critérios de aceite:**
+
+- **S7-A1:** proptest das regras: orçamento por minuto, intervalo mínimo, nenhuma repetição consecutiva e nenhum efeito sobre fala acima do limiar.
+- **S7-A2:** efeitos ancorados em palavras acompanham as mudanças de corte e somem quando a palavra é cortada (teste).
+- **S7-A3 [M]:** todos os arquivos da biblioteca têm loudness a ±1 LU do alvo.
+- **S7-A4:** desativar, substituir ou excluir um efeito individual aparece corretamente na exportação (teste).
+
+---
+
+## Sprint 8 — Música, ducking e timeline multipista (v2)
+
+**Entregas:**
+
+1. Faixa de música: importar, aparar e ajustar volume.
+2. Ducking calculado a partir do VAD, como envelope editável.
+3. Detecção de batida (opcional, para alinhar cortes).
+4. Timeline multipista: vídeo extra (B-roll, logo, sobreposições ancoradas na timeline), música, efeitos e legendas.
+5. Mover, aparar e excluir em todas as faixas.
+6. Ordem de renderização completa.
+
+**Critérios de aceite:**
+
+- **S8-A1 [M]:** durante a fala, a música fica pelo menos 10 dB abaixo do nível sem fala, e as transições do ducking não têm cliques.
+- **S8-A2:** um B-roll ancorado na timeline fica no lugar quando os cortes mudam, enquanto as legendas ancoradas na fala se movem (teste das duas âncoras).
+- **S8-A3 [M]:** uma timeline com 6 faixas e 2 h mantém 60 fps na rolagem.
+
+---
+
+## Sprint 9 — Reenquadramento, zoom e cor (v2)
+
+**Entregas:**
+
+1. Detecção de rosto (ONNX em CPU) com suavização One Euro.
+2. Reenquadramento 9:16, 1:1 e 4:5, com áreas seguras.
+3. Zoom de ênfase nas palavras destacadas.
+4. LUT `.cube`, exposição, contraste e saturação.
+
+**Critérios de aceite:**
+
+- **S9-A1 [M]:** com detecções simuladas (trajetória conhecida com ruído), o recorte mantém o alvo dentro do quadro em pelo menos 98% dos quadros, com jitter abaixo do limiar definido no ADR. Com amostras reais, se houver, reporte as medições.
+- **S9-A2:** o zoom não ultrapassa a resolução disponível sem avisar (teste).
+- **S9-A3:** a LUT dá o mesmo resultado na prévia e na exportação (diferença de até 1% em quadros amostrados).
+
+---
+
+## Sprint 10 — Kit de marca e interoperabilidade (v2)
+
+**Entregas:**
+
+1. Kits de marca: fontes, cores, logo, vinhetas, templates e glossário por cliente.
+2. Exportação FCPXML, EDL e XML do Premiere.
+3. Legendas como vídeo com alfa (ProRes 4444).
+4. Sincronização de áudio externo por correlação.
+5. Templates Documentário, Kinetic Typography e Dinâmico.
+6. Diarização opcional, com uma cor por locutor.
+
+**Critérios de aceite:**
+
+- **S10-A1:** FCPXML, EDL e XML passam num schema ou parser, com cortes idênticos ao mapa de tempo (teste).
+- **S10-A2 [M]:** a sincronização de áudio externo erra no máximo 1 quadro na fixture com offset conhecido.
+- **S10-A3 [M]:** o vídeo de legendas com alfa, sobreposto à exportação sem legendas, reproduz a exportação com legendas (diferença de até 0,5%).
+
+---
+
+## Sprint 11 — Estabilidade da v2 e release 2.0
+
+**Entregas:**
+
+1. Regressão completa de v1 e v2.
+2. Perfil de memória e CPU.
+3. Revisão de UX: consistência, atalhos e estados de erro.
+4. Documentação do usuário atualizada.
+5. Instalador e tag `v2.0.0`.
+6. Relatório final.
+
+**Critérios de aceite:**
+
+- **S11-A1:** todos os critérios [M] das Sprints 1 a 10 são reexecutados e aprovados, ou têm ressalva registrada.
+- **S11-A2:** o instalador da v2 instala sobre a v1 preservando projetos e configurações (teste de migração do schema).
+- **S11-A3:** o relatório final foi impresso, conforme a Etapa 2 do `PROMPT_INICIAL.md`.

@@ -1,0 +1,14 @@
+{
+  "autoMode": {
+    "environment": [
+      "$defaults",
+      "Organization: projeto pessoal. Primary use: desenvolvimento do app desktop AutoEdit Studio (Rust, Tauri 2, React) nesta máquina Windows, numa pasta local fora do OneDrive",
+      "Repository visibility: privado",
+      "Fontes de download confiáveis para dependências, modelos e assets do projeto: crates.io, registry.npmjs.org, github.com/ggml-org/whisper.cpp, github.com/snakers4/silero-vad, github.com/Rikorose/DeepFilterNet, github.com/google/fonts, github.com/notofonts, github.com/BtbN/FFmpeg-Builds, github.com/opencv/opencv_zoo, huggingface.co/ggerganov/whisper.cpp, huggingface.co/ggml-org"
+    ],
+    "allow": [
+      "$defaults",
+      "Baixar arquivos de modelo de IA, fontes e builds LGPL do FFmpeg somente das fontes de download confiáveis listadas no environment, para as pastas vendor/, models/ ou assets/ do projeto AutoEdit Studio ou para %LOCALAPPDATA%\\AutoEditStudio, conferir o SHA-256 e usá-los em desenvolvimento e testes é permitido"
+    ]
+  }
+}
