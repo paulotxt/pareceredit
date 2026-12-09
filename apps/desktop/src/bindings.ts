@@ -178,7 +178,9 @@ export type CommandError = {
 	detail: string,
 };
 
-export type ErrorCode = "noProject" | "alreadyExists" | "notAProject" | "newerVersion" | "corrupt" | "unknownAsset" | "wouldOverwriteSource" | "io" | "internal";
+export type ErrorCode = "noProject" | "alreadyExists" | "notAProject" | "newerVersion" | "corrupt" | "unknownAsset" | "wouldOverwriteSource" | 
+/**  The project changed while the edit was being prepared. */
+"conflict" | "io" | "internal";
 
 /**
  *  Files of the flow probe. Everything but the media file is created by the

@@ -292,6 +292,8 @@ pub enum ErrorCode {
     Corrupt,
     UnknownAsset,
     WouldOverwriteSource,
+    /// The project changed while the edit was being prepared.
+    Conflict,
     Io,
     Internal,
 }
@@ -323,6 +325,7 @@ impl From<ae_store::StoreError> for CommandError {
             E::NewerSchema { .. } => ErrorCode::NewerVersion,
             E::Corrupt(_) => ErrorCode::Corrupt,
             E::Io(_) => ErrorCode::Io,
+            E::Conflict(_) => ErrorCode::Conflict,
             E::Sqlite(_) | E::Json(_) => ErrorCode::Internal,
         };
         Self::new(code, error.to_string())

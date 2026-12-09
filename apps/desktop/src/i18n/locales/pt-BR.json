@@ -172,6 +172,7 @@
     "corrupt": "O arquivo do projeto está danificado. Há cópias de segurança na pasta .backups ao lado dele.",
     "unknownAsset": "Essa mídia não está mais no projeto.",
     "wouldOverwriteSource": "O destino é o próprio arquivo original. Escolha outro nome ou outra pasta.",
+    "conflict": "O projeto mudou enquanto essa ação era preparada. Tente de novo.",
     "io": "Não foi possível ler ou gravar o arquivo.",
     "internal": "Erro interno. Exporte o diagnóstico em Configurações.",
     "unexpected": "Erro inesperado. Exporte o diagnóstico em Configurações.",
