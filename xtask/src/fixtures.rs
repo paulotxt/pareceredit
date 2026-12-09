@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use crate::util::repo_root;
 
 /// Bump when the generated content changes, so existing fixtures are rebuilt.
-const GENERATOR_VERSION: u32 = 1;
+const GENERATOR_VERSION: u32 = 2;
 const SAMPLE_RATE: usize = 48_000;
 /// Samples louder than this count as speech when trimming TTS output.
 const LOUD: u16 = 96;
@@ -186,6 +186,11 @@ struct FixtureFile {
     duration_us: u64,
     /// Whether the first audio track is the full speech timeline, aligned at zero.
     full_transcript: bool,
+    expected: Expected,
+    /// Mean luma of the SDR picture an HDR fixture was made from: what a
+    /// correct tone mapping should get back to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sdr_reference_luma: Option<f64>,
 }
 
 #[derive(Serialize)]
@@ -537,11 +542,34 @@ fn is_up_to_date(manifest_path: &Path, out: &Path) -> bool {
     same_version && files_exist
 }
 
+/// What the importer must find in a fixture: the answer key of criterion S1-A1.
+#[derive(Clone, Copy, Serialize)]
+struct Expected {
+    vfr: bool,
+    hdr: Option<&'static str>,
+    /// Clockwise rotation needed to display the picture upright.
+    rotation: u16,
+    audio_tracks: u8,
+    /// Coded size, before the rotation.
+    width: u32,
+    height: u32,
+}
+
+const PLAIN: Expected = Expected {
+    vfr: false,
+    hdr: None,
+    rotation: 0,
+    audio_tracks: 1,
+    width: 1280,
+    height: 720,
+};
+
 struct Variant {
     id: &'static str,
     path: &'static str,
     description: &'static str,
     full_transcript: bool,
+    expect: Expected,
 }
 
 const VARIANTS: &[Variant] = &[
@@ -550,48 +578,69 @@ const VARIANTS: &[Variant] = &[
         path: "fala-base.mp4",
         description: "720p30 H.264 + AAC, clean speech",
         full_transcript: true,
+        expect: PLAIN,
     },
     Variant {
         id: "accented_path",
         path: "ação e vídeos/fala base.mp4",
         description: "copy of base inside a folder with accents and spaces",
         full_transcript: true,
+        expect: PLAIN,
     },
     Variant {
         id: "noise_snr10",
         path: "fala-ruido-snr10.mp4",
         description: "speech with white noise at 10 dB SNR",
         full_transcript: true,
+        expect: PLAIN,
     },
     Variant {
         id: "vfr",
         path: "fala-vfr.mp4",
         description: "variable frame rate (every fifth frame dropped)",
         full_transcript: true,
+        expect: Expected { vfr: true, ..PLAIN },
     },
     Variant {
         id: "hdr_hlg",
         path: "fala-hdr-hlg.mp4",
-        description: "15 s, HEVC 10-bit tagged BT.2020 HLG",
+        description: "15 s, HEVC 10-bit, converted from SDR to BT.2020 HLG",
         full_transcript: false,
+        expect: Expected {
+            hdr: Some("hlg"),
+            ..PLAIN
+        },
     },
     Variant {
         id: "rot90",
         path: "fala-rot90.mp4",
-        description: "base with a 90 degree display rotation",
+        description: "base with a 90 degree counterclockwise display matrix (270 clockwise)",
         full_transcript: true,
+        expect: Expected {
+            rotation: 270,
+            ..PLAIN
+        },
     },
     Variant {
         id: "two_audio",
         path: "fala-duas-faixas.mp4",
         description: "two audio tracks: speech and a 220 Hz tone",
         full_transcript: true,
+        expect: Expected {
+            audio_tracks: 2,
+            ..PLAIN
+        },
     },
     Variant {
         id: "uhd",
         path: "fala-4k.mp4",
         description: "10 s, 3840x2160",
         full_transcript: false,
+        expect: Expected {
+            width: 3840,
+            height: 2160,
+            ..PLAIN
+        },
     },
 ];
 
@@ -707,6 +756,9 @@ fn encode_variants(out: &Path, work: &Path, seconds: &str) -> Result<()> {
         &clean,
         "-t",
         "15",
+        // A real conversion, not just tags: BT.709 SDR to BT.2020 HLG.
+        "-vf",
+        "zscale=pin=bt709:tin=bt709:min=bt709:rin=tv:p=bt2020:t=arib-std-b67:m=bt2020nc:r=tv:npl=203,format=yuv420p10le",
         "-c:v",
         "libx265",
         "-preset",
@@ -838,6 +890,22 @@ pub fn run(force: bool) -> Result<()> {
             description: variant.description,
             duration_us: probe_duration_us(&out.join(variant.path))?,
             full_transcript: variant.full_transcript,
+            expected: variant.expect,
+            sdr_reference_luma: match variant.expect.hdr {
+                // The same picture the HDR fixture was converted from.
+                Some(_) => Some(crate::util::mean_luma(
+                    &[
+                        "-f",
+                        "lavfi",
+                        "-t",
+                        "15",
+                        "-i",
+                        "testsrc2=size=1280x720:rate=30",
+                    ]
+                    .map(OsString::from),
+                )?),
+                None => None,
+            },
         });
     }
     let manifest = Manifest {

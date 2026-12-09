@@ -51,3 +51,13 @@ Cada ADR fica em `docs/adr/NNNN-titulo.md`, com as seções Contexto, Decisão, 
 
 | ADR | Título | Sprint | Status |
 |---|---|---|---|
+| [0001](adr/0001-stack-e-versoes.md) | Stack e versões fixadas | 0 | aceito |
+| [0002](adr/0002-modelo-de-tempo.md) | Modelo de tempo | 0 | aceito |
+| [0003](adr/0003-estrutura-de-crates.md) | Estrutura de crates | 0 | aceito |
+| [0004](adr/0004-previa-com-pulos.md) | Prévia com pulos (prova P1) | 0 | aceito |
+| [0005](adr/0005-motor-de-legendas.md) | Motor de legendas nativo + WASM (prova P2) | 0 | aceito |
+| [0006](adr/0006-transcricao.md) | Transcrição com whisper.cpp (prova P3) | 0 | aceito |
+| [0007](adr/0007-ffmpeg-externo.md) | FFmpeg como processo externo (prova P4) | 0 | aceito |
+| [0008](adr/0008-exportacao-com-cortes.md) | Exportação com muitos cortes (prova P5) | 0 | aceito |
+| [0009](adr/0009-identidade-visual.md) | Identidade visual | 0 | aceito |
+| [0010](adr/0010-decisoes-da-sprint-1.md) | Decisões da Sprint 1 (tarefas, eventos, importação, proxy, CLI) | 1 | aceito |

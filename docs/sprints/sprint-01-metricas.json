@@ -1,0 +1,87 @@
+{
+  "sprint": 1,
+  "fixtures_unchanged": true,
+  "metrics": [
+    {
+      "id": "S1-A1",
+      "description": "fixtures imported and stored in the project as in the answer key",
+      "value": 8.0,
+      "unit": "of 8",
+      "target": "= 8",
+      "pass": true,
+      "note": "vfr, hdr, rotation, audio tracks and coded size read back from the project file; 8 assets stored"
+    },
+    {
+      "id": "S1-A2",
+      "description": "mean luma of the HDR proxy against the SDR reference",
+      "value": -3.2078827120946762,
+      "unit": "%",
+      "target": "within +-10",
+      "pass": true,
+      "note": "proxy 121.8, reference 125.8 (8-bit luma, fixture hdr_hlg)"
+    },
+    {
+      "id": "S1-A3-sondagem",
+      "description": "slowest open and probe of one fixture, process start included",
+      "value": 0.0946737,
+      "unit": "s",
+      "target": "< 2",
+      "pass": true,
+      "note": "slowest: accented_path; 8 files"
+    },
+    {
+      "id": "S1-A3-proxy",
+      "description": "time to make the proxy of 10 min of 1080p30, as a fraction of its duration",
+      "value": 0.10029367616666666,
+      "unit": "x",
+      "target": "<= 0.5",
+      "pass": true,
+      "note": "60 s with h264_qsv (hardware), encoder detection included; proxy of 153 MB; synthetic source (testsrc2)"
+    },
+    {
+      "id": "S1-A4",
+      "description": "fixtures exported without edits that passed the validation",
+      "value": 8.0,
+      "unit": "of 8",
+      "target": "= 8",
+      "pass": true,
+      "note": "streams, duration within 1 frame and 5 decoded points"
+    },
+    {
+      "id": "S1-app-fluxo",
+      "description": "steps of create, import, proxy, play, export and reopen done by the built app",
+      "value": 9.0,
+      "unit": "of 9",
+      "target": "= 9",
+      "pass": true,
+      "note": "create project: C:\\dev\\pareceredit\\target/accept/sprint01\\sonda ação\\projeto da sonda.autoedit; import: fala base.mp4, 1280x720, 44340 ms; proxy and thumbnails: http://stream.localhost/proxy-36b4329e443385cee06c4dab3936fd19101ee33c303b0af10332beaf520d1b71; sprite of 23 tiles; play through stream://: 1280x720, reached 0.54 s; refuse to export over the source: refused; export: 5274 ms; export diagnostics: C:\\dev\\pareceredit\\target/accept/sprint01\\sonda ação\\diagnóstico.txt; close and reopen: Sonda, 1 asset, proxy from the cache, listed as recent; second project reuses the cache: proxy from the cache, no task queued"
+    },
+    {
+      "id": "S1-A5-ram",
+      "description": "private working set of the idle app, WebView2 processes included",
+      "value": 109.6015625,
+      "unit": "MB",
+      "target": "< 300",
+      "pass": true,
+      "note": "7 processes, 20 s after start, debug build, no project open"
+    },
+    {
+      "id": "S1-INV-dados",
+      "description": "entries the app created in %LOCALAPPDATA% and %APPDATA% outside ParecerEdit",
+      "value": 0.0,
+      "unit": "entries",
+      "target": "= 0",
+      "pass": true,
+      "note": "197 files under ParecerEdit; both folders started empty for the runs"
+    },
+    {
+      "id": "S1-A5-longtasks",
+      "description": "longest main-thread task while a proxy reports progress",
+      "value": 0.0,
+      "unit": "ms",
+      "target": "<= 50 (no long task)",
+      "pass": true,
+      "note": "182 progress events in 8.6 s (21 per second), 0 long tasks; control block of 120 ms seen as 120 ms; Edge with simulated IPC"
+    }
+  ]
+}

@@ -14,7 +14,12 @@
     "settings": "Configurações"
   },
   "topbar": {
-    "noProject": "Nenhum projeto aberto"
+    "label": "Barra do projeto",
+    "noProject": "Nenhum projeto aberto",
+    "saved": "Salvo automaticamente",
+    "export": "Exportar",
+    "exportHint": "Exportar o vídeo selecionado (Ctrl+E)",
+    "close": "Fechar projeto"
   },
   "sections": {
     "home": {
@@ -27,7 +32,8 @@
     },
     "media": {
       "title": "Biblioteca de mídia",
-      "empty": "Nenhuma mídia importada."
+      "empty": "Nenhuma mídia importada.",
+      "needsProject": "Abra ou crie um projeto para importar mídia."
     },
     "templates": {
       "title": "Templates",
@@ -46,6 +52,135 @@
       "empty": "Nenhuma configuração disponível nesta versão."
     }
   },
+  "start": {
+    "intro": "Crie um projeto ou abra um existente para começar.",
+    "new": "Novo projeto",
+    "open": "Abrir projeto",
+    "recent": "Projetos recentes",
+    "noRecent": "Os projetos que você abrir aparecem aqui.",
+    "openedOn": "Aberto em {{date}}",
+    "loading": "Carregando…"
+  },
+  "import": {
+    "title": "Importe seus vídeos",
+    "hint": "Arraste arquivos ou pastas para esta janela, ou escolha abaixo.",
+    "files": "Importar arquivos",
+    "folder": "Importar pasta",
+    "running": "Importando…",
+    "summary_one": "{{count}} arquivo importado de {{found}} encontrados.",
+    "summary_other": "{{count}} arquivos importados de {{found}} encontrados.",
+    "nothingFound": "Nenhum arquivo de vídeo encontrado.",
+    "issue": {
+      "alreadyImported": "Já está no projeto",
+      "cloudOnly": "Só existe na nuvem. Baixe o arquivo antes de importar",
+      "noVideo": "Não tem vídeo",
+      "unreadable": "Não foi possível ler o arquivo"
+    }
+  },
+  "media": {
+    "listLabel": "Mídias do projeto",
+    "missing": "Arquivo original não encontrado",
+    "proxyQueued": "Proxy na fila",
+    "proxyRunning": "Gerando proxy: {{percent}}%",
+    "proxyPending": "Proxy ainda não gerado",
+    "badge": {
+      "vfr": "VFR",
+      "hdr": "HDR",
+      "rotated": "Rotacionado",
+      "multiAudio": "{{count}} faixas de áudio",
+      "onedrive": "OneDrive"
+    }
+  },
+  "player": {
+    "label": "Player",
+    "play": "Reproduzir",
+    "pause": "Pausar",
+    "position": "Posição",
+    "waitingProxy": "O vídeo aparece aqui quando o proxy ficar pronto.",
+    "noSelection": "Selecione uma mídia para ver."
+  },
+  "info": {
+    "title": "Informações do material",
+    "file": "Arquivo",
+    "folder": "Pasta",
+    "duration": "Duração",
+    "size": "Tamanho",
+    "resolution": "Resolução",
+    "frameRate": "Quadros por segundo",
+    "frameRateValue": "{{fps}} fps",
+    "videoCodec": "Codec de vídeo",
+    "container": "Formato",
+    "audio": "Áudio",
+    "audioTrack": "Faixa {{index}}: {{codec}}, {{rate}} Hz, {{channels}} canais",
+    "noAudio": "Sem áudio",
+    "warnings": "Atenção",
+    "warning": {
+      "vfr": "Taxa de quadros variável. O proxy usa taxa constante; os cortes continuam no tempo do original.",
+      "hdr": "Vídeo HDR. A prévia e a exportação são convertidas para SDR.",
+      "rotated": "Gravado com rotação de {{degrees}}°. O vídeo já aparece na orientação correta.",
+      "multiAudio": "Há mais de uma faixa de áudio. A faixa {{index}} está sendo usada como voz.",
+      "mixedRates": "As faixas de áudio têm taxas de amostragem diferentes.",
+      "onedrive": "O arquivo está numa pasta do OneDrive. Mantenha-o disponível neste computador.",
+      "missing": "O arquivo original não está mais no local de onde foi importado."
+    }
+  },
+  "tasks": {
+    "title": "Tarefas",
+    "empty": "Nenhuma tarefa em andamento.",
+    "kind": {
+      "proxy": "Proxy de {{subject}}",
+      "export": "Exportação de {{subject}}"
+    },
+    "status": {
+      "queued": "Na fila",
+      "running": "Em andamento",
+      "succeeded": "Concluída",
+      "failed": "Falhou",
+      "cancelled": "Cancelada"
+    },
+    "stage": {
+      "encoding": "Codificando",
+      "thumbnails": "Gerando miniaturas"
+    },
+    "elapsed": "{{time}} decorridos",
+    "remaining": "cerca de {{time}} restantes",
+    "cancel": "Cancelar",
+    "dismiss": "Dispensar",
+    "progress": "Progresso"
+  },
+  "settings": {
+    "diagnostics": {
+      "title": "Diagnóstico",
+      "description": "Gera um arquivo de texto com a versão do app, dados do sistema e o final dos registros. Revise o arquivo antes de enviar: ele contém nomes dos arquivos importados.",
+      "export": "Exportar diagnóstico",
+      "done": "Diagnóstico salvo em {{path}}"
+    }
+  },
+  "dialogs": {
+    "video": "Vídeos",
+    "text": "Arquivo de texto",
+    "diagnosticsFile": "pareceredit-diagnostico.txt",
+    "exportFile": "{{name}} - ParecerEdit.mp4"
+  },
+  "errors": {
+    "title": "Algo deu errado",
+    "startup": "O ParecerEdit não conseguiu iniciar.",
+    "noProject": "Nenhum projeto está aberto.",
+    "alreadyExists": "Já existe um arquivo com esse nome. Escolha outro nome.",
+    "notAProject": "Esse arquivo não é um projeto do ParecerEdit.",
+    "newerVersion": "Esse projeto foi salvo por uma versão mais nova do ParecerEdit. Atualize o app para abri-lo.",
+    "corrupt": "O arquivo do projeto está danificado. Há cópias de segurança na pasta .backups ao lado dele.",
+    "unknownAsset": "Essa mídia não está mais no projeto.",
+    "wouldOverwriteSource": "O destino é o próprio arquivo original. Escolha outro nome ou outra pasta.",
+    "io": "Não foi possível ler ou gravar o arquivo.",
+    "internal": "Erro interno. Exporte o diagnóstico em Configurações.",
+    "unexpected": "Erro inesperado. Exporte o diagnóstico em Configurações.",
+    "detail": "Detalhe técnico: {{detail}}"
+  },
+  "notices": {
+    "label": "Avisos",
+    "dismiss": "Fechar aviso"
+  },
   "panel": {
     "label": "Painel de ferramentas",
     "title": "Ferramentas",
@@ -56,6 +191,7 @@
   },
   "timeline": {
     "label": "Linha do tempo",
-    "empty": "A linha do tempo aparece quando houver mídia no projeto."
+    "empty": "A linha do tempo aparece quando houver mídia no projeto.",
+    "thumbnail": "Ir para {{time}}"
   }
 }

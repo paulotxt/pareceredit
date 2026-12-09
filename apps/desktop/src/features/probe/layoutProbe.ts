@@ -11,6 +11,7 @@ export function readLayout(): LayoutReport {
     navigationItems: [...document.querySelectorAll("nav button")].map(
       (button) => button.textContent ?? "",
     ),
+    topbarLabel: label("header"),
     heading: document.querySelector("main h1")?.textContent ?? "",
     panelLabel: label("aside"),
     timelineLabel: label("main section[aria-label]"),

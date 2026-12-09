@@ -4,6 +4,7 @@ mod accept;
 mod doctor;
 mod fixtures;
 mod sprint00;
+mod sprint01;
 mod util;
 mod verify;
 mod wer;

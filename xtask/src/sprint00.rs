@@ -6,7 +6,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use ae_core::time::FrameRate;
 use ae_export::{build_cut_graph, CutGraph, FrameRange, AUDIO_LABEL, VIDEO_LABEL};
@@ -770,13 +770,14 @@ struct PreviewReport {
 struct LayoutReport {
     navigation_label: String,
     navigation_items: Vec<String>,
+    topbar_label: String,
     heading: String,
     panel_label: String,
     timeline_label: String,
 }
 
 /// Builds the desktop app in debug mode, without the installer.
-fn build_app(root: &Path) -> Result<()> {
+pub(crate) fn build_app(root: &Path) -> Result<()> {
     let log = fs::File::create(root.join("logs/accept-tauri-build.log"))?;
     let status = crate::util::shim("pnpm")
         .args([
@@ -799,20 +800,50 @@ fn build_app(root: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Empty folders that stand for `%LOCALAPPDATA%` and `%APPDATA%` during an
+/// accept run, under `work`. The app then starts from nothing every time (no
+/// cache, no recent projects), the user's own data is left alone, and
+/// everything found there afterwards was written by the app.
+pub(crate) fn fresh_app_data(work: &Path) -> Result<PathBuf> {
+    let data = work.join("appdata");
+    if data.exists() {
+        fs::remove_dir_all(&data)?;
+    }
+    fs::create_dir_all(data.join("Local"))?;
+    fs::create_dir_all(data.join("Roaming"))?;
+    Ok(data)
+}
+
+/// The built app, set to keep its data under `data` (see `fresh_app_data`)
+/// and with no probe selected.
+pub(crate) fn app_command(root: &Path, data: &Path) -> Result<Command> {
+    let mut command = Command::new(root.join("target/debug/pareceredit.exe"));
+    command
+        .env("LOCALAPPDATA", data.join("Local"))
+        .env("APPDATA", data.join("Roaming"))
+        .env_remove("PARECEREDIT_PROBE_REPORT")
+        .env_remove("PARECEREDIT_PROBE_MEDIA")
+        .env_remove("PARECEREDIT_PROBE_FLOW")
+        .stdin(Stdio::null());
+    Ok(command)
+}
+
 /// Starts the app in probe mode and returns the report it wrote before
-/// closing itself. With `media` the app runs the preview probe; without it,
-/// the layout probe.
-fn run_probe(root: &Path, report: &Path, media: Option<&Path>) -> Result<String> {
+/// closing itself. `input` is the variable that selects the probe and the
+/// media file it works on; without it the app runs the layout probe.
+pub(crate) fn run_probe(
+    root: &Path,
+    data: &Path,
+    report: &Path,
+    input: Option<(&str, &Path)>,
+) -> Result<String> {
     if report.exists() {
         fs::remove_file(report)?;
     }
-    let mut command = Command::new(root.join("target/debug/pareceredit.exe"));
-    command
-        .env("PARECEREDIT_PROBE_REPORT", report)
-        .env_remove("PARECEREDIT_PROBE_MEDIA")
-        .stdin(Stdio::null());
-    if let Some(media) = media {
-        command.env("PARECEREDIT_PROBE_MEDIA", media);
+    let mut command = app_command(root, data)?;
+    command.env("PARECEREDIT_PROBE_REPORT", report);
+    if let Some((variable, media)) = input {
+        command.env(variable, media);
     }
     let mut app = command.spawn().context("failed to start the app")?;
     let started = Instant::now();
@@ -830,8 +861,8 @@ fn run_probe(root: &Path, report: &Path, media: Option<&Path>) -> Result<String>
     fs::read_to_string(report).context("the app closed without writing the probe report")
 }
 
-/// Number of files under `dir` written at or after `since`.
-fn files_written_since(dir: &Path, since: SystemTime) -> usize {
+/// Number of files under `dir`.
+pub(crate) fn count_files(dir: &Path) -> usize {
     let mut count = 0;
     let mut pending = vec![dir.to_path_buf()];
     while let Some(current) = pending.pop() {
@@ -842,11 +873,7 @@ fn files_written_since(dir: &Path, since: SystemTime) -> usize {
             let path = entry.path();
             if path.is_dir() {
                 pending.push(path);
-            } else if entry
-                .metadata()
-                .and_then(|data| data.modified())
-                .is_ok_and(|at| at >= since)
-            {
+            } else {
                 count += 1;
             }
         }
@@ -859,15 +886,19 @@ fn real_app(root: &Path) -> Result<Vec<Metric>> {
     fs::create_dir_all(&work)?;
     build_app(root)?;
 
-    let local = PathBuf::from(std::env::var_os("LOCALAPPDATA").context("LOCALAPPDATA is not set")?);
-    let started = SystemTime::now();
-    let layout = run_probe(root, &work.join("layout.json"), None)?;
+    let data = fresh_app_data(&work)?;
+    let layout = run_probe(root, &data, &work.join("layout.json"), None)?;
     let media = root.join("tests/fixtures/ação e vídeos/fala base.mp4");
-    let preview = run_probe(root, &work.join("previa-pulos.json"), Some(&media))?;
+    let preview = run_probe(
+        root,
+        &data,
+        &work.join("previa-pulos.json"),
+        Some(("PARECEREDIT_PROBE_MEDIA", &media)),
+    )?;
 
     Ok(vec![
         layout_metric(root, &layout)?,
-        data_folder_metric(&local, started),
+        data_folder_metric("S0-INV-dados", &data),
         jumps_metric(&preview)?,
     ])
 }
@@ -901,6 +932,10 @@ fn layout_metric(root: &Path, report: &str) -> Result<Metric> {
         (
             "sidebar items",
             items.len() == sections.len() && layout.navigation_items == items,
+        ),
+        (
+            "top bar",
+            Some(layout.topbar_label.as_str()) == text("/topbar/label"),
         ),
         (
             "heading",
@@ -940,22 +975,40 @@ fn layout_metric(root: &Path, report: &str) -> Result<Metric> {
     })
 }
 
-/// Invariant: nothing is written to `%LOCALAPPDATA%` outside `ParecerEdit`.
-/// Tauri's default would put the WebView2 data in a folder named after the
-/// app identifier.
-fn data_folder_metric(local: &Path, started: SystemTime) -> Metric {
-    let outside = files_written_since(&local.join("com.pareceredit.app"), started);
-    let inside = files_written_since(&local.join("ParecerEdit"), started);
+/// Folder of the app inside `%LOCALAPPDATA%` and `%APPDATA%`.
+const DATA_FOLDER: &str = "ParecerEdit";
+
+/// Invariant: nothing is written to `%LOCALAPPDATA%` or `%APPDATA%` outside
+/// `ParecerEdit`. Tauri's default would put the WebView2 data in a folder
+/// named after the app identifier.
+///
+/// `data` started empty (`fresh_app_data`) and only the app was pointed at
+/// it, so any other entry in it is the app's doing.
+pub(crate) fn data_folder_metric(id: &str, data: &Path) -> Metric {
+    let mut strays = Vec::new();
+    for base in ["Local", "Roaming"] {
+        let entries = fs::read_dir(data.join(base)).into_iter().flatten();
+        for entry in entries.filter_map(Result::ok) {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name != DATA_FOLDER {
+                strays.push(format!("{base}/{name}"));
+            }
+        }
+    }
+    let inside = count_files(&data.join("Local").join(DATA_FOLDER));
     Metric {
-        id: "S0-INV-dados".into(),
-        description: "files the app wrote to %LOCALAPPDATA% outside ParecerEdit".into(),
-        value: outside as f64,
-        unit: "files".into(),
+        id: id.into(),
+        description: "entries the app created in %LOCALAPPDATA% and %APPDATA% outside ParecerEdit"
+            .into(),
+        value: strays.len() as f64,
+        unit: "entries".into(),
         target: "= 0".into(),
-        pass: outside == 0 && inside > 0,
-        note: Some(format!(
-            "{inside} files written under ParecerEdit during the two runs"
-        )),
+        pass: strays.is_empty() && inside > 0,
+        note: Some(if strays.is_empty() {
+            format!("{inside} files under ParecerEdit; both folders started empty for the runs")
+        } else {
+            format!("outside ParecerEdit: {}", strays.join(", "))
+        }),
     }
 }
 

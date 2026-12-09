@@ -6,8 +6,10 @@ import { createRoot } from "react-dom/client";
 
 import { commands, type ProbeRequest } from "./bindings";
 import { AppShell } from "./features/layout/AppShell";
+import { runFlowProbe } from "./features/probe/flowProbe";
 import { reportLayout } from "./features/probe/layoutProbe";
 import { PreviewProbe } from "./features/probe/PreviewProbe";
+import { connect } from "./lib/backend";
 
 const container = document.getElementById("root");
 if (container === null) throw new Error("missing #root element");
@@ -27,5 +29,7 @@ if (probe.kind === "preview") {
       <AppShell />
     </StrictMode>,
   );
+  await connect();
   if (probe.kind === "layout") reportLayout();
+  if (probe.kind === "flow") await runFlowProbe(probe);
 }

@@ -9,6 +9,8 @@ publish.workspace = true
 
 [dependencies]
 ae-core = { path = "../ae-core" }
+ae-media = { path = "../ae-media" }
+ae-tasks = { path = "../ae-tasks" }
 thiserror = "2"
 
 [dev-dependencies]
