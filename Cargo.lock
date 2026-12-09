@@ -52,6 +52,14 @@ dependencies = [
 [[package]]
 name = "ae-cuts"
 version = "0.1.0"
+dependencies = [
+ "ae-analysis",
+ "ae-core",
+ "ae-media",
+ "ae-tasks",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "ae-effects"
