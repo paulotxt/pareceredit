@@ -1,0 +1,29 @@
+[package]
+name = "pareceredit-desktop"
+description = "ParecerEdit desktop shell: Tauri commands, events, media protocol and window."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "pareceredit_desktop"
+path = "src/lib.rs"
+
+[[bin]]
+name = "pareceredit"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { version = "1.0.230", features = ["derive"] }
+specta = { version = "=2.0.0-rc.29", features = ["derive"] }
+specta-typescript = "=0.0.16"
+tauri = "2"
+tauri-specta = { version = "=2.0.0-rc.30", features = ["derive", "typescript"] }
+
+[build-dependencies]
+tauri-build = "2"
