@@ -94,6 +94,40 @@ pub fn powershell(script: &str) -> Result<String> {
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
+/// Mean luma (0 to 255, limited-range 8-bit scale) of a video, sampled twice
+/// per second. `input` holds the FFmpeg input arguments, for example
+/// `["-i", path]` or `["-f", "lavfi", "-t", "15", "-i", "testsrc2"]`.
+pub fn mean_luma(input: &[OsString]) -> Result<f64> {
+    let output = Command::new("ffmpeg")
+        .args(["-hide_banner", "-v", "error", "-nostdin"])
+        .args(input)
+        .args([
+            "-vf",
+            "fps=2,scale=320:180,format=yuv420p,signalstats,\
+             metadata=print:key=lavfi.signalstats.YAVG:file=-",
+            "-f",
+            "null",
+            "-",
+        ])
+        .output()
+        .context("failed to start ffmpeg")?;
+    if !output.status.success() {
+        anyhow::bail!(
+            "luma measurement failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let values: Vec<f64> = text
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("lavfi.signalstats.YAVG="))
+        .filter_map(|value| value.parse().ok())
+        .collect();
+    if values.is_empty() {
+        anyhow::bail!("luma measurement produced no frames");
+    }
+    Ok(values.iter().sum::<f64>() / values.len() as f64)
+}
 #[cfg(test)]
 mod tests {
     use std::fs;
