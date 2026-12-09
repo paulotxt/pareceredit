@@ -2,8 +2,9 @@
 //! (docs/adr/0004-previa-com-pulos.md).
 //!
 //! A probe is active only when `PARECEREDIT_PROBE_REPORT` names the file that
-//! receives the result. With `PARECEREDIT_PROBE_MEDIA` also set, the app plays
-//! a cut list and reports every jump; with `PARECEREDIT_PROBE_FLOW`, the app
+//! receives the result. With `PARECEREDIT_PROBE_MEDIA` also set, the player of
+//! the app plays the probe cut lists and reports every jump; with
+//! `PARECEREDIT_PROBE_FLOW`, the app
 //! takes a media file through the whole Sprint 1 flow, using the same commands
 //! as the interface; with neither, the app reports the base layout it
 //! rendered. In normal use `probe_request` returns `None` and the
@@ -27,6 +28,10 @@ const MEDIA_ID: &str = "preview-probe";
 
 /// 51 kept pieces give the 50 jumps the acceptance criterion asks for.
 const PIECES: u32 = 51;
+/// Pieces of the list that has kept pieces of one and two frames.
+const SHORT_PIECES: u32 = 13;
+/// Pieces of the list with long cuts.
+const LONG_PIECES: u32 = 25;
 const FRAME_RATE: u32 = 30;
 
 /// What was asked for at startup.
@@ -51,6 +56,11 @@ pub struct PreviewProbeConfig {
     pub media_url: String,
     pub frame_rate: u32,
     pub segments: Vec<ProbeSegment>,
+    /// A second list, played after the first: see `short_segments`.
+    pub short_segments: Vec<ProbeSegment>,
+    /// A third list, played only when the media is long enough for it: see
+    /// `long_segments`.
+    pub long_segments: Vec<ProbeSegment>,
 }
 
 /// Files of the flow probe. Everything but the media file is created by the
@@ -85,7 +95,7 @@ pub enum ProbeRequest {
     None,
     /// Render the app as usual and report the base layout.
     Layout,
-    /// Play the cut list and report every jump.
+    /// Play the cut lists with the player of the app and report every jump.
     Preview(PreviewProbeConfig),
     /// Render the app as usual, then create a project, import the media
     /// file, wait for its proxy, play it, export it and reopen the project;
@@ -100,8 +110,9 @@ pub enum ProbeRequest {
 pub struct ProbeJump {
     /// How late (positive) or early (negative) playback resumed, in frames.
     pub delay_frames: f64,
-    /// Media time of the second frame of the next piece as presented, in
-    /// microseconds. Tells whether a frame was skipped or repeated.
+    /// Media time of the second frame presented after the piece, in
+    /// microseconds. Tells whether a frame of the cut was shown, or a kept
+    /// one skipped.
     pub resumed_us: u32,
 }
 
@@ -121,6 +132,11 @@ pub struct LayoutReport {
 struct PreviewReport<'a> {
     segments: &'a [ProbeSegment],
     jumps: &'a [ProbeJump],
+    short_segments: &'a [ProbeSegment],
+    short_jumps: &'a [ProbeJump],
+    long_segments: &'a [ProbeSegment],
+    /// Empty when the media was too short for the list.
+    long_jumps: &'a [ProbeJump],
 }
 
 /// Cut list of the preview probe: pieces of 10, 15 or 20 frames separated by
@@ -136,6 +152,49 @@ fn probe_segments() -> Vec<ProbeSegment> {
                 end_us: (frame + keep) * frame_us,
             };
             frame += keep + 3 + (index % 4) * 4;
+            segment
+        })
+        .collect()
+}
+
+/// A second cut list, where every other kept piece has one or two frames:
+/// the player gets no time between the jump into such a piece and the jump
+/// out of it (docs/adr/0004 asked for this measurement).
+fn short_segments() -> Vec<ProbeSegment> {
+    let frame_us = 1_000_000 / FRAME_RATE;
+    let mut frame = 0;
+    (0..SHORT_PIECES)
+        .map(|index| {
+            let keep = match index % 4 {
+                1 => 1,
+                3 => 2,
+                _ => 15,
+            };
+            let segment = ProbeSegment {
+                start_us: frame * frame_us,
+                end_us: (frame + keep) * frame_us,
+            };
+            frame += keep + 5;
+            segment
+        })
+        .collect()
+}
+
+/// A third cut list, for a file of ten minutes: pieces of half a second
+/// separated by cuts of about twenty seconds, so every jump goes to a part of
+/// the file the player has not read yet (docs/adr/0004 left long proxies to
+/// be measured). The cuts have different lengths so the jumps do not all
+/// land at the same distance from a keyframe.
+fn long_segments() -> Vec<ProbeSegment> {
+    let frame_us = 1_000_000 / FRAME_RATE;
+    let mut frame = 0;
+    (0..LONG_PIECES)
+        .map(|index| {
+            let segment = ProbeSegment {
+                start_us: frame * frame_us,
+                end_us: (frame + 15) * frame_us,
+            };
+            frame += 15 + 580 + (index % 5) * 31;
             segment
         })
         .collect()
@@ -182,6 +241,8 @@ pub fn probe_request(target: State<'_, ProbeTarget>) -> ProbeRequest {
             media_url: stream::url_for(MEDIA_ID),
             frame_rate: FRAME_RATE,
             segments: probe_segments(),
+            short_segments: short_segments(),
+            long_segments: long_segments(),
         }),
     }
 }
@@ -206,10 +267,16 @@ pub fn preview_probe_report(
     app: AppHandle,
     target: State<'_, ProbeTarget>,
     jumps: Vec<ProbeJump>,
+    short_jumps: Vec<ProbeJump>,
+    long_jumps: Vec<ProbeJump>,
 ) -> Result<(), String> {
     let report = PreviewReport {
         segments: &probe_segments(),
         jumps: &jumps,
+        short_segments: &short_segments(),
+        short_jumps: &short_jumps,
+        long_segments: &long_segments(),
+        long_jumps: &long_jumps,
     };
     finish(&app, &target, serde_json::to_string_pretty(&report))
 }
@@ -255,5 +322,33 @@ mod tests {
         assert_eq!(gaps.len(), 4);
         // Must fit in the 44 s fixture.
         assert!(segments[50].end_us < 44_000_000);
+    }
+
+    #[test]
+    fn short_cut_list_has_pieces_of_one_and_two_frames() {
+        let segments = short_segments();
+        assert!(segments
+            .windows(2)
+            .all(|pair| pair[0].end_us < pair[1].start_us));
+        let frame_us = 1_000_000 / FRAME_RATE;
+        let frames: Vec<u32> = segments
+            .iter()
+            .map(|segment| (segment.end_us - segment.start_us) / frame_us)
+            .collect();
+        assert_eq!(frames, [15, 1, 15, 2, 15, 1, 15, 2, 15, 1, 15, 2, 15]);
+    }
+
+    #[test]
+    fn long_cut_list_fits_in_ten_minutes_with_cuts_of_about_twenty_seconds() {
+        let segments = long_segments();
+        assert_eq!(segments.len(), 25);
+        let cuts: Vec<u32> = segments
+            .windows(2)
+            .map(|pair| pair[1].start_us - pair[0].end_us)
+            .collect();
+        assert!(cuts
+            .iter()
+            .all(|cut| (19_000_000..24_000_000).contains(cut)));
+        assert!(segments[24].end_us < 590_000_000);
     }
 }

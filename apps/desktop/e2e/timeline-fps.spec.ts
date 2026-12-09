@@ -246,8 +246,9 @@ test("the timeline of a two hour project runs at 60 fps", async ({ page }) => {
   expect(result.drawnAtStart).toBeGreaterThan(result.canvasWidth * 4);
   expect(result.pictureChanged).toBe(true);
   expect(result.waveformRequests).toBeGreaterThan(1);
-  // 60 fps: the display refresh sets the ceiling, so 55 allows for jitter.
-  expect(result.fps).toBeGreaterThanOrEqual(55);
+  // 60 fps: the display refresh sets the ceiling. 58 leaves room for the
+  // system to stumble on a few of the 300 frames, not for a slow timeline.
+  expect(result.fps).toBeGreaterThanOrEqual(58);
   // Fewer than 5 frames in 100 took more than one and a half refreshes.
   expect(result.slowFrames).toBeLessThanOrEqual(Math.ceil(result.frames * 0.05));
 });

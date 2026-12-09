@@ -906,6 +906,86 @@ fn app_flow(ae: &Path, root: &Path, data: &Path, fixtures: &Path, work: &Path) -
     })
 }
 
+/// The player of the app going over cut lists, on the kind of file it
+/// plays in the product: a proxy (H.264 with a keyframe every half second)
+/// served through `stream://`. On the proxy of the fixture, the list of the
+/// proof P1 (docs/adr/0004), judged the same way, and a list with kept
+/// pieces of one and two frames; on the proxy of ten minutes, a list with
+/// cuts of about twenty seconds. That proof left the last two to this sprint.
+fn preview_metrics(
+    ae: &Path,
+    root: &Path,
+    data: &Path,
+    fixtures: &Path,
+    work: &Path,
+) -> Result<Vec<Metric>> {
+    let proxy_of = |source: PathBuf, name: &str| -> Result<PathBuf> {
+        let proxy = work.join(name);
+        run_ae(
+            ae,
+            &[OsString::from("proxy"), source.into(), proxy.clone().into()],
+        )?;
+        Ok(proxy)
+    };
+    let short_file = proxy_of(fixtures.join("fala-base.mp4"), "previa-proxy.mp4")?;
+    let long_file = proxy_of(long_source(root)?, "previa-proxy-dez-minutos.mp4")?;
+    let on_fixture =
+        crate::sprint00::preview_probe(root, data, &work.join("previa-pulos.json"), &short_file)?;
+    let on_long = crate::sprint00::preview_probe(
+        root,
+        data,
+        &work.join("previa-pulos-dez-minutos.json"),
+        &long_file,
+    )?;
+
+    // The bar of the proof P1: 95% of the jumps on the right frame, at most
+    // one frame early or late. Where `timed` is false only the right frame
+    // is required, and the timing is reported.
+    let metric =
+        |id: &str, description: &str, list: &str, timed: bool, jumps: crate::sprint00::Jumps| {
+            Metric {
+                id: id.into(),
+                description: description.into(),
+                value: jumps.on_time as f64,
+                unit: format!("of {}", jumps.total),
+                target: if timed {
+                    format!(">= {}", (jumps.total as f64 * 0.95).ceil())
+                } else {
+                    "no wrong frame; the timing is informative (docs/adr/0012, item 15)".into()
+                },
+                pass: jumps.wrong_frame == 0 && (!timed || jumps.ratio() >= 0.95),
+                note: Some(format!(
+                    "delay from {:.2} to {:.2} frames; {} jumps resumed on the wrong frame; {list}",
+                    jumps.earliest, jumps.latest, jumps.wrong_frame
+                )),
+            }
+        };
+    Ok(vec![
+        metric(
+            "S2-previa-pulos",
+            "jumps of the preview resumed within 1 frame, on the cut list of the proof P1",
+            "pieces of 10, 15 and 20 frames, cuts of 3, 7, 11 and 15; proxy of the fixture",
+            true,
+            crate::sprint00::judge_jumps(&on_fixture.segments, &on_fixture.jumps)?,
+        ),
+        metric(
+            "S2-previa-curtos",
+            "jumps of the preview resumed within 1 frame, around kept pieces of 1 and 2 frames",
+            "pieces of 15 frames alternating with pieces of 1 and 2, cuts of 5; proxy of the \
+             fixture",
+            false,
+            crate::sprint00::judge_jumps(&on_fixture.short_segments, &on_fixture.short_jumps)?,
+        ),
+        metric(
+            "S2-previa-longos",
+            "jumps of the preview resumed within 1 frame, over cuts of about 20 s",
+            "pieces of 15 frames, cuts of 19 to 23 s; proxy of 10 min of 1080p30 (synthetic)",
+            true,
+            crate::sprint00::judge_jumps(&on_long.long_segments, &on_long.long_jumps)?,
+        ),
+    ])
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct TimelineReport {
@@ -946,8 +1026,8 @@ fn timeline_fps(root: &Path, work: &Path) -> Result<Metric> {
         description: "frames per second of the timeline on a project of 2 h".into(),
         value: report.fps,
         unit: "fps".into(),
-        target: ">= 55 (60 Hz display)".into(),
-        pass: status.success() && report.fps >= 55.0 && report.picture_changed,
+        target: ">= 58 (60 Hz display)".into(),
+        pass: status.success() && report.fps >= 58.0 && report.picture_changed,
         note: Some(format!(
             "{} frames; 95% within {:.1} ms, worst {:.1} ms, {} over 25 ms; 3000 cuts, 240 \
              thumbnails, canvas of {} device pixels (window of 1920x1080 at 150%); zoom and \
@@ -1002,6 +1082,7 @@ pub fn measure(root: &Path) -> Result<Vec<Metric>> {
     let data = crate::sprint00::fresh_app_data(&work)?;
     let real = crate::sprint00::RealData::snapshot();
     metrics.push(app_flow(&ae, root, &data, &fixtures, &work)?);
+    metrics.extend(preview_metrics(&ae, root, &data, &fixtures, &work)?);
     metrics.push(crate::sprint00::data_folder_metric(
         "S2-INV-dados",
         &data,

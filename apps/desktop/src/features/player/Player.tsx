@@ -19,6 +19,13 @@ export interface Skip {
 }
 
 /**
+ * How far into the first frame after a cut a jump lands, in seconds: enough
+ * for the rounding of a timestamp not to land on the frame before it, and
+ * little enough for that frame to stay up for its whole time.
+ */
+const LANDING_SECONDS = 0.001;
+
+/**
  * Where playback must jump to when the frame at `mediaTime` is presented,
  * or `null` when it just goes on.
  *
@@ -26,8 +33,7 @@ export interface Skip {
  * to its start up to, not including, the one nearest to its end, as the
  * export does. The jump is made when the last frame before the cut is
  * presented, so no frame of the cut gets to the screen, and goes to the
- * middle of the first frame after the cut, so rounding cannot land on the
- * frame before it.
+ * start of the first frame after the cut.
  */
 export function skipTarget(skips: readonly Skip[], mediaTime: number, fps: number): number | null {
   const frame = Math.round(mediaTime * fps);
@@ -36,7 +42,7 @@ export function skipTarget(skips: readonly Skip[], mediaTime: number, fps: numbe
     const firstKept = Math.round(skip.end * fps);
     // A cut shorter than half a frame removes no frame.
     if (firstKept > firstCut && frame >= firstCut - 1 && frame < firstKept) {
-      return (firstKept + 0.5) / fps;
+      return firstKept / fps + LANDING_SECONDS;
     }
   }
   return null;
@@ -56,17 +62,17 @@ const isTyping = (target: EventTarget | null): boolean =>
  *
  * While playing, the stretches in `skips` (the accepted cuts) are jumped
  * over, so what is heard and seen is the result. Paused, any point of the
- * original can still be reached. The jump is a plain seek on one element:
- * simpler than the two-element player measured in ADR 0004, at the cost of
- * the last frame before each cut staying on screen while the seek completes
- * (docs/adr/0012).
+ * original can still be reached. The jump is a seek on the one element,
+ * made without pausing it: the seek starts as the last frame before the cut
+ * goes to the screen and the next frame shown is the first after the cut
+ * (docs/adr/0012 has the measurements and what else was tried).
  */
 export function Player({
   asset,
   skips = [],
   ref,
 }: {
-  asset: AssetView;
+  asset: Pick<AssetView, "proxyUrl" | "proxyFrameRate" | "durationMs">;
   skips?: readonly Skip[];
   ref?: Ref<PlayerHandle>;
 }) {
@@ -103,22 +109,30 @@ export function Player({
         position.current.value = String(element.currentTime);
       }
     };
+    /** Jumps over the cut that begins after the frame at `mediaTime`, if one does. */
+    const jumpIfDue = (mediaTime: number): void => {
+      if (element.paused) return;
+      const target = skipTarget(skipList.current, mediaTime, fps);
+      if (target !== null) element.currentTime = Math.min(target, element.duration || target);
+    };
     let handle = 0;
     const onFrame = (_now: number, metadata: VideoFrameCallbackMetadata): void => {
-      if (!element.paused) {
-        // The time of the frame itself: `currentTime` has already moved on.
-        const target = skipTarget(skipList.current, metadata.mediaTime, fps);
-        if (target !== null) element.currentTime = Math.min(target, element.duration || target);
-      }
+      // The time of the frame itself: `currentTime` has already moved on.
+      jumpIfDue(metadata.mediaTime);
       show();
       handle = element.requestVideoFrameCallback(onFrame);
     };
+    // Started from a pause on the last frame before a cut, the next frame
+    // presented would already be one of the cut.
+    const onPlay = (): void => jumpIfDue(element.currentTime);
     handle = element.requestVideoFrameCallback(onFrame);
     element.addEventListener("seeked", show);
+    element.addEventListener("play", onPlay);
     show();
     return () => {
       element.cancelVideoFrameCallback(handle);
       element.removeEventListener("seeked", show);
+      element.removeEventListener("play", onPlay);
     };
   }, [asset.proxyUrl, fps]);
 

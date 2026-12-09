@@ -748,21 +748,99 @@ const PROBE_FRAME_US: f64 = 1_000_000.0 / 30.0;
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ProbeJump {
+pub(crate) struct ProbeJump {
     delay_frames: f64,
     resumed_us: f64,
 }
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ProbeSegment {
+pub(crate) struct ProbeSegment {
     start_us: f64,
+    end_us: f64,
 }
 
+/// What the preview probe wrote: the cut lists the player of the app went
+/// over, and what it did at each jump.
 #[derive(serde::Deserialize)]
-struct PreviewReport {
-    segments: Vec<ProbeSegment>,
-    jumps: Vec<ProbeJump>,
+pub(crate) struct PreviewReport {
+    pub segments: Vec<ProbeSegment>,
+    pub jumps: Vec<ProbeJump>,
+    /// The list with kept pieces of one and two frames.
+    pub short_segments: Vec<ProbeSegment>,
+    pub short_jumps: Vec<ProbeJump>,
+    /// The list with cuts of about twenty seconds, played only on a media
+    /// long enough for it.
+    pub long_segments: Vec<ProbeSegment>,
+    pub long_jumps: Vec<ProbeJump>,
+}
+
+/// How the jumps over one cut list went.
+pub(crate) struct Jumps {
+    pub total: usize,
+    /// Resumed on the right frame, at most one frame early or late.
+    pub on_time: usize,
+    pub wrong_frame: usize,
+    pub earliest: f64,
+    pub latest: f64,
+}
+
+impl Jumps {
+    pub(crate) fn ratio(&self) -> f64 {
+        self.on_time as f64 / self.total as f64
+    }
+}
+
+/// Compares what `requestVideoFrameCallback` saw at each jump with the cut
+/// list. After the last frame of a piece, the second frame presented must be
+/// the second kept frame that follows it, two frames later: a frame of the
+/// cut on screen, or a kept frame skipped, gives a different one.
+pub(crate) fn judge_jumps(segments: &[ProbeSegment], jumps: &[ProbeJump]) -> Result<Jumps> {
+    if jumps.is_empty() || jumps.len() + 1 != segments.len() {
+        bail!(
+            "the app reported {} jumps over {} pieces",
+            jumps.len(),
+            segments.len()
+        );
+    }
+    let frames = |segment: &ProbeSegment| {
+        let count = ((segment.end_us - segment.start_us) / PROBE_FRAME_US).round() as usize;
+        let start = segment.start_us;
+        (0..count).map(move |index| start + index as f64 * PROBE_FRAME_US)
+    };
+    let mut judged = Jumps {
+        total: jumps.len(),
+        on_time: 0,
+        wrong_frame: 0,
+        earliest: f64::MAX,
+        latest: f64::MIN,
+    };
+    for (index, jump) in jumps.iter().enumerate() {
+        let expected = segments[index + 1..]
+            .iter()
+            .flat_map(frames)
+            .nth(1)
+            .context("the cut list ends with a piece of a single frame")?;
+        judged.earliest = judged.earliest.min(jump.delay_frames);
+        judged.latest = judged.latest.max(jump.delay_frames);
+        let right_frame = (jump.resumed_us - expected).abs() < PROBE_FRAME_US / 2.0;
+        judged.wrong_frame += usize::from(!right_frame);
+        // Early is as wrong as late: it would cut the last frame short.
+        judged.on_time += usize::from(right_frame && jump.delay_frames.abs() <= 1.0);
+    }
+    Ok(judged)
+}
+
+/// Starts the app on `media` in the preview probe: its player goes over the
+/// probe cut lists and every jump is measured.
+pub(crate) fn preview_probe(
+    root: &Path,
+    data: &Path,
+    report: &Path,
+    media: &Path,
+) -> Result<PreviewReport> {
+    let text = run_probe(root, data, report, Some(("PARECEREDIT_PROBE_MEDIA", media)))?;
+    Ok(serde_json::from_str(&text)?)
 }
 
 #[derive(serde::Deserialize)]
@@ -890,12 +968,7 @@ fn real_app(root: &Path) -> Result<Vec<Metric>> {
     let real = RealData::snapshot();
     let layout = run_probe(root, &data, &work.join("layout.json"), None)?;
     let media = root.join("tests/fixtures/ação e vídeos/fala base.mp4");
-    let preview = run_probe(
-        root,
-        &data,
-        &work.join("previa-pulos.json"),
-        Some(("PARECEREDIT_PROBE_MEDIA", &media)),
-    )?;
+    let preview = preview_probe(root, &data, &work.join("previa-pulos.json"), &media)?;
 
     Ok(vec![
         layout_metric(root, &layout)?,
@@ -1106,45 +1179,29 @@ pub(crate) fn data_folder_metric(id: &str, data: &Path, real: &RealData) -> Metr
     }
 }
 
-/// S0-A4: what `requestVideoFrameCallback` saw at each jump, with the media
-/// served through `stream://`.
-fn jumps_metric(report: &str) -> Result<Metric> {
-    let PreviewReport { segments, jumps } = serde_json::from_str(report)?;
-    if jumps.len() != PROBE_JUMPS || segments.len() != PROBE_JUMPS + 1 {
+/// S0-A4: the jumps of the player of the app over the cut list of the proof
+/// P1, with the media served through `stream://`.
+fn jumps_metric(report: &PreviewReport) -> Result<Metric> {
+    let jumps = judge_jumps(&report.segments, &report.jumps)?;
+    if jumps.total != PROBE_JUMPS {
         bail!(
-            "expected {PROBE_JUMPS} jumps, the app reported {} jumps over {} pieces",
-            jumps.len(),
-            segments.len()
+            "expected {PROBE_JUMPS} jumps, the app reported {}",
+            jumps.total
         );
     }
-
-    let mut on_time = 0usize;
-    let mut wrong_frame = 0usize;
-    let (mut earliest, mut latest) = (f64::MAX, f64::MIN);
-    for (jump, next) in jumps.iter().zip(&segments[1..]) {
-        earliest = earliest.min(jump.delay_frames);
-        latest = latest.max(jump.delay_frames);
-        // Playback must resume on the second frame of the next piece.
-        let expected = next.start_us + PROBE_FRAME_US;
-        let right_frame = (jump.resumed_us - expected).abs() < PROBE_FRAME_US / 2.0;
-        wrong_frame += usize::from(!right_frame);
-        // Early is as wrong as late: it would cut the last frame short.
-        on_time += usize::from(right_frame && jump.delay_frames.abs() <= 1.0);
-    }
-    let ratio = on_time as f64 / jumps.len() as f64;
-
     Ok(Metric {
         id: "S0-A4".into(),
         description: format!(
             "jumps resumed within 1 frame, of {PROBE_JUMPS} (WebView2, stream://)"
         ),
-        value: ratio,
+        value: jumps.ratio(),
         unit: "ratio".into(),
         target: ">= 0.95".into(),
-        pass: ratio >= 0.95,
+        pass: jumps.ratio() >= 0.95,
         note: Some(format!(
-            "delay from {earliest:.2} to {latest:.2} frames; {wrong_frame} jumps resumed on the \
-             wrong frame; cuts of 3, 7, 11 and 15 frames"
+            "delay from {:.2} to {:.2} frames; {} jumps resumed on the wrong frame; cuts of 3, \
+             7, 11 and 15 frames; player of the app",
+            jumps.earliest, jumps.latest, jumps.wrong_frame
         )),
     })
 }

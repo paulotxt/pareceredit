@@ -54,7 +54,7 @@ export const commands = {
 	/** What the webview should do at startup. */
 	probeRequest: (options?: InvokeOptions) => __TAURI_INVOKE<ProbeRequest>("probe_request", undefined, options),
 	/** Stores the jump measurements and closes the app. Does nothing outside a probe. */
-	previewProbeReport: (jumps: ProbeJump[], options?: InvokeOptions) => __TAURI_INVOKE<null>("preview_probe_report", { jumps }, options),
+	previewProbeReport: (jumps: ProbeJump[], shortJumps: ProbeJump[], longJumps: ProbeJump[], options?: InvokeOptions) => __TAURI_INVOKE<null>("preview_probe_report", { jumps, shortJumps, longJumps }, options),
 	/** Stores the layout texts and closes the app. Does nothing outside a probe. */
 	layoutProbeReport: (layout: LayoutReport, options?: InvokeOptions) => __TAURI_INVOKE<null>("layout_probe_report", { layout }, options),
 	/** Stores the steps of the flow probe and closes the app. Does nothing outside a probe. */
@@ -355,6 +355,13 @@ export type PreviewProbeConfig = {
 	mediaUrl: string,
 	frameRate: number,
 	segments: ProbeSegment[],
+	/**  A second list, played after the first: see `short_segments`. */
+	shortSegments: ProbeSegment[],
+	/**
+	 *  A third list, played only when the media is long enough for it: see
+	 *  `long_segments`.
+	 */
+	longSegments: ProbeSegment[],
 };
 
 /**  What the webview measured at one jump between two kept pieces. */
@@ -362,8 +369,9 @@ export type ProbeJump = {
 	/**  How late (positive) or early (negative) playback resumed, in frames. */
 	delayFrames: number | null,
 	/**
-	 *  Media time of the second frame of the next piece as presented, in
-	 *  microseconds. Tells whether a frame was skipped or repeated.
+	 *  Media time of the second frame presented after the piece, in
+	 *  microseconds. Tells whether a frame of the cut was shown, or a kept
+	 *  one skipped.
 	 */
 	resumedUs: number,
 };
@@ -374,7 +382,7 @@ export type ProbeRequest =
 { kind: "none" } | 
 /**  Render the app as usual and report the base layout. */
 { kind: "layout" } | 
-/**  Play the cut list and report every jump. */
+/**  Play the cut lists with the player of the app and report every jump. */
 {
 	kind: "preview",
 } & PreviewProbeConfig | 
