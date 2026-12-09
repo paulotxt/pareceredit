@@ -68,6 +68,10 @@ fn steps(quick: bool) -> Vec<Step> {
                 command: pnpm(&["-C", "apps/desktop", "run", "test"]),
             });
             steps.push(Step {
+                name: "playwright",
+                command: pnpm(&["-C", "apps/desktop", "run", "e2e"]),
+            });
+            steps.push(Step {
                 name: "npm licenses",
                 command: pnpm(&["-C", "apps/desktop", "run", "licenses:check"]),
             });

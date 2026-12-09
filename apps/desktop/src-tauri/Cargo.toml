@@ -22,8 +22,8 @@ workspace = true
 serde = { version = "1.0.230", features = ["derive"] }
 specta = { version = "=2.0.0-rc.29", features = ["derive"] }
 specta-typescript = "=0.0.16"
-tauri = "2"
+tauri = { version = "2", features = [] }
 tauri-specta = { version = "=2.0.0-rc.30", features = ["derive", "typescript"] }
 
 [build-dependencies]
-tauri-build = "2"
+tauri-build = { version = "2", features = [] }
