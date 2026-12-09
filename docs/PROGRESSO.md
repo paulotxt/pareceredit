@@ -5,8 +5,8 @@
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
 - **Sprint atual:** 1
-- **Tarefa atual:** S1-T10
-- **Última verificação completa:** 2026-12-09, `verify` e `accept --sprint 0` com exit code 0 (commit e8f57c5)
+- **Tarefa atual:** S1-T12
+- **Última verificação completa:** 2026-12-09, `verify`, `accept --sprint 0` e `accept --sprint 1` com exit code 0 (commit e689147)
 
 ## Sprints
 
@@ -15,7 +15,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | Sprint | Nome | Status | Início | Fim | Auditor | Relatório | Tag |
 |---|---|---|---|---|---|---|---|
 | 0 | Fundação e provas técnicas | CONCLUÍDA | 2026-12-09 | 2026-12-09 | APROVADA (2ª auditoria) | [sprint-00.md](sprints/sprint-00.md) | sprint-00 |
-| 1 | Esqueleto ponta a ponta | EM ANDAMENTO | 2026-12-09 | | | | |
+| 1 | Esqueleto ponta a ponta | EM AUDITORIA | 2026-12-09 | | | | |
 | 2 | Análise, cortes e timeline básica | PENDENTE | | | | | |
 | 3 | Transcrição e edição pelo texto | PENDENTE | | | | | |
 | 4 | Legendas | PENDENTE | | | | | |
@@ -42,13 +42,14 @@ Sprint 1 (as tarefas da Sprint 0 estão em `docs/sprints/sprint-00.md`):
 - [x] S1-T07 (55b2b0f) — logs em arquivo e "Exportar diagnóstico"
 - [x] S1-T08 (55b2b0f) — shell Tauri: comandos e eventos de projeto, importação, tarefas, proxy, exportação
 - [x] S1-T09 (25d4529) — interface: layout completo, tela inicial, projetos, importação (arrastar, arquivo, pasta), player, painel de informações, tarefas, exportar
-- [ ] S1-T10 — `ae-cli` e `accept --sprint 1` (S1-A1 a S1-A6), testes de travamento
-- [ ] S1-T11 — pendências da auditoria da Sprint 0 (vigiar todo o `%LOCALAPPDATA%`; erro claro sem `LOCALAPPDATA`; barra superior na sonda de layout)
+- [x] S1-T10 (7ffbae4) — `ae-cli` e `accept --sprint 1` (S1-A1 a S1-A6), testes de travamento
+- [x] S1-T11 (95b0d2e) — pendências da auditoria da Sprint 0 (vigiar todo o `%LOCALAPPDATA%`; erro claro sem `LOCALAPPDATA`; barra superior na sonda de layout)
 - [ ] S1-T12 — relatório, auditoria, merge e tag
 ## Diário
 
 (Entradas curtas, a mais recente primeiro: data, sprint, o que foi feito, próximo passo.)
 
+- 2026-12-09 — Sprint 1: T10 feita (7ffbae4): CLI `ae`, `accept --sprint 1` com os 7 itens medidos passando (S1-A1 8/8, A2 −3,2%, A3 0,10 s e 0,12x, A4 8/8, A5 122 MB e nenhuma long task), ADR 0010. T11 commitada (95b0d2e), aguardando `accept --sprint 0`. Próximo passo: `verify` completo, os dois `accept`, relatório e auditoria (T12).
 - 2026-12-09 — Sprint 1: T01 a T09 feitas (interface com 28 testes Vitest; `verify --quick` exit 0 no commit 25d4529). Próximo passo: S1-T10 (`ae-cli` e `accept --sprint 1`).
 - 2026-12-09 — Sprint 0 CONCLUÍDA: segunda auditoria APROVADA; merge em `main` e tag `sprint-00`. Melhorias não bloqueantes do auditor a tratar na Sprint 1: vigiar todo o `%LOCALAPPDATA%` na métrica de dados; erro claro sem `LOCALAPPDATA`; conferir a barra superior na sonda de layout. Próximo passo: Sprint 1.
 - 2026-12-09 — Sprint 0: primeira auditoria REPROVADA (dados do WebView2 fora de `ParecerEdit`; S0-A2 sem teste da janela real). Nove pontos corrigidos; segunda auditoria pedida.
