@@ -24,6 +24,7 @@ export function makeAsset(overrides: Partial<AssetView> = {}): AssetView {
     proxyUrl: null,
     proxyFrameRate: null,
     sprite: null,
+    analysed: false,
     ...overrides,
   };
 }

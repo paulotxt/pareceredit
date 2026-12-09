@@ -44,7 +44,7 @@ Sprint 2 (as tarefas das sprints anteriores estão nos relatórios em `docs/spri
 - [x] S2-T09 (0bead34) — `ae-export`: exportação com cortes a partir do `TimeMap`, fades nas emendas e atenuação de respiração; validação da duração (S2-A6)
 - [ ] S2-T10 — shell: comandos de análise, cortes, aceitar/rejeitar/ajustar, desfazer/refazer; waveform por trecho em binário
 - [ ] S2-T11 — interface: timeline em Canvas (vídeo, waveform, cortes, playhead, zoom, arraste de bordas), prévia com pulos, botão [CORTES] com estados, painel de intensidade, desfazer/refazer
-- [ ] S2-T12 — CLI: `ae process --cuts <intensidade>`
+- [x] S2-T12 (0df7851) — CLI: `ae process --cuts <intensidade>`
 - [ ] S2-T13 — `accept --sprint 2` (S2-A1, A2, A5, A6, A7) e pendências da Sprint 1 (duração de vídeo em MKV/WebM, pastas temporárias dos testes, `ae import` com pastas)
 - [ ] S2-T14 — relatório, auditoria, merge e tag
 

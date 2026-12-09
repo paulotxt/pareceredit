@@ -19,7 +19,9 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
+ae-analysis = { version = "0.1.0", path = "../../../crates/ae-analysis" }
 ae-core = { version = "0.1.0", path = "../../../crates/ae-core" }
+ae-cuts = { version = "0.1.0", path = "../../../crates/ae-cuts" }
 ae-export = { version = "0.1.0", path = "../../../crates/ae-export" }
 ae-media = { version = "0.1.0", path = "../../../crates/ae-media" }
 ae-store = { version = "0.1.0", path = "../../../crates/ae-store" }

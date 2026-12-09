@@ -39,6 +39,7 @@ test("following a proxy being generated causes no long task", async ({ page }) =
       proxyUrl: null,
       proxyFrameRate: null,
       sprite: null,
+      analysed: false,
     };
     const project = { id: "p1", name: "Aceite", path: "C:\\p\\aceite.autoedit", assets: [asset] };
     const probe = {

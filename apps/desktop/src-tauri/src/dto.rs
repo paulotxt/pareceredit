@@ -84,6 +84,9 @@ pub struct AssetView {
     pub proxy_url: Option<String>,
     pub proxy_frame_rate: Option<(u32, u32)>,
     pub sprite: Option<SpriteView>,
+    /// Every analysis of the asset is in the cache: cuts can be suggested
+    /// and the waveform drawn.
+    pub analysed: bool,
 }
 
 /// Parts of an [`AssetView`] that come from the cache and not from the project.
@@ -92,6 +95,7 @@ pub struct Derived {
     pub proxy_url: Option<String>,
     pub proxy_frame_rate: Option<(u32, u32)>,
     pub sprite: Option<SpriteView>,
+    pub analysed: bool,
 }
 
 fn pair(rate: ae_core::time::Rational) -> Option<(u32, u32)> {
@@ -149,6 +153,7 @@ impl AssetView {
             proxy_url: derived.proxy_url,
             proxy_frame_rate: derived.proxy_frame_rate,
             sprite: derived.sprite,
+            analysed: derived.analysed,
         }
     }
 }
@@ -158,6 +163,7 @@ impl AssetView {
 #[serde(rename_all = "camelCase")]
 pub enum TaskKind {
     Proxy,
+    Analysis,
     Export,
 }
 
@@ -165,6 +171,7 @@ impl TaskKind {
     const fn tag(self) -> &'static str {
         match self {
             Self::Proxy => "proxy",
+            Self::Analysis => "analysis",
             Self::Export => "export",
         }
     }
@@ -176,7 +183,7 @@ impl TaskKind {
 
     fn parse(label: &str) -> Option<(Self, &str)> {
         let (tag, subject) = label.split_once(':')?;
-        [Self::Proxy, Self::Export]
+        [Self::Proxy, Self::Analysis, Self::Export]
             .into_iter()
             .find(|kind| kind.tag() == tag)
             .map(|kind| (kind, subject))
@@ -294,6 +301,10 @@ pub enum ErrorCode {
     WouldOverwriteSource,
     /// The project changed while the edit was being prepared.
     Conflict,
+    /// The analyses of the media have not finished yet.
+    NotAnalysed,
+    /// The media has no audio track to work on.
+    NoAudio,
     Io,
     Internal,
 }

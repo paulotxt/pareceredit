@@ -29,6 +29,28 @@ export const commands = {
 	exportAsset: (assetId: number, outputPath: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("export_asset", { assetId, outputPath }, options),
 	/** Writes the diagnostics report to `output_path`. */
 	exportDiagnostics: (outputPath: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("export_diagnostics", { outputPath }, options),
+	/** The edits of one asset. */
+	editView: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<EditView_Serialize>("edit_view", { assetId }, options),
+	/**
+	 * Runs the cuts engine. Earlier results that the user did not adjust are
+	 * replaced; adjusted, accepted and rejected ones are respected.
+	 */
+	suggestCuts: (assetId: number, request: CutsRequest, options?: InvokeOptions) => __TAURI_INVOKE<EditView_Serialize>("suggest_cuts", { assetId, request }, options),
+	setOperationState: (assetId: number, operationId: number, state: OperationStateView, options?: InvokeOptions) => __TAURI_INVOKE<EditView_Serialize>("set_operation_state", { assetId, operationId, state }, options),
+	/** Accepts every undecided suggestion of the asset, as one undoable step. */
+	acceptAllCuts: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<EditView_Serialize>("accept_all_cuts", { assetId }, options),
+	/**
+	 * Moves the edges of an operation. It becomes the user's own: accepted,
+	 * and never replaced by the engine.
+	 */
+	adjustOperation: (assetId: number, operationId: number, startMs: number, endMs: number, options?: InvokeOptions) => __TAURI_INVOKE<EditView_Serialize>("adjust_operation", { assetId, operationId, startMs, endMs }, options),
+	undo: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<EditView_Serialize>("undo", { assetId }, options),
+	redo: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<EditView_Serialize>("redo", { assetId }, options),
+	/**
+	 * The waveform of `[start_ms, end_ms)` of an asset, for `pixels` of width.
+	 * Only the visible stretch travels, at the resolution it will be drawn in.
+	 */
+	waveformWindow: (assetId: number, startMs: number, endMs: number, pixels: number, options?: InvokeOptions) => __TAURI_INVOKE<WaveformWindow>("waveform_window", { assetId, startMs, endMs, pixels }, options),
 	/** What the webview should do at startup. */
 	probeRequest: (options?: InvokeOptions) => __TAURI_INVOKE<ProbeRequest>("probe_request", undefined, options),
 	/** Stores the jump measurements and closes the app. Does nothing outside a probe. */
@@ -123,6 +145,11 @@ export type AssetView_Deserialize = {
 	proxyUrl?: string | null,
 	proxyFrameRate?: [number, number] | null,
 	sprite?: SpriteView | null,
+	/**
+	 *  Every analysis of the asset is in the cache: cuts can be suggested
+	 *  and the waveform drawn.
+	 */
+	analysed: boolean,
 };
 
 export type AssetView_Serialize = {
@@ -151,6 +178,11 @@ export type AssetView_Serialize = {
 	proxyUrl: string | null,
 	proxyFrameRate: [number, number] | null,
 	sprite: SpriteView | null,
+	/**
+	 *  Every analysis of the asset is in the cache: cuts can be suggested
+	 *  and the waveform drawn.
+	 */
+	analysed: boolean,
 };
 
 export type AudioTrackView = AudioTrackView_Serialize | AudioTrackView_Deserialize;
@@ -169,6 +201,8 @@ export type AudioTrackView_Serialize = {
 	language: string | null,
 };
 
+export type BreathModeView = "keep" | "attenuate" | "cut";
+
 /**
  *  Failure of a command. `code` selects the message shown to the user;
  *  `detail` is technical and goes to the log.
@@ -178,9 +212,55 @@ export type CommandError = {
 	detail: string,
 };
 
+/**  The custom mode: every rule of the engine. */
+export type CustomCutsView = {
+	minSilenceMs: number,
+	keptPauseMs: number,
+	marginBeforeMs: number,
+	marginAfterMs: number,
+	breaths: BreathModeView,
+	/**  Used when `breaths` is `attenuate`; hundredths of a dB, negative. */
+	breathGainCdb: number,
+};
+
+export type CutsRequest = { mode: "preset"; intensity: IntensityView } | { mode: "custom"; params: CustomCutsView };
+
+/**  The edits of one asset and what undo and redo would do. */
+export type EditView = EditView_Serialize | EditView_Deserialize;
+
+/**  The edits of one asset and what undo and redo would do. */
+export type EditView_Deserialize = {
+	assetId: number,
+	revision: number,
+	operations: OperationView_Deserialize[],
+	sourceDurationMs: number,
+	/**  Length of the result once the accepted cuts are removed. */
+	outputDurationMs: number,
+	/**  Kind of the command undo would revert, for example `cuts.accept`. */
+	undo?: string | null,
+	redo?: string | null,
+};
+
+/**  The edits of one asset and what undo and redo would do. */
+export type EditView_Serialize = {
+	assetId: number,
+	revision: number,
+	operations: OperationView_Serialize[],
+	sourceDurationMs: number,
+	/**  Length of the result once the accepted cuts are removed. */
+	outputDurationMs: number,
+	/**  Kind of the command undo would revert, for example `cuts.accept`. */
+	undo: string | null,
+	redo: string | null,
+};
+
 export type ErrorCode = "noProject" | "alreadyExists" | "notAProject" | "newerVersion" | "corrupt" | "unknownAsset" | "wouldOverwriteSource" | 
 /**  The project changed while the edit was being prepared. */
-"conflict" | "io" | "internal";
+"conflict" | 
+/**  The analyses of the media have not finished yet. */
+"notAnalysed" | 
+/**  The media has no audio track to work on. */
+"noAudio" | "io" | "internal";
 
 /**
  *  Files of the flow probe. Everything but the media file is created by the
@@ -221,6 +301,8 @@ export type ImportOutcome = {
 	issues: ImportIssue[],
 };
 
+export type IntensityView = "soft" | "balanced" | "dynamic";
+
 /**  Texts of the base layout as found in the rendered page. */
 export type LayoutReport = {
 	navigationLabel: string,
@@ -229,6 +311,42 @@ export type LayoutReport = {
 	heading: string,
 	panelLabel: string,
 	timelineLabel: string,
+};
+
+export type OperationKindView = "cut" | 
+/**  A stretch turned down, such as a breath. */
+"gain";
+
+export type OperationStateView = "suggested" | "accepted" | "rejected";
+
+export type OperationView = OperationView_Serialize | OperationView_Deserialize;
+
+export type OperationView_Deserialize = {
+	id: number,
+	kind: OperationKindView,
+	startMs: number,
+	endMs: number,
+	state: OperationStateView,
+	/**  Adjusted by hand: the engine leaves it alone. */
+	manual: boolean,
+	/**  How sure the engine is, in per cent; absent for manual operations. */
+	confidence?: number | null,
+	/**  Gain of a `gain` operation, in hundredths of a dB. */
+	gainCdb?: number | null,
+};
+
+export type OperationView_Serialize = {
+	id: number,
+	kind: OperationKindView,
+	startMs: number,
+	endMs: number,
+	state: OperationStateView,
+	/**  Adjusted by hand: the engine leaves it alone. */
+	manual: boolean,
+	/**  How sure the engine is, in per cent; absent for manual operations. */
+	confidence: number | null,
+	/**  Gain of a `gain` operation, in hundredths of a dB. */
+	gainCdb: number | null,
 };
 
 export type PreviewProbeConfig = {
@@ -306,7 +424,7 @@ export type SpriteView = {
 };
 
 /**  What a background task is doing; the webview turns it into a sentence. */
-export type TaskKind = "proxy" | "export";
+export type TaskKind = "proxy" | "analysis" | "export";
 
 export type TaskStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled";
 
@@ -340,6 +458,22 @@ export type TaskView_Serialize = {
 	stage: string,
 	elapsedMs: number,
 	etaMs: number | null,
+};
+
+/**
+ *  A stretch of the waveform for the timeline, already reduced to about one
+ *  (minimum, maximum) pair per pixel.
+ */
+export type WaveformWindow = {
+	/**
+	 *  Pairs per thousand seconds of audio in `peaks` (an integer, so the
+	 *  generated TypeScript type is a plain number).
+	 */
+	peaksPerKilosecond: number,
+	/**  Time of the first pair, in milliseconds. */
+	startMs: number,
+	/**  Minimum and maximum of each stretch, interleaved, from -32768 to 32767. */
+	peaks: number[],
 };
 
 /* Tauri Specta runtime */

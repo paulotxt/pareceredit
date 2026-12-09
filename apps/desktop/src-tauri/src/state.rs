@@ -4,6 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
+use ae_analysis::{jobs, Job, Sources, Versions};
+use ae_core::analysis::AnalysisStatus;
 use ae_core::project::{MediaAsset, ProxyRef};
 use ae_media::{
     available_h264_encoders, generate_proxy, generate_sprite, plan_sprite, plan_transcode,
@@ -182,10 +184,94 @@ fn publish(registry: &MediaRegistry, files: &DerivedFiles) -> Derived {
     derived
 }
 
+/// The analyses that apply to `asset`, with their place in the cache.
+fn analysis_jobs(paths: &AppPaths, asset: &MediaAsset) -> Vec<Job> {
+    jobs(&paths.cache, &ae_cuts::subject(asset), &Versions::default())
+}
+
 pub fn asset_view(app: &AppHandle, asset: &MediaAsset) -> AssetView {
     let state = app.state::<AppState>();
     let files = derived_files(&state.paths, asset);
-    AssetView::new(asset, publish(&app.state::<MediaRegistry>(), &files))
+    let mut derived = publish(&app.state::<MediaRegistry>(), &files);
+    let analyses = analysis_jobs(&state.paths, asset);
+    derived.analysed = !analyses.is_empty() && analyses.iter().all(Job::is_cached);
+    AssetView::new(asset, derived)
+}
+
+/// Queues the analyses of `asset` that are not in the cache (waveform,
+/// loudness, voice activity, scenes, breaths). Safe to call again: finished
+/// results are reused, which is also how an interrupted run is resumed when
+/// the project is opened again.
+pub fn ensure_analysed(app: &AppHandle, project_path: &Path, asset: &MediaAsset) {
+    let state = app.state::<AppState>();
+    let original = Path::new(&asset.original_path);
+    let pending = analysis_jobs(&state.paths, asset)
+        .into_iter()
+        .any(|job| !job.is_cached());
+    if !pending || !original.is_file() {
+        return;
+    }
+    let subject = original
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    let spec = TaskSpec {
+        label: TaskKind::Analysis.label(&subject),
+        priority: Priority::InitialAnalysis,
+        class: ResourceClass::CpuHeavy,
+        user_initiated: false,
+    };
+    let (app, asset, project_path) = (app.clone(), asset.clone(), project_path.to_path_buf());
+    state.tasks.submit(spec, move |context| {
+        let state = app.state::<AppState>();
+        let all = analysis_jobs(&state.paths, &asset);
+        let pending: Vec<Job> = all.iter().filter(|job| !job.is_cached()).cloned().collect();
+        let original = PathBuf::from(&asset.original_path);
+        // Scene changes are looked for in the proxy when there is one: the
+        // same picture, much faster to decode.
+        let files = derived_files(&state.paths, &asset);
+        let picture = if files.proxy.is_file() {
+            files.proxy
+        } else {
+            original.clone()
+        };
+        let sources = Sources {
+            ffmpeg: &state.tools.ffmpeg,
+            original: &original,
+            picture: &picture,
+            duration: asset.probe.duration,
+        };
+        let subject = ae_cuts::subject(&asset);
+        let result = ae_analysis::run(
+            &pending,
+            &subject,
+            &sources,
+            context.cancel_token(),
+            |fraction, stage| context.progress(fraction, stage),
+        );
+        match result {
+            Ok(()) => {}
+            Err(ae_analysis::AnalysisError::Media(MediaError::Cancelled)) => {
+                return Err(TaskError::Cancelled)
+            }
+            Err(error) => return Err(TaskError::Failed(error.to_string())),
+        }
+        // Remember in the project what was run, if it is still the open one.
+        if let Some(open) = state
+            .project()
+            .as_ref()
+            .filter(|open| open.path == project_path)
+        {
+            for job in &all {
+                open.store
+                    .set_analysis(&job.record(asset.id, AnalysisStatus::Done))
+                    .map_err(|error| TaskError::Failed(error.to_string()))?;
+            }
+            state.sink.send(AppEvent::Asset(asset_view(&app, &asset)));
+        }
+        Ok(())
+    });
 }
 
 fn task_error(error: MediaError) -> TaskError {
@@ -267,6 +353,8 @@ pub fn ensure_derived(app: &AppHandle, project_path: &Path, asset: &MediaAsset) 
         }
     }
     if step != DerivedStep::Generate {
+        // Nothing to wait for: the analyses can start right away.
+        ensure_analysed(app, project_path, asset);
         return;
     }
     let subject = original
@@ -327,10 +415,13 @@ pub fn ensure_derived(app: &AppHandle, project_path: &Path, asset: &MediaAsset) 
         if recorded {
             let asset = MediaAsset {
                 proxy: Some(proxy),
-                ..asset
+                ..asset.clone()
             };
             state.sink.send(AppEvent::Asset(asset_view(&app, &asset)));
         }
+        // With the proxy in place, the analyses that look at the picture
+        // can use it.
+        ensure_analysed(&app, &project_path, &asset);
         Ok(())
     });
 }

@@ -129,6 +129,7 @@
     "empty": "Nenhuma tarefa em andamento.",
     "kind": {
       "proxy": "Proxy de {{subject}}",
+      "analysis": "Análise de {{subject}}",
       "export": "Exportação de {{subject}}"
     },
     "status": {
@@ -140,6 +141,10 @@
     },
     "stage": {
       "encoding": "Codificando",
+      "audio": "Ouvindo o áudio",
+      "loudness": "Medindo o volume",
+      "scenes": "Procurando mudanças de cena",
+      "done": "Finalizando",
       "thumbnails": "Gerando miniaturas"
     },
     "elapsed": "{{time}} decorridos",
@@ -173,6 +178,8 @@
     "unknownAsset": "Essa mídia não está mais no projeto.",
     "wouldOverwriteSource": "O destino é o próprio arquivo original. Escolha outro nome ou outra pasta.",
     "conflict": "O projeto mudou enquanto essa ação era preparada. Tente de novo.",
+    "notAnalysed": "A análise deste vídeo ainda não terminou. Aguarde a tarefa de análise.",
+    "noAudio": "Este vídeo não tem áudio para analisar.",
     "io": "Não foi possível ler ou gravar o arquivo.",
     "internal": "Erro interno. Exporte o diagnóstico em Configurações.",
     "unexpected": "Erro inesperado. Exporte o diagnóstico em Configurações.",

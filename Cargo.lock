@@ -2867,7 +2867,9 @@ dependencies = [
 name = "pareceredit-desktop"
 version = "0.1.0"
 dependencies = [
+ "ae-analysis",
  "ae-core",
+ "ae-cuts",
  "ae-export",
  "ae-media",
  "ae-store",

@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use ae_export::{export_unedited, is_same_file, ExportError, ExportRequest};
+use ae_export::{export_edited, is_same_file, Edits, ExportError, ExportRequest};
 use ae_media::{classify, is_cloud_only, probe, tool_version, MediaError};
 use ae_store::{fast_hash, NewAsset, ProjectStore};
 use ae_tasks::{Priority, ResourceClass, TaskError, TaskId, TaskSpec};
@@ -293,12 +293,17 @@ pub async fn export_asset(
 ) -> Result<u32, CommandError> {
     blocking(move || {
         let state = app.state::<AppState>();
-        let asset = state.with_project(|open| {
-            open.store
+        // The edits are read now: what is exported is the project as it was
+        // when the user asked, whatever is edited while the task runs.
+        let (asset, cuts, gains) = state.with_project(|open| {
+            let asset = open
+                .store
                 .assets()?
                 .into_iter()
                 .find(|asset| asset.id.0 == i64::from(asset_id))
-                .ok_or_else(|| CommandError::new(ErrorCode::UnknownAsset, asset_id.to_string()))
+                .ok_or_else(|| CommandError::new(ErrorCode::UnknownAsset, asset_id.to_string()))?;
+            let (cuts, gains) = ae_cuts::edits(&open.store, &asset)?;
+            Ok((asset, cuts, gains))
         })?;
         let mut output = PathBuf::from(output_path);
         if output
@@ -340,7 +345,11 @@ pub async fn export_asset(
                 voice_track: asset.voice_track,
                 encoders: state.encoders(),
             };
-            let report = export_unedited(&request, context.cancel_token(), |fraction| {
+            let edits = Edits {
+                cuts: &cuts,
+                gains: &gains,
+            };
+            let report = export_edited(&request, &edits, context.cancel_token(), |fraction| {
                 // The last part of the bar is the validation of the file.
                 context.progress(fraction * 0.95, "encoding");
             });
