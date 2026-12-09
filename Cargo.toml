@@ -8,7 +8,6 @@ edition = "2021"
 rust-version = "1.85"
 license = "LicenseRef-Proprietary"
 publish = false
-repository = "https://github.com/paulotxt/pareceredit"
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
