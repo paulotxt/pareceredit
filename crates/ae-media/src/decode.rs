@@ -20,6 +20,12 @@ const CHUNK_BYTES: usize = 16 * 1024;
 /// VAD, denoiser): they receive samples and never a file path, so paths with
 /// accents or spaces cannot break them. Nothing is held in memory here.
 /// Returns [`MediaError::Cancelled`] soon after `cancel` is set.
+///
+/// Sample `n` is the sound at `n / sample_rate` seconds of the file, whatever
+/// the time of the first sample of the stream: a stream that starts late is
+/// padded with silence and one that starts before zero is trimmed. What is
+/// found in the samples can then be placed on the picture, in the player
+/// and in the export, which all count time from the start of the file.
 pub fn decode_mono_f32_stream(
     ffmpeg: &Path,
     input: &Path,
@@ -40,6 +46,12 @@ pub fn decode_mono_f32_stream(
         ])
         .arg(input)
         .args(["-map", &format!("0:a:{audio_stream}"), "-vn", "-ac", "1"])
+        // `async=1` corrects only the start of the stream, without ever
+        // stretching the sound.
+        .args([
+            "-af",
+            &format!("aresample={sample_rate}:async=1:first_pts=0"),
+        ])
         .args(["-ar", &sample_rate.to_string(), "-f", "f32le", "pipe:1"])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

@@ -4,7 +4,6 @@ mod commands;
 mod diagnostics;
 mod dto;
 mod edits;
-mod import;
 mod paths;
 mod probe;
 mod recent;

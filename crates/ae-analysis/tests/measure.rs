@@ -16,10 +16,9 @@ fn ffmpeg() -> &'static Path {
 }
 
 fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "pareceredit-measure-{}/ação e análises",
-        std::process::id()
-    ));
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("measure")
+        .join("ação e análises");
     std::fs::create_dir_all(&dir).unwrap();
     dir.join(name)
 }

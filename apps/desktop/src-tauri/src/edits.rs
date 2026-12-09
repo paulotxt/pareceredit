@@ -1,7 +1,7 @@
 //! Commands for the edits of one media file: cuts, their review, undo and
 //! redo, and the waveform the timeline draws.
 
-use ae_analysis::{jobs, load_waveform, Versions};
+use ae_analysis::{jobs, Versions};
 use ae_core::analysis::AnalysisKind;
 use ae_core::ops::{OpId, OpKind, OpState, Operation, Origin, SourceRange};
 use ae_core::project::{AssetId, MediaAsset};
@@ -351,7 +351,8 @@ pub async fn waveform_window(
             .into_iter()
             .find(|job| job.kind == AnalysisKind::Waveform && job.is_cached())
             .ok_or_else(|| CommandError::new(ErrorCode::NotAnalysed, "waveform"))?;
-        let waveform = load_waveform(&job.path)
+        let waveform = state
+            .waveform(&job)
             .map_err(|error| CommandError::new(ErrorCode::Internal, error.to_string()))?;
 
         let seconds = f64::from(end_ms.saturating_sub(start_ms).max(1)) / 1000.0;

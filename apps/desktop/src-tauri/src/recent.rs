@@ -68,5 +68,6 @@ mod tests {
 
         std::fs::write(&file, "not json").unwrap();
         assert!(load(&file).is_empty());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -350,8 +350,8 @@ impl VoiceActivity {
         let mut ranges: Vec<SourceRange> = Vec::new();
         for (start_frame, end_frame) in coarse {
             let (coarse_start, coarse_end) = (start_frame * per_frame, end_frame * per_frame);
-            // Start: the earliest loud level reachable through loud levels
-            // going back from the first loud one near the coarse start.
+            // Start: the first level above the threshold within reach of
+            // the coarse start.
             let search_end = (coarse_start + reach).min(coarse_end);
             let first_loud = (coarse_start.saturating_sub(reach)..search_end).find(|&i| loud(i));
             let start = first_loud.unwrap_or(coarse_start);

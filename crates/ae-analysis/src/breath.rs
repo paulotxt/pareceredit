@@ -169,24 +169,24 @@ impl NoisinessBuilder {
     }
 }
 
-fn micros_of_samples(samples: usize) -> Micros {
-    Micros((samples as i64) * 1_000_000 / i64::from(VAD_SAMPLE_RATE))
-}
-
 impl Noisiness {
     /// Mean flatness and harmonicity of the windows centred inside `range`.
     fn mean(&self, range: SourceRange) -> Option<(u32, u32)> {
-        let centre = |index: usize| micros_of_samples(index * HOP + WINDOW / 2);
-        let inside: Vec<usize> = (0..self.flatness.len())
-            .filter(|&index| range.contains(centre(index)))
-            .collect();
-        let count = u32::try_from(inside.len())
+        // Window `index` is centred on sample `index * HOP + WINDOW / 2`:
+        // the first and last windows inside the range follow from that.
+        let sample = |time: Micros| time.0.max(0) * i64::from(VAD_SAMPLE_RATE) / 1_000_000;
+        let first =
+            (sample(range.start) - (WINDOW / 2) as i64 + HOP as i64 - 1).max(0) / HOP as i64;
+        let past = (sample(range.end) - (WINDOW / 2) as i64 + HOP as i64 - 1).max(0) / HOP as i64;
+        let first = usize::try_from(first).unwrap_or(0).min(self.flatness.len());
+        let past = usize::try_from(past).unwrap_or(0).min(self.flatness.len());
+        let count = u32::try_from(past.saturating_sub(first))
             .ok()
             .filter(|&count| count > 0)?;
         let total = |values: &[u8]| {
-            inside
+            values[first..past]
                 .iter()
-                .map(|&index| u32::from(values[index]))
+                .map(|&value| u32::from(value))
                 .sum::<u32>()
         };
         Some((
@@ -368,6 +368,24 @@ mod tests {
         assert_eq!(whole, pieces);
         // (16 000 - 512) / 256 + 1 windows.
         assert_eq!(whole.flatness.len(), 61);
+    }
+
+    #[test]
+    fn the_mean_covers_exactly_the_windows_centred_in_the_range() {
+        // Window i is centred on sample 256 * i + 256: 16 ms * (i + 1).
+        let noisiness = Noisiness {
+            flatness: vec![10, 20, 30, 40, 50],
+            harmonicity: vec![100, 100, 200, 200, 0],
+        };
+        let range = |start_ms: i64, end_ms: i64| {
+            SourceRange::new(Micros::from_millis(start_ms), Micros::from_millis(end_ms))
+        };
+        // Centres at 16, 32, 48, 64 and 80 ms.
+        assert_eq!(noisiness.mean(range(0, 100)), Some((30, 120)));
+        assert_eq!(noisiness.mean(range(32, 64)), Some((25, 150)));
+        assert_eq!(noisiness.mean(range(33, 65)), Some((35, 200)));
+        assert_eq!(noisiness.mean(range(0, 16)), None);
+        assert_eq!(noisiness.mean(range(81, 500)), None);
     }
 
     #[test]

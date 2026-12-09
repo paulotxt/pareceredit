@@ -6,15 +6,16 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use ae_analysis::{jobs, Job, Sources, Versions};
+use ae_analysis::{jobs, Job, Sources, VadParams, Versions};
 use ae_core::analysis::AnalysisStatus;
 use ae_core::media::{MediaFlags, MediaInfo};
 use ae_core::ops::{OpKind, OpState};
 use ae_core::project::MediaAsset;
-use ae_cuts::{accept_all, edits, subject, suggest_cuts, CutParams, Intensity};
+use ae_cuts::{accept_all, detected, edits, subject, suggest_cuts, CutParams, Intensity};
 use ae_export::{export_edited, export_unedited, Edits, ExportRequest};
 use ae_media::{
-    available_h264_encoders, classify, generate_proxy, probe, H264Encoder, ProxyRequest,
+    available_h264_encoders, classify, expand_media_paths, generate_proxy, probe, H264Encoder,
+    ProxyRequest,
 };
 use ae_store::{fast_hash, NewAsset, ProjectStore};
 use ae_tasks::CancelToken;
@@ -26,7 +27,8 @@ usage: ae <command>
 
 commands:
   probe <file>...             streams and flags of each media file
-  import <project> <file>...  add media files to a project, creating it if needed
+  import <project> <path>...  add media files, or every media file of a folder, to a
+                              project, creating it if needed
   list <project>              media files stored in a project
   operations <project>        cuts and other edits stored in a project
   process <project> --cuts <soft|balanced|dynamic> [--export <folder>] [--cache <folder>]
@@ -83,11 +85,18 @@ fn probe_command(files: &[String]) -> Result<()> {
 }
 
 fn import_command(args: &[String]) -> Result<()> {
-    let [project, files @ ..] = args else {
-        bail!("usage: ae import <project> <file>...");
+    let usage = "usage: ae import <project> <path>...";
+    let [project, paths @ ..] = args else {
+        bail!("{usage}");
     };
+    if paths.is_empty() {
+        bail!("{usage}");
+    }
+    // Folders are searched like in the app: recursively, media files only.
+    let paths: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
+    let files = expand_media_paths(&paths);
     if files.is_empty() {
-        bail!("usage: ae import <project> <file>...");
+        bail!("no media file found in what was given");
     }
     let project = PathBuf::from(project);
     let store = if project.exists() {
@@ -100,17 +109,28 @@ fn import_command(args: &[String]) -> Result<()> {
         ProjectStore::create(&project, &name, env!("CARGO_PKG_VERSION"))
     }
     .with_context(|| format!("cannot open the project `{}`", project.display()))?;
+    let mut known: Vec<String> = store
+        .assets()?
+        .into_iter()
+        .map(|asset| asset.original_path.to_lowercase())
+        .collect();
 
-    for file in files {
-        let path = Path::new(file);
+    for path in &files {
+        let file = path.to_string_lossy();
+        // As in the app, a file is in a project only once.
+        if known.contains(&file.to_lowercase()) {
+            eprintln!("skipped, already in the project: {file}");
+            continue;
+        }
         let (info, flags) = inspect(path)?;
         let hash = fast_hash(path).with_context(|| format!("cannot read `{file}`"))?;
         let asset = store.add_asset(NewAsset {
-            original_path: file,
+            original_path: &file,
             fast_hash: &hash,
             probe: &info,
             flags,
         })?;
+        known.push(file.to_lowercase());
         println!(
             "{}",
             json!({ "id": asset.id, "path": file, "info": info, "flags": flags })
@@ -216,6 +236,7 @@ fn process_command(args: &[String]) -> Result<()> {
         // Headless: there is nobody to review, so every suggestion is accepted.
         accept_all(&mut store, &asset)?;
         let (map, gains) = edits(&store, &asset)?;
+        let (speech, breaths) = detected(&asset, &cache, &VadParams::default())?;
         let operations = store.operations(Some(asset.id))?;
         let count = |kind: OpKind| {
             operations
@@ -260,6 +281,8 @@ fn process_command(args: &[String]) -> Result<()> {
                 "analyses_computed": computed,
                 "cuts": count(OpKind::Cut),
                 "gains": count(OpKind::Volume),
+                "speech": speech,
+                "breaths": breaths,
                 "cut_ranges": map.cuts(),
                 "source_duration_us": map.source_duration(),
                 "output_duration_us": map.output_duration(),

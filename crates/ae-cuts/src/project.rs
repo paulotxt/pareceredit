@@ -8,7 +8,7 @@ use ae_analysis::{
     jobs, load_noisiness, load_voice_activity, AnalysisError, Subject, VadParams, Versions,
 };
 use ae_core::analysis::AnalysisKind;
-use ae_core::ops::{OpId, OpKind, OpState, Operation, Origin, SourceRange};
+use ae_core::ops::{Anchor, OpId, OpKind, OpState, Operation, Origin, SourceRange};
 use ae_core::project::MediaAsset;
 use ae_core::time::Micros;
 use ae_core::timemap::TimeMap;
@@ -168,8 +168,16 @@ pub fn adjust_range(
         return Err(CutsError::InvalidRange);
     }
     let before = find(store, id)?;
+    // The range was checked against this asset: the operation must be its own.
+    if !matches!(before.anchor, Anchor::Source { asset_id, .. } if asset_id == asset.id) {
+        return Err(CutsError::UnknownOperation(id.0));
+    }
     let after = Operation {
         range,
+        anchor: Anchor::Source {
+            asset_id: asset.id,
+            at: range.start,
+        },
         origin: Origin::Manual,
         pinned: true,
         state: OpState::Accepted,

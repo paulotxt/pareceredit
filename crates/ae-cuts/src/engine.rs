@@ -117,7 +117,7 @@ fn operation(
     kind: OpKind,
     range: SourceRange,
     params: serde_json::Value,
-    confidence: f32,
+    confidence: Option<f32>,
     run_id: i64,
 ) -> Operation {
     Operation {
@@ -135,7 +135,7 @@ fn operation(
         },
         state: OpState::Suggested,
         pinned: false,
-        confidence: Some(confidence),
+        confidence,
         revision: 0,
     }
 }
@@ -206,7 +206,7 @@ pub fn suggest(input: &CutInput<'_>, params: &CutParams, run_id: i64) -> Vec<Ope
             OpKind::Cut,
             cut,
             json!({ "reason": "silence" }),
-            confidence(silence, params),
+            Some(confidence(silence, params)),
             run_id,
         ));
     }
@@ -218,7 +218,9 @@ pub fn suggest(input: &CutInput<'_>, params: &CutParams, run_id: i64) -> Vec<Ope
                 OpKind::Volume,
                 breath,
                 json!({ "reason": "breath", "gain_cdb": gain_cdb }),
-                0.8,
+                // The breath detector answers yes or no: there is no
+                // measure of how sure it is to show.
+                None,
                 run_id,
             ));
         }
@@ -373,6 +375,7 @@ mod tests {
         assert_eq!(volume.len(), 1);
         assert_eq!(as_ms(volume[0].range), (3600, 3950));
         assert_eq!(volume[0].params["gain_cdb"], -1200);
+        assert_eq!(volume[0].confidence, None);
         assert_eq!(
             volume[0].origin,
             Origin::Auto {

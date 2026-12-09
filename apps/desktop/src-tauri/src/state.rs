@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
-use ae_analysis::{jobs, Job, Sources, Versions};
+use ae_analysis::{jobs, Job, Sources, Versions, Waveform};
 use ae_core::analysis::AnalysisStatus;
 use ae_core::project::{MediaAsset, ProxyRef};
 use ae_media::{
@@ -68,6 +68,9 @@ pub struct AppState {
     pub sink: Arc<EventSink>,
     project: Mutex<Option<OpenProject>>,
     encoders: OnceLock<Vec<H264Encoder>>,
+    /// The waveform read last, by cache key: the timeline asks for stretches
+    /// of the same one many times a second while it scrolls.
+    waveform: Mutex<Option<(String, Arc<Waveform>)>>,
 }
 
 impl AppState {
@@ -98,6 +101,7 @@ impl AppState {
             sink,
             project: Mutex::default(),
             encoders: OnceLock::new(),
+            waveform: Mutex::default(),
         }
     }
 
@@ -109,6 +113,20 @@ impl AppState {
             tracing::info!(?encoders, "H.264 encoders detected");
             encoders
         })
+    }
+
+    /// The waveform stored in the cache under `job`, read from disk only when
+    /// it is not the one read last.
+    pub fn waveform(&self, job: &Job) -> Result<Arc<Waveform>, ae_analysis::AnalysisError> {
+        let mut last = self.waveform.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((key, waveform)) = last.as_ref() {
+            if *key == job.cache_key {
+                return Ok(Arc::clone(waveform));
+            }
+        }
+        let waveform = Arc::new(ae_analysis::load_waveform(&job.path)?);
+        *last = Some((job.cache_key.clone(), Arc::clone(&waveform)));
+        Ok(waveform)
     }
 
     pub fn project(&self) -> MutexGuard<'_, Option<OpenProject>> {

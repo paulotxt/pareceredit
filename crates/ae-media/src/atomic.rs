@@ -46,16 +46,19 @@ mod tests {
 
     #[test]
     fn success_replaces_the_destination() {
-        let output = dir("ok").join("nova pasta").join("saída.bin");
+        let root = dir("ok");
+        let output = root.join("nova pasta").join("saída.bin");
         write_atomically(&output, |part| std::fs::write(part, b"v1")).unwrap();
         write_atomically(&output, |part| std::fs::write(part, b"v2")).unwrap();
         assert_eq!(std::fs::read(&output).unwrap(), b"v2");
         assert!(!part_path(&output).exists());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
     fn failure_keeps_the_old_file_and_removes_the_partial_one() {
-        let output = dir("fail").join("saída.bin");
+        let root = dir("fail");
+        let output = root.join("saída.bin");
         std::fs::write(&output, b"antigo").unwrap();
         let result: io::Result<()> = write_atomically(&output, |part| {
             std::fs::write(part, b"pela metade")?;
@@ -64,5 +67,6 @@ mod tests {
         assert!(result.is_err());
         assert_eq!(std::fs::read(&output).unwrap(), b"antigo");
         assert!(!part_path(&output).exists());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

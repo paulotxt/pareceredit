@@ -15,7 +15,9 @@ use proptest::prelude::*;
 use proptest::test_runner::{Config, TestRunner};
 
 fn scratch(test: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("pareceredit-edits-{}-{test}", std::process::id()));
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("edits")
+        .join(test);
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir.join("ação e edições.autoedit")
@@ -72,6 +74,27 @@ fn cut(asset: AssetId, start: i64, end: i64) -> Operation {
 /// Everything the project stores about its operations, as text.
 fn dump(store: &ProjectStore) -> String {
     serde_json::to_string(&store.operations(None).unwrap()).unwrap()
+}
+
+/// The rows of the operations table exactly as SQLite holds them, read
+/// through a connection of its own: every column of every row, byte for byte.
+fn raw_rows(path: &Path) -> String {
+    let conn = rusqlite::Connection::open(path).unwrap();
+    let mut statement = conn
+        .prepare(
+            "SELECT quote(id) || '|' || quote(asset_id) || '|' || quote(kind) || '|' ||
+                    quote(anchor) || '|' || quote(start_us) || '|' || quote(end_us) || '|' ||
+                    quote(params) || '|' || quote(origin) || '|' || quote(state) || '|' ||
+                    quote(pinned) || '|' || quote(confidence) || '|' || quote(revision)
+             FROM operation ORDER BY id",
+        )
+        .unwrap();
+    let rows: Vec<String> = statement
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    rows.join("\n")
 }
 
 #[test]
@@ -344,7 +367,8 @@ fn seeded(test: &str) -> (PathBuf, ProjectStore, AssetId) {
 }
 
 /// Criterion S2-A4: 200 random command sequences; undoing everything gives
-/// back the initial state byte for byte, and redoing everything the final one.
+/// back the initial state byte for byte, and redoing everything the final
+/// one. The state compared is the table of operations as stored.
 #[test]
 fn undoing_everything_restores_the_start_and_redoing_the_end() {
     let case = std::cell::Cell::new(0u32);
@@ -358,19 +382,19 @@ fn undoing_everything_restores_the_start_and_redoing_the_end() {
         .run(&proptest::collection::vec(any_step(), 1..12), |steps| {
             case.set(case.get() + 1);
             let (path, mut store, asset) = seeded(&format!("proptest-{}", case.get()));
-            let initial = dump(&store);
+            let initial = raw_rows(&path);
             let mut commands = 0;
             for step in &steps {
                 let ops = store.operations(None).unwrap();
                 let applied = store.apply("step", changes(step, asset, &ops)).unwrap();
                 commands += usize::from(!applied.changes.is_empty());
             }
-            let last = dump(&store);
+            let last = raw_rows(&path);
 
             for _ in 0..commands {
                 prop_assert!(store.undo().unwrap().is_some());
             }
-            prop_assert_eq!(&dump(&store), &initial);
+            prop_assert_eq!(&raw_rows(&path), &initial);
             // Only the seed is left to undo.
             let next = store.undo_state().unwrap().undo.map(|info| info.kind);
             prop_assert_eq!(next, Some("seed".into()));
@@ -379,7 +403,7 @@ fn undoing_everything_restores_the_start_and_redoing_the_end() {
                 prop_assert!(store.redo().unwrap().is_some());
             }
             prop_assert_eq!(store.redo().unwrap(), None);
-            prop_assert_eq!(&dump(&store), &last);
+            prop_assert_eq!(&raw_rows(&path), &last);
             drop(store);
             remove(&path);
             Ok(())

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ae_export::{export_edited, is_same_file, Edits, ExportError, ExportRequest};
-use ae_media::{classify, is_cloud_only, probe, tool_version, MediaError};
+use ae_media::{classify, expand_media_paths, is_cloud_only, probe, tool_version, MediaError};
 use ae_store::{fast_hash, NewAsset, ProjectStore};
 use ae_tasks::{Priority, ResourceClass, TaskError, TaskId, TaskSpec};
 use tauri::ipc::Channel;
@@ -17,8 +17,8 @@ use crate::dto::{
     AppEvent, CommandError, ErrorCode, ImportIssue, ImportIssueKind, ImportOutcome, ProjectView,
     RecentProject, TaskKind, TaskView,
 };
+use crate::recent;
 use crate::state::{asset_view, ensure_derived, AppState, OpenProject};
-use crate::{import, recent};
 
 const PROJECT_EXTENSION: &str = "autoedit";
 
@@ -252,7 +252,7 @@ pub async fn import_paths(
             Ok((open.path.clone(), known))
         })?;
         let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
-        let files = import::expand(&paths);
+        let files = expand_media_paths(&paths);
         let mut outcome = ImportOutcome {
             found: files.len() as u32,
             imported: 0,

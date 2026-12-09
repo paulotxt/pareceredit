@@ -424,3 +424,79 @@ fn edits_that_change_nothing_or_remove_everything() {
     );
     assert!(!output.exists());
 }
+
+/// A file whose picture really stops before its sound: the whole file has
+/// the expected length, and only the check of the video stream tells.
+#[test]
+fn a_picture_cut_short_is_rejected() {
+    let Some(encoders) = encoders() else { return };
+    let truncated = scratch("vídeo truncado.mp4");
+    let make: Vec<&OsStr> = [
+        OsStr::new("-y"),
+        OsStr::new("-f"),
+        OsStr::new("lavfi"),
+        OsStr::new("-t"),
+        OsStr::new("1.5"),
+        OsStr::new("-i"),
+        OsStr::new("testsrc2=size=320x240:rate=25"),
+        OsStr::new("-f"),
+        OsStr::new("lavfi"),
+        OsStr::new("-t"),
+        OsStr::new("2"),
+        OsStr::new("-i"),
+        OsStr::new("sine=frequency=440:sample_rate=48000"),
+        OsStr::new("-c:v"),
+        OsStr::new(encoders[0].ffmpeg_name()),
+        OsStr::new("-b:v"),
+        OsStr::new("500k"),
+        OsStr::new("-c:a"),
+        OsStr::new("aac"),
+        truncated.as_os_str(),
+    ]
+    .to_vec();
+    run(&make);
+
+    let expected = ExpectedOutput {
+        width: 320,
+        height: 240,
+        frame_rate: Rational::new(25, 1).unwrap(),
+        duration: Micros(2_000_000),
+        video_duration: Some(Micros(2_000_000)),
+        has_audio: true,
+    };
+    match validate_export(ffmpeg(), ffprobe(), &truncated, &expected) {
+        Err(ExportError::Validation(message)) => {
+            assert!(message.contains("video duration"), "{message}");
+        }
+        other => panic!("expected a validation error, got {other:?}"),
+    }
+}
+
+/// Matroska records the length of each stream in a tag, not in the field
+/// most containers use: an export from such a source is checked all the same.
+#[test]
+fn a_matroska_source_has_its_video_length_checked() {
+    let source = scratch("fonte.mkv");
+    let make: Vec<&OsStr> = [
+        OsStr::new("-y"),
+        OsStr::new("-f"),
+        OsStr::new("lavfi"),
+        OsStr::new("-i"),
+        OsStr::new("testsrc2=size=320x240:rate=25:duration=2"),
+        OsStr::new("-f"),
+        OsStr::new("lavfi"),
+        OsStr::new("-i"),
+        OsStr::new("sine=frequency=440:sample_rate=48000:duration=3"),
+        OsStr::new("-c:v"),
+        OsStr::new("ffv1"),
+        OsStr::new("-c:a"),
+        OsStr::new("pcm_s16le"),
+        source.as_os_str(),
+    ]
+    .to_vec();
+    run(&make);
+    let info = probe(ffprobe(), &source).unwrap();
+    // Two seconds of picture in a file of three.
+    assert_eq!(info.video.unwrap().duration, Some(Micros(2_000_000)));
+    assert!((info.duration - Micros(3_000_000)).0.abs() < 50_000);
+}

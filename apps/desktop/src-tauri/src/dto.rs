@@ -319,11 +319,12 @@ pub struct CommandError {
 }
 
 impl CommandError {
+    /// Every failure of a command is created here, and so reaches the log
+    /// as well as the user.
     pub fn new(code: ErrorCode, detail: impl Into<String>) -> Self {
-        Self {
-            code,
-            detail: detail.into(),
-        }
+        let detail = detail.into();
+        tracing::warn!(?code, %detail, "command failed");
+        Self { code, detail }
     }
 }
 

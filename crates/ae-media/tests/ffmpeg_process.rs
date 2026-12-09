@@ -165,6 +165,46 @@ fn decodes_audio_from_a_path_with_accents_and_spaces() {
     assert!(peak > 0.05 && peak <= 1.0, "peak {peak}");
 }
 
+/// A track that starts one second into the file must be decoded one second
+/// into the samples: analyses place what they find on the picture by time.
+#[test]
+fn decoded_audio_keeps_its_place_in_the_file() {
+    let media = scratch("áudio atrasado.mp4");
+    let args = [
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=size=160x120:rate=25:duration=3",
+        "-itsoffset",
+        "1",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=frequency=440:sample_rate=48000:duration=2",
+        "-c:v",
+        "mpeg4",
+        "-c:a",
+        "aac",
+    ];
+    let mut args: Vec<&std::ffi::OsStr> = args.iter().map(std::ffi::OsStr::new).collect();
+    args.push(media.as_os_str());
+    RunningFfmpeg::spawn(ffmpeg(), args)
+        .unwrap()
+        .wait(&CancelToken::new(), |_| {})
+        .unwrap();
+
+    let pcm = decode_mono_f32(ffmpeg(), &media, 0, 16_000).unwrap();
+    // Three seconds in all, the first of them silent.
+    assert!((pcm.len() as i64 - 48_000).abs() < 800, "{}", pcm.len());
+    let first_loud = pcm.iter().position(|sample| sample.abs() > 0.01).unwrap();
+    assert!(
+        (first_loud as i64 - 16_000).abs() < 400,
+        "the tone starts at sample {first_loud}"
+    );
+    assert!(pcm[..15_000].iter().all(|sample| sample.abs() < 0.001));
+}
+
 #[test]
 fn decoding_a_missing_file_is_classified() {
     let result = decode_mono_f32(ffmpeg(), &scratch("não existe.wav"), 0, 16_000);

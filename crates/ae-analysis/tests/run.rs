@@ -18,11 +18,13 @@ use ae_core::time::Micros;
 use ae_media::MediaError;
 use ae_tasks::CancelToken;
 
-fn scratch() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "pareceredit-run-{}/ação e análises",
-        std::process::id()
-    ));
+/// A folder of its own for one test, emptied first.
+fn scratch(test: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("run")
+        .join(test)
+        .join("ação e análises");
+    let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -72,7 +74,7 @@ fn modified(job: &Job) -> SystemTime {
 
 #[test]
 fn everything_is_computed_once_and_recomputed_alone() {
-    let dir = scratch();
+    let dir = scratch("once");
     let clip = dir.join("clipe.mkv");
     make_clip(&clip);
     let cache = dir.join("cache");
@@ -170,7 +172,7 @@ fn everything_is_computed_once_and_recomputed_alone() {
 
 #[test]
 fn a_cancelled_or_failed_run_leaves_no_file() {
-    let dir = scratch();
+    let dir = scratch("failed");
     let cache = dir.join("cache-cancelado");
     let subject = Subject {
         fast_hash: "missing",
@@ -200,4 +202,74 @@ fn a_cancelled_or_failed_run_leaves_no_file() {
     );
     assert!(all.iter().all(|job| !job.is_cached()));
     assert!(!cache.exists() || std::fs::read_dir(&cache).unwrap().next().is_none());
+}
+
+/// An analysis interrupted half-way is resumed from what it had finished:
+/// this is what happens when the app is closed during an analysis and the
+/// project is opened again.
+#[test]
+fn an_interrupted_run_resumes_from_what_was_done() {
+    let dir = scratch("resumed");
+    let clip = dir.join("clipe.mkv");
+    make_clip(&clip);
+    let cache = dir.join("cache");
+    let subject = Subject {
+        fast_hash: "resumed-hash",
+        voice_track: Some(0),
+        has_video: true,
+    };
+    let sources = Sources {
+        ffmpeg: Path::new("ffmpeg"),
+        original: &clip,
+        picture: &clip,
+        duration: Micros(6_000_000),
+    };
+    let all = jobs(&cache, &subject, &Versions::default());
+
+    // The run is cancelled as its last stage starts.
+    let cancel = CancelToken::new();
+    let interrupted = run(&all, &subject, &sources, &cancel, |_, stage| {
+        if stage == "scenes" {
+            cancel.cancel();
+        }
+    });
+    assert!(
+        matches!(
+            interrupted,
+            Err(AnalysisError::Media(MediaError::Cancelled))
+        ),
+        "{interrupted:?}"
+    );
+    let pending: Vec<Job> = all.iter().filter(|job| !job.is_cached()).cloned().collect();
+    assert_eq!(
+        pending.iter().map(|job| job.kind).collect::<Vec<_>>(),
+        [AnalysisKind::Scenes]
+    );
+    let done_before: Vec<SystemTime> = all
+        .iter()
+        .filter(|job| job.is_cached())
+        .map(modified)
+        .collect();
+    assert_eq!(done_before.len(), 4);
+
+    // "Reopening": only what is missing runs, and the rest is not touched.
+    let mut stages = Vec::new();
+    run(
+        &pending,
+        &subject,
+        &sources,
+        &CancelToken::new(),
+        |_, stage| {
+            stages.push(stage.to_owned());
+        },
+    )
+    .unwrap();
+    assert_eq!(stages, ["scenes", "done"]);
+    assert!(all.iter().all(Job::is_cached));
+    let done_after: Vec<SystemTime> = all
+        .iter()
+        .filter(|job| job.kind != AnalysisKind::Scenes)
+        .map(modified)
+        .collect();
+    assert_eq!(done_after, done_before);
 }
