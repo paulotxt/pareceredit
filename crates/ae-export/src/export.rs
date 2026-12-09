@@ -58,8 +58,9 @@ fn resolved(path: &Path) -> std::io::Result<PathBuf> {
     Ok(parent.join(path.file_name().unwrap_or_default()))
 }
 
-/// True when both paths name the same file. Windows paths ignore case.
-fn same_file(a: &Path, b: &Path) -> std::io::Result<bool> {
+/// True when both paths name the same file, even if only one of them exists
+/// yet. Windows paths ignore case.
+pub fn is_same_file(a: &Path, b: &Path) -> std::io::Result<bool> {
     let (a, b) = (resolved(a)?, resolved(b)?);
     if cfg!(windows) {
         Ok(a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase())
@@ -81,7 +82,7 @@ pub fn export_unedited(
     if let Some(parent) = request.output.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    if same_file(request.input, request.output)? {
+    if is_same_file(request.input, request.output)? {
         return Err(ExportError::WouldOverwriteSource);
     }
     let plan = plan_transcode(request.info, request.flags, u32::MAX).ok_or(MediaError::NoVideo)?;

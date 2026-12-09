@@ -1,10 +1,16 @@
 //! ParecerEdit desktop shell: Tauri commands, events, media protocol and window.
 
+mod commands;
+mod diagnostics;
+mod dto;
+mod import;
+mod paths;
 mod probe;
+mod recent;
+mod state;
 mod stream;
 
-use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::Serialize;
 use specta::Type;
@@ -12,6 +18,8 @@ use specta_typescript::Typescript;
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_specta::{collect_commands, Builder};
 
+use crate::paths::AppPaths;
+use crate::state::AppState;
 use crate::stream::MediaRegistry;
 
 /// Product name and version shown in the interface.
@@ -37,6 +45,18 @@ fn app_info(app: tauri::AppHandle) -> AppInfo {
 fn specta_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new().commands(collect_commands![
         app_info,
+        commands::subscribe,
+        commands::recent_projects,
+        commands::default_project_dir,
+        commands::create_project,
+        commands::open_project,
+        commands::current_project,
+        commands::close_project,
+        commands::import_paths,
+        commands::tasks_snapshot,
+        commands::cancel_task,
+        commands::export_asset,
+        commands::export_diagnostics,
         probe::probe_request,
         probe::preview_probe_report,
         probe::layout_probe_report
@@ -50,28 +70,16 @@ pub fn export_bindings(path: &Path) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
-/// Folder for cache, proxies, models, logs and browser data, given the value
-/// of `%LOCALAPPDATA%` (docs/ESPECIFICACAO.md section 3.2). `None` when the
-/// variable is missing.
-fn local_data_dir(local_app_data: Option<OsString>) -> Option<PathBuf> {
-    local_app_data
-        .filter(|value| !value.is_empty())
-        .map(|base| PathBuf::from(base).join("ParecerEdit"))
-}
-
 /// Creates the main window. It is built here and not in `tauri.conf.json` so
 /// the WebView2 data goes under the product folder instead of a folder named
 /// after the app identifier.
 fn open_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
-    let data = match local_data_dir(std::env::var_os("LOCALAPPDATA")) {
-        Some(dir) => dir,
-        None => app.path().app_local_data_dir()?,
-    };
+    let webview_data = app.state::<AppState>().paths.webview.clone();
     WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
         .title("ParecerEdit")
         .inner_size(1440.0, 900.0)
         .min_inner_size(1100.0, 700.0)
-        .data_directory(data.join("webview"))
+        .data_directory(webview_data)
         // Playback is started by shortcuts and by commands from Rust, which
         // the browser does not count as user gestures. The first group of
         // flags is Tauri's own default, which setting this option replaces.
@@ -84,10 +92,17 @@ fn open_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
 }
 
 /// Starts the application and blocks until the last window closes.
-pub fn run() -> tauri::Result<()> {
+pub fn run() -> Result<(), Box<dyn std::error::Error>> {
+    let paths = AppPaths::from_environment()?;
+    // Dropped when `run` returns, which flushes the log file.
+    let _log_guard = diagnostics::init_logging(&paths.logs)?;
+    tracing::info!(version = env!("CARGO_PKG_VERSION"), "starting");
+
     let builder = specta_builder();
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(MediaRegistry::default())
+        .manage(AppState::new(paths))
         .register_asynchronous_uri_scheme_protocol(stream::SCHEME, |context, request, responder| {
             let app = context.app_handle().clone();
             // File reads happen on the blocking pool, never on the UI thread.
@@ -99,9 +114,17 @@ pub fn run() -> tauri::Result<()> {
         .setup(|app| {
             probe::setup(app.handle());
             open_main_window(app.handle())?;
+            // Finding the working encoders takes a few seconds: do it now, in
+            // the background, so the first proxy does not wait for it.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                handle.state::<AppState>().encoders();
+            });
             Ok(())
         })
-        .run(tauri::generate_context!())
+        .run(tauri::generate_context!())?;
+    tracing::info!("closed");
+    Ok(())
 }
 
 #[cfg(test)]
@@ -109,18 +132,7 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
 
-    use super::{export_bindings, local_data_dir};
-
-    #[test]
-    fn data_goes_under_the_product_folder() {
-        let base = PathBuf::from("C:/Users/José Ação/AppData/Local");
-        assert_eq!(
-            local_data_dir(Some(base.clone().into_os_string())),
-            Some(base.join("ParecerEdit"))
-        );
-        assert_eq!(local_data_dir(None), None);
-        assert_eq!(local_data_dir(Some("".into())), None);
-    }
+    use super::export_bindings;
 
     fn committed_bindings() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../src/bindings.ts")

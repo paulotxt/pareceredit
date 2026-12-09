@@ -1,0 +1,396 @@
+//! Commands the webview can call. Anything that touches the disk or starts
+//! a process runs on the blocking pool, never on the interface thread.
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use ae_export::{export_unedited, is_same_file, ExportError, ExportRequest};
+use ae_media::{classify, is_cloud_only, probe, tool_version, MediaError};
+use ae_store::{fast_hash, NewAsset, ProjectStore};
+use ae_tasks::{Priority, ResourceClass, TaskError, TaskId, TaskSpec};
+use tauri::ipc::Channel;
+use tauri::{AppHandle, Manager, State};
+
+use crate::diagnostics::{build_report, ReportHeader};
+use crate::dto::{
+    AppEvent, CommandError, ErrorCode, ImportIssue, ImportIssueKind, ImportOutcome, ProjectView,
+    RecentProject, TaskKind, TaskView,
+};
+use crate::state::{asset_view, ensure_derived, AppState, OpenProject};
+use crate::{import, recent};
+
+const PROJECT_EXTENSION: &str = "autoedit";
+
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis() as i64)
+}
+
+/// Runs `work` on the blocking pool.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, CommandError> + Send + 'static,
+) -> Result<T, CommandError> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|error| CommandError::new(ErrorCode::Internal, error.to_string()))?
+}
+
+fn recent_file(state: &AppState) -> PathBuf {
+    state.paths.config.join("recent.json")
+}
+
+/// Makes `store` the open project and returns it with its assets.
+fn activate(
+    app: &AppHandle,
+    path: PathBuf,
+    store: ProjectStore,
+) -> Result<ProjectView, CommandError> {
+    let state = app.state::<AppState>();
+    // Work for the previous project must not land in this one.
+    state.tasks.cancel_all();
+    let project = store.project()?;
+    let assets = store.assets()?;
+    *state.project() = Some(OpenProject {
+        path: path.clone(),
+        store,
+    });
+
+    let path_text = path.to_string_lossy().into_owned();
+    let entry = RecentProject {
+        path: path_text.clone(),
+        name: project.name.clone(),
+        opened_at: u32::try_from(now_ms() / 1000).unwrap_or(0),
+    };
+    if let Err(error) = recent::remember(&recent_file(&state), entry) {
+        tracing::warn!(%error, "could not update the recent projects list");
+    }
+    tracing::info!(project = %path_text, assets = assets.len(), "project opened");
+
+    let views = assets.iter().map(|asset| asset_view(app, asset)).collect();
+    for asset in &assets {
+        ensure_derived(app, &path, asset);
+    }
+    Ok(ProjectView::new(project, path_text, views))
+}
+
+/// Opens the channel through which task and asset changes are pushed.
+#[tauri::command]
+pub fn subscribe(state: State<'_, AppState>, channel: Channel<AppEvent>) {
+    state.sink.set(channel);
+}
+
+#[tauri::command]
+pub async fn recent_projects(app: AppHandle) -> Result<Vec<RecentProject>, CommandError> {
+    blocking(move || Ok(recent::load(&recent_file(&app.state::<AppState>())))).await
+}
+
+/// Folder suggested for new projects: `Documents\ParecerEdit`.
+#[tauri::command]
+pub fn default_project_dir(app: AppHandle) -> Option<String> {
+    let documents = app.path().document_dir().ok()?;
+    Some(documents.join("ParecerEdit").to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+pub async fn create_project(
+    app: AppHandle,
+    path: String,
+    name: String,
+) -> Result<ProjectView, CommandError> {
+    blocking(move || {
+        let mut path = PathBuf::from(path);
+        if path
+            .extension()
+            .is_none_or(|extension| extension != PROJECT_EXTENSION)
+        {
+            path.as_mut_os_string()
+                .push(format!(".{PROJECT_EXTENSION}"));
+        }
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let name = if name.trim().is_empty() {
+            path.file_stem()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned()
+        } else {
+            name.trim().to_owned()
+        };
+        let store = ProjectStore::create(&path, &name, env!("CARGO_PKG_VERSION"))?;
+        activate(&app, path, store)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn open_project(app: AppHandle, path: String) -> Result<ProjectView, CommandError> {
+    blocking(move || {
+        let path = PathBuf::from(path);
+        let store = ProjectStore::open(&path)?;
+        activate(&app, path, store)
+    })
+    .await
+}
+
+/// The open project, if any: what the webview shows after a reload.
+#[tauri::command]
+pub async fn current_project(app: AppHandle) -> Result<Option<ProjectView>, CommandError> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let guard = state.project();
+        let Some(open) = guard.as_ref() else {
+            return Ok(None);
+        };
+        let views = open
+            .store
+            .assets()?
+            .iter()
+            .map(|asset| asset_view(&app, asset))
+            .collect();
+        let path = open.path.to_string_lossy().into_owned();
+        Ok(Some(ProjectView::new(open.store.project()?, path, views)))
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn close_project(state: State<'_, AppState>) {
+    state.tasks.cancel_all();
+    *state.project() = None;
+}
+
+fn issue(path: &Path, kind: ImportIssueKind, detail: impl Into<String>) -> ImportIssue {
+    let detail = detail.into();
+    tracing::warn!(path = %path.display(), ?kind, %detail, "file not imported");
+    ImportIssue {
+        path: path.to_string_lossy().into_owned(),
+        kind,
+        detail,
+    }
+}
+
+/// Imports one file into the open project, or says why not.
+fn import_file(
+    app: &AppHandle,
+    project_path: &Path,
+    file: &Path,
+    known: &mut HashSet<String>,
+) -> Result<(), ImportIssue> {
+    let state = app.state::<AppState>();
+    let Some(text) = file.to_str() else {
+        return Err(issue(
+            file,
+            ImportIssueKind::Unreadable,
+            "the path is not valid Unicode",
+        ));
+    };
+    // Windows paths ignore case.
+    if !known.insert(text.to_lowercase()) {
+        return Err(issue(file, ImportIssueKind::AlreadyImported, ""));
+    }
+    // Checked first: probing a cloud-only file would download all of it.
+    if is_cloud_only(file) {
+        return Err(issue(file, ImportIssueKind::CloudOnly, ""));
+    }
+    let info = probe(&state.tools.ffprobe, file)
+        .map_err(|error| issue(file, ImportIssueKind::Unreadable, error.to_string()))?;
+    if info.video.is_none() {
+        return Err(issue(file, ImportIssueKind::NoVideo, ""));
+    }
+    let flags = classify(&info, file);
+    let hash = fast_hash(file)
+        .map_err(|error| issue(file, ImportIssueKind::Unreadable, error.to_string()))?;
+
+    let new = NewAsset {
+        original_path: text,
+        fast_hash: &hash,
+        probe: &info,
+        flags,
+    };
+    let added = match state
+        .project()
+        .as_ref()
+        .filter(|open| open.path == project_path)
+    {
+        Some(open) => open.store.add_asset(new),
+        // The project was closed or replaced while importing.
+        None => {
+            return Err(issue(
+                file,
+                ImportIssueKind::Unreadable,
+                "the project is no longer open",
+            ))
+        }
+    };
+    let asset =
+        added.map_err(|error| issue(file, ImportIssueKind::Unreadable, error.to_string()))?;
+    tracing::info!(path = %text, id = asset.id.0, ?flags, "media imported");
+    state.sink.send(AppEvent::Asset(asset_view(app, &asset)));
+    ensure_derived(app, project_path, &asset);
+    Ok(())
+}
+
+/// Imports files and folders (searched recursively) into the open project.
+/// Each imported asset is announced through the event channel as it is added.
+#[tauri::command]
+pub async fn import_paths(
+    app: AppHandle,
+    paths: Vec<String>,
+) -> Result<ImportOutcome, CommandError> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let (project_path, mut known) = state.with_project(|open| {
+            let known = open
+                .store
+                .assets()?
+                .into_iter()
+                .map(|asset| asset.original_path.to_lowercase())
+                .collect::<HashSet<String>>();
+            Ok((open.path.clone(), known))
+        })?;
+        let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+        let files = import::expand(&paths);
+        let mut outcome = ImportOutcome {
+            found: files.len() as u32,
+            imported: 0,
+            issues: Vec::new(),
+        };
+        for file in &files {
+            match import_file(&app, &project_path, file, &mut known) {
+                Ok(()) => outcome.imported += 1,
+                Err(issue) => outcome.issues.push(issue),
+            }
+        }
+        Ok(outcome)
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn tasks_snapshot(state: State<'_, AppState>) -> Vec<TaskView> {
+    state
+        .tasks
+        .snapshot()
+        .iter()
+        .filter_map(TaskView::new)
+        .collect()
+}
+
+#[tauri::command]
+pub fn cancel_task(state: State<'_, AppState>, id: u32) -> bool {
+    state.tasks.cancel(TaskId(u64::from(id)))
+}
+
+/// Starts the export of one asset to `output_path` and returns the task id.
+#[tauri::command]
+pub async fn export_asset(
+    app: AppHandle,
+    asset_id: u32,
+    output_path: String,
+) -> Result<u32, CommandError> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let asset = state.with_project(|open| {
+            open.store
+                .assets()?
+                .into_iter()
+                .find(|asset| asset.id.0 == i64::from(asset_id))
+                .ok_or_else(|| CommandError::new(ErrorCode::UnknownAsset, asset_id.to_string()))
+        })?;
+        let mut output = PathBuf::from(output_path);
+        if output
+            .extension()
+            .is_none_or(|extension| !extension.eq_ignore_ascii_case("mp4"))
+        {
+            output.as_mut_os_string().push(".mp4");
+        }
+        let input = PathBuf::from(&asset.original_path);
+        if is_same_file(&input, &output)? {
+            return Err(CommandError::new(
+                ErrorCode::WouldOverwriteSource,
+                asset.original_path,
+            ));
+        }
+
+        let subject = output
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        let spec = TaskSpec {
+            label: TaskKind::Export.label(&subject),
+            priority: Priority::Render,
+            class: ResourceClass::Encode,
+            user_initiated: true,
+        };
+        let task_app = app.clone();
+        let id = state.tasks.submit(spec, move |context| {
+            let state = task_app.state::<AppState>();
+            context.progress(0.0, "encoding");
+            let request = ExportRequest {
+                ffmpeg: &state.tools.ffmpeg,
+                ffprobe: &state.tools.ffprobe,
+                input: &input,
+                output: &output,
+                info: &asset.probe,
+                flags: &asset.flags,
+                voice_track: asset.voice_track,
+                encoders: state.encoders(),
+            };
+            let report = export_unedited(&request, context.cancel_token(), |fraction| {
+                // The last part of the bar is the validation of the file.
+                context.progress(fraction * 0.95, "encoding");
+            });
+            match report {
+                Ok(report) => {
+                    tracing::info!(output = %output.display(), ?report, "export finished");
+                    Ok(())
+                }
+                Err(ExportError::Media(MediaError::Cancelled)) => Err(TaskError::Cancelled),
+                Err(error) => Err(TaskError::Failed(error.to_string())),
+            }
+        });
+        Ok(u32::try_from(id.0).unwrap_or(u32::MAX))
+    })
+    .await
+}
+
+fn os_description() -> String {
+    let fallback = || std::env::consts::OS.to_owned();
+    if !cfg!(windows) {
+        return fallback();
+    }
+    // `ver` prints the product name and build number.
+    tool_version(Path::new("cmd"), &["/C", "ver"]).unwrap_or_else(fallback)
+}
+
+/// Writes the diagnostics report to `output_path`.
+#[tauri::command]
+pub async fn export_diagnostics(app: AppHandle, output_path: String) -> Result<(), CommandError> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let ffmpeg = tool_version(&state.tools.ffmpeg, &["-version"]);
+        let encoders: Vec<&str> = state
+            .encoders()
+            .iter()
+            .map(|encoder| encoder.ffmpeg_name())
+            .collect();
+        let header = ReportHeader {
+            app_version: env!("CARGO_PKG_VERSION"),
+            os: &os_description(),
+            cores: std::thread::available_parallelism().map_or(1, usize::from),
+            ffmpeg: ffmpeg.as_deref(),
+            encoders: &encoders,
+            now_ms: now_ms(),
+        };
+        let home = std::env::var("USERPROFILE").ok();
+        let report = build_report(&header, &state.paths.logs, home.as_deref());
+        std::fs::write(&output_path, report)?;
+        tracing::info!(output = %output_path, "diagnostics exported");
+        Ok(())
+    })
+    .await
+}

@@ -1,0 +1,381 @@
+//! Types that cross to the webview. JSON numbers cannot carry 64-bit
+//! integers, so times are in milliseconds and sizes in KiB, as `u32`.
+
+use ae_core::media::Hdr;
+use ae_core::project::{MediaAsset, Project};
+use ae_tasks::{TaskEvent, TaskState};
+use serde::Serialize;
+use specta::Type;
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectView {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+    pub assets: Vec<AssetView>,
+}
+
+impl ProjectView {
+    pub fn new(project: Project, path: String, assets: Vec<AssetView>) -> Self {
+        Self {
+            id: project.id,
+            name: project.name,
+            path,
+            assets,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioTrackView {
+    pub codec: String,
+    pub sample_rate: u32,
+    pub channels: u16,
+    pub language: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum HdrView {
+    Hlg,
+    Pq,
+    DolbyVision,
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SpriteView {
+    pub url: String,
+    pub columns: u32,
+    pub rows: u32,
+    pub tile_width: u32,
+    pub tile_height: u32,
+    pub interval_ms: u32,
+    pub count: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AssetView {
+    pub id: u32,
+    pub file_name: String,
+    pub original_path: String,
+    /// The original file is not where it was imported from.
+    pub missing: bool,
+    pub size_kib: u32,
+    pub duration_ms: u32,
+    pub container: String,
+    pub video_codec: Option<String>,
+    /// Size as displayed, with the rotation applied.
+    pub width: u32,
+    pub height: u32,
+    /// Frames per second as `[numerator, denominator]`.
+    pub frame_rate: Option<(u32, u32)>,
+    pub audio: Vec<AudioTrackView>,
+    pub voice_track: u32,
+    pub vfr: bool,
+    pub hdr: Option<HdrView>,
+    pub rotation: u16,
+    pub mixed_sample_rates: bool,
+    pub in_onedrive: bool,
+    /// `stream://` address of the proxy, once it exists.
+    pub proxy_url: Option<String>,
+    pub proxy_frame_rate: Option<(u32, u32)>,
+    pub sprite: Option<SpriteView>,
+}
+
+/// Parts of an [`AssetView`] that come from the cache and not from the project.
+#[derive(Debug, Clone, Default)]
+pub struct Derived {
+    pub proxy_url: Option<String>,
+    pub proxy_frame_rate: Option<(u32, u32)>,
+    pub sprite: Option<SpriteView>,
+}
+
+fn pair(rate: ae_core::time::Rational) -> Option<(u32, u32)> {
+    Some((
+        u32::try_from(rate.num()).ok()?,
+        u32::try_from(rate.den()).ok()?,
+    ))
+}
+
+pub fn rate_pair(rate: Option<ae_core::time::Rational>) -> Option<(u32, u32)> {
+    rate.and_then(pair)
+}
+
+impl AssetView {
+    pub fn new(asset: &MediaAsset, derived: Derived) -> Self {
+        let path = std::path::Path::new(&asset.original_path);
+        let video = asset.probe.video.as_ref();
+        let (width, height) = video.map_or((0, 0), |video| video.display_size());
+        Self {
+            id: u32::try_from(asset.id.0).unwrap_or(u32::MAX),
+            file_name: path.file_name().map_or_else(
+                || asset.original_path.clone(),
+                |name| name.to_string_lossy().into_owned(),
+            ),
+            original_path: asset.original_path.clone(),
+            missing: !path.is_file(),
+            size_kib: u32::try_from(asset.probe.size_bytes / 1024).unwrap_or(u32::MAX),
+            duration_ms: u32::try_from(asset.probe.duration.0 / 1000).unwrap_or(0),
+            container: asset.probe.container.clone(),
+            video_codec: video.map(|video| video.codec.clone()),
+            width,
+            height,
+            frame_rate: video.and_then(|video| rate_pair(video.frame_rate)),
+            audio: asset
+                .probe
+                .audio
+                .iter()
+                .map(|audio| AudioTrackView {
+                    codec: audio.codec.clone(),
+                    sample_rate: audio.sample_rate,
+                    channels: audio.channels,
+                    language: audio.language.clone(),
+                })
+                .collect(),
+            voice_track: asset.voice_track,
+            vfr: asset.flags.vfr,
+            hdr: asset.flags.hdr.map(|hdr| match hdr {
+                Hdr::Hlg => HdrView::Hlg,
+                Hdr::Pq => HdrView::Pq,
+                Hdr::DolbyVision => HdrView::DolbyVision,
+            }),
+            rotation: asset.flags.rotation,
+            mixed_sample_rates: asset.flags.mixed_sample_rates,
+            in_onedrive: asset.flags.in_onedrive,
+            proxy_url: derived.proxy_url,
+            proxy_frame_rate: derived.proxy_frame_rate,
+            sprite: derived.sprite,
+        }
+    }
+}
+
+/// What a background task is doing; the webview turns it into a sentence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum TaskKind {
+    Proxy,
+    Export,
+}
+
+impl TaskKind {
+    const fn tag(self) -> &'static str {
+        match self {
+            Self::Proxy => "proxy",
+            Self::Export => "export",
+        }
+    }
+
+    /// Label stored in the task manager: the kind and the file it is about.
+    pub fn label(self, subject: &str) -> String {
+        format!("{}:{subject}", self.tag())
+    }
+
+    fn parse(label: &str) -> Option<(Self, &str)> {
+        let (tag, subject) = label.split_once(':')?;
+        [Self::Proxy, Self::Export]
+            .into_iter()
+            .find(|kind| kind.tag() == tag)
+            .map(|kind| (kind, subject))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum TaskStatus {
+    Queued,
+    Running,
+    Succeeded,
+    Failed,
+    Cancelled,
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskView {
+    pub id: u32,
+    pub kind: TaskKind,
+    /// File the task is about.
+    pub subject: String,
+    pub status: TaskStatus,
+    /// Technical detail of a failure, for the log and for support.
+    pub error: Option<String>,
+    pub progress: Option<f32>,
+    /// Key of the current stage, for example `encoding`.
+    pub stage: String,
+    pub elapsed_ms: u32,
+    pub eta_ms: Option<u32>,
+}
+
+impl TaskView {
+    /// `None` for a task whose label this app did not create.
+    pub fn new(event: &TaskEvent) -> Option<Self> {
+        let (kind, subject) = TaskKind::parse(&event.label)?;
+        let (status, error) = match &event.state {
+            TaskState::Queued => (TaskStatus::Queued, None),
+            TaskState::Running => (TaskStatus::Running, None),
+            TaskState::Succeeded => (TaskStatus::Succeeded, None),
+            TaskState::Failed(message) => (TaskStatus::Failed, Some(message.clone())),
+            TaskState::Cancelled => (TaskStatus::Cancelled, None),
+        };
+        Some(Self {
+            id: u32::try_from(event.id.0).unwrap_or(u32::MAX),
+            kind,
+            subject: subject.to_owned(),
+            status,
+            error,
+            progress: event.progress,
+            stage: event.stage.clone(),
+            elapsed_ms: u32::try_from(event.elapsed_ms).unwrap_or(u32::MAX),
+            eta_ms: event
+                .eta_ms
+                .map(|eta| u32::try_from(eta).unwrap_or(u32::MAX)),
+        })
+    }
+}
+
+/// Everything the Rust side pushes to the webview, through one channel.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(tag = "type", content = "payload", rename_all = "camelCase")]
+pub enum AppEvent {
+    Task(TaskView),
+    /// An asset was added to the open project or changed.
+    Asset(AssetView),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ImportIssueKind {
+    AlreadyImported,
+    /// The content is only in the cloud: reading it would download it.
+    CloudOnly,
+    NoVideo,
+    Unreadable,
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportIssue {
+    pub path: String,
+    pub kind: ImportIssueKind,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportOutcome {
+    /// Media files found among what was given.
+    pub found: u32,
+    pub imported: u32,
+    pub issues: Vec<ImportIssue>,
+}
+
+#[derive(Debug, Clone, Serialize, serde::Deserialize, Type, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct RecentProject {
+    pub path: String,
+    pub name: String,
+    /// Seconds since the Unix epoch.
+    pub opened_at: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ErrorCode {
+    NoProject,
+    AlreadyExists,
+    NotAProject,
+    NewerVersion,
+    Corrupt,
+    UnknownAsset,
+    WouldOverwriteSource,
+    Io,
+    Internal,
+}
+
+/// Failure of a command. `code` selects the message shown to the user;
+/// `detail` is technical and goes to the log.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CommandError {
+    pub code: ErrorCode,
+    pub detail: String,
+}
+
+impl CommandError {
+    pub fn new(code: ErrorCode, detail: impl Into<String>) -> Self {
+        Self {
+            code,
+            detail: detail.into(),
+        }
+    }
+}
+
+impl From<ae_store::StoreError> for CommandError {
+    fn from(error: ae_store::StoreError) -> Self {
+        use ae_store::StoreError as E;
+        let code = match &error {
+            E::AlreadyExists(_) => ErrorCode::AlreadyExists,
+            E::NotAProject => ErrorCode::NotAProject,
+            E::NewerSchema { .. } => ErrorCode::NewerVersion,
+            E::Corrupt(_) => ErrorCode::Corrupt,
+            E::Io(_) => ErrorCode::Io,
+            E::Sqlite(_) | E::Json(_) => ErrorCode::Internal,
+        };
+        Self::new(code, error.to_string())
+    }
+}
+
+impl From<std::io::Error> for CommandError {
+    fn from(error: std::io::Error) -> Self {
+        Self::new(ErrorCode::Io, error.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ae_tasks::TaskId;
+
+    use super::*;
+
+    fn event(label: &str, state: TaskState) -> TaskEvent {
+        TaskEvent {
+            id: TaskId(7),
+            label: label.to_owned(),
+            state,
+            progress: Some(0.25),
+            stage: "encoding".into(),
+            elapsed_ms: 1500,
+            eta_ms: Some(4500),
+        }
+    }
+
+    #[test]
+    fn task_labels_round_trip_even_with_colons_in_the_name() {
+        let label = TaskKind::Export.label("aula 1: introdução.mp4");
+        let view = TaskView::new(&event(&label, TaskState::Running)).unwrap();
+        assert_eq!(
+            (view.kind, view.subject.as_str()),
+            (TaskKind::Export, "aula 1: introdução.mp4")
+        );
+        assert_eq!(
+            (view.id, view.status, view.eta_ms),
+            (7, TaskStatus::Running, Some(4500))
+        );
+        assert!(TaskView::new(&event("unknown:x", TaskState::Running)).is_none());
+        assert!(TaskView::new(&event("no separator", TaskState::Running)).is_none());
+    }
+
+    #[test]
+    fn a_failure_carries_its_detail() {
+        let label = TaskKind::Proxy.label("a.mp4");
+        let view = TaskView::new(&event(&label, TaskState::Failed("disk full".into()))).unwrap();
+        assert_eq!(
+            (view.status, view.error.as_deref()),
+            (TaskStatus::Failed, Some("disk full"))
+        );
+    }
+}

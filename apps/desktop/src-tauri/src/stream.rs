@@ -88,6 +88,7 @@ fn content_type(path: &Path) -> &'static str {
         Some("webm") => "video/webm",
         Some("m4a") => "audio/mp4",
         Some("wav") => "audio/wav",
+        Some("jpg" | "jpeg") => "image/jpeg",
         _ => "application/octet-stream",
     }
 }

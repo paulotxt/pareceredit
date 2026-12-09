@@ -1,0 +1,166 @@
+/**
+ * Bridge to the Rust side: every command the interface uses goes through
+ * here, so errors are reported in one place and the store stays in sync.
+ */
+import { Channel } from "@tauri-apps/api/core";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { open, save } from "@tauri-apps/plugin-dialog";
+
+import { commands } from "@/bindings";
+import { fileStem } from "@/lib/format";
+import type { AppEvent, AssetView, CommandError, ErrorCode } from "@/lib/types";
+import { useAppStore } from "@/store/app";
+
+const PROJECT_FILTER = { name: "ParecerEdit", extensions: ["autoedit"] };
+const MEDIA_EXTENSIONS = ["mp4", "mov", "m4v", "mkv", "webm", "avi", "mts", "m2ts", "mxf"];
+
+function isCommandError(error: unknown): error is CommandError {
+  return typeof error === "object" && error !== null && "code" in error && "detail" in error;
+}
+
+/** Shows a failure to the user and keeps the technical detail in the console. */
+export function reportError(error: unknown): void {
+  console.error(error);
+  const { notify } = useAppStore.getState();
+  if (isCommandError(error)) {
+    notify({ kind: "error", code: error.code, detail: error.detail });
+  } else {
+    const code: ErrorCode | "unexpected" = "unexpected";
+    notify({ kind: "error", code, detail: error instanceof Error ? error.message : String(error) });
+  }
+}
+
+/** Runs an action that talks to the Rust side; a failure becomes a notice. */
+async function guarded(action: () => Promise<void>): Promise<void> {
+  try {
+    await action();
+  } catch (error) {
+    reportError(error);
+  }
+}
+
+export function applyEvent(event: AppEvent): void {
+  const store = useAppStore.getState();
+  if (event.type === "task") store.upsertTask(event.payload);
+  else store.upsertAsset(event.payload);
+}
+
+async function refreshRecents(): Promise<void> {
+  useAppStore.getState().setRecents(await commands.recentProjects());
+}
+
+/**
+ * Connects to the Rust side and loads the current state. Outside Tauri (the
+ * web build used by the browser tests without a mocked IPC) every call fails
+ * and the interface starts empty.
+ */
+export async function connect(): Promise<void> {
+  const store = useAppStore.getState();
+  try {
+    const channel = new Channel<AppEvent>();
+    channel.onmessage = applyEvent;
+    await commands.subscribe(channel);
+    store.setProject(await commands.currentProject());
+    store.setTasks(await commands.tasksSnapshot());
+    await refreshRecents();
+    await getCurrentWebview().onDragDropEvent((event) => {
+      if (event.payload.type === "drop") void importPaths(event.payload.paths);
+    });
+  } catch (error) {
+    console.warn("backend not available", error);
+    if (useAppStore.getState().project === undefined) store.setProject(null);
+  }
+}
+
+export function createProject(): Promise<void> {
+  return guarded(async () => {
+    const folder = await commands.defaultProjectDir();
+    const path = await save({
+      filters: [PROJECT_FILTER],
+      defaultPath: folder === null ? undefined : `${folder}\\`,
+    });
+    if (path === null) return;
+    useAppStore.getState().setProject(await commands.createProject(path, fileStem(path)));
+    await refreshRecents();
+  });
+}
+
+export function openProject(path?: string): Promise<void> {
+  return guarded(async () => {
+    const chosen = path ?? (await open({ filters: [PROJECT_FILTER], multiple: false }));
+    if (chosen === null) return;
+    useAppStore.getState().setProject(await commands.openProject(chosen));
+    await refreshRecents();
+  });
+}
+
+export function closeProject(): Promise<void> {
+  return guarded(async () => {
+    await commands.closeProject();
+    useAppStore.getState().setProject(null);
+  });
+}
+
+export function importPaths(paths: string[]): Promise<void> {
+  return guarded(async () => {
+    const store = useAppStore.getState();
+    if (paths.length === 0 || store.project === null || store.project === undefined) return;
+    store.setImporting(true);
+    try {
+      const outcome = await commands.importPaths(paths);
+      // Only worth a notice when something was left out or nothing was found.
+      if (outcome.issues.length > 0 || outcome.found === 0) store.notify({ kind: "import", outcome });
+    } finally {
+      store.setImporting(false);
+    }
+  });
+}
+
+export function pickFilesToImport(): Promise<void> {
+  return guarded(async () => {
+    const paths = await open({
+      multiple: true,
+      filters: [{ name: "Video", extensions: MEDIA_EXTENSIONS }],
+    });
+    if (paths !== null) await importPaths(paths);
+  });
+}
+
+export function pickFolderToImport(): Promise<void> {
+  return guarded(async () => {
+    const folder = await open({ directory: true, multiple: false });
+    if (folder !== null) await importPaths([folder]);
+  });
+}
+
+export function exportAsset(asset: AssetView): Promise<void> {
+  return guarded(async () => {
+    const path = await save({
+      filters: [{ name: "MP4", extensions: ["mp4"] }],
+      defaultPath: `${fileStem(asset.originalPath)} - ParecerEdit.mp4`,
+    });
+    if (path !== null) await commands.exportAsset(asset.id, path);
+  });
+}
+
+export function cancelTask(id: number): Promise<void> {
+  return guarded(async () => {
+    await commands.cancelTask(id);
+  });
+}
+
+/** Asks where to save the diagnostics report. Resolves to the path, or null if cancelled. */
+export async function exportDiagnostics(): Promise<string | null> {
+  try {
+    const path = await save({
+      filters: [{ name: "Text", extensions: ["txt"] }],
+      defaultPath: "pareceredit-diagnostico.txt",
+    });
+    if (path === null) return null;
+    await commands.exportDiagnostics(path);
+    return path;
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
+}

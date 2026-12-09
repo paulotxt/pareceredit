@@ -232,6 +232,29 @@ pub fn classify(info: &MediaInfo, path: &Path) -> MediaFlags {
     }
 }
 
+/// True when the content of `path` is only in the cloud, so that reading it
+/// (even probing it) would download the whole file.
+pub fn is_cloud_only(path: &Path) -> bool {
+    platform::storage_state(path).cloud_only
+}
+
+/// First line a program prints when run with `args`: how a tool reports its
+/// version. `None` when the program cannot be run.
+pub fn tool_version(program: &Path, args: &[&str]) -> Option<String> {
+    let mut command = Command::new(program);
+    command
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    crate::ffmpeg::hide_console_window(&mut command);
+    let output = command.output().ok()?;
+    let text = String::from_utf8_lossy(&output.stdout);
+    text.lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .map(str::to_owned)
+}
 #[cfg(test)]
 mod tests {
     use super::*;
