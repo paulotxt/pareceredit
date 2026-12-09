@@ -1,0 +1,11 @@
+[package]
+name = "ae-analysis"
+description = "Waveform, VAD, scene detection, loudness and breath detection."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

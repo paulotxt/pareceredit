@@ -1,0 +1,19 @@
+[package]
+name = "ae-media"
+description = "ffprobe/ffmpeg sidecar processes, proxy generation and the Windows Job Object."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ae-core = { path = "../ae-core" }
+ae-tasks = { path = "../ae-tasks" }
+thiserror = "2"
+
+[lints]
+workspace = true
+
+[target."cfg(windows)".dependencies]
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_Security", "Win32_System_Threading"] }

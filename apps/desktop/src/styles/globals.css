@@ -1,0 +1,61 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+
+/*
+ * Design tokens. Dark surfaces come from docs/ESPECIFICACAO.md section 11;
+ * accent, semantic colours and radii come from the SnowUI identity kit
+ * (docs/adr/0009-identidade-visual.md).
+ */
+@theme {
+  --color-background: #0e0f11;
+  --color-surface: #16181c;
+  --color-surface-raised: #1d2025;
+  --color-border: #2a2e35;
+  --color-foreground: #e7e9ee;
+  --color-muted: #8b919c;
+  --color-accent: #adadfb;
+  --color-accent-foreground: #0e0f11;
+  --color-info: #33d1ff;
+  --color-success: #71dd8c;
+  --color-warning: #ffb55b;
+  --color-danger: #ff4747;
+
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      transition-duration: 0ms !important;
+      animation-duration: 0ms !important;
+    }
+  }
+}

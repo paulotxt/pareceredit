@@ -19,7 +19,7 @@ src-tauri/gen/schemas/
 # Mídia, modelos e binários baixados
 /vendor/
 /models/
-/fixtures/generated/
+/tests/fixtures/
 *.mp4
 *.mov
 *.mkv
@@ -51,3 +51,6 @@ coverage/
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# The model manifest is source, not a downloaded model
+!crates/ae-transcribe/models.json

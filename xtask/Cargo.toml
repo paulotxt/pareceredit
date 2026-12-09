@@ -1,0 +1,27 @@
+[package]
+name = "xtask"
+description = "Project automation: doctor, verify, accept and fixtures."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Measures transcription on the GPU. Needs the Vulkan SDK at build time.
+vulkan = ["ae-transcribe/vulkan"]
+
+[dependencies]
+ae-core = { path = "../crates/ae-core" }
+ae-export = { path = "../crates/ae-export" }
+ae-subtitles = { path = "../crates/ae-subtitles" }
+ae-media = { path = "../crates/ae-media" }
+ae-tasks = { path = "../crates/ae-tasks" }
+ae-transcribe = { path = "../crates/ae-transcribe" }
+anyhow = "1"
+blake3 = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[lints]
+workspace = true

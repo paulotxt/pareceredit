@@ -1,0 +1,11 @@
+[package]
+name = "ae-cuts"
+description = "Smart cuts engine, filler words and repeated takes."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

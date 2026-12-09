@@ -1,0 +1,127 @@
+{
+  "sprint": 0,
+  "fixtures_unchanged": true,
+  "metrics": [
+    {
+      "id": "S0-A7a",
+      "description": "worst cancel latency over 5 runs",
+      "value": 0.0039715,
+      "unit": "s",
+      "target": "<= 1",
+      "pass": true
+    },
+    {
+      "id": "S0-A7b",
+      "description": "ffmpeg died with its killed parent",
+      "value": 20.0,
+      "unit": "of 20",
+      "target": "= 20",
+      "pass": true
+    },
+    {
+      "id": "S0-A8a",
+      "description": "video length error with 300 cuts (900 frames, expected 900)",
+      "value": 0.0,
+      "unit": "frames",
+      "target": "<= 1",
+      "pass": true
+    },
+    {
+      "id": "S0-A8b",
+      "description": "audio length error (1440000 samples, expected 1440000)",
+      "value": 0.0,
+      "unit": "frames",
+      "target": "<= 1",
+      "pass": true
+    },
+    {
+      "id": "S0-A8c",
+      "description": "worst sample step at the 299 joins",
+      "value": 0.002593994140625,
+      "unit": "of full scale",
+      "target": "<= 0.01",
+      "pass": true,
+      "note": "same cuts without fades: 0.3379"
+    },
+    {
+      "id": "S0-A6a",
+      "description": "WER on the TTS fixture (ggml-small-q5_1.bin, cpu)",
+      "value": 0.0,
+      "unit": "ratio",
+      "target": "<= 0.1",
+      "pass": true,
+      "note": "6 segments, 114 tokens with DTW time"
+    },
+    {
+      "id": "S0-A6b",
+      "description": "errors with the accented path (decode and transcribe)",
+      "value": 0.0,
+      "unit": "errors",
+      "target": "= 0",
+      "pass": true,
+      "note": "C:/dev/pareceredit/tests/fixtures/ação e vídeos/fala base.mp4"
+    },
+    {
+      "id": "S0-P3-speed",
+      "description": "transcription speed (44.3 s of audio in 23.6 s, 4 threads)",
+      "value": 1.875361757628008,
+      "unit": "x real time",
+      "target": "informative",
+      "pass": true
+    },
+    {
+      "id": "S0-A5a",
+      "description": "drawn pixels that differ between native and wasm at 1920x1080",
+      "value": 0.0,
+      "unit": "ratio",
+      "target": "<= 0.005",
+      "pass": true,
+      "note": "0 of 49524 drawn pixels differ (2073600 pixels in the frame)"
+    },
+    {
+      "id": "S0-A5b",
+      "description": "wasm time per 1920x1080 frame, mean of 200",
+      "value": 1.0376159999999988,
+      "unit": "ms",
+      "target": "<= 8",
+      "pass": true,
+      "note": "p95 1.36 ms; native 1.02 ms"
+    },
+    {
+      "id": "S0-P2-overlay",
+      "description": "text pixels visible after a raw RGBA pipe overlay at 1280x720",
+      "value": 0.9598411871908357,
+      "unit": "ratio",
+      "target": ">= 0.95",
+      "pass": true,
+      "note": "150 frames written (expected 150); 171 fps including encode"
+    },
+    {
+      "id": "S0-A2",
+      "description": "base layout regions found in the window of the built app",
+      "value": 5.0,
+      "unit": "of 5",
+      "target": "= 5",
+      "pass": true,
+      "note": "7 sidebar items, texts match pt-BR.json"
+    },
+    {
+      "id": "S0-INV-dados",
+      "description": "files the app wrote to %LOCALAPPDATA% outside ParecerEdit",
+      "value": 0.0,
+      "unit": "files",
+      "target": "= 0",
+      "pass": true,
+      "note": "67 files written under ParecerEdit during the two runs"
+    },
+    {
+      "id": "S0-A4",
+      "description": "jumps resumed within 1 frame, of 50 (WebView2, stream://)",
+      "value": 1.0,
+      "unit": "ratio",
+      "target": ">= 0.95",
+      "pass": true,
+      "note": "delay from -0.01 to 0.00 frames; 0 jumps resumed on the wrong frame; cuts of 3, 7, 11 and 15 frames"
+    }
+  ]
+}

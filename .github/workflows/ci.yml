@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "sprint/**"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      # rust-toolchain.toml selects the toolchain, components and targets.
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      # The ae-media tests run the real ffmpeg.
+      - run: choco install ffmpeg --no-progress -y
+      - run: pnpm install --frozen-lockfile
+      - run: cargo xtask verify

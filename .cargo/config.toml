@@ -1,0 +1,6 @@
+[alias]
+xtask = "run --quiet --package xtask --"
+
+[env]
+# bindgen (whisper-rs-sys) needs libclang; LLVM is installed outside PATH on Windows.
+LIBCLANG_PATH = { value = "C:\\Program Files\\LLVM\\bin", force = false }
