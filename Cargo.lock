@@ -19,6 +19,15 @@ version = "0.1.0"
 [[package]]
 name = "ae-cli"
 version = "0.1.0"
+dependencies = [
+ "ae-core",
+ "ae-export",
+ "ae-media",
+ "ae-store",
+ "ae-tasks",
+ "anyhow",
+ "serde_json",
+]
 
 [[package]]
 name = "ae-core"

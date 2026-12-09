@@ -5,7 +5,7 @@
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
 - **Sprint atual:** 1
-- **Tarefa atual:** S1-T09
+- **Tarefa atual:** S1-T10
 - **Última verificação completa:** 2026-12-09, `verify` e `accept --sprint 0` com exit code 0 (commit e8f57c5)
 
 ## Sprints
@@ -41,7 +41,7 @@ Sprint 1 (as tarefas da Sprint 0 estão em `docs/sprints/sprint-00.md`):
 - [x] S1-T06 (41cfaf0) — `ae-export`: exportação sem edição com validação (streams, duração, 5 pontos)
 - [x] S1-T07 (55b2b0f) — logs em arquivo e "Exportar diagnóstico"
 - [x] S1-T08 (55b2b0f) — shell Tauri: comandos e eventos de projeto, importação, tarefas, proxy, exportação
-- [ ] S1-T09 — interface: layout completo, tela inicial, projetos, importação (arrastar, arquivo, pasta), player, painel de informações, tarefas, exportar
+- [x] S1-T09 (25d4529) — interface: layout completo, tela inicial, projetos, importação (arrastar, arquivo, pasta), player, painel de informações, tarefas, exportar
 - [ ] S1-T10 — `ae-cli` e `accept --sprint 1` (S1-A1 a S1-A6), testes de travamento
 - [ ] S1-T11 — pendências da auditoria da Sprint 0 (vigiar todo o `%LOCALAPPDATA%`; erro claro sem `LOCALAPPDATA`; barra superior na sonda de layout)
 - [ ] S1-T12 — relatório, auditoria, merge e tag
@@ -49,6 +49,7 @@ Sprint 1 (as tarefas da Sprint 0 estão em `docs/sprints/sprint-00.md`):
 
 (Entradas curtas, a mais recente primeiro: data, sprint, o que foi feito, próximo passo.)
 
+- 2026-12-09 — Sprint 1: T01 a T09 feitas (interface com 28 testes Vitest; `verify --quick` exit 0 no commit 25d4529). Próximo passo: S1-T10 (`ae-cli` e `accept --sprint 1`).
 - 2026-12-09 — Sprint 0 CONCLUÍDA: segunda auditoria APROVADA; merge em `main` e tag `sprint-00`. Melhorias não bloqueantes do auditor a tratar na Sprint 1: vigiar todo o `%LOCALAPPDATA%` na métrica de dados; erro claro sem `LOCALAPPDATA`; conferir a barra superior na sonda de layout. Próximo passo: Sprint 1.
 - 2026-12-09 — Sprint 0: primeira auditoria REPROVADA (dados do WebView2 fora de `ParecerEdit`; S0-A2 sem teste da janela real). Nove pontos corrigidos; segunda auditoria pedida.
 - 2026-12-09 — Sprint 0: T01 a T11 feitas; T12 em andamento; `verify` e `accept --sprint 0` com exit code 0; relatório escrito. Próximo passo: auditoria, merge em `main` e tag `sprint-00`.
