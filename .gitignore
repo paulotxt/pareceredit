@@ -19,7 +19,7 @@ src-tauri/gen/schemas/
 # Mídia, modelos e binários baixados
 /vendor/
 /models/
-/fixtures/generated/
+/tests/fixtures/
 *.mp4
 *.mov
 *.mkv

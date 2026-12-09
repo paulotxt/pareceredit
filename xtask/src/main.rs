@@ -2,6 +2,7 @@
 
 mod accept;
 mod doctor;
+mod fixtures;
 mod util;
 mod verify;
 
@@ -13,7 +14,8 @@ usage: cargo xtask <command>
 commands:
   doctor                 print the environment and hardware profile and write docs/ambiente.md
   verify [--quick]       fmt, clippy, tests, frontend checks and cargo deny
-  accept --sprint NN     measure the sprint acceptance criteria and write the metrics file";
+  accept --sprint NN     measure the sprint acceptance criteria and write the metrics file
+  fixtures [--force]     generate the synthetic test media and its ground truth";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -21,6 +23,7 @@ fn main() -> ExitCode {
         Some("doctor") => doctor::run(),
         Some("verify") => verify::run(args.iter().any(|a| a == "--quick")),
         Some("accept") => accept::run(&args[1..]),
+        Some("fixtures") => fixtures::run(args.iter().any(|a| a == "--force")),
         _ => {
             eprintln!("{USAGE}");
             return ExitCode::from(2);

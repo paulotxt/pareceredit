@@ -34,9 +34,9 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 - [x] T01 (8c73b23) — Workspace Cargo com os 12 crates `ae-*` vazios, `rustfmt.toml`, `clippy.toml`, `deny.toml`
 - [x] T02 (1625e47) — `xtask`: `doctor` (grava `docs/ambiente.md`), `verify [--quick]`, esqueleto de `accept` e `fixtures`
 - [x] T03 (05571b7) — App Tauri 2 + React/Vite/TS/Tailwind/shadcn/Zustand/i18n, layout base, `tauri-specta` e teste de bindings
-- [ ] T04 — ESLint, Prettier, Vitest, Playwright e CI no GitHub Actions
+- [x] T04 (2d9d5e0) — ESLint, Prettier, Vitest, Playwright e CI no GitHub Actions
 - [ ] T05 — Gerador de fixtures sintéticas com gabarito (TTS pt-BR, silêncios, variantes)
-- [ ] T06 — ADRs 0001 (stack), 0002 (tempo), 0003 (crates) e tipos `Micros`/`Rational` com proptest
+- [x] T06 (2d9d5e0) — ADRs 0001 (stack), 0002 (tempo), 0003 (crates) e tipos `Micros`/`Rational` com proptest
 - [ ] T07 — P4: FFmpeg externo (progresso, cancelamento, Job Object, classificação do stderr) + ADR 0007
 - [ ] T08 — P5: exportação com 300 cortes (grafo em arquivo, fades, duração) + ADR 0008
 - [ ] T09 — P3: transcrição com `whisper-rs` (PCM, pasta com acento, WER, VAD/DTW) + ADR 0006
