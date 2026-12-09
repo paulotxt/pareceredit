@@ -30,7 +30,9 @@ version = "0.1.0"
 name = "ae-cli"
 version = "0.1.0"
 dependencies = [
+ "ae-analysis",
  "ae-core",
+ "ae-cuts",
  "ae-export",
  "ae-media",
  "ae-store",
@@ -56,9 +58,11 @@ dependencies = [
  "ae-analysis",
  "ae-core",
  "ae-media",
+ "ae-store",
  "ae-tasks",
  "serde",
  "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

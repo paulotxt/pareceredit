@@ -6,8 +6,13 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use ae_analysis::{jobs, Job, Sources, Versions};
+use ae_core::analysis::AnalysisStatus;
 use ae_core::media::{MediaFlags, MediaInfo};
-use ae_export::{export_unedited, ExportRequest};
+use ae_core::ops::{OpKind, OpState};
+use ae_core::project::MediaAsset;
+use ae_cuts::{accept_all, edits, subject, suggest_cuts, CutParams, Intensity};
+use ae_export::{export_edited, export_unedited, Edits, ExportRequest};
 use ae_media::{
     available_h264_encoders, classify, generate_proxy, probe, H264Encoder, ProxyRequest,
 };
@@ -23,6 +28,9 @@ commands:
   probe <file>...             streams and flags of each media file
   import <project> <file>...  add media files to a project, creating it if needed
   list <project>              media files stored in a project
+  process <project> --cuts <soft|balanced|dynamic> [--export <folder>] [--cache <folder>]
+                              analyse every media file of a project, cut its silences
+                              and, with --export, write the result of each one
   proxy <input> <output>      generate the editing proxy of a media file
   export <input> <output>     export a media file without edits and validate the result
   encoders                    H.264 encoders that work on this machine, best first
@@ -122,6 +130,133 @@ fn list_command(args: &[String]) -> Result<()> {
     Ok(())
 }
 
+/// Value of `--name` in `args`, if the option is there.
+fn option<'a>(args: &'a [String], name: &str) -> Result<Option<&'a str>> {
+    match args.iter().position(|arg| arg == name) {
+        None => Ok(None),
+        Some(index) => match args.get(index + 1) {
+            Some(value) => Ok(Some(value)),
+            None => bail!("{name} needs a value"),
+        },
+    }
+}
+
+/// The cache the desktop app uses, so results are shared with it.
+fn default_cache() -> Result<PathBuf> {
+    let local = std::env::var_os("LOCALAPPDATA")
+        .filter(|value| !value.is_empty())
+        .context("LOCALAPPDATA is not set: pass --cache <folder>")?;
+    Ok(PathBuf::from(local).join("ParecerEdit").join("cache"))
+}
+
+/// Runs the analyses of `asset` that are not in the cache and records all of
+/// them in the project. Returns the names of the ones that had to run.
+fn analyse(store: &ProjectStore, asset: &MediaAsset, cache: &Path) -> Result<Vec<&'static str>> {
+    let subject = subject(asset);
+    let all = jobs(cache, &subject, &Versions::default());
+    let pending: Vec<Job> = all.iter().filter(|job| !job.is_cached()).cloned().collect();
+    if !pending.is_empty() {
+        let original = Path::new(&asset.original_path);
+        let sources = Sources {
+            ffmpeg: ffmpeg(),
+            original,
+            picture: original,
+            duration: asset.probe.duration,
+        };
+        ae_analysis::run(&pending, &subject, &sources, &CancelToken::new(), |_, _| {})
+            .with_context(|| format!("cannot analyse `{}`", asset.original_path))?;
+    }
+    for job in &all {
+        store.set_analysis(&job.record(asset.id, AnalysisStatus::Done))?;
+    }
+    Ok(pending.iter().map(|job| job.kind.as_str()).collect())
+}
+
+fn process_command(args: &[String]) -> Result<()> {
+    let usage = "usage: ae process <project> --cuts <soft|balanced|dynamic> \
+                 [--export <folder>] [--cache <folder>]";
+    let Some(project) = args.first().filter(|arg| !arg.starts_with("--")) else {
+        bail!("{usage}");
+    };
+    let intensity = match option(args, "--cuts")? {
+        Some("soft") => Intensity::Soft,
+        Some("balanced") => Intensity::Balanced,
+        Some("dynamic") => Intensity::Dynamic,
+        _ => bail!("{usage}"),
+    };
+    let cache = match option(args, "--cache")? {
+        Some(folder) => PathBuf::from(folder),
+        None => default_cache()?,
+    };
+    let export_to = option(args, "--export")?.map(PathBuf::from);
+    let params = CutParams::preset(intensity);
+
+    let mut store = ProjectStore::open(Path::new(project))
+        .with_context(|| format!("cannot open the project `{project}`"))?;
+    let encoders = match export_to {
+        Some(_) => working_encoders()?,
+        None => Vec::new(),
+    };
+    for asset in store.assets()? {
+        let computed = analyse(&store, &asset, &cache)?;
+        suggest_cuts(&mut store, &asset, &cache, &params)?;
+        // Headless: there is nobody to review, so every suggestion is accepted.
+        accept_all(&mut store, &asset)?;
+        let (map, gains) = edits(&store, &asset)?;
+        let operations = store.operations(Some(asset.id))?;
+        let count = |kind: OpKind| {
+            operations
+                .iter()
+                .filter(|operation| operation.kind == kind && operation.state == OpState::Accepted)
+                .count()
+        };
+
+        let mut exported = None;
+        if let Some(folder) = &export_to {
+            let input = Path::new(&asset.original_path);
+            let stem = input.file_stem().unwrap_or_default().to_string_lossy();
+            let output = folder.join(format!("{stem} - cortes.mp4"));
+            let request = ExportRequest {
+                ffmpeg: ffmpeg(),
+                ffprobe: ffprobe(),
+                input,
+                output: &output,
+                info: &asset.probe,
+                flags: &asset.flags,
+                voice_track: asset.voice_track,
+                encoders: &encoders,
+            };
+            let edits = Edits {
+                cuts: &map,
+                gains: &gains,
+            };
+            let report = export_edited(&request, &edits, &CancelToken::new(), |_| {})
+                .with_context(|| format!("cannot export `{}`", asset.original_path))?;
+            exported = Some(json!({
+                "output": output,
+                "validated": true,
+                "duration_us": report.duration,
+                "encoder": report.encoder.ffmpeg_name(),
+            }));
+        }
+        println!(
+            "{}",
+            json!({
+                "id": asset.id,
+                "path": asset.original_path,
+                "analyses_computed": computed,
+                "cuts": count(OpKind::Cut),
+                "gains": count(OpKind::Volume),
+                "cut_ranges": map.cuts(),
+                "source_duration_us": map.source_duration(),
+                "output_duration_us": map.output_duration(),
+                "exported": exported,
+            })
+        );
+    }
+    Ok(())
+}
+
 fn proxy_command(args: &[String]) -> Result<()> {
     let [input, output] = args else {
         bail!("usage: ae proxy <input> <output>");
@@ -194,6 +329,7 @@ fn run(args: &[String]) -> Result<()> {
         "probe" => probe_command(rest),
         "import" => import_command(rest),
         "list" => list_command(rest),
+        "process" => process_command(rest),
         "proxy" => proxy_command(rest),
         "export" => export_command(rest),
         "encoders" => {

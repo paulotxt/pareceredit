@@ -149,19 +149,28 @@ impl TimeMap {
 
     /// The kept pieces as whole frames at `rate`, for the video encoder.
     ///
-    /// Each boundary goes to the nearest frame. A piece shorter than half a
-    /// frame disappears, and pieces that touch after rounding are joined, so
-    /// the result is sorted and never empty-ranged.
+    /// Each piece starts at the frame nearest to its start. Its length is
+    /// chosen so that the total number of frames kept so far follows the
+    /// exact output time: rounding every edge on its own would let the
+    /// errors of many cuts add up, while this way the output is never more
+    /// than half a frame away from the sum of the pieces, however many cuts
+    /// there are. A piece that rounds to nothing disappears and pieces that
+    /// touch are joined, so the result is sorted and has no empty span.
     pub fn kept_frames(&self, rate: FrameRate) -> Vec<FrameSpan> {
+        let last_frame = rate.round_to_frame(self.source_duration);
         let mut spans: Vec<FrameSpan> = Vec::new();
+        let mut frames_out = 0;
         for piece in &self.pieces {
-            let start = rate.round_to_frame(piece.source.start).max(0);
-            let end = rate.round_to_frame(piece.source.end);
+            let previous_end = spans.last().map_or(0, |span| span.end);
+            let start = rate.round_to_frame(piece.source.start).max(previous_end);
+            let length = rate.round_to_frame(piece.output_end()) - frames_out;
+            let end = (start + length).min(last_frame);
             if end <= start {
                 continue;
             }
+            frames_out += end - start;
             match spans.last_mut() {
-                Some(last) if start <= last.end => last.end = last.end.max(end),
+                Some(last) if start == last.end => last.end = end,
                 _ => spans.push(FrameSpan { start, end }),
             }
         }
@@ -235,6 +244,19 @@ mod tests {
             &[range(0, 1_000_000), range(2_005_000, 2_010_000)],
         );
         assert_eq!(map.kept_frames(rate), [FrameSpan { start: 30, end: 90 }]);
+        // Many cuts off the frame grid: 20 pieces of 105 ms are 2.1 s, 63
+        // frames. Rounding each edge alone would keep 3 frames per piece: 60.
+        let cuts: Vec<SourceRange> = (0..20)
+            .map(|index| range(index * 200_000 + 105_000, (index + 1) * 200_000))
+            .collect();
+        let many = TimeMap::from_cuts(Micros(4_000_000), &cuts);
+        assert_eq!(many.output_duration(), Micros(2_100_000));
+        let frames: i64 = many
+            .kept_frames(rate)
+            .iter()
+            .map(|span| span.end - span.start)
+            .sum();
+        assert_eq!(frames, 63);
         // A sliver shorter than half a frame is dropped.
         let sliver = TimeMap::from_cuts(
             Micros(3_000_000),
@@ -305,6 +327,17 @@ mod tests {
             }
         }
 
+        /// The frames kept add up to the output time, to within one frame,
+        /// however many cuts there are.
+        #[test]
+        fn frames_follow_the_output_time((duration, cuts) in any_cuts()) {
+            let rate = FrameRate::new(30_000, 1_001).unwrap();
+            let map = TimeMap::from_cuts(Micros(duration), &cuts);
+            let kept: i64 = map.kept_frames(rate).iter().map(|span| span.end - span.start).sum();
+            let exact = rate.round_to_frame(map.output_duration());
+            prop_assert!((kept - exact).abs() <= 1, "{} frames for {}", kept, exact);
+        }
+
         /// Frame spans are sorted, disjoint and inside the source.
         #[test]
         fn frame_spans_are_well_formed((duration, cuts) in any_cuts()) {
@@ -314,7 +347,7 @@ mod tests {
             let mut previous_end = -1;
             for span in map.kept_frames(rate) {
                 prop_assert!(span.start < span.end);
-                prop_assert!(span.start > previous_end);
+                prop_assert!(span.start >= previous_end.max(0));
                 prop_assert!(span.start >= 0 && span.end <= last);
                 previous_end = span.end;
             }
