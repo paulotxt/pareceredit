@@ -54,6 +54,49 @@ fn frame_to_sample(frame: i64, rate: FrameRate, sample_rate: u32) -> Result<i64,
     i64::try_from(rounded).map_err(|_| CutGraphError::TooLong)
 }
 
+/// Where the graph reads from and what is applied before the cuts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GraphSources<'a> {
+    /// Input pad of the picture, without brackets: `0:v` or `0:3`.
+    pub video_pad: &'a str,
+    /// Filters applied to the picture before it is cut (scaling, tone
+    /// mapping), as a comma-separated chain; may be empty.
+    pub video_filters: &'a str,
+    /// Input pad of the sound; `None` gives a graph without audio.
+    pub audio_pad: Option<&'a str>,
+    /// Filters applied to the sound before it is cut, while its time is
+    /// still that of the source; may be empty.
+    pub audio_filters: &'a str,
+}
+
+impl Default for GraphSources<'_> {
+    fn default() -> Self {
+        Self {
+            video_pad: "0:v",
+            video_filters: "",
+            audio_pad: Some("0:a"),
+            audio_filters: "",
+        }
+    }
+}
+
+/// Builds the graph that keeps only `keep` from the first picture and sound
+/// of a source. See [`build_cut_graph_from`].
+pub fn build_cut_graph(
+    keep: &[FrameRange],
+    rate: FrameRate,
+    sample_rate: u32,
+    fade_samples: u32,
+) -> Result<CutGraph, CutGraphError> {
+    build_cut_graph_from(
+        keep,
+        rate,
+        sample_rate,
+        fade_samples,
+        &GraphSources::default(),
+    )
+}
+
 /// Builds the graph that keeps only `keep` from a source with constant frame
 /// rate `rate`.
 ///
@@ -62,11 +105,12 @@ fn frame_to_sample(frame: i64, rate: FrameRate, sample_rate: u32) -> Result<i64,
 /// timeline, so rounding never accumulates: the audio is exactly as long as
 /// the video however many cuts there are. Each piece fades in and out over
 /// `fade_samples` so a join never produces a click.
-pub fn build_cut_graph(
+pub fn build_cut_graph_from(
     keep: &[FrameRange],
     rate: FrameRate,
     sample_rate: u32,
     fade_samples: u32,
+    sources: &GraphSources<'_>,
 ) -> Result<CutGraph, CutGraphError> {
     if keep.is_empty() {
         return Err(CutGraphError::Empty);
@@ -93,9 +137,15 @@ pub fn build_cut_graph(
     // Video: normalise to the constant frame rate starting at zero, then one
     // `trim` per kept range. A single `select` expression would be simpler,
     // but FFmpeg's expression parser rejects a few hundred terms.
+    let video_filters = if sources.video_filters.is_empty() {
+        String::new()
+    } else {
+        format!("{},", sources.video_filters)
+    };
     let _ = write!(
         filter,
-        "[0:v]fps={fps_num}/{fps_den}:start_time=0,split={}",
+        "[{}]{video_filters}fps={fps_num}/{fps_den}:start_time=0,split={}",
+        sources.video_pad,
         keep.len()
     );
     for index in 0..keep.len() {
@@ -112,17 +162,26 @@ pub fn build_cut_graph(
     for index in 0..keep.len() {
         let _ = write!(filter, "[t{index}]");
     }
-    let _ = writeln!(filter, "concat=n={}:v=1:a=0[{VIDEO_LABEL}];", keep.len());
+    let _ = write!(filter, "concat=n={}:v=1:a=0[{VIDEO_LABEL}]", keep.len());
     // Audio: one sample-accurate timeline starting at zero, split per piece.
-    let _ = write!(
-        filter,
-        "[0:a]aresample={sample_rate}:async=1:first_pts=0,asplit={}",
-        keep.len()
-    );
-    for index in 0..keep.len() {
-        let _ = write!(filter, "[a{index}]");
+    if let Some(audio_pad) = sources.audio_pad {
+        let audio_filters = if sources.audio_filters.is_empty() {
+            String::new()
+        } else {
+            format!(",{}", sources.audio_filters)
+        };
+        let _ = write!(
+            filter,
+            ";\n[{audio_pad}]aresample={sample_rate}:async=1:first_pts=0{audio_filters},asplit={}",
+            keep.len()
+        );
+        for index in 0..keep.len() {
+            let _ = write!(filter, "[a{index}]");
+        }
+        filter.push_str(";\n");
+    } else {
+        filter.push('\n');
     }
-    filter.push_str(";\n");
 
     let mut joins = Vec::with_capacity(keep.len() - 1);
     let mut out_frame = 0i64;
@@ -140,6 +199,9 @@ pub fn build_cut_graph(
             joins.push(out_start);
         }
 
+        if sources.audio_pad.is_none() {
+            continue;
+        }
         let _ = write!(
             filter,
             "[a{index}]atrim=start_pts={source_start}:end_pts={source_end},asetpts=N/SR/TB"
@@ -155,10 +217,12 @@ pub fn build_cut_graph(
         let _ = writeln!(filter, "[s{index}];");
     }
 
-    for index in 0..keep.len() {
-        let _ = write!(filter, "[s{index}]");
+    if sources.audio_pad.is_some() {
+        for index in 0..keep.len() {
+            let _ = write!(filter, "[s{index}]");
+        }
+        let _ = writeln!(filter, "concat=n={}:v=0:a=1[{AUDIO_LABEL}]", keep.len());
     }
-    let _ = writeln!(filter, "concat=n={}:v=0:a=1[{AUDIO_LABEL}]", keep.len());
 
     let total_samples = frame_to_sample(out_frame, rate, sample_rate)?;
     Ok(CutGraph {

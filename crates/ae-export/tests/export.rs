@@ -6,9 +6,17 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
+use ae_core::ops::SourceRange;
 use ae_core::time::{Micros, Rational};
-use ae_export::{export_unedited, validate_export, ExpectedOutput, ExportError, ExportRequest};
-use ae_media::{available_h264_encoders, classify, probe, H264Encoder, MediaError, RunningFfmpeg};
+use ae_core::timemap::TimeMap;
+use ae_export::{
+    export_edited, export_unedited, validate_export, Edits, ExpectedOutput, ExportError,
+    ExportRequest,
+};
+use ae_media::{
+    available_h264_encoders, classify, decode_mono_f32, probe, H264Encoder, MediaError,
+    RunningFfmpeg,
+};
 use ae_tasks::CancelToken;
 
 fn ffmpeg() -> &'static Path {
@@ -273,4 +281,146 @@ fn validation_rejects_wrong_files() {
         ..expected
     })
     .contains("audio"));
+}
+
+fn ms(start: i64, end: i64) -> SourceRange {
+    SourceRange::new(Micros::from_millis(start), Micros::from_millis(end))
+}
+
+/// Root mean square of `[start, end)` milliseconds of 16 kHz audio.
+fn rms(samples: &[f32], start: usize, end: usize) -> f32 {
+    let piece = &samples[start * 16..end * 16];
+    (piece.iter().map(|sample| sample * sample).sum::<f32>() / piece.len() as f32).sqrt()
+}
+
+#[test]
+fn exports_with_cuts_and_gains() {
+    let Some(encoders) = encoders() else { return };
+    let input = source("fonte com cortes.mp4");
+    let info = probe(ffprobe(), &input).unwrap();
+    let flags = classify(&info, &input);
+    let output = scratch("exportado com cortes.mp4");
+    let _ = std::fs::remove_file(&output);
+    let request = ExportRequest {
+        ffmpeg: ffmpeg(),
+        ffprobe: ffprobe(),
+        input: &input,
+        output: &output,
+        info: &info,
+        flags: &flags,
+        voice_track: 0,
+        encoders: &encoders,
+    };
+
+    // 3 s at 25 fps. Cut 0.4-1.0 s and 2.0-2.4 s: frames 0-10, 25-50 and
+    // 60-75 stay, 50 frames, exactly 2 s. Turn 1.2-1.5 s down by 20 dB.
+    let cuts = TimeMap::from_cuts(Micros::from_millis(3000), &[ms(400, 1000), ms(2000, 2400)]);
+    let gains = [(ms(1200, 1500), -2000)];
+    let mut last = 0.0;
+    let report = export_edited(
+        &request,
+        &Edits {
+            cuts: &cuts,
+            gains: &gains,
+        },
+        &CancelToken::new(),
+        |fraction| last = fraction,
+    )
+    .unwrap();
+    assert_eq!(report.duration, Micros::from_millis(2000));
+    assert_eq!((report.width, report.height), (360, 640));
+    assert!(last > 0.5, "last progress {last}");
+    // Neither the temporary file nor the graph is left behind.
+    assert!(!scratch("exportado com cortes.mp4.part").exists());
+    assert!(!scratch("exportado com cortes.mp4.graph.txt").exists());
+
+    let exported = probe(ffprobe(), &output).unwrap();
+    let video = exported.video.unwrap();
+    assert_eq!(
+        (video.codec.as_str(), video.width, video.height),
+        ("h264", 360, 640)
+    );
+    let frame = 40_000;
+    assert!(
+        (video.duration.unwrap() - Micros::from_millis(2000))
+            .0
+            .abs()
+            <= frame
+    );
+    assert!((exported.duration - Micros::from_millis(2000)).0.abs() <= frame);
+    assert_eq!(exported.audio.len(), 1);
+
+    // The sound: the tone plays at full level, except where the gain applies.
+    // Source 1.2-1.5 s is output 0.6-0.9 s (0.6 s were cut before it).
+    let samples = decode_mono_f32(ffmpeg(), &output, 0, 16_000).unwrap();
+    assert!(
+        (samples.len() as i64 - 32_000).abs() <= 700,
+        "{}",
+        samples.len()
+    );
+    let full = rms(&samples, 100, 300);
+    let quiet = rms(&samples, 650, 850);
+    let after = rms(&samples, 1000, 1300);
+    assert!(full > 0.05, "{full}");
+    assert!((after / full - 1.0).abs() < 0.1, "{after} against {full}");
+    // -20 dB is a tenth of the amplitude.
+    assert!((quiet / full - 0.1).abs() < 0.03, "{quiet} against {full}");
+    // The source is untouched.
+    assert_eq!(probe(ffprobe(), &input).unwrap(), info);
+}
+
+#[test]
+fn edits_that_change_nothing_or_remove_everything() {
+    let Some(encoders) = encoders() else { return };
+    let input = source("fonte sem edição.mp4");
+    let info = probe(ffprobe(), &input).unwrap();
+    let flags = classify(&info, &input);
+    let output = scratch("sem edição.mp4");
+    let _ = std::fs::remove_file(&output);
+    let request = ExportRequest {
+        ffmpeg: ffmpeg(),
+        ffprobe: ffprobe(),
+        input: &input,
+        output: &output,
+        info: &info,
+        flags: &flags,
+        voice_track: 0,
+        encoders: &encoders,
+    };
+
+    // No cuts, no gains: the plain export, with the length of the source.
+    let whole = TimeMap::identity(info.duration);
+    let report = export_edited(
+        &request,
+        &Edits {
+            cuts: &whole,
+            gains: &[],
+        },
+        &CancelToken::new(),
+        |_| {},
+    )
+    .unwrap();
+    assert_eq!(report.duration, info.duration);
+    assert!(output.is_file());
+    std::fs::remove_file(&output).unwrap();
+
+    // Everything cut: an error, and no file.
+    let nothing = TimeMap::from_cuts(
+        info.duration,
+        &[SourceRange::new(Micros::ZERO, info.duration)],
+    );
+    let result = export_edited(
+        &request,
+        &Edits {
+            cuts: &nothing,
+            gains: &[],
+        },
+        &CancelToken::new(),
+        |_| {},
+    );
+    assert!(
+        matches!(result, Err(ExportError::NothingToExport)),
+        "{result:?}"
+    );
+    assert!(!output.exists());
 }

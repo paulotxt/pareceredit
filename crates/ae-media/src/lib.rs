@@ -19,4 +19,4 @@ pub use ffmpeg::{capture_stdout, Progress, RunningFfmpeg};
 pub use probe::{classify, is_cloud_only, parse_ffprobe_json, probe, tool_version};
 pub use proxy::{generate_proxy, ProxyRequest, PROXY_VERSION};
 pub use thumbnails::{generate_sprite, plan_sprite, SpriteLayout, THUMBNAILS_VERSION};
-pub use transcode::{encode_h264_mp4, plan_transcode, EncodeSpec, TranscodePlan};
+pub use transcode::{encode_h264_mp4, plan_transcode, EncodeSpec, GraphArgs, TranscodePlan};
