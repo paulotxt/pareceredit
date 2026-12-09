@@ -4,24 +4,28 @@ import "./i18n";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
-import { commands } from "./bindings";
+import { commands, type ProbeRequest } from "./bindings";
 import { AppShell } from "./features/layout/AppShell";
+import { reportLayout } from "./features/probe/layoutProbe";
 import { PreviewProbe } from "./features/probe/PreviewProbe";
 
-const root = document.getElementById("root");
-if (root === null) throw new Error("missing #root element");
+const container = document.getElementById("root");
+if (container === null) throw new Error("missing #root element");
+const root = createRoot(container);
 
-// Non-null only when `cargo xtask accept` started the app to measure the
-// preview. Outside Tauri (web build) the call fails and the app starts as usual.
-const probe = await commands.previewProbeConfig().catch(() => null);
+// Anything but "none" means `cargo xtask accept` started the app to check it.
+// Outside Tauri (web build) the call fails and the app starts as usual.
+const none: ProbeRequest = { kind: "none" };
+const probe = await commands.probeRequest().catch(() => none);
 
-createRoot(root).render(
-  probe === null ? (
+if (probe.kind === "preview") {
+  // No StrictMode: its double-mounted effects would start the probe twice.
+  root.render(<PreviewProbe config={probe} />);
+} else {
+  root.render(
     <StrictMode>
       <AppShell />
-    </StrictMode>
-  ) : (
-    // No StrictMode: its double-mounted effects would start the probe twice.
-    <PreviewProbe config={probe} />
-  ),
-);
+    </StrictMode>,
+  );
+  if (probe.kind === "layout") reportLayout();
+}

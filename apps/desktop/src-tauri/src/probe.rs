@@ -1,8 +1,11 @@
-//! Preview probe: lets `cargo xtask accept` measure cut playback inside the
-//! real app (docs/adr/0004-previa-com-pulos.md).
+//! Probes: let `cargo xtask accept` check the real app from the outside
+//! (docs/adr/0004-previa-com-pulos.md).
 //!
-//! It is active only when both environment variables below are set. In normal
-//! use `preview_probe_config` returns `None` and the app starts as usual.
+//! A probe is active only when `PARECEREDIT_PROBE_REPORT` names the file that
+//! receives the result. With `PARECEREDIT_PROBE_MEDIA` also set, the app plays
+//! a cut list and reports every jump; without it, the app reports the base
+//! layout it rendered. In normal use `probe_request` returns `None` and the
+//! report commands do nothing.
 
 use std::path::PathBuf;
 
@@ -12,23 +15,21 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::stream::{self, MediaRegistry};
 
-/// Media file to play.
+/// Media file to play in the preview probe.
 const MEDIA_VAR: &str = "PARECEREDIT_PROBE_MEDIA";
-/// File that receives the measurements as JSON.
+/// File that receives the probe result as JSON.
 const REPORT_VAR: &str = "PARECEREDIT_PROBE_REPORT";
 const MEDIA_ID: &str = "preview-probe";
 
 /// 51 kept pieces give the 50 jumps the acceptance criterion asks for.
 const PIECES: u32 = 51;
-/// Each kept piece lasts 15 frames, followed by 9 dropped frames.
-const KEEP_FRAMES: u32 = 15;
-const DROP_FRAMES: u32 = 9;
 const FRAME_RATE: u32 = 30;
 
-/// Where the measurements go; `None` when the app was started normally.
+/// What was asked for at startup.
 #[derive(Default)]
 pub struct ProbeTarget {
     report: Option<PathBuf>,
+    preview: bool,
 }
 
 /// A piece of the source to play, in microseconds.
@@ -47,65 +48,150 @@ pub struct PreviewProbeConfig {
     pub segments: Vec<ProbeSegment>,
 }
 
+/// What the webview should do instead of, or after, starting normally.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ProbeRequest {
+    /// Normal start.
+    None,
+    /// Render the app as usual and report the base layout.
+    Layout,
+    /// Play the cut list and report every jump.
+    Preview(PreviewProbeConfig),
+}
+
 /// What the webview measured at one jump between two kept pieces.
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ProbeJump {
-    /// How late playback resumed after the jump, in frames. Zero is perfect.
+    /// How late (positive) or early (negative) playback resumed, in frames.
     pub delay_frames: f64,
     /// Media time of the second frame of the next piece as presented, in
     /// microseconds. Tells whether a frame was skipped or repeated.
     pub resumed_us: u32,
 }
-/// Registers the probe media when the environment asks for the probe.
-/// Must run before the webview can call the commands below.
+
+/// Texts of the base layout as found in the rendered page.
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LayoutReport {
+    pub navigation_label: String,
+    pub navigation_items: Vec<String>,
+    pub heading: String,
+    pub panel_label: String,
+    pub timeline_label: String,
+}
+
+#[derive(Serialize)]
+struct PreviewReport<'a> {
+    segments: &'a [ProbeSegment],
+    jumps: &'a [ProbeJump],
+}
+
+/// Cut list of the preview probe: pieces of 10, 15 or 20 frames separated by
+/// cuts of 3, 7, 11 or 15 frames, so jumps of several sizes are exercised.
+fn probe_segments() -> Vec<ProbeSegment> {
+    let frame_us = 1_000_000 / FRAME_RATE;
+    let mut frame = 0;
+    (0..PIECES)
+        .map(|index| {
+            let keep = 10 + (index % 3) * 5;
+            let segment = ProbeSegment {
+                start_us: frame * frame_us,
+                end_us: (frame + keep) * frame_us,
+            };
+            frame += keep + 3 + (index % 4) * 4;
+            segment
+        })
+        .collect()
+}
+
+/// Reads the environment. Must run before the webview can call the commands.
 pub fn setup(app: &AppHandle) {
-    let target = match (std::env::var_os(MEDIA_VAR), std::env::var_os(REPORT_VAR)) {
-        (Some(media), Some(report)) => {
-            app.state::<MediaRegistry>()
-                .register(MEDIA_ID, PathBuf::from(media));
-            ProbeTarget {
-                report: Some(PathBuf::from(report)),
-            }
-        }
-        _ => ProbeTarget::default(),
+    let mut target = ProbeTarget {
+        report: std::env::var_os(REPORT_VAR).map(PathBuf::from),
+        preview: false,
     };
+    if let (Some(_), Some(media)) = (&target.report, std::env::var_os(MEDIA_VAR)) {
+        app.state::<MediaRegistry>()
+            .register(MEDIA_ID, PathBuf::from(media));
+        target.preview = true;
+    }
     app.manage(target);
 }
 
-/// Probe parameters, or `None` when the app was started normally.
+/// What the webview should do at startup.
 #[tauri::command]
-pub fn preview_probe_config(target: State<'_, ProbeTarget>) -> Option<PreviewProbeConfig> {
-    target.report.as_ref()?;
-    let frame_us = 1_000_000 / FRAME_RATE;
-    let segments = (0..PIECES)
-        .map(|index| {
-            let start = index * (KEEP_FRAMES + DROP_FRAMES);
-            ProbeSegment {
-                start_us: start * frame_us,
-                end_us: (start + KEEP_FRAMES) * frame_us,
-            }
-        })
-        .collect();
-    Some(PreviewProbeConfig {
-        media_url: stream::url_for(MEDIA_ID),
-        frame_rate: FRAME_RATE,
-        segments,
-    })
+pub fn probe_request(target: State<'_, ProbeTarget>) -> ProbeRequest {
+    match (&target.report, target.preview) {
+        (None, _) => ProbeRequest::None,
+        (Some(_), false) => ProbeRequest::Layout,
+        (Some(_), true) => ProbeRequest::Preview(PreviewProbeConfig {
+            media_url: stream::url_for(MEDIA_ID),
+            frame_rate: FRAME_RATE,
+            segments: probe_segments(),
+        }),
+    }
 }
 
-/// Stores the measurements and closes the app. Does nothing outside the probe.
+fn finish(
+    app: &AppHandle,
+    target: &ProbeTarget,
+    json: serde_json::Result<String>,
+) -> Result<(), String> {
+    let Some(report) = target.report.as_ref() else {
+        return Ok(());
+    };
+    let json = json.map_err(|error| error.to_string())?;
+    std::fs::write(report, json).map_err(|error| error.to_string())?;
+    app.exit(0);
+    Ok(())
+}
+
+/// Stores the jump measurements and closes the app. Does nothing outside a probe.
 #[tauri::command]
 pub fn preview_probe_report(
     app: AppHandle,
     target: State<'_, ProbeTarget>,
     jumps: Vec<ProbeJump>,
 ) -> Result<(), String> {
-    let Some(report) = target.report.as_ref() else {
-        return Ok(());
+    let report = PreviewReport {
+        segments: &probe_segments(),
+        jumps: &jumps,
     };
-    let json = serde_json::to_string_pretty(&jumps).map_err(|error| error.to_string())?;
-    std::fs::write(report, json).map_err(|error| error.to_string())?;
-    app.exit(0);
-    Ok(())
+    finish(&app, &target, serde_json::to_string_pretty(&report))
+}
+
+/// Stores the layout texts and closes the app. Does nothing outside a probe.
+#[tauri::command]
+pub fn layout_probe_report(
+    app: AppHandle,
+    target: State<'_, ProbeTarget>,
+    layout: LayoutReport,
+) -> Result<(), String> {
+    finish(&app, &target, serde_json::to_string_pretty(&layout))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn probe_cut_list_is_ordered_and_varied() {
+        let segments = probe_segments();
+        assert_eq!(segments.len(), 51);
+        assert!(segments
+            .iter()
+            .all(|segment| segment.start_us < segment.end_us));
+        assert!(segments
+            .windows(2)
+            .all(|pair| pair[0].end_us < pair[1].start_us));
+        let gaps: std::collections::BTreeSet<u32> = segments
+            .windows(2)
+            .map(|pair| pair[1].start_us - pair[0].end_us)
+            .collect();
+        assert_eq!(gaps.len(), 4);
+        // Must fit in the 44 s fixture.
+        assert!(segments[50].end_us < 44_000_000);
+    }
 }

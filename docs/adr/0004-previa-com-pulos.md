@@ -10,12 +10,12 @@ A prévia precisa tocar o vídeo já sem os trechos cortados, sem renderizar nad
 
 ## Resultado medido
 
-App real (`pnpm tauri build --debug`), WebView2 158, monitor de 60 Hz, fixture `ação e vídeos/fala base.mp4` (H.264 720p, 30 fps) servida por `stream://`. Lista de 51 trechos de 15 quadros separados por 9 quadros cortados (`cargo xtask accept --sprint 0`).
+App real (`pnpm tauri build --debug`), WebView2 158, monitor de 60 Hz, fixture `ação e vídeos/fala base.mp4` (H.264 720p, 30 fps) servida por `stream://`. Lista de 51 trechos de 10, 15 ou 20 quadros, separados por cortes de 3, 7, 11 ou 15 quadros (`cargo xtask accept --sprint 0`).
 
 | Medição | Resultado | Meta |
 |---|---|---|
 | Pulos retomados com atraso de até 1 quadro | 50 de 50 | pelo menos 95% |
-| Pior atraso | 0,004 quadro | até 1 quadro |
+| Pior atraso, para mais ou para menos | menos de 0,01 quadro | até 1 quadro |
 | Pulos que retomaram no quadro errado | 0 | — |
 
 O plano B (prévia pré-renderizada em baixa resolução) não foi necessário.
@@ -32,7 +32,8 @@ O plano B (prévia pré-renderizada em baixa resolução) não foi necessário.
   2. Um quadro depois, num `requestAnimationFrame`, o outro elemento fica visível e começa a tocar.
 - **Áudio:** cada elemento passa por um `GainNode` do Web Audio, com fade de 5 ms na saída e na entrada, e um ganho mestre para o volume.
 - **Medição:** tempo entre o último quadro de um trecho e o segundo quadro do seguinte, menos os dois quadros ideais, usando `expectedDisplayTime` do `requestVideoFrameCallback`. O `mediaTime` do quadro retomado confirma que nenhum quadro foi pulado ou repetido.
-- **Sonda no app:** com as variáveis `PARECEREDIT_PROBE_MEDIA` e `PARECEREDIT_PROBE_REPORT` definidas, o app toca a lista de teste com o player real, grava as medições e fecha. Sem elas, os dois comandos da sonda não fazem nada.
+- **Sondas no app:** com a variável `PARECEREDIT_PROBE_REPORT` definida, o app grava um relatório nesse arquivo e fecha. Com `PARECEREDIT_PROBE_MEDIA` também definida, toca a lista de teste com o player real e relata cada pulo; sem ela, abre normalmente e relata os textos do layout base que encontrou na página (critério S0-A2). Sem a primeira variável, os comandos das sondas não fazem nada.
+- **Pulo adiantado também reprova:** a medição exige atraso entre −1 e +1 quadro, e confere pelo `mediaTime` que a retomada foi no quadro certo.
 - **Autoplay:** a janela usa `--autoplay-policy=no-user-gesture-required`. Num editor, a reprodução começa por atalhos e por comandos vindos do Rust, que o navegador não conta como gesto do usuário.
 
 ## Alternativas consideradas
@@ -47,4 +48,5 @@ O plano B (prévia pré-renderizada em baixa resolução) não foi necessário.
 - A medição foi feita a 60 Hz com vídeo de 30 fps, e com trechos de 0,5 s, que dão tempo ao elemento em espera para fazer o seek. Trechos de 1 ou 2 quadros, monitores de outras taxas e proxies de 2 h precisam ser medidos na Sprint 2, que entrega a prévia de cortes.
 - O proxy precisa ter keyframes frequentes, para o seek do elemento em espera terminar antes do pulo. O intervalo é definido junto com o proxy, na Sprint 1.
 - A sonda abre a janela do app por cerca de 30 s durante o `accept`, sem som. A janela precisa estar visível: o Chromium suspende os callbacks de quadro em janelas minimizadas.
-- A sonda aumenta a superfície do app em dois comandos, inertes sem as variáveis de ambiente.
+- As sondas aumentam a superfície do app em três comandos, inertes sem a variável de ambiente. Antes do primeiro instalador (Sprint 6), devem ficar atrás de uma feature do Cargo que o build de distribuição não liga.
+- A janela principal passou a ser criada em código (`open_main_window`), e não no `tauri.conf.json`, para que os dados do WebView2 fiquem em `%LOCALAPPDATA%\ParecerEdit\webview`. O `accept` confere que nada é gravado na pasta do identificador (`com.pareceredit.app`).

@@ -8,10 +8,12 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 export const commands = {
 	/** Returns the product name and version of the running build. */
 	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
-	/** Probe parameters, or `None` when the app was started normally. */
-	previewProbeConfig: (options?: InvokeOptions) => __TAURI_INVOKE<PreviewProbeConfig | null>("preview_probe_config", undefined, options),
-	/** Stores the measurements and closes the app. Does nothing outside the probe. */
+	/** What the webview should do at startup. */
+	probeRequest: (options?: InvokeOptions) => __TAURI_INVOKE<ProbeRequest>("probe_request", undefined, options),
+	/** Stores the jump measurements and closes the app. Does nothing outside a probe. */
 	previewProbeReport: (jumps: ProbeJump[], options?: InvokeOptions) => __TAURI_INVOKE<null>("preview_probe_report", { jumps }, options),
+	/** Stores the layout texts and closes the app. Does nothing outside a probe. */
+	layoutProbeReport: (layout: LayoutReport, options?: InvokeOptions) => __TAURI_INVOKE<null>("layout_probe_report", { layout }, options),
 };
 
 /** Built-in Tauri events */
@@ -57,6 +59,15 @@ export type AppInfo = {
 	version: string,
 };
 
+/**  Texts of the base layout as found in the rendered page. */
+export type LayoutReport = {
+	navigationLabel: string,
+	navigationItems: string[],
+	heading: string,
+	panelLabel: string,
+	timelineLabel: string,
+};
+
 export type PreviewProbeConfig = {
 	mediaUrl: string,
 	frameRate: number,
@@ -65,7 +76,7 @@ export type PreviewProbeConfig = {
 
 /**  What the webview measured at one jump between two kept pieces. */
 export type ProbeJump = {
-	/**  How late playback resumed after the jump, in frames. Zero is perfect. */
+	/**  How late (positive) or early (negative) playback resumed, in frames. */
 	delayFrames: number | null,
 	/**
 	 *  Media time of the second frame of the next piece as presented, in
@@ -73,6 +84,17 @@ export type ProbeJump = {
 	 */
 	resumedUs: number,
 };
+
+/**  What the webview should do instead of, or after, starting normally. */
+export type ProbeRequest = 
+/**  Normal start. */
+{ kind: "none" } | 
+/**  Render the app as usual and report the base layout. */
+{ kind: "layout" } | 
+/**  Play the cut list and report every jump. */
+{
+	kind: "preview",
+} & PreviewProbeConfig;
 
 /**  A piece of the source to play, in microseconds. */
 export type ProbeSegment = {

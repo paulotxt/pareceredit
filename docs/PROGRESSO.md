@@ -34,7 +34,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 - [x] T01 (8c73b23) — Workspace Cargo com os 12 crates `ae-*` vazios, `rustfmt.toml`, `clippy.toml`, `deny.toml`
 - [x] T02 (1625e47) — `xtask`: `doctor` (grava `docs/ambiente.md`), `verify [--quick]`, esqueleto de `accept` e `fixtures`
 - [x] T03 (05571b7) — App Tauri 2 + React/Vite/TS/Tailwind/shadcn/Zustand/i18n, layout base, `tauri-specta` e teste de bindings
-- [x] T04 (2d9d5e0) — ESLint, Prettier, Vitest, Playwright e CI no GitHub Actions
+- [x] T04 (05571b7 ferramentas, 2d9d5e0 CI) — ESLint, Prettier, Vitest, Playwright e CI no GitHub Actions
 - [x] T05 (f045607) — Gerador de fixtures sintéticas com gabarito (TTS pt-BR, silêncios, variantes)
 - [x] T06 (2d9d5e0) — ADRs 0001 (stack), 0002 (tempo), 0003 (crates) e tipos `Micros`/`Rational` com proptest
 - [x] T07 (68e730e) — P4: FFmpeg externo (progresso, cancelamento, Job Object, classificação do stderr) + ADR 0007
@@ -48,5 +48,6 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 (Entradas curtas, a mais recente primeiro: data, sprint, o que foi feito, próximo passo.)
 
-- 2026-12-09 — Sprint 0: 12 tarefas feitas; `verify` e `accept --sprint 0` com exit code 0; relatório escrito. Próximo passo: auditoria, merge em `main` e tag `sprint-00`.
+- 2026-12-09 — Sprint 0: primeira auditoria REPROVADA (dados do WebView2 fora de `ParecerEdit`; S0-A2 sem teste da janela real). Nove pontos corrigidos; segunda auditoria pedida.
+- 2026-12-09 — Sprint 0: T01 a T11 feitas; T12 em andamento; `verify` e `accept --sprint 0` com exit code 0; relatório escrito. Próximo passo: auditoria, merge em `main` e tag `sprint-00`.
 - 2026-12-09 — Fase 0: diagnóstico, entrevista (14 respostas em `DECISOES.md`), ambiente instalado (`ambiente.md`), repositório criado. Próximo passo: Sprint 0, numa sessão aberta em `C:\dev\pareceredit`.

@@ -5,7 +5,7 @@
     {
       "id": "S0-A7a",
       "description": "worst cancel latency over 5 runs",
-      "value": 0.0032175,
+      "value": 0.0032083,
       "unit": "s",
       "target": "<= 1",
       "pass": true
@@ -59,33 +59,33 @@
       "unit": "errors",
       "target": "= 0",
       "pass": true,
-      "note": "C:\\dev\\pareceredit\\tests/fixtures/ação e vídeos/fala base.mp4"
+      "note": "C:/dev/pareceredit/tests/fixtures/ação e vídeos/fala base.mp4"
     },
     {
       "id": "S0-P3-speed",
-      "description": "transcription speed (44.3 s of audio in 23.2 s, 4 threads)",
-      "value": 1.911724635659353,
+      "description": "transcription speed (44.3 s of audio in 23.1 s, 4 threads)",
+      "value": 1.9209367011929905,
       "unit": "x real time",
       "target": "informative",
       "pass": true
     },
     {
       "id": "S0-A5a",
-      "description": "pixels that differ between native and wasm at 1920x1080",
+      "description": "drawn pixels that differ between native and wasm at 1920x1080",
       "value": 0.0,
       "unit": "ratio",
       "target": "<= 0.005",
       "pass": true,
-      "note": "0 of 2073600 pixels differ; 49524 pixels drawn"
+      "note": "0 of 49524 drawn pixels differ (2073600 pixels in the frame)"
     },
     {
       "id": "S0-A5b",
       "description": "wasm time per 1920x1080 frame, mean of 200",
-      "value": 0.9867109999999986,
+      "value": 1.0112595000000022,
       "unit": "ms",
       "target": "<= 8",
       "pass": true,
-      "note": "p95 1.17 ms; native 1.00 ms"
+      "note": "p95 1.29 ms; native 1.00 ms"
     },
     {
       "id": "S0-P2-overlay",
@@ -94,7 +94,25 @@
       "unit": "ratio",
       "target": ">= 0.95",
       "pass": true,
-      "note": "150 frames written (expected 150); 204 fps including encode"
+      "note": "150 frames written (expected 150); 210 fps including encode"
+    },
+    {
+      "id": "S0-A2",
+      "description": "base layout regions found in the window of the built app",
+      "value": 5.0,
+      "unit": "of 5",
+      "target": "= 5",
+      "pass": true,
+      "note": "7 sidebar items, texts match pt-BR.json"
+    },
+    {
+      "id": "S0-INV-dados",
+      "description": "files the app wrote to %LOCALAPPDATA% outside ParecerEdit",
+      "value": 0.0,
+      "unit": "files",
+      "target": "= 0",
+      "pass": true,
+      "note": "186 files written under ParecerEdit during the two runs"
     },
     {
       "id": "S0-A4",
@@ -103,7 +121,7 @@
       "unit": "ratio",
       "target": ">= 0.95",
       "pass": true,
-      "note": "worst delay 0.00 frames; 0 jumps resumed on the wrong frame"
+      "note": "delay from -0.00 to 0.00 frames; 0 jumps resumed on the wrong frame; cuts of 3, 7, 11 and 15 frames"
     }
   ]
 }

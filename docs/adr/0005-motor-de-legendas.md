@@ -14,7 +14,7 @@ Bloco de teste: 8 palavras em pt-BR com acentos, Poppins Bold, duas linhas, uma 
 
 | Medição | Resultado | Meta |
 |---|---|---|
-| Pixels diferentes entre nativo e WASM em 1920×1080 | 0 de 2 073 600 | até 0,5% |
+| Pixels diferentes entre nativo e WASM em 1920×1080, sobre os 49 524 pixels desenhados | 0 | até 0,5% |
 | Tempo do WASM por quadro 1080p (média de 200, no V8) | 1,03 ms (p95 1,23 ms) | até 8 ms |
 | Tempo nativo por quadro 1080p | 1,02 ms | — |
 | Tamanho do módulo `.wasm` | 2,3 MB | — |

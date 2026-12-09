@@ -3,10 +3,10 @@
 use std::ffi::OsString;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use ae_core::time::FrameRate;
 use ae_export::{build_cut_graph, CutGraph, FrameRange, AUDIO_LABEL, VIDEO_LABEL};
@@ -39,7 +39,7 @@ pub fn measure(root: &Path) -> Result<Vec<Metric>> {
     metrics.extend(export_with_cuts(root)?);
     metrics.extend(transcription(root)?);
     metrics.extend(subtitles(root)?);
-    metrics.push(preview_jumps(root)?);
+    metrics.extend(real_app(root)?);
     Ok(metrics)
 }
 
@@ -388,9 +388,17 @@ fn transcription(root: &Path) -> Result<Vec<Metric>> {
     let media = root.join("tests/fixtures/ação e vídeos/fala base.mp4");
     let reference = reference_transcript(root)?;
 
-    // Every step that touches the accented path either succeeds or fails the
-    // whole measurement, so reaching the end means zero path errors.
-    let pcm = decode_mono_f32(Path::new("ffmpeg"), &media, 0, ae_transcribe::SAMPLE_RATE)?;
+    // Failures of the steps that depend on the accented path are counted
+    // instead of aborting, so S0-A6b reports what really happened.
+    let mut path_errors: Vec<String> = Vec::new();
+    if let Err(error) = fs::metadata(&media) {
+        path_errors.push(format!("open: {error}"));
+    }
+    let pcm = decode_mono_f32(Path::new("ffmpeg"), &media, 0, ae_transcribe::SAMPLE_RATE)
+        .unwrap_or_else(|error| {
+            path_errors.push(format!("decode: {error}"));
+            Vec::new()
+        });
     let audio_seconds = pcm.len() as f64 / f64::from(ae_transcribe::SAMPLE_RATE);
 
     let options = TranscriberOptions {
@@ -402,7 +410,12 @@ fn transcription(root: &Path) -> Result<Vec<Metric>> {
         .map_or(4, |count| count.get() / 2)
         .max(1);
     let started = Instant::now();
-    let segments = transcriber.transcribe(&pcm, "pt", threads as u16)?;
+    let segments = transcriber
+        .transcribe(&pcm, "pt", threads as u16)
+        .unwrap_or_else(|error| {
+            path_errors.push(format!("transcribe: {error}"));
+            Vec::new()
+        });
     let elapsed = started.elapsed().as_secs_f64();
 
     let hypothesis: Vec<&str> = segments
@@ -435,11 +448,16 @@ fn transcription(root: &Path) -> Result<Vec<Metric>> {
         Metric {
             id: "S0-A6b".into(),
             description: "errors with the accented path (decode and transcribe)".into(),
-            value: 0.0,
+            value: path_errors.len() as f64,
             unit: "errors".into(),
             target: "= 0".into(),
-            pass: true,
-            note: Some(media.display().to_string()),
+            pass: path_errors.is_empty(),
+            note: Some(if path_errors.is_empty() {
+                // Forward slashes: the note is copied into Markdown tables.
+                media.display().to_string().replace('\\', "/")
+            } else {
+                path_errors.join("; ")
+            }),
         },
         Metric {
             id: "S0-P3-speed".into(),
@@ -537,22 +555,33 @@ fn subtitles(root: &Path) -> Result<Vec<Metric>> {
         .zip(wasm.chunks_exact(4))
         .filter(|(a, b)| a != b)
         .count();
-    let drawn = native.chunks_exact(4).filter(|pixel| pixel[3] > 0).count();
-    let diff = different as f64 / pixels as f64;
+    // Pixels with ink in either image. The ratio is taken over these and not
+    // over the whole frame, which is mostly transparent and would hide a
+    // large difference in the text itself.
+    let drawn = native
+        .chunks_exact(4)
+        .zip(wasm.chunks_exact(4))
+        .filter(|(a, b)| a[3] > 0 || b[3] > 0)
+        .count();
+    let diff = if drawn == 0 {
+        1.0
+    } else {
+        different as f64 / drawn as f64
+    };
 
     let mut metrics = vec![
         Metric {
             id: "S0-A5a".into(),
             description: format!(
-                "pixels that differ between native and wasm at {}x{}",
+                "drawn pixels that differ between native and wasm at {}x{}",
                 HD.0, HD.1
             ),
             value: diff,
             unit: "ratio".into(),
             target: format!("<= {PIXEL_DIFF_LIMIT}"),
-            pass: diff <= PIXEL_DIFF_LIMIT && drawn > 0,
+            pass: diff <= PIXEL_DIFF_LIMIT,
             note: Some(format!(
-                "{different} of {pixels} pixels differ; {drawn} pixels drawn"
+                "{different} of {drawn} drawn pixels differ ({pixels} pixels in the frame)"
             )),
         },
         Metric {
@@ -710,13 +739,11 @@ fn overlay_through_pipe(
 }
 
 // ---------------------------------------------------------------------------
-// P1 / S0-A4: preview with jumps, measured inside the real app
+// The real app: base layout (S0-A2), data folder and preview jumps (P1 / S0-A4)
 // ---------------------------------------------------------------------------
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(180);
 const PROBE_JUMPS: usize = 50;
-/// Layout of the probe cut list; must match `apps/desktop/src-tauri/src/probe.rs`.
-const PROBE_PERIOD_FRAMES: f64 = 24.0;
 const PROBE_FRAME_US: f64 = 1_000_000.0 / 30.0;
 
 #[derive(serde::Deserialize)]
@@ -726,13 +753,30 @@ struct ProbeJump {
     resumed_us: f64,
 }
 
-/// S0-A4: builds the app, lets it play the probe cut list through the
-/// `stream://` protocol and reads back what `requestVideoFrameCallback` saw.
-fn preview_jumps(root: &Path) -> Result<Metric> {
-    let work = root.join("target/accept/sprint00");
-    fs::create_dir_all(&work)?;
-    let media = root.join("tests/fixtures/ação e vídeos/fala base.mp4");
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProbeSegment {
+    start_us: f64,
+}
 
+#[derive(serde::Deserialize)]
+struct PreviewReport {
+    segments: Vec<ProbeSegment>,
+    jumps: Vec<ProbeJump>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LayoutReport {
+    navigation_label: String,
+    navigation_items: Vec<String>,
+    heading: String,
+    panel_label: String,
+    timeline_label: String,
+}
+
+/// Builds the desktop app in debug mode, without the installer.
+fn build_app(root: &Path) -> Result<()> {
     let log = fs::File::create(root.join("logs/accept-tauri-build.log"))?;
     let status = crate::util::shim("pnpm")
         .args([
@@ -752,52 +796,193 @@ fn preview_jumps(root: &Path) -> Result<Metric> {
     if !status.success() {
         bail!("the app build failed: see logs/accept-tauri-build.log");
     }
+    Ok(())
+}
 
-    let report = work.join("previa-pulos.json");
+/// Starts the app in probe mode and returns the report it wrote before
+/// closing itself. With `media` the app runs the preview probe; without it,
+/// the layout probe.
+fn run_probe(root: &Path, report: &Path, media: Option<&Path>) -> Result<String> {
     if report.exists() {
-        fs::remove_file(&report)?;
+        fs::remove_file(report)?;
     }
-    let mut app = Command::new(root.join("target/debug/pareceredit.exe"))
-        .env("PARECEREDIT_PROBE_MEDIA", &media)
-        .env("PARECEREDIT_PROBE_REPORT", &report)
-        .stdin(Stdio::null())
-        .spawn()
-        .context("failed to start the app")?;
+    let mut command = Command::new(root.join("target/debug/pareceredit.exe"));
+    command
+        .env("PARECEREDIT_PROBE_REPORT", report)
+        .env_remove("PARECEREDIT_PROBE_MEDIA")
+        .stdin(Stdio::null());
+    if let Some(media) = media {
+        command.env("PARECEREDIT_PROBE_MEDIA", media);
+    }
+    let mut app = command.spawn().context("failed to start the app")?;
     let started = Instant::now();
-    loop {
-        if app.try_wait()?.is_some() {
-            break;
-        }
+    while app.try_wait()?.is_none() {
         if started.elapsed() > PROBE_TIMEOUT {
             let _ = app.kill();
             let _ = app.wait();
             bail!(
-                "the preview probe did not finish in {} s",
+                "the app did not finish the probe in {} s",
                 PROBE_TIMEOUT.as_secs()
             );
         }
         thread::sleep(Duration::from_millis(200));
     }
+    fs::read_to_string(report).context("the app closed without writing the probe report")
+}
 
-    let text = fs::read_to_string(&report).context("the app closed without writing the report")?;
-    let jumps: Vec<ProbeJump> = serde_json::from_str(&text)?;
-    if jumps.len() != PROBE_JUMPS {
+/// Number of files under `dir` written at or after `since`.
+fn files_written_since(dir: &Path, since: SystemTime) -> usize {
+    let mut count = 0;
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(current) = pending.pop() {
+        let Ok(entries) = fs::read_dir(&current) else {
+            continue;
+        };
+        for entry in entries.filter_map(Result::ok) {
+            let path = entry.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else if entry
+                .metadata()
+                .and_then(|data| data.modified())
+                .is_ok_and(|at| at >= since)
+            {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+fn real_app(root: &Path) -> Result<Vec<Metric>> {
+    let work = root.join("target/accept/sprint00");
+    fs::create_dir_all(&work)?;
+    build_app(root)?;
+
+    let local = PathBuf::from(std::env::var_os("LOCALAPPDATA").context("LOCALAPPDATA is not set")?);
+    let started = SystemTime::now();
+    let layout = run_probe(root, &work.join("layout.json"), None)?;
+    let media = root.join("tests/fixtures/ação e vídeos/fala base.mp4");
+    let preview = run_probe(root, &work.join("previa-pulos.json"), Some(&media))?;
+
+    Ok(vec![
+        layout_metric(root, &layout)?,
+        data_folder_metric(&local, started),
+        jumps_metric(&preview)?,
+    ])
+}
+
+/// S0-A2: the built app opened a window and rendered the base layout with the
+/// texts of the pt-BR catalogue.
+fn layout_metric(root: &Path, report: &str) -> Result<Metric> {
+    let layout: LayoutReport = serde_json::from_str(report)?;
+    let catalogue = fs::read_to_string(root.join("apps/desktop/src/i18n/locales/pt-BR.json"))?;
+    let catalogue: serde_json::Value = serde_json::from_str(&catalogue)?;
+    let text = |pointer: &str| catalogue.pointer(pointer).and_then(|value| value.as_str());
+
+    let sections = [
+        "home",
+        "projects",
+        "media",
+        "templates",
+        "recipes",
+        "history",
+        "settings",
+    ];
+    let items: Vec<&str> = sections
+        .iter()
+        .filter_map(|section| text(&format!("/nav/{section}")))
+        .collect();
+    let checks = [
+        (
+            "navigation",
+            Some(layout.navigation_label.as_str()) == text("/nav/label"),
+        ),
+        (
+            "sidebar items",
+            items.len() == sections.len() && layout.navigation_items == items,
+        ),
+        (
+            "heading",
+            Some(layout.heading.as_str()) == text("/sections/home/title"),
+        ),
+        (
+            "right panel",
+            Some(layout.panel_label.as_str()) == text("/panel/label"),
+        ),
+        (
+            "timeline",
+            Some(layout.timeline_label.as_str()) == text("/timeline/label"),
+        ),
+    ];
+    let missing: Vec<&str> = checks
+        .iter()
+        .filter(|(_, found)| !found)
+        .map(|(name, _)| *name)
+        .collect();
+    let found = checks.len() - missing.len();
+
+    Ok(Metric {
+        id: "S0-A2".into(),
+        description: "base layout regions found in the window of the built app".into(),
+        value: found as f64,
+        unit: format!("of {}", checks.len()),
+        target: format!("= {}", checks.len()),
+        pass: missing.is_empty(),
+        note: Some(if missing.is_empty() {
+            format!(
+                "{} sidebar items, texts match pt-BR.json",
+                layout.navigation_items.len()
+            )
+        } else {
+            format!("missing or wrong: {}", missing.join(", "))
+        }),
+    })
+}
+
+/// Invariant: nothing is written to `%LOCALAPPDATA%` outside `ParecerEdit`.
+/// Tauri's default would put the WebView2 data in a folder named after the
+/// app identifier.
+fn data_folder_metric(local: &Path, started: SystemTime) -> Metric {
+    let outside = files_written_since(&local.join("com.pareceredit.app"), started);
+    let inside = files_written_since(&local.join("ParecerEdit"), started);
+    Metric {
+        id: "S0-INV-dados".into(),
+        description: "files the app wrote to %LOCALAPPDATA% outside ParecerEdit".into(),
+        value: outside as f64,
+        unit: "files".into(),
+        target: "= 0".into(),
+        pass: outside == 0 && inside > 0,
+        note: Some(format!(
+            "{inside} files written under ParecerEdit during the two runs"
+        )),
+    }
+}
+
+/// S0-A4: what `requestVideoFrameCallback` saw at each jump, with the media
+/// served through `stream://`.
+fn jumps_metric(report: &str) -> Result<Metric> {
+    let PreviewReport { segments, jumps } = serde_json::from_str(report)?;
+    if jumps.len() != PROBE_JUMPS || segments.len() != PROBE_JUMPS + 1 {
         bail!(
-            "expected {PROBE_JUMPS} jumps, the app reported {}",
-            jumps.len()
+            "expected {PROBE_JUMPS} jumps, the app reported {} jumps over {} pieces",
+            jumps.len(),
+            segments.len()
         );
     }
 
     let mut on_time = 0usize;
     let mut wrong_frame = 0usize;
-    let mut worst = f64::MIN;
-    for (index, jump) in jumps.iter().enumerate() {
-        worst = worst.max(jump.delay_frames);
+    let (mut earliest, mut latest) = (f64::MAX, f64::MIN);
+    for (jump, next) in jumps.iter().zip(&segments[1..]) {
+        earliest = earliest.min(jump.delay_frames);
+        latest = latest.max(jump.delay_frames);
         // Playback must resume on the second frame of the next piece.
-        let expected = ((index + 1) as f64 * PROBE_PERIOD_FRAMES + 1.0) * PROBE_FRAME_US;
+        let expected = next.start_us + PROBE_FRAME_US;
         let right_frame = (jump.resumed_us - expected).abs() < PROBE_FRAME_US / 2.0;
         wrong_frame += usize::from(!right_frame);
-        on_time += usize::from(right_frame && jump.delay_frames <= 1.0);
+        // Early is as wrong as late: it would cut the last frame short.
+        on_time += usize::from(right_frame && jump.delay_frames.abs() <= 1.0);
     }
     let ratio = on_time as f64 / jumps.len() as f64;
 
@@ -811,7 +996,8 @@ fn preview_jumps(root: &Path) -> Result<Metric> {
         target: ">= 0.95".into(),
         pass: ratio >= 0.95,
         note: Some(format!(
-            "worst delay {worst:.2} frames; {wrong_frame} jumps resumed on the wrong frame"
+            "delay from {earliest:.2} to {latest:.2} frames; {wrong_frame} jumps resumed on the \
+             wrong frame; cuts of 3, 7, 11 and 15 frames"
         )),
     })
 }
