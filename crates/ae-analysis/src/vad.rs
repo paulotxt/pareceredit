@@ -264,12 +264,9 @@ impl VoiceActivity {
         ranges
     }
 
-    /// Level that separates sound from the background, in hundredths of a dB.
-    ///
-    /// Half-way (in dB) between the background and the speech, but never
-    /// more than 12 dB above the background: quiet consonants at the edges
-    /// of words are much weaker than the vowels.
-    fn edge_threshold(&self, coarse: &[(usize, usize)]) -> i16 {
+    /// Typical level of the background and of the voice, in hundredths of
+    /// a dB, given which model frames are speech.
+    fn levels_by_frame(&self, coarse: &[(usize, usize)]) -> (i16, i16) {
         let per_frame = FRAME / LEVEL_FRAME;
         let mut speech = Vec::new();
         let mut background = Vec::new();
@@ -291,6 +288,41 @@ impl VoiceActivity {
             .or_else(|| percentile(&speech, 0.02))
             .unwrap_or(SILENCE_CDB);
         let voice = percentile(&speech, 0.7).unwrap_or(floor);
+        (floor, voice)
+    }
+
+    /// Typical level of the background and of the voice, in hundredths of a
+    /// dB, given the stretches of speech. `None` when there is no speech.
+    pub fn background_and_voice(&self, speech: &[SourceRange]) -> Option<(i16, i16)> {
+        if speech.is_empty() {
+            return None;
+        }
+        let frame = samples_to_micros(FRAME as u64).0.max(1);
+        let coarse: Vec<(usize, usize)> = speech
+            .iter()
+            .map(|range| {
+                let index = |time: Micros| usize::try_from(time.0.max(0) / frame).unwrap_or(0);
+                (
+                    index(range.start),
+                    index(range.end).max(index(range.start) + 1),
+                )
+            })
+            .collect();
+        Some(self.levels_by_frame(&coarse))
+    }
+
+    /// Time covered by one level measurement.
+    pub fn level_step(&self) -> Micros {
+        samples_to_micros(LEVEL_FRAME as u64)
+    }
+
+    /// Level that separates sound from the background, in hundredths of a dB.
+    ///
+    /// Half-way (in dB) between the background and the speech, but never
+    /// more than 12 dB above the background: quiet consonants at the edges
+    /// of words are much weaker than the vowels.
+    fn edge_threshold(&self, coarse: &[(usize, usize)]) -> i16 {
+        let (floor, voice) = self.levels_by_frame(coarse);
         let gap = (i32::from(voice) - i32::from(floor)).max(0);
         let above = (gap / 2).clamp(300, 1200);
         (i32::from(floor) + above).min(i32::from(i16::MAX)) as i16

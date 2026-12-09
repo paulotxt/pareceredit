@@ -8,7 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
-use ae_analysis::{VadParams, VoiceActivityBuilder, VAD_SAMPLE_RATE};
+use ae_analysis::{NoisinessBuilder, VadParams, VoiceActivityBuilder, VAD_SAMPLE_RATE};
 use ae_core::ops::SourceRange;
 use ae_core::time::Micros;
 use ae_media::decode_mono_f32_stream;
@@ -199,4 +199,66 @@ fn noisy_speech_stays_close() {
             worst_invasion_ms: 200,
         },
     );
+}
+
+/// Breaths of the answer key, as (start, end) in microseconds.
+fn known_breaths() -> Option<Vec<(i64, i64)>> {
+    let text = std::fs::read_to_string(fixtures().join("manifest.json")).ok()?;
+    let manifest: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let silences = manifest.pointer("/transcript/silences")?.as_array()?;
+    Some(
+        silences
+            .iter()
+            .filter_map(|silence| silence.get("breath"))
+            .map(|breath| {
+                (
+                    breath["start_us"].as_i64().unwrap(),
+                    breath["end_us"].as_i64().unwrap(),
+                )
+            })
+            .collect(),
+    )
+}
+
+#[test]
+fn the_two_breaths_are_found_and_nothing_else() {
+    let Some(known) = known_breaths() else {
+        eprintln!("skipped: tests/fixtures is missing (run `cargo xtask fixtures`)");
+        return;
+    };
+    let mut voice = VoiceActivityBuilder::new().unwrap();
+    let mut noisiness = NoisinessBuilder::new();
+    decode_mono_f32_stream(
+        Path::new("ffmpeg"),
+        &fixtures().join("fala-base.mp4"),
+        0,
+        VAD_SAMPLE_RATE,
+        &CancelToken::new(),
+        |samples| {
+            voice.push(samples).unwrap();
+            noisiness.push(samples);
+        },
+    )
+    .unwrap();
+    let activity = voice.finish().unwrap();
+    let speech = activity.speech_ranges(&VadParams::default());
+    let breaths: Vec<(i64, i64)> = noisiness
+        .finish()
+        .breaths(&activity, &speech)
+        .iter()
+        .map(|range| (range.start.0, range.end.0))
+        .collect();
+    eprintln!("breaths found: {breaths:?}; known: {known:?}");
+    assert_eq!(breaths.len(), known.len(), "{breaths:?}");
+    for (found, expected) in breaths.iter().zip(&known) {
+        // The bursts fade in and out, so their edges are soft.
+        assert!(
+            (found.0 - expected.0).abs() <= 80_000,
+            "{found:?} for {expected:?}"
+        );
+        assert!(
+            (found.1 - expected.1).abs() <= 80_000,
+            "{found:?} for {expected:?}"
+        );
+    }
 }
