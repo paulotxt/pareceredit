@@ -9,3 +9,14 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+ae-core = { path = "../ae-core" }
+ae-media = { path = "../ae-media" }
+ae-store = { path = "../ae-store" }
+ae-tasks = { path = "../ae-tasks" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+# Pure-Rust ONNX inference for the Silero VAD model (docs/adr/0011).
+tract-onnx = "0.23"

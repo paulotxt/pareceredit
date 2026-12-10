@@ -88,7 +88,7 @@ fn closing_and_reopening_restores_everything() {
     let store = ProjectStore::open(&path).unwrap();
     assert_eq!(store.project().unwrap(), project);
     assert_eq!(project.name, "Vídeo de terça");
-    assert_eq!(project.schema_version, 1);
+    assert_eq!(project.schema_version, 2);
 
     let assets = store.assets().unwrap();
     assert_eq!(assets.len(), 2);
@@ -161,7 +161,7 @@ fn refuses_projects_from_a_newer_version() {
         ProjectStore::open(&path),
         Err(StoreError::NewerSchema {
             found: 99,
-            supported: 1
+            supported: 2
         })
     ));
 }

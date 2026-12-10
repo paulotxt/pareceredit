@@ -186,6 +186,7 @@ mod tests {
         assert_eq!(tail_logs(&dir, 4), ["old4", "new0", "new1", "new2"]);
         assert_eq!(tail_logs(&dir, 100).len(), 8);
         assert!(tail_logs(&dir.join("missing"), 10).is_empty());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -219,5 +220,6 @@ mod tests {
         };
         let report = build_report(&none, &dir, None);
         assert!(report.contains("ffmpeg: not found") && report.contains("encoders: none"));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

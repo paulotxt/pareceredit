@@ -196,38 +196,42 @@ mod tests {
         builder.body(Vec::new()).unwrap()
     }
 
-    fn registry_with_file(name: &str, content: &[u8]) -> MediaRegistry {
-        let dir = std::env::temp_dir().join(format!("pareceredit-stream-{}", std::process::id()));
+    /// A registry that serves one file, and the folder to remove afterwards.
+    fn registry_with_file(name: &str, content: &[u8]) -> (MediaRegistry, PathBuf) {
+        let dir =
+            std::env::temp_dir().join(format!("pareceredit-stream-{}-{name}", std::process::id()));
         std::fs::create_dir_all(dir.join("ação e vídeos")).unwrap();
         let path = dir.join("ação e vídeos").join(name);
         std::fs::write(&path, content).unwrap();
         let registry = MediaRegistry::default();
         registry.register("clip", path);
-        registry
+        (registry, dir)
     }
 
     #[test]
     fn serves_a_partial_range_from_a_path_with_accents() {
-        let registry = registry_with_file("parcial.mp4", b"0123456789");
+        let (registry, dir) = registry_with_file("parcial.mp4", b"0123456789");
         let response = respond(&registry, &request("clip", Some("bytes=2-5")));
         assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
         assert_eq!(response.body(), b"2345");
         assert_eq!(response.headers()[header::CONTENT_RANGE], "bytes 2-5/10");
         assert_eq!(response.headers()[header::CONTENT_TYPE], "video/mp4");
         assert_eq!(response.headers()[header::ACCEPT_RANGES], "bytes");
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn serves_a_small_file_whole_without_a_range() {
-        let registry = registry_with_file("inteiro.mp4", b"0123456789");
+        let (registry, dir) = registry_with_file("inteiro.mp4", b"0123456789");
         let response = respond(&registry, &request("clip", None));
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(response.body(), b"0123456789");
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn refuses_unknown_ids_and_bad_ranges() {
-        let registry = registry_with_file("erros.mp4", b"0123456789");
+        let (registry, dir) = registry_with_file("erros.mp4", b"0123456789");
         assert_eq!(
             respond(&registry, &request("other", None)).status(),
             StatusCode::NOT_FOUND
@@ -239,5 +243,6 @@ mod tests {
         let response = respond(&registry, &request("clip", Some("bytes=50-")));
         assert_eq!(response.status(), StatusCode::RANGE_NOT_SATISFIABLE);
         assert_eq!(response.headers()[header::CONTENT_RANGE], "bytes */10");
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

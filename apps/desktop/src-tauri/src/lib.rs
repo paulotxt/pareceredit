@@ -3,7 +3,7 @@
 mod commands;
 mod diagnostics;
 mod dto;
-mod import;
+mod edits;
 mod paths;
 mod probe;
 mod recent;
@@ -57,6 +57,14 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::cancel_task,
         commands::export_asset,
         commands::export_diagnostics,
+        edits::edit_view,
+        edits::suggest_cuts,
+        edits::set_operation_state,
+        edits::accept_all_cuts,
+        edits::adjust_operation,
+        edits::undo,
+        edits::redo,
+        edits::waveform_window,
         probe::probe_request,
         probe::preview_probe_report,
         probe::layout_probe_report,

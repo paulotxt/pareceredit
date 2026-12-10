@@ -1,1 +1,21 @@
 //! Waveform, VAD, scene detection, loudness and breath detection.
+
+mod breath;
+mod measure;
+mod run;
+mod vad;
+mod waveform;
+
+pub use breath::{BreathError, Noisiness, NoisinessBuilder, BREATHS_VERSION};
+pub use measure::{
+    detect_scenes, measure_loudness, parse_loudness, parse_scenes, Loudness, LOUDNESS_VERSION,
+    SCENES_VERSION,
+};
+pub use run::{
+    jobs, load_loudness, load_noisiness, load_scenes, load_voice_activity, load_waveform, run,
+    AnalysisError, Job, Sources, Subject, Versions,
+};
+pub use vad::{
+    VadError, VadParams, VoiceActivity, VoiceActivityBuilder, VAD_SAMPLE_RATE, VAD_VERSION,
+};
+pub use waveform::{Peak, Waveform, WaveformBuilder, WaveformError, WAVEFORM_VERSION};

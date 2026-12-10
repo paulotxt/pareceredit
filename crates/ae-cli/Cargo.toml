@@ -15,7 +15,9 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
+ae-analysis = { path = "../ae-analysis" }
 ae-core = { path = "../ae-core" }
+ae-cuts = { path = "../ae-cuts" }
 ae-export = { path = "../ae-export" }
 ae-media = { path = "../ae-media" }
 ae-store = { path = "../ae-store" }

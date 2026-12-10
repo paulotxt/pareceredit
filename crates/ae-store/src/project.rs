@@ -18,7 +18,8 @@ pub const BACKUPS_KEPT: usize = 5;
 
 /// Schema changes, applied in order. `PRAGMA user_version` counts how many
 /// have run. Never edit an entry that has shipped: append a new one.
-const MIGRATIONS: &[&str] = &["
+const MIGRATIONS: &[&str] = &[
+    "
     CREATE TABLE project (
         id            TEXT    NOT NULL PRIMARY KEY,
         name          TEXT    NOT NULL,
@@ -36,7 +37,48 @@ const MIGRATIONS: &[&str] = &["
         proxy         TEXT
     ) STRICT;
     CREATE INDEX media_asset_fast_hash ON media_asset (fast_hash);
-"];
+",
+    "
+    CREATE TABLE operation (
+        id         INTEGER PRIMARY KEY,
+        asset_id   INTEGER REFERENCES media_asset (id),
+        kind       TEXT    NOT NULL,
+        anchor     TEXT    NOT NULL,
+        start_us   INTEGER NOT NULL,
+        end_us     INTEGER NOT NULL,
+        params     TEXT    NOT NULL,
+        origin     TEXT    NOT NULL,
+        state      TEXT    NOT NULL,
+        pinned     INTEGER NOT NULL,
+        confidence REAL,
+        revision   INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX operation_asset ON operation (asset_id, start_us);
+    CREATE TABLE command (
+        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+        revision      INTEGER NOT NULL,
+        kind          TEXT    NOT NULL,
+        payload       TEXT    NOT NULL,
+        inverse       TEXT    NOT NULL,
+        created_at_ms INTEGER NOT NULL,
+        undone        INTEGER NOT NULL DEFAULT 0
+    ) STRICT;
+    CREATE TABLE edit_state (
+        id       INTEGER PRIMARY KEY CHECK (id = 1),
+        revision INTEGER NOT NULL
+    ) STRICT;
+    INSERT INTO edit_state (id, revision) VALUES (1, 0);
+    CREATE TABLE analysis_record (
+        asset_id     INTEGER NOT NULL REFERENCES media_asset (id),
+        kind         TEXT    NOT NULL,
+        algo_version INTEGER NOT NULL,
+        params_hash  TEXT    NOT NULL,
+        cache_key    TEXT    NOT NULL,
+        status       TEXT    NOT NULL,
+        PRIMARY KEY (asset_id, kind)
+    ) STRICT;
+",
+];
 
 #[derive(Debug, Error)]
 pub enum StoreError {
@@ -52,6 +94,8 @@ pub enum StoreError {
     NotAProject,
     #[error("the project file is damaged: {0}")]
     Corrupt(String),
+    #[error("the project changed since this edit was prepared: {0}")]
+    Conflict(String),
     #[error("the project was saved by a newer version (schema {found}, this version reads up to {supported})")]
     NewerSchema { found: u32, supported: u32 },
 }
@@ -68,10 +112,10 @@ pub struct NewAsset<'a> {
 /// An open project file. Every method that changes data commits before it
 /// returns, so there is no separate "save".
 pub struct ProjectStore {
-    conn: Connection,
+    pub(crate) conn: Connection,
 }
 
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_millis() as i64)

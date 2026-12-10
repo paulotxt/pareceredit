@@ -4,7 +4,7 @@ use std::ffi::OsString;
 use std::path::Path;
 
 use ae_core::media::{MediaFlags, MediaInfo};
-use ae_core::time::Rational;
+use ae_core::time::{Micros, Rational};
 use ae_tasks::CancelToken;
 
 use crate::encoder::H264Encoder;
@@ -143,6 +143,23 @@ pub struct EncodeSpec<'a> {
     pub gop_seconds: f64,
     pub b_frames: bool,
     pub audio_kbps: u32,
+    /// A filter graph that replaces the plain "one picture, one sound" path:
+    /// how edits (cuts, gains) reach the encoder.
+    pub graph: Option<GraphArgs<'a>>,
+}
+
+/// A filter graph stored in a file, and what comes out of it.
+#[derive(Debug, Clone, Copy)]
+pub struct GraphArgs<'a> {
+    /// The graph is always read from a file: a long one does not fit on the
+    /// command line.
+    pub file: &'a Path,
+    /// Label of the pad that carries the finished picture.
+    pub video_label: &'a str,
+    /// Label of the pad that carries the finished sound, if there is sound.
+    pub audio_label: Option<&'a str>,
+    /// Length of what the graph produces, for the progress report.
+    pub output_duration: Micros,
 }
 
 fn encode_args(spec: &EncodeSpec<'_>, encoder: H264Encoder, output: &Path) -> Vec<OsString> {
@@ -150,23 +167,41 @@ fn encode_args(spec: &EncodeSpec<'_>, encoder: H264Encoder, output: &Path) -> Ve
     let mut args: Vec<OsString> = vec!["-y".into(), "-i".into(), spec.input.into()];
     let mut push = |values: &[&str]| args.extend(values.iter().map(OsString::from));
 
-    if let Some(video) = &spec.info.video {
-        push(&["-map", &format!("0:{}", video.index)]);
+    let audio_codec = [
+        "-c:a".to_owned(),
+        "aac".to_owned(),
+        "-ar".to_owned(),
+        "48000".to_owned(),
+        "-ac".to_owned(),
+        "2".to_owned(),
+        "-b:a".to_owned(),
+        format!("{}k", spec.audio_kbps),
+    ];
+    let audio_codec: Vec<&str> = audio_codec.iter().map(String::as_str).collect();
+    match &spec.graph {
+        Some(graph) => {
+            push(&["-/filter_complex"]);
+            args.push(graph.file.into());
+            let mut push = |values: &[&str]| args.extend(values.iter().map(OsString::from));
+            push(&["-map", &format!("[{}]", graph.video_label)]);
+            if let Some(label) = graph.audio_label {
+                push(&["-map", &format!("[{label}]")]);
+                push(&audio_codec);
+            }
+            push(&["-c:v", encoder.ffmpeg_name()]);
+        }
+        None => {
+            if let Some(video) = &spec.info.video {
+                push(&["-map", &format!("0:{}", video.index)]);
+            }
+            if let Some(audio) = spec.info.audio.get(spec.voice_track as usize) {
+                push(&["-map", &format!("0:{}", audio.index)]);
+                push(&audio_codec);
+            }
+            push(&["-vf", &plan.filter, "-c:v", encoder.ffmpeg_name()]);
+        }
     }
-    if let Some(audio) = spec.info.audio.get(spec.voice_track as usize) {
-        push(&["-map", &format!("0:{}", audio.index)]);
-        push(&[
-            "-c:a",
-            "aac",
-            "-ar",
-            "48000",
-            "-ac",
-            "2",
-            "-b:a",
-            &format!("{}k", spec.audio_kbps),
-        ]);
-    }
-    push(&["-vf", &plan.filter, "-c:v", encoder.ffmpeg_name()]);
+    let mut push = |values: &[&str]| args.extend(values.iter().map(OsString::from));
     let pixels_per_second =
         f64::from(plan.width) * f64::from(plan.height) * as_f64(plan.frame_rate);
     let bitrate_kbps = (pixels_per_second * f64::from(spec.bits_per_pixel) / 1000.0) as u32;
@@ -196,7 +231,11 @@ pub fn encode_h264_mp4(
     cancel: &CancelToken,
     mut on_progress: impl FnMut(f32),
 ) -> Result<H264Encoder, MediaError> {
-    let duration = spec.info.duration.0.max(1) as f32;
+    let duration = spec
+        .graph
+        .map_or(spec.info.duration, |graph| graph.output_duration)
+        .0
+        .max(1) as f32;
     let mut last_error = MediaError::NoEncoder;
     for &encoder in spec.encoders {
         let result = RunningFfmpeg::spawn(spec.ffmpeg, encode_args(spec, encoder, output))

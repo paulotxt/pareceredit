@@ -1,16 +1,22 @@
-//! Export of a source without edits. The edits of later sprints enter the
-//! same path through the render graph.
+//! Export of one source, with or without edits. Edits reach the encoder as
+//! a filter graph built from the time map (docs/ESPECIFICACAO.md section 9.7).
 
 use std::path::{Path, PathBuf};
 
 use ae_core::media::{MediaFlags, MediaInfo};
-use ae_core::time::{Micros, Rational};
+use ae_core::ops::SourceRange;
+use ae_core::time::{FrameRate, Micros, Rational};
+use ae_core::timemap::TimeMap;
 use ae_media::{
-    encode_h264_mp4, plan_transcode, write_atomically, EncodeSpec, H264Encoder, MediaError,
+    encode_h264_mp4, plan_transcode, write_atomically, EncodeSpec, GraphArgs, H264Encoder,
+    MediaError,
 };
 use ae_tasks::CancelToken;
 use thiserror::Error;
 
+use crate::cut_graph::{
+    build_cut_graph_from, CutGraphError, FrameRange, GraphSources, AUDIO_LABEL, VIDEO_LABEL,
+};
 use crate::validate::{validate_export, ExpectedOutput};
 
 #[derive(Debug, Error)]
@@ -23,6 +29,49 @@ pub enum ExportError {
     WouldOverwriteSource,
     #[error("the exported file failed validation: {0}")]
     Validation(String),
+    #[error("the cuts remove everything: there is nothing to export")]
+    NothingToExport,
+    #[error("the render graph could not be built: {0}")]
+    Graph(#[from] CutGraphError),
+}
+
+/// The edits to apply to the source.
+#[derive(Debug, Clone, Copy)]
+pub struct Edits<'a> {
+    /// What survives the accepted cuts.
+    pub cuts: &'a TimeMap,
+    /// Stretches of the source to make quieter or louder, with the gain in
+    /// hundredths of a dB (breaths turned down, for example).
+    pub gains: &'a [(SourceRange, i32)],
+}
+
+/// Sample rate of the exported sound.
+const SAMPLE_RATE: u32 = 48_000;
+/// Fade at each side of a join: 10 ms, so a join never clicks.
+const FADE_SAMPLES: u32 = 480;
+
+fn seconds(time: Micros) -> String {
+    let time = time.0.max(0);
+    format!("{}.{:06}", time / 1_000_000, time % 1_000_000)
+}
+
+/// The `volume` filters that apply `gains`, each active only inside its
+/// stretch of the source.
+fn gain_filters(gains: &[(SourceRange, i32)]) -> String {
+    gains
+        .iter()
+        .filter(|(range, gain)| !range.is_empty() && *gain != 0)
+        .map(|(range, gain)| {
+            format!(
+                "volume=volume={}.{:02}dB:enable='between(t,{},{})'",
+                gain / 100,
+                (gain % 100).abs(),
+                seconds(range.start),
+                seconds(range.end)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -104,6 +153,7 @@ pub fn export_unedited(
         gop_seconds: 2.0,
         b_frames: true,
         audio_kbps: 192,
+        graph: None,
     };
     let expected = ExpectedOutput {
         width: plan.width,
@@ -125,4 +175,139 @@ pub fn export_unedited(
         duration: request.info.duration,
         encoder,
     })
+}
+
+/// Exports the source with `edits` applied: the cut stretches removed, with
+/// a short fade at each join, and the gains applied. Like
+/// [`export_unedited`], the result is validated before it is put in place
+/// and a source is never overwritten.
+///
+/// Without cuts and gains this is exactly [`export_unedited`].
+pub fn export_edited(
+    request: &ExportRequest<'_>,
+    edits: &Edits<'_>,
+    cancel: &CancelToken,
+    on_progress: impl FnMut(f32),
+) -> Result<ExportReport, ExportError> {
+    let has_cuts = edits.cuts.output_duration() != edits.cuts.source_duration();
+    let gains = gain_filters(edits.gains);
+    if !has_cuts && gains.is_empty() {
+        return export_unedited(request, cancel, on_progress);
+    }
+    if let Some(parent) = request.output.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    if is_same_file(request.input, request.output)? {
+        return Err(ExportError::WouldOverwriteSource);
+    }
+    let plan = plan_transcode(request.info, request.flags, u32::MAX).ok_or(MediaError::NoVideo)?;
+    let video = request.info.video.as_ref().ok_or(MediaError::NoVideo)?;
+    let audio = request.info.audio.get(request.voice_track as usize);
+    let rate = FrameRate::try_from(plan.frame_rate)
+        .map_err(|error| ExportError::Validation(error.to_string()))?;
+
+    let keep: Vec<FrameRange> = edits
+        .cuts
+        .kept_frames(rate)
+        .into_iter()
+        .map(|span| FrameRange {
+            start: span.start,
+            end: span.end,
+        })
+        .collect();
+    if keep.is_empty() {
+        return Err(ExportError::NothingToExport);
+    }
+    let video_pad = format!("0:{}", video.index);
+    let audio_pad = audio.map(|audio| format!("0:{}", audio.index));
+    let graph = build_cut_graph_from(
+        &keep,
+        rate,
+        SAMPLE_RATE,
+        FADE_SAMPLES,
+        &GraphSources {
+            video_pad: &video_pad,
+            video_filters: &plan.filter,
+            audio_pad: audio_pad.as_deref(),
+            audio_filters: &gains,
+        },
+    )?;
+    let frame = i128::from(plan.frame_rate.den()) * 1_000_000;
+    let duration = Micros(
+        i64::try_from(i128::from(graph.total_frames) * frame / i128::from(plan.frame_rate.num()))
+            .unwrap_or(i64::MAX),
+    );
+
+    // The graph goes in a file next to the output and is removed afterwards.
+    let mut graph_name = request.output.as_os_str().to_os_string();
+    graph_name.push(".graph.txt");
+    let graph_file = PathBuf::from(graph_name);
+    std::fs::write(&graph_file, &graph.filter)?;
+
+    let spec = EncodeSpec {
+        ffmpeg: request.ffmpeg,
+        input: request.input,
+        info: request.info,
+        plan: &plan,
+        voice_track: request.voice_track,
+        encoders: request.encoders,
+        quality: 20,
+        // About 9 Mbit/s at 1080p30.
+        bits_per_pixel: 0.145,
+        gop_seconds: 2.0,
+        b_frames: true,
+        audio_kbps: 192,
+        graph: Some(GraphArgs {
+            file: &graph_file,
+            video_label: VIDEO_LABEL,
+            audio_label: audio.map(|_| AUDIO_LABEL),
+            output_duration: duration,
+        }),
+    };
+    let expected = ExpectedOutput {
+        width: plan.width,
+        height: plan.height,
+        frame_rate: plan.frame_rate,
+        duration,
+        video_duration: Some(duration),
+        has_audio: audio.is_some(),
+    };
+    let result = write_atomically(request.output, |part| -> Result<H264Encoder, ExportError> {
+        let encoder = encode_h264_mp4(&spec, part, cancel, on_progress)?;
+        validate_export(request.ffmpeg, request.ffprobe, part, &expected)?;
+        Ok(encoder)
+    });
+    let _ = std::fs::remove_file(&graph_file);
+    Ok(ExportReport {
+        width: plan.width,
+        height: plan.height,
+        frame_rate: plan.frame_rate,
+        duration,
+        encoder: result?,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gains_become_volume_filters_limited_to_their_stretch() {
+        let gains = [
+            (
+                SourceRange::new(Micros(11_663_083), Micros(12_013_083)),
+                -1200,
+            ),
+            (SourceRange::new(Micros(500_000), Micros(750_000)), -1550),
+            // Nothing to do: no gain, or no time.
+            (SourceRange::new(Micros(1), Micros(2)), 0),
+            (SourceRange::new(Micros(9), Micros(9)), -600),
+        ];
+        assert_eq!(
+            gain_filters(&gains),
+            "volume=volume=-12.00dB:enable='between(t,11.663083,12.013083)',\
+             volume=volume=-15.50dB:enable='between(t,0.500000,0.750000)'"
+        );
+        assert_eq!(gain_filters(&[]), "");
+    }
 }

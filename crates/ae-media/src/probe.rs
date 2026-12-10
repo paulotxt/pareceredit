@@ -39,7 +39,7 @@ struct RawStream {
     color_primaries: Option<String>,
     sample_rate: Option<String>,
     channels: Option<u16>,
-    /// Seconds; absent in containers that do not record it per stream (Matroska).
+    /// Seconds; absent in containers that record it in a tag instead (Matroska).
     duration: Option<String>,
     #[serde(default)]
     disposition: RawDisposition,
@@ -58,6 +58,9 @@ struct RawDisposition {
 #[derive(Deserialize, Default)]
 struct RawTags {
     language: Option<String>,
+    /// Length of the stream as Matroska and WebM record it: `00:01:02.500000000`.
+    #[serde(rename = "DURATION")]
+    duration: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -91,6 +94,35 @@ fn parse_seconds(text: &str) -> Option<Micros> {
         .checked_mul(1_000_000)?
         .checked_add(fraction.parse().ok()?)?;
     Some(Micros(if negative { -micros } else { micros }))
+}
+
+/// Parses `HH:MM:SS.fraction`, the form of the Matroska `DURATION` tag.
+fn parse_clock(text: &str) -> Option<Micros> {
+    let mut parts = text.trim().split(':');
+    let (hours, minutes, seconds) = (parts.next()?, parts.next()?, parts.next()?);
+    if parts.next().is_some() {
+        return None;
+    }
+    let whole = hours
+        .parse::<i64>()
+        .ok()?
+        .checked_mul(60)?
+        .checked_add(minutes.parse::<i64>().ok()?)?
+        .checked_mul(60)?;
+    let seconds = parse_seconds(seconds)?;
+    (seconds >= Micros::ZERO)
+        .then(|| whole.checked_mul(1_000_000)?.checked_add(seconds.0))
+        .flatten()
+        .map(Micros)
+}
+
+/// Length of a stream: the field most containers fill, or the tag of the
+/// ones that do not.
+fn stream_duration(raw: &RawStream) -> Option<Micros> {
+    raw.duration
+        .as_deref()
+        .and_then(parse_seconds)
+        .or_else(|| raw.tags.duration.as_deref().and_then(parse_clock))
 }
 
 /// Parses `num/den`. `0/0`, which ffprobe prints for unknown rates, gives `None`.
@@ -128,7 +160,7 @@ fn video_stream(raw: &RawStream) -> Option<VideoStream> {
                 .as_deref()
                 .is_some_and(|kind| kind.starts_with("DOVI"))
         }),
-        duration: raw.duration.as_deref().and_then(parse_seconds),
+        duration: stream_duration(raw),
     })
 }
 
@@ -272,6 +304,43 @@ mod tests {
         assert_eq!(parse_seconds("1.23456789"), Some(Micros(1_234_567)));
         assert_eq!(parse_seconds("N/A"), None);
         assert_eq!(parse_seconds(""), None);
+    }
+
+    #[test]
+    fn parses_the_matroska_duration_tag() {
+        assert_eq!(parse_clock("00:00:03.000000000"), Some(Micros(3_000_000)));
+        assert_eq!(
+            parse_clock("01:02:03.500000000"),
+            Some(Micros(3_723_500_000))
+        );
+        assert_eq!(parse_clock("00:00:44.341"), Some(Micros(44_341_000)));
+        assert_eq!(parse_clock("3.5"), None);
+        assert_eq!(parse_clock("00:00:-1.0"), None);
+        assert_eq!(parse_clock("1:2:3:4"), None);
+        assert_eq!(parse_clock(""), None);
+    }
+
+    #[test]
+    fn the_stream_duration_comes_from_the_field_or_from_the_tag() {
+        let stream = |fields: &str| -> RawStream {
+            serde_json::from_str(&format!("{{\"index\": 0, {fields}}}")).unwrap()
+        };
+        assert_eq!(
+            stream_duration(&stream(r#""duration": "44.333333""#)),
+            Some(Micros(44_333_333))
+        );
+        assert_eq!(
+            stream_duration(&stream(r#""tags": {"DURATION": "00:00:03.000000000"}"#)),
+            Some(Micros(3_000_000))
+        );
+        // The field wins when both are there.
+        assert_eq!(
+            stream_duration(&stream(
+                r#""duration": "2.5", "tags": {"DURATION": "00:00:09.000000000"}"#
+            )),
+            Some(Micros(2_500_000))
+        );
+        assert_eq!(stream_duration(&stream(r#""codec_name": "h264""#)), None);
     }
 
     #[test]

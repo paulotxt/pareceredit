@@ -4,6 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
+use ae_analysis::{jobs, Job, Sources, Versions, Waveform};
+use ae_core::analysis::AnalysisStatus;
 use ae_core::project::{MediaAsset, ProxyRef};
 use ae_media::{
     available_h264_encoders, generate_proxy, generate_sprite, plan_sprite, plan_transcode,
@@ -66,6 +68,9 @@ pub struct AppState {
     pub sink: Arc<EventSink>,
     project: Mutex<Option<OpenProject>>,
     encoders: OnceLock<Vec<H264Encoder>>,
+    /// The waveform read last, by cache key: the timeline asks for stretches
+    /// of the same one many times a second while it scrolls.
+    waveform: Mutex<Option<(String, Arc<Waveform>)>>,
 }
 
 impl AppState {
@@ -96,6 +101,7 @@ impl AppState {
             sink,
             project: Mutex::default(),
             encoders: OnceLock::new(),
+            waveform: Mutex::default(),
         }
     }
 
@@ -107,6 +113,20 @@ impl AppState {
             tracing::info!(?encoders, "H.264 encoders detected");
             encoders
         })
+    }
+
+    /// The waveform stored in the cache under `job`, read from disk only when
+    /// it is not the one read last.
+    pub fn waveform(&self, job: &Job) -> Result<Arc<Waveform>, ae_analysis::AnalysisError> {
+        let mut last = self.waveform.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((key, waveform)) = last.as_ref() {
+            if *key == job.cache_key {
+                return Ok(Arc::clone(waveform));
+            }
+        }
+        let waveform = Arc::new(ae_analysis::load_waveform(&job.path)?);
+        *last = Some((job.cache_key.clone(), Arc::clone(&waveform)));
+        Ok(waveform)
     }
 
     pub fn project(&self) -> MutexGuard<'_, Option<OpenProject>> {
@@ -182,10 +202,94 @@ fn publish(registry: &MediaRegistry, files: &DerivedFiles) -> Derived {
     derived
 }
 
+/// The analyses that apply to `asset`, with their place in the cache.
+fn analysis_jobs(paths: &AppPaths, asset: &MediaAsset) -> Vec<Job> {
+    jobs(&paths.cache, &ae_cuts::subject(asset), &Versions::default())
+}
+
 pub fn asset_view(app: &AppHandle, asset: &MediaAsset) -> AssetView {
     let state = app.state::<AppState>();
     let files = derived_files(&state.paths, asset);
-    AssetView::new(asset, publish(&app.state::<MediaRegistry>(), &files))
+    let mut derived = publish(&app.state::<MediaRegistry>(), &files);
+    let analyses = analysis_jobs(&state.paths, asset);
+    derived.analysed = !analyses.is_empty() && analyses.iter().all(Job::is_cached);
+    AssetView::new(asset, derived)
+}
+
+/// Queues the analyses of `asset` that are not in the cache (waveform,
+/// loudness, voice activity, scenes, breaths). Safe to call again: finished
+/// results are reused, which is also how an interrupted run is resumed when
+/// the project is opened again.
+pub fn ensure_analysed(app: &AppHandle, project_path: &Path, asset: &MediaAsset) {
+    let state = app.state::<AppState>();
+    let original = Path::new(&asset.original_path);
+    let pending = analysis_jobs(&state.paths, asset)
+        .into_iter()
+        .any(|job| !job.is_cached());
+    if !pending || !original.is_file() {
+        return;
+    }
+    let subject = original
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    let spec = TaskSpec {
+        label: TaskKind::Analysis.label(&subject),
+        priority: Priority::InitialAnalysis,
+        class: ResourceClass::CpuHeavy,
+        user_initiated: false,
+    };
+    let (app, asset, project_path) = (app.clone(), asset.clone(), project_path.to_path_buf());
+    state.tasks.submit(spec, move |context| {
+        let state = app.state::<AppState>();
+        let all = analysis_jobs(&state.paths, &asset);
+        let pending: Vec<Job> = all.iter().filter(|job| !job.is_cached()).cloned().collect();
+        let original = PathBuf::from(&asset.original_path);
+        // Scene changes are looked for in the proxy when there is one: the
+        // same picture, much faster to decode.
+        let files = derived_files(&state.paths, &asset);
+        let picture = if files.proxy.is_file() {
+            files.proxy
+        } else {
+            original.clone()
+        };
+        let sources = Sources {
+            ffmpeg: &state.tools.ffmpeg,
+            original: &original,
+            picture: &picture,
+            duration: asset.probe.duration,
+        };
+        let subject = ae_cuts::subject(&asset);
+        let result = ae_analysis::run(
+            &pending,
+            &subject,
+            &sources,
+            context.cancel_token(),
+            |fraction, stage| context.progress(fraction, stage),
+        );
+        match result {
+            Ok(()) => {}
+            Err(ae_analysis::AnalysisError::Media(MediaError::Cancelled)) => {
+                return Err(TaskError::Cancelled)
+            }
+            Err(error) => return Err(TaskError::Failed(error.to_string())),
+        }
+        // Remember in the project what was run, if it is still the open one.
+        if let Some(open) = state
+            .project()
+            .as_ref()
+            .filter(|open| open.path == project_path)
+        {
+            for job in &all {
+                open.store
+                    .set_analysis(&job.record(asset.id, AnalysisStatus::Done))
+                    .map_err(|error| TaskError::Failed(error.to_string()))?;
+            }
+            state.sink.send(AppEvent::Asset(asset_view(&app, &asset)));
+        }
+        Ok(())
+    });
 }
 
 fn task_error(error: MediaError) -> TaskError {
@@ -213,6 +317,36 @@ fn record_proxy(
     }
 }
 
+/// What `ensure_derived` has to do for one asset.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DerivedStep {
+    /// Everything is in place, or nothing can be done (no video, no original).
+    Nothing,
+    /// The files are in the cache, made for another project: this project
+    /// only has to point at them.
+    Record,
+    /// The files are missing: queue the task that makes them.
+    Generate,
+}
+
+/// Decides the step from what is on disk (`ready`: proxy and thumbnails in
+/// the cache), what the project has `recorded` and the proxy the asset should
+/// have (`expected`; `None` when it has no video).
+fn derived_step(
+    ready: bool,
+    original_exists: bool,
+    recorded: Option<&ProxyRef>,
+    expected: Option<&ProxyRef>,
+) -> DerivedStep {
+    match (expected, ready) {
+        (None, _) => DerivedStep::Nothing,
+        (Some(expected), true) if recorded != Some(expected) => DerivedStep::Record,
+        (Some(_), true) => DerivedStep::Nothing,
+        (Some(_), false) if original_exists => DerivedStep::Generate,
+        (Some(_), false) => DerivedStep::Nothing,
+    }
+}
+
 /// Queues the generation of the proxy and the thumbnails of `asset` if they
 /// are not in the cache. Safe to call again: finished work is reused.
 pub fn ensure_derived(app: &AppHandle, project_path: &Path, asset: &MediaAsset) {
@@ -220,20 +354,25 @@ pub fn ensure_derived(app: &AppHandle, project_path: &Path, asset: &MediaAsset) 
     let files = derived_files(&state.paths, asset);
     let original = Path::new(&asset.original_path);
     let ready = files.proxy.is_file() && (files.layout.is_none() || files.sprite.is_file());
-    if let (true, Some(plan)) = (ready, &files.plan) {
-        // Another project already made this proxy: this one only has to point at it.
-        let proxy = ProxyRef {
-            cache_key: files.proxy_key.clone(),
-            width: plan.width,
-            height: plan.height,
-        };
-        if asset.proxy.as_ref() != Some(&proxy) {
-            if let Err(error) = record_proxy(&state, project_path, asset, &proxy) {
-                tracing::warn!(%error, "could not record the cached proxy in the project");
-            }
+    let cached = files.plan.as_ref().map(|plan| ProxyRef {
+        cache_key: files.proxy_key.clone(),
+        width: plan.width,
+        height: plan.height,
+    });
+    let step = derived_step(
+        ready,
+        original.is_file(),
+        asset.proxy.as_ref(),
+        cached.as_ref(),
+    );
+    if let (DerivedStep::Record, Some(proxy)) = (step, &cached) {
+        if let Err(error) = record_proxy(&state, project_path, asset, proxy) {
+            tracing::warn!(%error, "could not record the cached proxy in the project");
         }
     }
-    if ready || files.plan.is_none() || !original.is_file() {
+    if step != DerivedStep::Generate {
+        // Nothing to wait for: the analyses can start right away.
+        ensure_analysed(app, project_path, asset);
         return;
     }
     let subject = original
@@ -294,10 +433,71 @@ pub fn ensure_derived(app: &AppHandle, project_path: &Path, asset: &MediaAsset) 
         if recorded {
             let asset = MediaAsset {
                 proxy: Some(proxy),
-                ..asset
+                ..asset.clone()
             };
             state.sink.send(AppEvent::Asset(asset_view(&app, &asset)));
         }
+        // With the proxy in place, the analyses that look at the picture
+        // can use it.
+        ensure_analysed(&app, &project_path, &asset);
         Ok(())
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn proxy(key: &str) -> ProxyRef {
+        ProxyRef {
+            cache_key: key.into(),
+            width: 1280,
+            height: 720,
+        }
+    }
+
+    #[test]
+    fn a_proxy_found_in_the_cache_is_recorded_once() {
+        let expected = proxy("a");
+        // Imported into a second project: the files exist, the project does not know.
+        assert_eq!(
+            derived_step(true, true, None, Some(&expected)),
+            DerivedStep::Record
+        );
+        // The recipe changed since the project recorded its proxy.
+        assert_eq!(
+            derived_step(true, true, Some(&proxy("old")), Some(&expected)),
+            DerivedStep::Record
+        );
+        // Reopened later: nothing to write.
+        assert_eq!(
+            derived_step(true, true, Some(&expected), Some(&expected)),
+            DerivedStep::Nothing
+        );
+        // The original may be gone; the cached proxy still serves.
+        assert_eq!(
+            derived_step(true, false, None, Some(&expected)),
+            DerivedStep::Record
+        );
+    }
+
+    #[test]
+    fn missing_files_are_generated_only_when_possible() {
+        let expected = proxy("a");
+        assert_eq!(
+            derived_step(false, true, None, Some(&expected)),
+            DerivedStep::Generate
+        );
+        // A recorded proxy whose file was cleaned from the cache is made again.
+        assert_eq!(
+            derived_step(false, true, Some(&expected), Some(&expected)),
+            DerivedStep::Generate
+        );
+        assert_eq!(
+            derived_step(false, false, None, Some(&expected)),
+            DerivedStep::Nothing
+        );
+        // No video stream: there is no proxy to make.
+        assert_eq!(derived_step(false, true, None, None), DerivedStep::Nothing);
+    }
 }

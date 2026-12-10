@@ -9,3 +9,15 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+ae-analysis = { path = "../ae-analysis" }
+ae-core = { path = "../ae-core" }
+ae-store = { path = "../ae-store" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+[dev-dependencies]
+ae-media = { path = "../ae-media" }
+ae-tasks = { path = "../ae-tasks" }

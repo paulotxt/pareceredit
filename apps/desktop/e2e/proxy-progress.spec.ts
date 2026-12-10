@@ -39,6 +39,7 @@ test("following a proxy being generated causes no long task", async ({ page }) =
       proxyUrl: null,
       proxyFrameRate: null,
       sprite: null,
+      analysed: false,
     };
     const project = { id: "p1", name: "Aceite", path: "C:\\p\\aceite.autoedit", assets: [asset] };
     const probe = {
@@ -65,6 +66,15 @@ test("following a proxy being generated causes no long task", async ({ page }) =
       recent_projects: () => [],
       // Drag and drop listener of the webview: returns the listener id.
       "plugin:event|listen": () => 0,
+      edit_view: () => ({
+        assetId: 1,
+        revision: 0,
+        operations: [],
+        sourceDurationMs: 600_000,
+        outputDurationMs: 600_000,
+        undo: null,
+        redo: null,
+      }),
     };
     Object.assign(window, {
       __proxyProbe: probe,

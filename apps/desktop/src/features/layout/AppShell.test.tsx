@@ -3,7 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import i18n from "@/i18n";
 import ptBR from "@/i18n/locales/pt-BR.json";
-import { closeProject, exportAsset, openProject } from "@/lib/backend";
+import {
+  closeProject,
+  exportAsset,
+  loadEdits,
+  openProject,
+  redoEdit,
+  undoEdit,
+} from "@/lib/backend";
 import { useAppStore } from "@/store/app";
 import { useUiStore } from "@/store/ui";
 import { makeAsset, makeProject } from "@/test/fixtures";
@@ -166,5 +173,79 @@ describe("AppShell", () => {
     fireEvent.click(within(alert).getByRole("button", { name: ptBR.notices.dismiss }));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(app().notices).toHaveLength(1);
+  });
+
+  it("loads the edits of the selection and offers undo and redo", () => {
+    const asset = makeAsset({ analysed: true });
+    app().setProject(makeProject([asset]));
+    app().setEdits({
+      assetId: asset.id,
+      revision: 4,
+      operations: [
+        {
+          id: 1,
+          kind: "cut",
+          startMs: 3100,
+          endMs: 4440,
+          state: "accepted",
+          manual: false,
+          confidence: 100,
+          gainCdb: null,
+        },
+      ],
+      sourceDurationMs: 15_000,
+      outputDurationMs: 13_660,
+      undo: "cuts.accept",
+      redo: null,
+    });
+    render(<AppShell />);
+    expect(loadEdits).toHaveBeenCalledWith(asset.id);
+
+    const undo = screen.getByRole("button", { name: ptBR.topbar.undo });
+    expect(undo).toBeEnabled();
+    expect(undo).toHaveAttribute(
+      "title",
+      i18n.t("topbar.undoHint", { action: ptBR.edits.action.cuts.accept }),
+    );
+    expect(screen.getByRole("button", { name: ptBR.topbar.redo })).toBeDisabled();
+    fireEvent.click(undo);
+    expect(undoEdit).toHaveBeenCalledExactlyOnceWith(asset.id);
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    expect(undoEdit).toHaveBeenCalledTimes(2);
+    fireEvent.keyDown(window, { key: "Z", ctrlKey: true, shiftKey: true });
+    fireEvent.keyDown(window, { key: "y", ctrlKey: true });
+    expect(redoEdit).toHaveBeenCalledTimes(2);
+
+    // The timeline describes what it draws, and the cuts panel is there.
+    expect(
+      screen.getByRole("img", {
+        name: i18n.t("timeline.canvas", { file: asset.fileName, cuts: 1, suggested: 0 }),
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: ptBR.cuts.title })).toBeVisible();
+    expect(screen.getByRole("button", { name: ptBR.timeline.fit })).toBeVisible();
+  });
+
+  it("names an unknown command generically", () => {
+    const asset = makeAsset();
+    app().setProject(makeProject([asset]));
+    app().setEdits({
+      assetId: asset.id,
+      revision: 1,
+      operations: [],
+      sourceDurationMs: 15_000,
+      outputDurationMs: 15_000,
+      undo: "captions.split",
+      redo: "cuts.accept_all",
+    });
+    render(<AppShell />);
+    expect(screen.getByRole("button", { name: ptBR.topbar.undo })).toHaveAttribute(
+      "title",
+      i18n.t("topbar.undoHint", { action: ptBR.edits.action.other }),
+    );
+    expect(screen.getByRole("button", { name: ptBR.topbar.redo })).toHaveAttribute(
+      "title",
+      i18n.t("topbar.redoHint", { action: ptBR.edits.action.cuts.accept_all }),
+    );
   });
 });

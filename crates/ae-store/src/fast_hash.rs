@@ -48,19 +48,39 @@ mod tests {
 
     use super::*;
 
-    fn temp_file(name: &str, content: &[u8]) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("ae-store-hash-{}", std::process::id()));
-        std::fs::create_dir_all(dir.join("ação e vídeos")).unwrap();
-        let path = dir.join("ação e vídeos").join(name);
-        File::create(&path).unwrap().write_all(content).unwrap();
-        path
+    /// A folder of its own for one test, removed when the test ends.
+    struct Scratch(std::path::PathBuf);
+
+    impl Scratch {
+        fn new(test: &str) -> Self {
+            let dir = std::env::temp_dir()
+                .join(format!("ae-store-hash-{}-{test}", std::process::id()))
+                .join("ação e vídeos");
+            std::fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+
+        fn file(&self, name: &str, content: &[u8]) -> std::path::PathBuf {
+            let path = self.0.join(name);
+            File::create(&path).unwrap().write_all(content).unwrap();
+            path
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            if let Some(root) = self.0.parent() {
+                let _ = std::fs::remove_dir_all(root);
+            }
+        }
     }
 
     #[test]
     fn same_content_same_hash_whatever_the_name() {
-        let a = temp_file("a.bin", b"conteudo");
-        let b = temp_file("b renomeado.bin", b"conteudo");
-        let c = temp_file("c.bin", b"conteudO");
+        let scratch = Scratch::new("names");
+        let a = scratch.file("a.bin", b"conteudo");
+        let b = scratch.file("b renomeado.bin", b"conteudo");
+        let c = scratch.file("c.bin", b"conteudO");
         assert_eq!(fast_hash(&a).unwrap(), fast_hash(&b).unwrap());
         assert_ne!(fast_hash(&a).unwrap(), fast_hash(&c).unwrap());
         assert_eq!(fast_hash(&a).unwrap().len(), 64);
@@ -68,15 +88,16 @@ mod tests {
 
     #[test]
     fn large_files_are_sampled() {
+        let scratch = Scratch::new("sampled");
         let mut content = vec![0u8; 16 * MIB as usize];
-        let path = temp_file("grande.bin", &content);
+        let path = scratch.file("grande.bin", &content);
         let original = fast_hash(&path).unwrap();
 
         // A change inside a sampled region (the last 4 MiB) is seen.
         let last = content.len() - 1;
         content[last] = 1;
         assert_ne!(
-            fast_hash(&temp_file("grande.bin", &content)).unwrap(),
+            fast_hash(&scratch.file("grande.bin", &content)).unwrap(),
             original
         );
 
@@ -84,15 +105,16 @@ mod tests {
         content[last] = 0;
         content[6 * MIB as usize] = 1;
         assert_eq!(
-            fast_hash(&temp_file("grande.bin", &content)).unwrap(),
+            fast_hash(&scratch.file("grande.bin", &content)).unwrap(),
             original
         );
     }
 
     #[test]
     fn size_is_part_of_the_hash() {
-        let a = temp_file("zeros-1.bin", &[0u8; 10]);
-        let b = temp_file("zeros-2.bin", &[0u8; 11]);
+        let scratch = Scratch::new("size");
+        let a = scratch.file("zeros-1.bin", &[0u8; 10]);
+        let b = scratch.file("zeros-2.bin", &[0u8; 11]);
         assert_ne!(fast_hash(&a).unwrap(), fast_hash(&b).unwrap());
         assert!(fast_hash(Path::new("não existe.bin")).is_err());
     }

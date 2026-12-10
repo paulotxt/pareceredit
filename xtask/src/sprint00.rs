@@ -6,7 +6,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use ae_core::time::FrameRate;
 use ae_export::{build_cut_graph, CutGraph, FrameRange, AUDIO_LABEL, VIDEO_LABEL};
@@ -742,27 +742,105 @@ fn overlay_through_pipe(
 // The real app: base layout (S0-A2), data folder and preview jumps (P1 / S0-A4)
 // ---------------------------------------------------------------------------
 
-const PROBE_TIMEOUT: Duration = Duration::from_secs(180);
+const PROBE_TIMEOUT: Duration = Duration::from_secs(420);
 const PROBE_JUMPS: usize = 50;
 const PROBE_FRAME_US: f64 = 1_000_000.0 / 30.0;
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ProbeJump {
+pub(crate) struct ProbeJump {
     delay_frames: f64,
     resumed_us: f64,
 }
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ProbeSegment {
+pub(crate) struct ProbeSegment {
     start_us: f64,
+    end_us: f64,
 }
 
+/// What the preview probe wrote: the cut lists the player of the app went
+/// over, and what it did at each jump.
 #[derive(serde::Deserialize)]
-struct PreviewReport {
-    segments: Vec<ProbeSegment>,
-    jumps: Vec<ProbeJump>,
+pub(crate) struct PreviewReport {
+    pub segments: Vec<ProbeSegment>,
+    pub jumps: Vec<ProbeJump>,
+    /// The list with kept pieces of one and two frames.
+    pub short_segments: Vec<ProbeSegment>,
+    pub short_jumps: Vec<ProbeJump>,
+    /// The list with cuts of about twenty seconds, played only on a media
+    /// long enough for it.
+    pub long_segments: Vec<ProbeSegment>,
+    pub long_jumps: Vec<ProbeJump>,
+}
+
+/// How the jumps over one cut list went.
+pub(crate) struct Jumps {
+    pub total: usize,
+    /// Resumed on the right frame, at most one frame early or late.
+    pub on_time: usize,
+    pub wrong_frame: usize,
+    pub earliest: f64,
+    pub latest: f64,
+}
+
+impl Jumps {
+    pub(crate) fn ratio(&self) -> f64 {
+        self.on_time as f64 / self.total as f64
+    }
+}
+
+/// Compares what `requestVideoFrameCallback` saw at each jump with the cut
+/// list. After the last frame of a piece, the second frame presented must be
+/// the second kept frame that follows it, two frames later: a frame of the
+/// cut on screen, or a kept frame skipped, gives a different one.
+pub(crate) fn judge_jumps(segments: &[ProbeSegment], jumps: &[ProbeJump]) -> Result<Jumps> {
+    if jumps.is_empty() || jumps.len() + 1 != segments.len() {
+        bail!(
+            "the app reported {} jumps over {} pieces",
+            jumps.len(),
+            segments.len()
+        );
+    }
+    let frames = |segment: &ProbeSegment| {
+        let count = ((segment.end_us - segment.start_us) / PROBE_FRAME_US).round() as usize;
+        let start = segment.start_us;
+        (0..count).map(move |index| start + index as f64 * PROBE_FRAME_US)
+    };
+    let mut judged = Jumps {
+        total: jumps.len(),
+        on_time: 0,
+        wrong_frame: 0,
+        earliest: f64::MAX,
+        latest: f64::MIN,
+    };
+    for (index, jump) in jumps.iter().enumerate() {
+        let expected = segments[index + 1..]
+            .iter()
+            .flat_map(frames)
+            .nth(1)
+            .context("the cut list ends with a piece of a single frame")?;
+        judged.earliest = judged.earliest.min(jump.delay_frames);
+        judged.latest = judged.latest.max(jump.delay_frames);
+        let right_frame = (jump.resumed_us - expected).abs() < PROBE_FRAME_US / 2.0;
+        judged.wrong_frame += usize::from(!right_frame);
+        // Early is as wrong as late: it would cut the last frame short.
+        judged.on_time += usize::from(right_frame && jump.delay_frames.abs() <= 1.0);
+    }
+    Ok(judged)
+}
+
+/// Starts the app on `media` in the preview probe: its player goes over the
+/// probe cut lists and every jump is measured.
+pub(crate) fn preview_probe(
+    root: &Path,
+    data: &Path,
+    report: &Path,
+    media: &Path,
+) -> Result<PreviewReport> {
+    let text = run_probe(root, data, report, Some(("PARECEREDIT_PROBE_MEDIA", media)))?;
+    Ok(serde_json::from_str(&text)?)
 }
 
 #[derive(serde::Deserialize)]
@@ -887,18 +965,14 @@ fn real_app(root: &Path) -> Result<Vec<Metric>> {
     build_app(root)?;
 
     let data = fresh_app_data(&work)?;
+    let real = RealData::snapshot();
     let layout = run_probe(root, &data, &work.join("layout.json"), None)?;
     let media = root.join("tests/fixtures/ação e vídeos/fala base.mp4");
-    let preview = run_probe(
-        root,
-        &data,
-        &work.join("previa-pulos.json"),
-        Some(("PARECEREDIT_PROBE_MEDIA", &media)),
-    )?;
+    let preview = preview_probe(root, &data, &work.join("previa-pulos.json"), &media)?;
 
     Ok(vec![
         layout_metric(root, &layout)?,
-        data_folder_metric("S0-INV-dados", &data),
+        data_folder_metric("S0-INV-dados", &data, &real),
         jumps_metric(&preview)?,
     ])
 }
@@ -977,15 +1051,101 @@ fn layout_metric(root: &Path, report: &str) -> Result<Metric> {
 
 /// Folder of the app inside `%LOCALAPPDATA%` and `%APPDATA%`.
 const DATA_FOLDER: &str = "ParecerEdit";
+/// Folder Tauri would use by default: named after the app identifier.
+const IDENTIFIER_FOLDER: &str = "com.pareceredit.app";
+
+/// The user's real `%LOCALAPPDATA%` and `%APPDATA%` as they were before the
+/// app ran. The app is pointed elsewhere, but only through the environment:
+/// a library that asks Windows for the folders directly would still land here.
+pub(crate) struct RealData {
+    folders: Vec<(PathBuf, std::collections::BTreeSet<String>)>,
+    started: SystemTime,
+}
+
+fn top_level_names(dir: &Path) -> std::collections::BTreeSet<String> {
+    fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect()
+}
+
+/// Number of files under `dir` written at or after `since`.
+fn files_written_since(dir: &Path, since: SystemTime) -> usize {
+    let mut count = 0;
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(current) = pending.pop() {
+        let Ok(entries) = fs::read_dir(&current) else {
+            continue;
+        };
+        for entry in entries.filter_map(Result::ok) {
+            let path = entry.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else if entry
+                .metadata()
+                .and_then(|data| data.modified())
+                .is_ok_and(|at| at >= since)
+            {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+impl RealData {
+    pub(crate) fn snapshot() -> Self {
+        let folders = ["LOCALAPPDATA", "APPDATA"]
+            .iter()
+            .filter_map(|name| std::env::var_os(name).map(PathBuf::from))
+            .map(|dir| {
+                let names = top_level_names(&dir);
+                (dir, names)
+            })
+            .collect();
+        Self {
+            folders,
+            started: SystemTime::now(),
+        }
+    }
+
+    /// What appeared in the real folders since the snapshot that can be
+    /// attributed to the app: files written in its own folders, and entries
+    /// that did not exist. Other programs also create entries there, so a
+    /// name listed here must be checked by hand before blaming the app.
+    fn strays(&self) -> Vec<String> {
+        let mut strays = Vec::new();
+        for (dir, before) in &self.folders {
+            for name in top_level_names(dir) {
+                let ours = name == DATA_FOLDER || name == IDENTIFIER_FOLDER;
+                let written = if ours {
+                    files_written_since(&dir.join(&name), self.started)
+                } else {
+                    0
+                };
+                if written > 0 {
+                    strays.push(format!("real {name} ({written} files written)"));
+                } else if !before.contains(&name) {
+                    strays.push(format!("real {name} (new entry)"));
+                }
+            }
+        }
+        strays
+    }
+}
 
 /// Invariant: nothing is written to `%LOCALAPPDATA%` or `%APPDATA%` outside
 /// `ParecerEdit`. Tauri's default would put the WebView2 data in a folder
 /// named after the app identifier.
 ///
 /// `data` started empty (`fresh_app_data`) and only the app was pointed at
-/// it, so any other entry in it is the app's doing.
-pub(crate) fn data_folder_metric(id: &str, data: &Path) -> Metric {
-    let mut strays = Vec::new();
+/// it, so any other entry in it is the app's doing. The WebView2 profile
+/// must be inside it, and the user's real folders (`real`) must show nothing
+/// from the app: that catches a write that ignores the environment.
+pub(crate) fn data_folder_metric(id: &str, data: &Path, real: &RealData) -> Metric {
+    let mut strays = real.strays();
     for base in ["Local", "Roaming"] {
         let entries = fs::read_dir(data.join(base)).into_iter().flatten();
         for entry in entries.filter_map(Result::ok) {
@@ -995,7 +1155,9 @@ pub(crate) fn data_folder_metric(id: &str, data: &Path) -> Metric {
             }
         }
     }
-    let inside = count_files(&data.join("Local").join(DATA_FOLDER));
+    let product = data.join("Local").join(DATA_FOLDER);
+    let inside = count_files(&product);
+    let webview = product.join("webview/EBWebView").is_dir();
     Metric {
         id: id.into(),
         description: "entries the app created in %LOCALAPPDATA% and %APPDATA% outside ParecerEdit"
@@ -1003,54 +1165,43 @@ pub(crate) fn data_folder_metric(id: &str, data: &Path) -> Metric {
         value: strays.len() as f64,
         unit: "entries".into(),
         target: "= 0".into(),
-        pass: strays.is_empty() && inside > 0,
-        note: Some(if strays.is_empty() {
-            format!("{inside} files under ParecerEdit; both folders started empty for the runs")
-        } else {
+        pass: strays.is_empty() && inside > 0 && webview,
+        note: Some(if !strays.is_empty() {
             format!("outside ParecerEdit: {}", strays.join(", "))
+        } else if !webview {
+            "the WebView2 profile is not under ParecerEdit/webview".into()
+        } else {
+            format!(
+                "{inside} files under ParecerEdit, WebView2 profile included; the folders \
+                 started empty and the user's real folders were left untouched"
+            )
         }),
     }
 }
 
-/// S0-A4: what `requestVideoFrameCallback` saw at each jump, with the media
-/// served through `stream://`.
-fn jumps_metric(report: &str) -> Result<Metric> {
-    let PreviewReport { segments, jumps } = serde_json::from_str(report)?;
-    if jumps.len() != PROBE_JUMPS || segments.len() != PROBE_JUMPS + 1 {
+/// S0-A4: the jumps of the player of the app over the cut list of the proof
+/// P1, with the media served through `stream://`.
+fn jumps_metric(report: &PreviewReport) -> Result<Metric> {
+    let jumps = judge_jumps(&report.segments, &report.jumps)?;
+    if jumps.total != PROBE_JUMPS {
         bail!(
-            "expected {PROBE_JUMPS} jumps, the app reported {} jumps over {} pieces",
-            jumps.len(),
-            segments.len()
+            "expected {PROBE_JUMPS} jumps, the app reported {}",
+            jumps.total
         );
     }
-
-    let mut on_time = 0usize;
-    let mut wrong_frame = 0usize;
-    let (mut earliest, mut latest) = (f64::MAX, f64::MIN);
-    for (jump, next) in jumps.iter().zip(&segments[1..]) {
-        earliest = earliest.min(jump.delay_frames);
-        latest = latest.max(jump.delay_frames);
-        // Playback must resume on the second frame of the next piece.
-        let expected = next.start_us + PROBE_FRAME_US;
-        let right_frame = (jump.resumed_us - expected).abs() < PROBE_FRAME_US / 2.0;
-        wrong_frame += usize::from(!right_frame);
-        // Early is as wrong as late: it would cut the last frame short.
-        on_time += usize::from(right_frame && jump.delay_frames.abs() <= 1.0);
-    }
-    let ratio = on_time as f64 / jumps.len() as f64;
-
     Ok(Metric {
         id: "S0-A4".into(),
         description: format!(
             "jumps resumed within 1 frame, of {PROBE_JUMPS} (WebView2, stream://)"
         ),
-        value: ratio,
+        value: jumps.ratio(),
         unit: "ratio".into(),
         target: ">= 0.95".into(),
-        pass: ratio >= 0.95,
+        pass: jumps.ratio() >= 0.95,
         note: Some(format!(
-            "delay from {earliest:.2} to {latest:.2} frames; {wrong_frame} jumps resumed on the \
-             wrong frame; cuts of 3, 7, 11 and 15 frames"
+            "delay from {:.2} to {:.2} frames; {} jumps resumed on the wrong frame; cuts of 3, \
+             7, 11 and 15 frames; player of the app",
+            jumps.earliest, jumps.latest, jumps.wrong_frame
         )),
     })
 }

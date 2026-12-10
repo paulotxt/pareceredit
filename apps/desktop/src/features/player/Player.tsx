@@ -5,10 +5,47 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { formatTimecode, framesPerSecond } from "@/lib/format";
 import type { AssetView } from "@/lib/types";
+import { playhead } from "@/store/playhead";
 
 export interface PlayerHandle {
   /** Jumps to a time in seconds. */
   seek: (seconds: number) => void;
+}
+
+/** A stretch of the media that playback jumps over, in seconds. */
+export interface Skip {
+  start: number;
+  end: number;
+}
+
+/**
+ * How far into the first frame after a cut a jump lands, in seconds: enough
+ * for the rounding of a timestamp not to land on the frame before it, and
+ * little enough for that frame to stay up for its whole time.
+ */
+const LANDING_SECONDS = 0.001;
+
+/**
+ * Where playback must jump to when the frame at `mediaTime` is presented,
+ * or `null` when it just goes on.
+ *
+ * Frames are counted at `fps`. A cut removes the frames from the one nearest
+ * to its start up to, not including, the one nearest to its end, as the
+ * export does. The jump is made when the last frame before the cut is
+ * presented, so no frame of the cut gets to the screen, and goes to the
+ * start of the first frame after the cut.
+ */
+export function skipTarget(skips: readonly Skip[], mediaTime: number, fps: number): number | null {
+  const frame = Math.round(mediaTime * fps);
+  for (const skip of skips) {
+    const firstCut = Math.round(skip.start * fps);
+    const firstKept = Math.round(skip.end * fps);
+    // A cut shorter than half a frame removes no frame.
+    if (firstKept > firstCut && frame >= firstCut - 1 && frame < firstKept) {
+      return firstKept / fps + LANDING_SECONDS;
+    }
+  }
+  return null;
 }
 
 const isTyping = (target: EventTarget | null): boolean =>
@@ -22,18 +59,39 @@ const isTyping = (target: EventTarget | null): boolean =>
  *
  * The timecode and the position bar are written straight to the DOM on every
  * presented frame: going through React state would re-render on each frame.
+ *
+ * While playing, the stretches in `skips` (the accepted cuts) are jumped
+ * over, so what is heard and seen is the result. Paused, any point of the
+ * original can still be reached. The jump is a seek on the one element,
+ * made without pausing it: the seek starts as the last frame before the cut
+ * goes to the screen and the next frame shown is the first after the cut
+ * (docs/adr/0012 has the measurements and what else was tried).
  */
-export function Player({ asset, ref }: { asset: AssetView; ref?: Ref<PlayerHandle> }) {
+export function Player({
+  asset,
+  skips = [],
+  ref,
+}: {
+  asset: Pick<AssetView, "proxyUrl" | "proxyFrameRate" | "durationMs">;
+  skips?: readonly Skip[];
+  ref?: Ref<PlayerHandle>;
+}) {
   const { t } = useTranslation();
   const video = useRef<HTMLVideoElement>(null);
   const timecode = useRef<HTMLSpanElement>(null);
   const position = useRef<HTMLInputElement>(null);
   const [playing, setPlaying] = useState(false);
   const fps = framesPerSecond(asset.proxyFrameRate) ?? 30;
+  // Read by the frame callback, which must not restart when the cuts change.
+  const skipList = useRef(skips);
+  useEffect(() => {
+    skipList.current = skips;
+  }, [skips]);
   const duration = asset.durationMs / 1000;
 
   useImperativeHandle(ref, () => ({
     seek: (seconds) => {
+      playhead.seconds = seconds;
       if (video.current !== null) video.current.currentTime = seconds;
     },
   }));
@@ -43,6 +101,7 @@ export function Player({ asset, ref }: { asset: AssetView; ref?: Ref<PlayerHandl
     const element = video.current;
     if (element === null) return;
     const show = (): void => {
+      playhead.seconds = element.currentTime;
       if (timecode.current !== null) {
         timecode.current.textContent = formatTimecode(element.currentTime, fps);
       }
@@ -50,17 +109,30 @@ export function Player({ asset, ref }: { asset: AssetView; ref?: Ref<PlayerHandl
         position.current.value = String(element.currentTime);
       }
     };
+    /** Jumps over the cut that begins after the frame at `mediaTime`, if one does. */
+    const jumpIfDue = (mediaTime: number): void => {
+      if (element.paused) return;
+      const target = skipTarget(skipList.current, mediaTime, fps);
+      if (target !== null) element.currentTime = Math.min(target, element.duration || target);
+    };
     let handle = 0;
-    const onFrame = (): void => {
+    const onFrame = (_now: number, metadata: VideoFrameCallbackMetadata): void => {
+      // The time of the frame itself: `currentTime` has already moved on.
+      jumpIfDue(metadata.mediaTime);
       show();
       handle = element.requestVideoFrameCallback(onFrame);
     };
+    // Started from a pause on the last frame before a cut, the next frame
+    // presented would already be one of the cut.
+    const onPlay = (): void => jumpIfDue(element.currentTime);
     handle = element.requestVideoFrameCallback(onFrame);
     element.addEventListener("seeked", show);
+    element.addEventListener("play", onPlay);
     show();
     return () => {
       element.cancelVideoFrameCallback(handle);
       element.removeEventListener("seeked", show);
+      element.removeEventListener("play", onPlay);
     };
   }, [asset.proxyUrl, fps]);
 

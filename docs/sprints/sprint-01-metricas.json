@@ -23,20 +23,20 @@
     {
       "id": "S1-A3-sondagem",
       "description": "slowest open and probe of one fixture, process start included",
-      "value": 0.0946737,
+      "value": 0.0923813,
       "unit": "s",
       "target": "< 2",
       "pass": true,
-      "note": "slowest: accented_path; 8 files"
+      "note": "slowest: uhd; 8 files"
     },
     {
       "id": "S1-A3-proxy",
       "description": "time to make the proxy of 10 min of 1080p30, as a fraction of its duration",
-      "value": 0.10029367616666666,
+      "value": 0.13851253516666667,
       "unit": "x",
       "target": "<= 0.5",
       "pass": true,
-      "note": "60 s with h264_qsv (hardware), encoder detection included; proxy of 153 MB; synthetic source (testsrc2)"
+      "note": "83 s with h264_qsv (hardware), encoder detection included; proxy of 153 MB; synthetic source (testsrc2)"
     },
     {
       "id": "S1-A4",
@@ -54,12 +54,12 @@
       "unit": "of 9",
       "target": "= 9",
       "pass": true,
-      "note": "create project: C:\\dev\\pareceredit\\target/accept/sprint01\\sonda ação\\projeto da sonda.autoedit; import: fala base.mp4, 1280x720, 44340 ms; proxy and thumbnails: http://stream.localhost/proxy-36b4329e443385cee06c4dab3936fd19101ee33c303b0af10332beaf520d1b71; sprite of 23 tiles; play through stream://: 1280x720, reached 0.54 s; refuse to export over the source: refused; export: 5274 ms; export diagnostics: C:\\dev\\pareceredit\\target/accept/sprint01\\sonda ação\\diagnóstico.txt; close and reopen: Sonda, 1 asset, proxy from the cache, listed as recent; second project reuses the cache: proxy from the cache, no task queued"
+      "note": "create project: C:\\dev\\pareceredit\\target/accept/sprint01\\sonda ação\\projeto da sonda.autoedit; import: fala base.mp4, 1280x720, 44340 ms; proxy and thumbnails: http://stream.localhost/proxy-36b4329e443385cee06c4dab3936fd19101ee33c303b0af10332beaf520d1b71; sprite of 23 tiles; play through stream://: 1280x720, reached 0.52 s; refuse to export over the source: refused; export: 6230 ms; export diagnostics: C:\\dev\\pareceredit\\target/accept/sprint01\\sonda ação\\diagnóstico.txt; close and reopen: Sonda, 1 asset, proxy from the cache, listed as recent; second project reuses the cache: proxy from the cache, no proxy task after 1 s"
     },
     {
       "id": "S1-A5-ram",
       "description": "private working set of the idle app, WebView2 processes included",
-      "value": 109.6015625,
+      "value": 106.73828125,
       "unit": "MB",
       "target": "< 300",
       "pass": true,
@@ -72,7 +72,7 @@
       "unit": "entries",
       "target": "= 0",
       "pass": true,
-      "note": "197 files under ParecerEdit; both folders started empty for the runs"
+      "note": "199 files under ParecerEdit, WebView2 profile included; the folders started empty and the user's real folders were left untouched"
     },
     {
       "id": "S1-A5-longtasks",
@@ -81,7 +81,7 @@
       "unit": "ms",
       "target": "<= 50 (no long task)",
       "pass": true,
-      "note": "182 progress events in 8.6 s (21 per second), 0 long tasks; control block of 120 ms seen as 120 ms; Edge with simulated IPC"
+      "note": "182 progress events in 7.3 s (25 per second), 0 long tasks; control block of 120 ms seen as 120 ms; Edge with simulated IPC"
     }
   ]
 }

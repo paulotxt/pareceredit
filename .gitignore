@@ -27,6 +27,7 @@ src-tauri/gen/schemas/
 *.gguf
 *.bin
 *.onnx
+!crates/ae-analysis/models/silero_vad_16k_op15.onnx
 
 # Testes
 playwright-report/

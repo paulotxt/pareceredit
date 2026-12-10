@@ -5,21 +5,35 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::thread;
 
+use ae_tasks::CancelToken;
+
 use crate::error::{classify_stderr, MediaError};
 use crate::platform;
 
-/// Decodes one audio stream of `input` to mono `f32` samples at `sample_rate`.
+/// Bytes read from FFmpeg at a time: a quarter of a second at 16 kHz.
+const CHUNK_BYTES: usize = 16 * 1024;
+
+/// Decodes one audio stream of `input` to mono `f32` samples at
+/// `sample_rate`, handing them to `on_samples` in order as they arrive.
 ///
-/// This is how audio reaches the native libraries (whisper, VAD, denoiser):
-/// they receive samples and never a file path, so paths with accents or
-/// spaces cannot break them. The whole stream is held in memory: about
-/// 230 MB per hour at 16 kHz.
-pub fn decode_mono_f32(
+/// This is how audio reaches the analyses and the native libraries (whisper,
+/// VAD, denoiser): they receive samples and never a file path, so paths with
+/// accents or spaces cannot break them. Nothing is held in memory here.
+/// Returns [`MediaError::Cancelled`] soon after `cancel` is set.
+///
+/// Sample `n` is the sound at `n / sample_rate` seconds of the file, whatever
+/// the time of the first sample of the stream: a stream that starts late is
+/// padded with silence and one that starts before zero is trimmed. What is
+/// found in the samples can then be placed on the picture, in the player
+/// and in the export, which all count time from the start of the file.
+pub fn decode_mono_f32_stream(
     ffmpeg: &Path,
     input: &Path,
     audio_stream: u32,
     sample_rate: u32,
-) -> Result<Vec<f32>, MediaError> {
+    cancel: &CancelToken,
+    mut on_samples: impl FnMut(&[f32]),
+) -> Result<(), MediaError> {
     let mut command = Command::new(ffmpeg);
     command
         .args([
@@ -32,6 +46,12 @@ pub fn decode_mono_f32(
         ])
         .arg(input)
         .args(["-map", &format!("0:a:{audio_stream}"), "-vn", "-ac", "1"])
+        // `async=1` corrects only the start of the stream, without ever
+        // stretching the sound.
+        .args([
+            "-af",
+            &format!("aresample={sample_rate}:async=1:first_pts=0"),
+        ])
         .args(["-ar", &sample_rate.to_string(), "-f", "f32le", "pipe:1"])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -61,8 +81,35 @@ pub fn decode_mono_f32(
         let _ = stderr.read_to_string(&mut text);
         text
     });
-    let mut bytes = Vec::new();
-    let read = stdout.read_to_end(&mut bytes);
+
+    let mut buffer = vec![0u8; CHUNK_BYTES];
+    let mut samples = Vec::with_capacity(CHUNK_BYTES / 4);
+    // Bytes of a sample split between two reads.
+    let mut pending = 0;
+    let read = loop {
+        if cancel.is_cancelled() {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = errors.join();
+            return Err(MediaError::Cancelled);
+        }
+        match stdout.read(&mut buffer[pending..]) {
+            Ok(0) => break Ok(()),
+            Ok(count) => {
+                let available = pending + count;
+                let whole = available - available % 4;
+                samples.clear();
+                samples.extend(buffer[..whole].chunks_exact(4).map(|sample| {
+                    f32::from_le_bytes([sample[0], sample[1], sample[2], sample[3]])
+                }));
+                on_samples(&samples);
+                buffer.copy_within(whole..available, 0);
+                pending = available - whole;
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(error) => break Err(error),
+        }
+    };
     let status = child.wait()?;
     let stderr_text = errors.join().unwrap_or_default();
     read?;
@@ -74,8 +121,26 @@ pub fn decode_mono_f32(
             stderr_tail: stderr_text,
         });
     }
-    Ok(bytes
-        .chunks_exact(4)
-        .map(|sample| f32::from_le_bytes([sample[0], sample[1], sample[2], sample[3]]))
-        .collect())
+    Ok(())
+}
+
+/// Decodes one audio stream of `input` to mono `f32` samples at `sample_rate`,
+/// all in memory: about 230 MB per hour at 16 kHz. Prefer
+/// [`decode_mono_f32_stream`] when the samples can be used as they come.
+pub fn decode_mono_f32(
+    ffmpeg: &Path,
+    input: &Path,
+    audio_stream: u32,
+    sample_rate: u32,
+) -> Result<Vec<f32>, MediaError> {
+    let mut samples = Vec::new();
+    decode_mono_f32_stream(
+        ffmpeg,
+        input,
+        audio_stream,
+        sample_rate,
+        &CancelToken::new(),
+        |chunk| samples.extend_from_slice(chunk),
+    )?;
+    Ok(samples)
 }
