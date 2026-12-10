@@ -5,7 +5,7 @@
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
 - **Sprint atual:** 4
-- **Tarefa atual:** S4-T06 (spike de vazão da exportação antes da T05)
+- **Tarefa atual:** S4-T05
 - **Última verificação completa:** 2026-12-10, `verify` e `accept --sprint 0`, `1`, `2` e `3` com exit code 0, no commit 70d66ba (segundo computador: i5-12400F, RTX 4060); `verify` e `accept --sprint 3` repetidos pela segunda auditoria no commit 51ac912, com exit code 0
 
 ## Sprints
@@ -38,7 +38,7 @@ Sprint 4 (as tarefas das sprints anteriores estão nos relatórios em `docs/spri
 - [x] S4-T03 (002e9f6) — segmentação PT-BR (tradicional e dinâmica, caracteres por linha e por segundo, durações mínima e máxima, sem quebra depois de artigo, preposição ou conjunção) com snapshot de 30 casos (S4-A2)
 - [x] S4-T04 (4390309) — blocos de legenda como operações derivadas das palavras que sobrevivem aos cortes; recalculados quando os cortes mudam, fixados preservados (S4-A3); edição de texto, tempo e estilo pontual
 - [ ] S4-T05 — os 6 templates da v1 e as fontes OFL (google/fonts, SHA-256 conferido); importação de TTF e OTF com aviso de licença; emojis
-- [ ] S4-T06 — exportação: legenda gravada na imagem pelo pipe RGBA e `overlay`; SRT, VTT e ASS nos tempos da timeline editada (S4-A5)
+- [x] S4-T06 (b797a51) — exportação: legenda gravada na imagem pelo pipe RGBA e `overlay`; SRT, VTT e ASS nos tempos da timeline editada (S4-A5)
 - [ ] S4-T07 — prévia: módulo WASM com a API real de blocos, camada no player sincronizada por `requestVideoFrameCallback`, áreas seguras de TikTok, Reels e Shorts
 - [ ] S4-T08 — shell: comandos e tarefas de legendas, templates, fontes e exportação com legendas
 - [ ] S4-T09 — interface: botão [LEGENDAS] com estados, aba Legendas (blocos e estilo), galeria de templates renderizada pelo motor
