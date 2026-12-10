@@ -51,9 +51,28 @@ A Sprint 4 transforma o motor de legendas da prova P2 (ADR 0005) no módulo comp
 22. **Editar blocos é um comando só** (`captions.edit`): dividir, juntar, mudar a quebra de linha ou o estilo de um bloco substitui de uma vez os blocos editados que compartilham palavras com a edição. Desfixar (`captions.unpin`) devolve as palavras à segmentação automática.
 23. **Os comandos de cortes só aceitam cortes e ganhos.** `set_state` e `adjust_range` recusam o id de uma operação de legenda.
 
+### Exportação
+
+24. **Legenda gravada por um pipe RGBA.** O exportador desenha cada quadro com o mesmo motor da prévia e o manda pela entrada padrão do FFmpeg (`-f rawvideo -pix_fmt rgba -i pipe:0`). O grafo o põe sobre a imagem já cortada, depois do `concat` (`[vout][1:v]overlay=0:0:eof_action=pass`), então os tempos são os da saída. São exatamente tantos quadros quanto a saída tem, na taxa dela. `eof_action=pass` e não `shortest`: se os quadros acabarem antes, a imagem segue e o erro do escritor falha a exportação.
+25. **Quadro repetido não é redesenhado.** `Scene::frame_key` diz quando dois instantes desenham os mesmos pixels (mesmo bloco, mesmo estado de animação); o quadro anterior é reenviado. Spike em 60 s de 1080p30 com NVENC (RTX desta máquina), template Social Media com destaque e pop:
+
+    | Modo | Tempo ÷ duração |
+    |---|---|
+    | sem legenda | 0,061× |
+    | quadro inteiro, desenhando todos | 0,448× |
+    | faixa de 40% da altura, desenhando todos | 0,385× |
+    | faixa com reuso | 0,117× |
+    | quadro inteiro com reuso (adotado) | 0,167× |
+
+    O desenho domina (cerca de 13 ms por quadro). O quadro inteiro com reuso fica longe da meta de 1× e dispensa calcular e deslocar uma faixa, o que mantém a prévia e a exportação iguais por construção.
+26. **O escritor de quadros roda numa thread por tentativa de encoder.** Se o FFmpeg falha ou é cancelado, o escritor encontra o pipe fechado, e vale o erro do FFmpeg. Se o FFmpeg termina bem, um pipe fechado só quer dizer que ele já leu o que precisava. Qualquer outro erro de escrita falha a exportação. Cada nova tentativa (encoder seguinte) gera os quadros de novo.
+27. **Fonte ausente é erro antes de codificar** (`ExportError::MissingFont`), com a família no texto.
+28. **SRT, VTT e ASS ao lado do vídeo**, com as mesmas linhas da legenda gravada (caixa alta incluída) e tempos da saída: SRT e VTT em milissegundos, ASS em centésimos. O arredondamento nunca deixa um bloco vazio nem sobreposto ao anterior. O ASS leva um estilo com fonte, tamanho, cores, contorno, sombra ou caixa, alinhamento e margem; animações e destaque da palavra não vão para os arquivos. Chaves e barra invertida do texto são trocadas no ASS, onde abririam comandos.
+
 ## Alternativas consideradas
 
 - **Quebra de linha pelo motor (`cosmic-text` com `Wrap::Word`):** rejeitada. A quebra dependeria da largura em pixels e poderia divergir das linhas dos arquivos SRT, VTT e ASS e da regra de não quebrar depois de artigo ou preposição.
+- **Faixa só com a área da legenda:** 0,117× contra 0,167× do quadro inteiro, ao custo de calcular a faixa que cobre todos os blocos e posições. Fica como otimização se a meta apertar.
 - **Contorno desenhando o texto várias vezes deslocado:** rejeitada. Custa um desenho do texto por pixel do disco; a dilatação custa um passe por raio distinto.
 
 ## Consequências

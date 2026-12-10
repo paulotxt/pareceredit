@@ -696,6 +696,7 @@ fn joins_metric(fixtures: &Path, work: &Path, known: &Known) -> Result<Metric> {
     let edits = Edits {
         cuts: &map,
         gains: &[],
+        subtitles: None,
     };
     export_edited(&request, &edits, &CancelToken::new(), |_| {})?;
 

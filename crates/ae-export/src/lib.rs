@@ -9,6 +9,7 @@ pub use cut_graph::{
     AUDIO_LABEL, VIDEO_LABEL,
 };
 pub use export::{
-    export_edited, export_unedited, is_same_file, Edits, ExportError, ExportReport, ExportRequest,
+    export_edited, export_unedited, is_same_file, write_subtitle_files, Edits, ExportError,
+    ExportReport, ExportRequest, Subtitles,
 };
 pub use validate::{validate_export, ExpectedOutput};

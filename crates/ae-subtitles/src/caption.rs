@@ -64,12 +64,17 @@ pub struct Scene {
 impl Scene {
     /// The block on screen at `at_us`, if any.
     pub fn caption_at(&self, at_us: i64) -> Option<&Caption> {
+        self.index_at(at_us)
+            .and_then(|index| self.captions.get(index))
+    }
+
+    /// Index of the block on screen at `at_us`, if any.
+    pub(crate) fn index_at(&self, at_us: i64) -> Option<usize> {
         let after = self
             .captions
             .partition_point(|caption| caption.start_us <= at_us);
         after
             .checked_sub(1)
-            .and_then(|index| self.captions.get(index))
-            .filter(|caption| caption.shows_at(at_us))
+            .filter(|&index| self.captions[index].shows_at(at_us))
     }
 }

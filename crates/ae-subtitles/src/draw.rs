@@ -501,3 +501,20 @@ impl Canvas {
         }
     }
 }
+
+/// What a frame of a scene looks like: two instants with the same key draw
+/// the same pixels, so a frame can be reused instead of drawn again.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FrameKey {
+    caption: usize,
+    state: FrameState,
+}
+
+impl Scene {
+    /// The key of the frame at `at_us`; `None` when nothing is drawn.
+    pub fn frame_key(&self, at_us: i64) -> Option<FrameKey> {
+        let caption = self.index_at(at_us)?;
+        let state = frame_state(&self.template.animation, &self.captions[caption], at_us)?;
+        (state.opacity > 0).then_some(FrameKey { caption, state })
+    }
+}

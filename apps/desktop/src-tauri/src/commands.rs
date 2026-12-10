@@ -416,6 +416,7 @@ pub async fn export_asset(
             let edits = Edits {
                 cuts: &cuts,
                 gains: &gains,
+                subtitles: None,
             };
             let report = export_edited(&request, &edits, context.cancel_token(), |fraction| {
                 // The last part of the bar is the validation of the file.

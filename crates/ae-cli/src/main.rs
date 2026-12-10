@@ -490,6 +490,7 @@ fn process_command(args: &[String]) -> Result<()> {
             let edits = Edits {
                 cuts: &map,
                 gains: &gains,
+                subtitles: None,
             };
             let report = export_edited(&request, &edits, &CancelToken::new(), |_| {})
                 .with_context(|| format!("cannot export `{}`", asset.original_path))?;

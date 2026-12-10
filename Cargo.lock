@@ -89,6 +89,7 @@ version = "0.1.0"
 dependencies = [
  "ae-core",
  "ae-media",
+ "ae-subtitles",
  "ae-tasks",
  "proptest",
  "thiserror 2.0.21",

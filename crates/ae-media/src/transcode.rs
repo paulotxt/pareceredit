@@ -1,7 +1,9 @@
 //! Re-encoding a source to H.264 + AAC in MP4: shared by the proxy and the export.
 
 use std::ffi::OsString;
+use std::io::Write;
 use std::path::Path;
+use std::process::ChildStdin;
 
 use ae_core::media::{MediaFlags, MediaInfo};
 use ae_core::time::{Micros, Rational};
@@ -146,6 +148,34 @@ pub struct EncodeSpec<'a> {
     /// A filter graph that replaces the plain "one picture, one sound" path:
     /// how edits (cuts, gains) reach the encoder.
     pub graph: Option<GraphArgs<'a>>,
+    /// Raw frames for the graph to lay over the picture (input `1:v`).
+    pub overlay: Option<OverlayInput<'a>>,
+}
+
+/// Writes every frame of an overlay, in order, as raw RGBA. Called once per
+/// encoder attempt, on its own thread.
+pub type WriteFrames<'a> = dyn Fn(&mut dyn Write) -> std::io::Result<()> + Sync + 'a;
+
+/// Raw RGBA frames sent to FFmpeg through its standard input: the subtitles
+/// burnt into the picture. The graph lays them over the video with
+/// `overlay`.
+#[derive(Clone, Copy)]
+pub struct OverlayInput<'a> {
+    pub width: u32,
+    pub height: u32,
+    pub frame_rate: Rational,
+    pub write: &'a WriteFrames<'a>,
+}
+
+impl std::fmt::Debug for OverlayInput<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("OverlayInput")
+            .field("width", &self.width)
+            .field("height", &self.height)
+            .field("frame_rate", &self.frame_rate)
+            .finish_non_exhaustive()
+    }
 }
 
 /// A filter graph stored in a file, and what comes out of it.
@@ -166,6 +196,16 @@ fn encode_args(spec: &EncodeSpec<'_>, encoder: H264Encoder, output: &Path) -> Ve
     let plan = spec.plan;
     let mut args: Vec<OsString> = vec!["-y".into(), "-i".into(), spec.input.into()];
     let mut push = |values: &[&str]| args.extend(values.iter().map(OsString::from));
+    if let Some(overlay) = &spec.overlay {
+        push(&["-f", "rawvideo", "-pix_fmt", "rgba"]);
+        push(&[
+            "-video_size",
+            &format!("{}x{}", overlay.width, overlay.height),
+        ]);
+        let rate = overlay.frame_rate;
+        push(&["-framerate", &format!("{}/{}", rate.num(), rate.den())]);
+        push(&["-i", "pipe:0"]);
+    }
 
     let audio_codec = [
         "-c:a".to_owned(),
@@ -238,12 +278,19 @@ pub fn encode_h264_mp4(
         .max(1) as f32;
     let mut last_error = MediaError::NoEncoder;
     for &encoder in spec.encoders {
-        let result = RunningFfmpeg::spawn(spec.ffmpeg, encode_args(spec, encoder, output))
-            .and_then(|run| {
-                run.wait(cancel, |progress| {
-                    on_progress((progress.out_time.0 as f32 / duration).min(1.0))
+        let args = encode_args(spec, encoder, output);
+        let mut report = |progress: crate::Progress| {
+            on_progress((progress.out_time.0 as f32 / duration).min(1.0));
+        };
+        let result = match spec.overlay {
+            None => RunningFfmpeg::spawn(spec.ffmpeg, args)
+                .and_then(|run| run.wait(cancel, &mut report)),
+            Some(overlay) => {
+                RunningFfmpeg::spawn_with_input(spec.ffmpeg, args).and_then(|(run, stdin)| {
+                    run_with_overlay(run, stdin, overlay, cancel, &mut report)
                 })
-            });
+            }
+        };
         match result {
             Ok(()) => return Ok(encoder),
             Err(MediaError::Ffmpeg {
@@ -261,6 +308,40 @@ pub fn encode_h264_mp4(
         }
     }
     Err(last_error)
+}
+
+/// Waits for `run` while another thread writes the overlay frames to
+/// `stdin`.
+///
+/// When FFmpeg fails or is cancelled, the writer meets a broken pipe: that
+/// is a consequence, and the FFmpeg error is the one returned. When FFmpeg
+/// succeeds, a broken pipe only means it had read every frame it needed and
+/// closed its input; any other write error fails the encode.
+fn run_with_overlay(
+    run: RunningFfmpeg,
+    mut stdin: ChildStdin,
+    overlay: OverlayInput<'_>,
+    cancel: &CancelToken,
+    report: &mut impl FnMut(crate::Progress),
+) -> Result<(), MediaError> {
+    std::thread::scope(|scope| {
+        let writer = scope.spawn(move || {
+            let written = (overlay.write)(&mut stdin);
+            drop(stdin);
+            written
+        });
+        let waited = run.wait(cancel, report);
+        let written = writer.join();
+        match (waited, written) {
+            (Err(error), _) => Err(error),
+            (Ok(()), Ok(Ok(()))) => Ok(()),
+            (Ok(()), Ok(Err(error))) if error.kind() == std::io::ErrorKind::BrokenPipe => Ok(()),
+            (Ok(()), Ok(Err(error))) => Err(MediaError::Io(error)),
+            (Ok(()), Err(_)) => Err(MediaError::Io(std::io::Error::other(
+                "the overlay frames could not be produced",
+            ))),
+        }
+    })
 }
 
 #[cfg(test)]

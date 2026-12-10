@@ -9,8 +9,9 @@ use ae_core::time::{FrameRate, Micros, Rational};
 use ae_core::timemap::TimeMap;
 use ae_media::{
     encode_h264_mp4, plan_transcode, write_atomically, EncodeSpec, GraphArgs, H264Encoder,
-    MediaError,
+    MediaError, OverlayInput,
 };
+use ae_subtitles::{Canvas, Engine, Scene};
 use ae_tasks::CancelToken;
 use thiserror::Error;
 
@@ -33,6 +34,8 @@ pub enum ExportError {
     NothingToExport,
     #[error("the render graph could not be built: {0}")]
     Graph(#[from] CutGraphError),
+    #[error("the subtitle font \"{0}\" is not available: import it or choose another template")]
+    MissingFont(String),
 }
 
 /// The edits to apply to the source.
@@ -43,6 +46,71 @@ pub struct Edits<'a> {
     /// Stretches of the source to make quieter or louder, with the gain in
     /// hundredths of a dB (breaths turned down, for example).
     pub gains: &'a [(SourceRange, i32)],
+    /// Subtitles to burn into the picture, in output time.
+    pub subtitles: Option<Subtitles<'a>>,
+}
+
+/// Subtitles burnt into the picture by the same engine as the preview.
+#[derive(Debug, Clone, Copy)]
+pub struct Subtitles<'a> {
+    pub scene: &'a Scene,
+    /// The fonts the scene may use (TTF or OTF files).
+    pub fonts: &'a [Vec<u8>],
+}
+
+/// Output pad of the picture with the subtitles laid over it.
+const SUBTITLED_LABEL: &str = "vsub";
+
+/// Refuses a scene whose template or block styles use a font family that
+/// none of `fonts` provides, instead of drawing it with another font.
+fn check_fonts(subtitles: &Subtitles<'_>) -> Result<(), ExportError> {
+    let engine = Engine::new(subtitles.fonts.iter().cloned());
+    let scene = subtitles.scene;
+    let families = std::iter::once(&scene.template.style.font_family).chain(
+        scene
+            .captions
+            .iter()
+            .filter_map(|caption| caption.style.as_ref().map(|style| &style.font_family)),
+    );
+    for family in families {
+        if !engine.has_family(family) {
+            return Err(ExportError::MissingFont(family.clone()));
+        }
+    }
+    Ok(())
+}
+
+/// Writes the subtitle frames of `subtitles` for `frames` output frames at
+/// `rate`, `width` x `height` RGBA each. A frame that looks like the one
+/// before (same block, same animation state) is sent again without being
+/// drawn: most frames of a subtitle are.
+fn write_subtitle_frames(
+    subtitles: &Subtitles<'_>,
+    width: u32,
+    height: u32,
+    rate: FrameRate,
+    frames: i64,
+    out: &mut dyn std::io::Write,
+) -> std::io::Result<()> {
+    let mut engine = Engine::new(subtitles.fonts.iter().cloned());
+    let mut canvas = Canvas::new(width, height);
+    let mut drawn = None;
+    for frame in 0..frames {
+        let at = rate
+            .frame_start(frame)
+            .ok_or_else(|| std::io::Error::other("frame time out of range"))?
+            .0;
+        let key = subtitles.scene.frame_key(at);
+        if drawn.as_ref() != Some(&key) {
+            canvas.clear();
+            if key.is_some() {
+                engine.render_scene(subtitles.scene, at, &mut canvas);
+            }
+            drawn = Some(key);
+        }
+        out.write_all(canvas.pixels())?;
+    }
+    out.flush()
 }
 
 /// Sample rate of the exported sound.
@@ -104,6 +172,35 @@ pub struct ExportReport {
     pub encoder: H264Encoder,
 }
 
+/// Writes the subtitles of `scene` next to `output` as `<name>.srt`,
+/// `<name>.vtt` and `<name>.ass` (the last sized `width` x `height`), each
+/// atomically, and returns their paths. `input` is never overwritten.
+pub fn write_subtitle_files(
+    input: &Path,
+    output: &Path,
+    scene: &Scene,
+    width: u32,
+    height: u32,
+) -> Result<Vec<PathBuf>, ExportError> {
+    let files = [
+        ("srt", ae_subtitles::formats::to_srt(scene)),
+        ("vtt", ae_subtitles::formats::to_vtt(scene)),
+        ("ass", ae_subtitles::formats::to_ass(scene, width, height)),
+    ];
+    let mut written = Vec::new();
+    for (extension, text) in files {
+        let path = output.with_extension(extension);
+        if is_same_file(input, &path)? {
+            return Err(ExportError::WouldOverwriteSource);
+        }
+        write_atomically(&path, |part| -> Result<(), ExportError> {
+            Ok(std::fs::write(part, text.as_bytes())?)
+        })?;
+        written.push(path);
+    }
+    Ok(written)
+}
+
 /// Full path of a file that may not exist yet, with its folder resolved.
 fn resolved(path: &Path) -> std::io::Result<PathBuf> {
     let parent = path
@@ -160,6 +257,7 @@ pub fn export_unedited(
         b_frames: true,
         audio_kbps: 192,
         graph: None,
+        overlay: None,
     };
     let expected = ExpectedOutput {
         width: plan.width,
@@ -197,8 +295,14 @@ pub fn export_edited(
 ) -> Result<ExportReport, ExportError> {
     let has_cuts = edits.cuts.output_duration() != edits.cuts.source_duration();
     let gains = gain_filters(edits.gains);
-    if !has_cuts && gains.is_empty() {
+    let subtitles = edits
+        .subtitles
+        .filter(|subtitles| !subtitles.scene.captions.is_empty());
+    if !has_cuts && gains.is_empty() && subtitles.is_none() {
         return export_unedited(request, cancel, on_progress);
+    }
+    if let Some(subtitles) = &subtitles {
+        check_fonts(subtitles)?;
     }
     if let Some(parent) = request.output.parent() {
         std::fs::create_dir_all(parent)?;
@@ -244,11 +348,37 @@ pub fn export_edited(
             .unwrap_or(i64::MAX),
     );
 
+    // The subtitles come in as input 1 and are laid over the cut picture,
+    // in output time. `eof_action=pass`: should the frames end early, the
+    // picture goes on (the writer's error then fails the export).
+    let mut filter = graph.filter;
+    let video_label = match subtitles {
+        Some(_) => {
+            filter.push_str(&format!(
+                ";\n[{VIDEO_LABEL}][1:v]overlay=0:0:eof_action=pass:format=auto,format=yuv420p[{SUBTITLED_LABEL}]\n"
+            ));
+            SUBTITLED_LABEL
+        }
+        None => VIDEO_LABEL,
+    };
+    let (width, height) = (plan.width, plan.height);
+    let total_frames = graph.total_frames;
+    let write = |out: &mut dyn std::io::Write| match &subtitles {
+        Some(subtitles) => write_subtitle_frames(subtitles, width, height, rate, total_frames, out),
+        None => Ok(()),
+    };
+    let overlay = subtitles.map(|_| OverlayInput {
+        width,
+        height,
+        frame_rate: plan.frame_rate,
+        write: &write,
+    });
+
     // The graph goes in a file next to the output and is removed afterwards.
     let mut graph_name = request.output.as_os_str().to_os_string();
     graph_name.push(".graph.txt");
     let graph_file = PathBuf::from(graph_name);
-    std::fs::write(&graph_file, &graph.filter)?;
+    std::fs::write(&graph_file, &filter)?;
 
     let spec = EncodeSpec {
         ffmpeg: request.ffmpeg,
@@ -265,10 +395,11 @@ pub fn export_edited(
         audio_kbps: 192,
         graph: Some(GraphArgs {
             file: &graph_file,
-            video_label: VIDEO_LABEL,
+            video_label,
             audio_label: audio.map(|_| AUDIO_LABEL),
             output_duration: duration,
         }),
+        overlay,
     };
     let expected = ExpectedOutput {
         width: plan.width,
