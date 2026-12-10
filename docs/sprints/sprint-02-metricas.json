@@ -113,7 +113,7 @@
     {
       "id": "S2-A7-analise",
       "description": "initial analysis of 10 min of 1080p30, from an empty cache",
-      "value": 30.6670921,
+      "value": 38.8512827,
       "unit": "s",
       "target": "<= 60",
       "pass": true,
@@ -126,7 +126,7 @@
       "unit": "of 8",
       "target": "= 8",
       "pass": true,
-      "note": "analysis: waveform of 1109 pairs, loudest peak 19029; suggest cuts: 9 cuts and 2 gains suggested; accept, undo and redo: 44340 ms cut down to 36916 ms; adjust, reject and suggest again: after three more runs: 8 cuts accepted, the adjusted one and the rejected one untouched; preview skips the cuts: cut of 22 frames: 0 of them shown; last frame before it was frame 215, first after it frame 238, 17 ms apart; timeline stays fluid: 60.0 frames per second while zooming and scrolling (60.0 with the window idle), 95% of the frames within 17.1 ms, at display scale 1.25; export with cuts: 4382 ms; edits survive reopening: 11 operations, undo is cuts.accept_all; from the outside: 8 accepted cuts, 1 adjusted and 1 rejected in the project, export of 37.256 s"
+      "note": "analysis: waveform of 1109 pairs, loudest peak 19029; suggest cuts: 9 cuts and 2 gains suggested; accept, undo and redo: 44340 ms cut down to 36916 ms; adjust, reject and suggest again: after three more runs: 8 cuts accepted, the adjusted one and the rejected one untouched; preview skips the cuts: cut of 22 frames: 0 of them shown; last frame before it was frame 215, first after it frame 238, 17 ms apart; timeline stays fluid: 60.0 frames per second while zooming and scrolling (60.0 with the window idle), 95% of the frames within 16.8 ms, at display scale 1.25; export with cuts: 6025 ms; edits survive reopening: 11 operations, undo is cuts.accept_all; from the outside: 8 accepted cuts, 1 adjusted and 1 rejected in the project, export of 37.256 s"
     },
     {
       "id": "S2-previa-pulos",
@@ -144,7 +144,7 @@
       "unit": "of 12",
       "target": "no wrong frame; the timing is informative (docs/adr/0012, item 15)",
       "pass": true,
-      "note": "delay from -1.94 to 0.96 frames; 0 jumps resumed on the wrong frame; pieces of 15 frames alternating with pieces of 1 and 2, cuts of 5; proxy of the fixture"
+      "note": "delay from -1.89 to 0.89 frames; 0 jumps resumed on the wrong frame; pieces of 15 frames alternating with pieces of 1 and 2, cuts of 5; proxy of the fixture"
     },
     {
       "id": "S2-previa-longos",
@@ -162,16 +162,16 @@
       "unit": "entries",
       "target": "= 0",
       "pass": true,
-      "note": "203 files under ParecerEdit, WebView2 profile included; the folders started empty and the user's real folders were left untouched"
+      "note": "204 files under ParecerEdit, WebView2 profile included; the folders started empty and the user's real folders were left untouched"
     },
     {
       "id": "S2-A7-timeline",
       "description": "frames per second of the timeline on a project of 2 h",
-      "value": 60.00120002400048,
+      "value": 59.99438179702236,
       "unit": "fps",
       "target": ">= 58 (60 Hz display)",
       "pass": true,
-      "note": "300 frames; 95% within 17.1 ms, worst 17.3 ms, 0 over 25 ms; 3000 cuts, 240 thumbnails, canvas of 1968 device pixels (window of 1920x1080 at 150%); zoom and scroll on every frame; Edge with simulated IPC"
+      "note": "299 frames; 95% within 16.8 ms, worst 16.9 ms, 0 over 25 ms; 3000 cuts, 240 thumbnails, canvas of 1968 device pixels (window of 1920x1080 at 150%); zoom and scroll on every frame; Edge with simulated IPC"
     }
   ]
 }

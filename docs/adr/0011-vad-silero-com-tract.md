@@ -42,6 +42,16 @@ Teste: `crates/ae-analysis/tests/vad_fixture.rs`.
 ## Consequências
 
 - **Com ruído forte o detector larga a fala cedo.** A 10 dB de SNR, o fim de algumas palavras fica abaixo do ruído e o modelo não o ouve: 4 das 22 bordas erram por 51 a 136 ms, e um trecho de 182 ms de palavra é dado como silêncio. Baixar o limiar de fim de fala não melhora (testado com 0,25, 0,15 e 0,08; o último piora a fixture limpa). As margens do motor de cortes (60 a 180 ms depois da fala) existem para isso, mas no modo Dinâmico (100 ms) não cobrem o pior caso. Os critérios S2-A1 e S2-A2 são medidos na fixture limpa; o resultado com ruído entra no relatório como medição informativa.
+- **O que isso faz com os cortes, na mesma fixture com ruído.** Medido pela auditoria da Sprint 2 e repetido depois dela, com os cortes de `ae process` contra as palavras do gabarito:
+
+  | Intensidade | Cortes | Maior trecho de palavra cortado |
+  |---|---|---|
+  | Suave | 4 | 0 ms |
+  | Equilibrado | 8 | 0 ms |
+  | Dinâmico | 11 | 122 ms, e outras duas palavras perdem 37 e 34 ms |
+
+  O limite do S2-A2 é 30 ms, e na fixture limpa nenhuma intensidade toca em palavra. O pior caso do Dinâmico é uma pausa de 0,2 s entre duas palavras: os primeiros 182 ms da palavra seguinte são dados como silêncio, a pausa é medida com 0,4 s, passa do mínimo de corte (0,3 s) e o corte leva o começo da palavra.
+- **Com esse ruído o detector de respiração não acha nenhuma das duas respirações do gabarito** (na fixture limpa acha as duas). Sem a respiração no meio, o silêncio em volta dela vira um corte só: o Suave corta a respiração que devia manter, e o Equilibrado e o Dinâmico cortam as que deviam atenuar.
 - **Tempo de compilação:** o `tract` acrescenta dezenas de crates ao `ae-analysis`.
 - **O gabarito das fixtures lista 12 silêncios; o detector acha 17.** Os 5 a mais são pausas reais de 180 a 270 ms entre palavras do TTS, que o gabarito não lista como silêncio. Nenhuma delas chega ao limite de corte de nenhuma intensidade (0,3 s no mínimo).
 - Trocar o modelo ou a medição de nível exige subir `VAD_VERSION`, o que invalida só o cache do VAD.

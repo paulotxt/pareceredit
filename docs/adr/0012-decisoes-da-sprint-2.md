@@ -20,12 +20,14 @@ A Sprint 2 trouxe a primeira automação (cortes) sobre a arquitetura não destr
 ### Motor de cortes
 
 5. **Respiração é som a manter, com as mesmas margens da fala, a não ser quando a regra é cortar respirações.** A atenuação (−12 dB no Equilibrado, −15 dB no Dinâmico) vale para as respirações que ficam no resultado e não leva confiança: o detector de respiração responde sim ou não. Cortar respirações existe só no modo personalizado.
-6. **As margens são esticadas, na mesma proporção, até somarem a pausa mantida.** No Suave, 180 + 120 ms viram 210 + 140 ms para dar os 350 ms. No início e no fim do arquivo vale só a margem do lado que tem fala.
+6. **As margens são esticadas, na mesma proporção, até somarem a pausa mantida.** No Suave, 180 + 120 ms viram 210 + 140 ms para dar os 350 ms. No início e no fim do arquivo vale só a margem do lado que tem fala. Quando as margens já somam mais que a pausa mantida, valem as margens: no Dinâmico ficam 100 + 60 = 160 ms de silêncio, e não os 120 ms da pausa mantida.
 7. **Rodar o motor de novo:**
    - apaga só os resultados do próprio motor que o usuário não ajustou;
    - descarta a sugestão que toca uma operação ajustada do mesmo tipo: a versão do usuário fica;
    - descarta a sugestão que tem mais da metade dentro de uma região rejeitada;
    - mantém aceito o corte que substitui (em mais da metade) um corte que estava aceito.
+
+   **Limite conhecido da regra da região rejeitada** (apontado pela auditoria): ela mede quanto da sugestão nova está dentro da região. Uma sugestão que contém a região rejeitada e tem mais que o dobro do tamanho dela não é descartada, e aceitá-la corta o que o usuário tinha rejeitado. Entre as três intensidades isso não acontece: sobre o mesmo silêncio, o corte menor cobre pelo menos 77% do maior (650 de 840 ms num silêncio de 1 s, do Suave para o Dinâmico). Acontece no modo personalizado, quando cortar respirações junta num corte só os dois silêncios em volta de uma respiração, ou quando as margens mudam muito de uma rodada para a outra. A correção (a sugestão que contém uma região rejeitada é descartada ou aparada) fica para a Sprint 3.
 8. **A CLI aceita todas as sugestões**, porque não há quem revise.
 9. **Silêncios com duração a até 50 ms do mínimo de corte ficam fora da comparação do S2-A1.** A fixture tem silêncios com exatamente 1,0 s e 0,3 s, que são os mínimos do Suave e do Dinâmico. Com o erro de detecção que o próprio critério admite (50 ms), cortar ou não cortar esses silêncios está certo dos dois jeitos. O S2-A2 (invasão da fala) é medido sobre todos os cortes, sem exceção. A confiança de cada corte sai do mesmo raciocínio: 50% para o silêncio que mal passa do mínimo, subindo até 100% no que tem o dobro do mínimo ou mais.
 
@@ -47,7 +49,7 @@ A Sprint 2 trouxe a primeira automação (cortes) sobre a arquitetura não destr
     | Pulos retomados no quadro certo, com até 1 quadro de diferença | Resultado |
     |---|---|
     | Lista da prova P1, fixture original (keyframe a cada 1 s, com quadros B) | 50 de 50, de −0,51 a +0,01 quadro. Em uma de quatro execuções foram 49, com um pulo 8 quadros atrasado |
-    | Lista da prova P1, proxy da fixture (keyframe a cada 0,5 s) | 50 de 50, de −0,51 a +0,01 quadro |
+    | Lista da prova P1, proxy da fixture (keyframe a cada 0,5 s) | 50 de 50, de −0,51 a +0,01 quadro. Na auditoria, em uma de duas execuções foram 49: o primeiro pulo da lista saiu 1,52 quadro atrasado, no quadro certo |
     | Trechos de 15 quadros alternados com trechos de 1 e 2, proxy da fixture | 9 de 12, de −1,94 a +0,96 quadro, nenhum quadro errado. Os 3 de fora são os pulos para dentro dos trechos de 1 quadro |
     | Cortes de 19 a 23 s, proxy de 10 min em 1080p | 24 de 24, de −0,51 a +0,01 quadro |
 
@@ -60,7 +62,7 @@ A Sprint 2 trouxe a primeira automação (cortes) sobre a arquitetura não destr
     **Um trecho mantido de um único quadro quase não aparece na prévia:** os dois pulos seguidos trocam o quadro em poucos milissegundos, e o pulo para dentro dele sai de 1,7 a 1,9 quadro adiantado, sem nenhum quadro errado. Esperar uma atualização de tela antes do segundo pulo foi medido e não resolveu (o quadro ficava uns 20 ms na tela e o pulo seguinte saía 1,3 quadro atrasado), então o player ficou sem essa espera. O motor de cortes não deixa trechos tão curtos (a fala mínima mais as margens passam de 6 quadros); só uma edição à mão chega a isso, e a exportação o inclui normalmente. Trechos de 2 quadros ficam dentro da meta. Por isso a lista de trechos curtos reprova o `accept` só se um quadro errado aparecer, e o tempo dela é informativo.
 
     O que se perde diante dos dois elementos: o meio quadro de adiantamento (eles mediram 0,00); o pulo passa a depender do tempo do seek, que os dois elementos escondiam deixando o trecho seguinte pronto de antemão; e não há fade de áudio no pulo da prévia (a exportação tem). Não foram medidos monitores que não sejam de 60 Hz (a máquina tem um só) nem proxies de 2 h (a fixture de 2 h só é gerada no teste de estabilidade, Sprint 6). Se a medição piorar com mídia real, o player de dois elementos está no histórico (`apps/desktop/src/player/cutPlayer.ts`, até o commit `c9f4cc9`).
-16. **Cenas são procuradas no proxy quando o app analisa** (mesma imagem, decodificação mais rápida) **e no original quando a CLI analisa** (ela não gera proxy).
+16. **Cenas são procuradas no proxy quando o app analisa** (mesma imagem, decodificação mais rápida) **e no original quando a CLI analisa** (ela não gera proxy). As duas leituras usam a mesma chave de cache, então o resultado guardado não diz de qual imagem veio (apontado pela auditoria). A origem entra na chave na Sprint 3, antes de alguma coisa usar as cenas.
 17. **A lista de revisão mostra 100 itens por vez.** Um vídeo de 2 h tem milhares de cortes.
 18. **Todo erro de comando é gravado no log, em `CommandError::new`**, além de chegar ao usuário.
 
@@ -73,7 +75,7 @@ A Sprint 2 trouxe a primeira automação (cortes) sobre a arquitetura não destr
 ### Medições
 
 22. **O S2-A6 mede as emendas onde um estalo apareceria.** Os silêncios que o motor corta são quietos dos dois lados, e ali uma emenda sem fade também não estala. O `accept` exporta, pelo caminho do produto, cortes feitos no meio de 12 palavras e mede o maior degrau entre amostras a até 2 ms de cada emenda; depois renderiza as mesmas emendas sem fade, como controle. O limite é 0,02 da escala, e o controle sem fade precisa passar dele, senão a medição não vale. Medido: 0,004 da escala com os fades e 0,163 sem eles.
-23. **Os testes de navegador rodam um por vez**, e o de quadros por segundo roda numa janela de 1920×1080 com escala de 150%, com 3 000 cortes e 240 miniaturas, sem ler o canvas de volta enquanto mede. O critério pede 60 quadros por segundo; o teste reprova abaixo de 58, ou com mais de 5% dos quadros acima de 25 ms. A folga é para o sistema tropeçar em alguns dos 300 quadros medidos, não para uma timeline lenta. Medido: 60,0, com nenhum quadro acima de 25 ms.
+23. **Os testes de navegador rodam um por vez**, e o de quadros por segundo roda numa janela de 1920×1080 com escala de 150%, com 3 000 cortes e 240 miniaturas, sem ler o canvas de volta enquanto mede. O critério pede 60 quadros por segundo; o teste reprova abaixo de 58, ou com mais de 5% dos quadros acima de 25 ms. A folga é para o sistema tropeçar em alguns dos 300 quadros medidos, não para uma timeline lenta. Medido: 60,0, com nenhum quadro acima de 25 ms. Na auditoria, duas execuções: 59,80 (um quadro de 33,2 ms entre 299) e 59,99 (pior quadro de 16,9 ms). O auditor registrou o limiar de 58 como ressalva ao S2-A7.
 
 ## Alternativas consideradas
 
