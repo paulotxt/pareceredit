@@ -65,3 +65,4 @@ Cada ADR fica em `docs/adr/NNNN-titulo.md`, com as seções Contexto, Decisão, 
 | [0012](adr/0012-decisoes-da-sprint-2.md) | Decisões da Sprint 2 (operações, cortes, análises, timeline, prévia) | 2 | aceito; itens 7 e 16 revistos no ADR 0013 |
 | [0013](adr/0013-decisoes-da-sprint-3.md) | Decisões da Sprint 3 (transcrição, edição pelo texto, vícios e takes) | 3 | aceito |
 | [0014](adr/0014-decisoes-da-sprint-4.md) | Decisões da Sprint 4 (motor de legendas, templates, blocos, prévia, exportação, medição) | 4 | aceito |
+| [0015](adr/0015-decisoes-da-sprint-5.md) | Decisões da Sprint 5 (redução de ruído, cadeia de voz, receitas, lote) | 5 | em elaboração |

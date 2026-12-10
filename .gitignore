@@ -28,6 +28,7 @@ src-tauri/gen/schemas/
 *.bin
 *.onnx
 !crates/ae-analysis/models/silero_vad_16k_op15.onnx
+!crates/ae-audio/models/deepfilternet3/*.onnx
 
 # Testes
 playwright-report/
