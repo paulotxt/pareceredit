@@ -421,7 +421,7 @@ fn long_metric(ae: &Path, fixtures: &Path, work: &Path, models: &Path) -> Result
 /// Paths of real recordings to transcribe, one per line, in a file that is
 /// not versioned (docs/DECISOES.md, "Vídeos reais").
 fn real_samples(root: &Path) -> Vec<PathBuf> {
-    fs::read_to_string(root.join("config-usuario/amostras-reais.local.txt"))
+    fs::read_to_string(root.join("config-local/amostras-reais.txt"))
         .unwrap_or_default()
         .lines()
         .map(str::trim)
@@ -494,7 +494,7 @@ fn real_metric(ae: &Path, root: &Path, work: &Path, models: &Path) -> Result<Met
         target: "informative: no answer key, so no error rate (docs/adr/0013)".into(),
         pass: true,
         note: Some(if notes.is_empty() {
-            "no real recordings listed in config-usuario/amostras-reais.local.txt".into()
+            "no real recordings listed in config-local/amostras-reais.txt".into()
         } else {
             notes.join("; ")
         }),
