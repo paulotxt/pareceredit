@@ -41,6 +41,17 @@ pub enum DtwPreset {
     LargeV3Turbo,
 }
 
+impl DtwPreset {
+    /// The same preset as whisper-rs names it.
+    pub fn whisper(self) -> whisper_rs::DtwModelPreset {
+        match self {
+            Self::Base => whisper_rs::DtwModelPreset::Base,
+            Self::Small => whisper_rs::DtwModelPreset::Small,
+            Self::LargeV3Turbo => whisper_rs::DtwModelPreset::LargeV3Turbo,
+        }
+    }
+}
+
 /// One entry of the manifest. The name shown to the user comes from the
 /// interface catalogue, by `id`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

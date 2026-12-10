@@ -55,6 +55,11 @@ pub struct OperationView {
     pub confidence: Option<u8>,
     /// Gain of a `gain` operation, in hundredths of a dB.
     pub gain_cdb: Option<i32>,
+    /// Why the operation exists: `silence`, `breath`, `filler`, `take`,
+    /// `text`... as the module that made it says.
+    pub reason: Option<String>,
+    /// The words a filler or a take cut removes, as transcribed.
+    pub text: Option<String>,
 }
 
 /// The edits of one asset and what undo and redo would do.
@@ -141,9 +146,10 @@ impl From<CutsError> for CommandError {
             CutsError::Store(error) => error.into(),
             CutsError::NotAnalysed(_) => Self::new(ErrorCode::NotAnalysed, detail),
             CutsError::NoAudio => Self::new(ErrorCode::NoAudio, detail),
-            CutsError::UnknownOperation(_) | CutsError::InvalidRange => {
+            CutsError::UnknownOperation(_) | CutsError::InvalidRange | CutsError::UnknownWord => {
                 Self::new(ErrorCode::Conflict, detail)
             }
+            CutsError::InvalidText => Self::new(ErrorCode::InvalidText, detail),
             CutsError::Analysis(_) => Self::new(ErrorCode::Internal, detail),
         }
     }
@@ -179,6 +185,16 @@ fn operation_view(operation: &Operation) -> Option<OperationView> {
             .get("gain_cdb")
             .and_then(serde_json::Value::as_i64)
             .and_then(|gain| i32::try_from(gain).ok()),
+        reason: operation
+            .params
+            .get("reason")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned),
+        text: operation
+            .params
+            .get("text")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned),
     })
 }
 
@@ -207,7 +223,7 @@ fn view(store: &ProjectStore, asset: &MediaAsset) -> Result<EditView, CommandErr
 
 /// Runs `action` on the open project, on the blocking pool, and returns the
 /// edits of `asset_id` as they are afterwards.
-async fn edit(
+pub(crate) async fn edit(
     app: AppHandle,
     asset_id: u32,
     action: impl FnOnce(&AppState, &mut ProjectStore, &MediaAsset) -> Result<(), CommandError>

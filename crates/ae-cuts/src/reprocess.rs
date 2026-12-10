@@ -5,7 +5,7 @@
 //! is, an accepted suggestion stays accepted, and a rejected one is not
 //! offered again.
 
-use ae_core::ops::{Anchor, OpKind, OpState, Operation, SourceRange};
+use ae_core::ops::{Anchor, OpKind, OpState, Operation, Origin, SourceRange};
 use ae_core::time::Micros;
 
 /// What has to change in the project for the new suggestions to take the
@@ -66,21 +66,33 @@ fn moved_to(operation: &Operation, range: SourceRange) -> Operation {
     }
 }
 
+/// Made or adjusted by the user.
+fn users(operation: &Operation) -> bool {
+    operation.pinned || operation.origin == Origin::Manual
+}
+
 /// Decides how `suggested`, fresh from `module`, replaces what the project
 /// has in `existing`.
 ///
 /// - Old results of the module that the user did not adjust are deleted.
 /// - A suggestion that touches an operation of the same kind that the user
-///   adjusted (pinned or manual) is dropped: the user's version stands.
-/// - A suggestion mostly inside the regions the user rejected is dropped.
-///   From any other, the rejected regions are taken out, so that nothing
-///   suggested ever reaches into what was rejected: a larger suggestion that
-///   contains a rejected region comes back as the pieces around it.
+///   made or adjusted (manual or pinned) is dropped: the user's version
+///   stands.
+/// - A suggestion mostly inside the regions rejected for this module (or
+///   rejected after the user made them) is dropped. From any other, those
+///   regions are taken out, so that nothing suggested ever reaches into what
+///   was rejected: a larger suggestion that contains a rejected region comes
+///   back as the pieces around it. A region rejected for another module
+///   does not count: refusing to cut a take says nothing about the silence
+///   inside it.
+/// - The suggestions of other modules do not stop this one: overlapping
+///   cuts add up to one in the result.
 /// - A suggestion that mostly matches an old accepted result starts accepted.
 pub fn reprocess(existing: &[Operation], suggested: Vec<Operation>, module: &str) -> Replacement {
     let (replaceable, kept): (Vec<&Operation>, Vec<&Operation>) = existing
         .iter()
         .partition(|operation| operation.is_replaceable_by(module));
+    let this_module = |operation: &Operation| matches!(&operation.origin, Origin::Auto { module: owner, .. } if owner == module);
 
     let same_kind = |a: &Operation, b: &Operation| a.kind == b.kind;
     let insert = suggested
@@ -89,6 +101,7 @@ pub fn reprocess(existing: &[Operation], suggested: Vec<Operation>, module: &str
         .filter(|new| {
             !kept.iter().any(|old| {
                 same_kind(new, old)
+                    && users(old)
                     && old.state != OpState::Rejected
                     && new.range.overlaps(old.range)
             })
@@ -97,7 +110,11 @@ pub fn reprocess(existing: &[Operation], suggested: Vec<Operation>, module: &str
         .flat_map(|new| {
             let rejected: Vec<SourceRange> = kept
                 .iter()
-                .filter(|old| same_kind(&new, old) && old.state == OpState::Rejected)
+                .filter(|old| {
+                    same_kind(&new, old)
+                        && old.state == OpState::Rejected
+                        && (this_module(old) || users(old))
+                })
                 .map(|old| old.range)
                 .collect();
             let pieces = carve(new.range, &rejected);
@@ -348,6 +365,41 @@ mod tests {
         let both = reprocess(&[rejected, second], vec![wide(1000, 5000)], CUTS_MODULE);
         let ranges: Vec<SourceRange> = both.insert.iter().map(|new| new.range).collect();
         assert_eq!(ranges, [ms(1000, 2152), ms(3102, 4000), ms(4300, 5000)]);
+    }
+
+    #[test]
+    fn other_modules_neither_block_nor_are_blocked() {
+        let silences = run(Intensity::Balanced, 1);
+        let silence = silences[0].clone();
+        // A filler cut suggested over the same stretch, and a take rejected over it.
+        let mut filler = silence.clone();
+        filler.origin = Origin::Auto {
+            run_id: 1,
+            module: "fillers".into(),
+        };
+        let mut take = filler.clone();
+        take.origin = Origin::Auto {
+            run_id: 1,
+            module: "takes".into(),
+        };
+        take.state = OpState::Rejected;
+        take.range = ms(
+            silence.range.start.0 / 1000 - 500,
+            silence.range.end.0 / 1000 + 500,
+        );
+        let replacement = reprocess(&[filler, take], run(Intensity::Balanced, 2), CUTS_MODULE);
+        // The silence is suggested whole, as if they were not there.
+        assert_eq!(replacement.insert.len(), 8);
+        assert_eq!(replacement.insert[0].range, silence.range);
+        assert!(replacement.delete.is_empty());
+
+        // A cut the user made from the text does stop a suggestion over it.
+        let mut text = silence.clone();
+        text.origin = Origin::Manual;
+        text.pinned = true;
+        text.state = OpState::Accepted;
+        let replacement = reprocess(&[text], run(Intensity::Balanced, 3), CUTS_MODULE);
+        assert_eq!(replacement.insert.len(), 7);
     }
 
     #[test]

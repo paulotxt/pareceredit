@@ -19,6 +19,12 @@ impl CancelToken {
     pub fn is_cancelled(&self) -> bool {
         self.0.load(Ordering::SeqCst)
     }
+
+    /// The flag itself, for a native library that polls it during a long
+    /// call (whisper.cpp does, through its abort callback).
+    pub fn flag(&self) -> &AtomicBool {
+        &self.0
+    }
 }
 
 #[cfg(test)]

@@ -28,6 +28,10 @@ pub enum CutsError {
     UnknownOperation(i64),
     #[error("the range is empty or outside the media")]
     InvalidRange,
+    #[error("a word is not in the transcript")]
+    UnknownWord,
+    #[error("the text must be one word")]
+    InvalidText,
     #[error(transparent)]
     Analysis(#[from] AnalysisError),
     #[error(transparent)]

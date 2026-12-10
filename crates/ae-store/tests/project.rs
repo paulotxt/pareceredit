@@ -88,7 +88,7 @@ fn closing_and_reopening_restores_everything() {
     let store = ProjectStore::open(&path).unwrap();
     assert_eq!(store.project().unwrap(), project);
     assert_eq!(project.name, "Vídeo de terça");
-    assert_eq!(project.schema_version, 2);
+    assert_eq!(project.schema_version, 3);
 
     let assets = store.assets().unwrap();
     assert_eq!(assets.len(), 2);
@@ -161,7 +161,7 @@ fn refuses_projects_from_a_newer_version() {
         ProjectStore::open(&path),
         Err(StoreError::NewerSchema {
             found: 99,
-            supported: 2
+            supported: 3
         })
     ));
 }
@@ -277,4 +277,45 @@ fn killing_the_process_does_not_corrupt_the_project() {
     store
         .add_asset(new_asset("C:/depois.mp4", &info()))
         .unwrap();
+}
+
+#[test]
+fn a_project_of_the_previous_version_is_migrated_and_keeps_its_data() {
+    let path = scratch("migrate");
+    let probe = info();
+    {
+        let store = ProjectStore::create(&path, "Antigo", "0.1.0").unwrap();
+        store
+            .add_asset(new_asset("C:/vídeos/ação.mp4", &probe))
+            .unwrap();
+    }
+    // What Sprint 2 left behind: schema 2, without the tables of the transcripts.
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    conn.execute_batch("DROP TABLE word; DROP TABLE transcript; DROP TABLE setting;")
+        .unwrap();
+    conn.pragma_update(None, "user_version", 2).unwrap();
+    drop(conn);
+
+    let store = ProjectStore::open(&path).unwrap();
+    assert_eq!(store.project().unwrap().schema_version, 3);
+    let assets = store.assets().unwrap();
+    assert_eq!(assets.len(), 1);
+    assert!(store.words(assets[0].id).unwrap().is_empty());
+    assert_eq!(store.transcript_info(assets[0].id).unwrap(), None);
+    assert_eq!(store.setting("glossary").unwrap(), None);
+    drop(store);
+
+    // The backup taken on opening holds the project as it was, before migrating.
+    let mut name = path.file_name().unwrap().to_os_string();
+    name.push(".backups");
+    let mut backups: Vec<PathBuf> = std::fs::read_dir(path.with_file_name(name))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    backups.sort();
+    let oldest = rusqlite::Connection::open(&backups[0]).unwrap();
+    let version: u32 = oldest
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 2);
 }

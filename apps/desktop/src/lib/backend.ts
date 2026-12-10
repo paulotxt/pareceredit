@@ -17,6 +17,7 @@ import type {
   EditView,
   ErrorCode,
   HistoryEntryView,
+  ModelsView,
   OperationStateView,
   ProjectView,
   WaveformWindow,
@@ -54,7 +55,12 @@ async function guarded(action: () => Promise<void>): Promise<void> {
 export function applyEvent(event: AppEvent): void {
   const store = useAppStore.getState();
   if (event.type === "task") store.upsertTask(event.payload);
-  else store.upsertAsset(event.payload);
+  else if (event.type === "asset") store.upsertAsset(event.payload);
+  // A transcription entered the project: what is shown of it is read again.
+  else if (event.payload === store.selectedAssetId) {
+    void loadEdits(event.payload);
+    void loadTranscript(event.payload);
+  }
 }
 
 async function refreshRecents(): Promise<void> {
@@ -245,6 +251,103 @@ export function undoEdit(assetId: number): Promise<void> {
 
 export function redoEdit(assetId: number): Promise<void> {
   return editing(() => commands.redo(assetId));
+}
+
+export function loadTranscript(assetId: number): Promise<void> {
+  return guarded(async () => {
+    useAppStore.getState().setTranscript(await commands.transcriptView(assetId));
+  });
+}
+
+/** Starts transcribing an asset with the chosen model. */
+export function transcribeAsset(assetId: number): Promise<void> {
+  return guarded(async () => {
+    await commands.transcribeAsset(assetId);
+  });
+}
+
+export function deleteWords(assetId: number, wordIds: number[]): Promise<void> {
+  return editing(() => commands.deleteWords(assetId, wordIds));
+}
+
+export function restoreWords(assetId: number, wordIds: number[]): Promise<void> {
+  return editing(() => commands.restoreWords(assetId, wordIds));
+}
+
+/** Corrects the text of a word; the same text confirms it. */
+export function correctWord(assetId: number, wordId: number, text: string): Promise<void> {
+  return editing(() => commands.correctWord(assetId, wordId, text));
+}
+
+/** Replaces a word everywhere in the text. Resolves to how many changed, or null on failure. */
+export async function replaceText(
+  assetId: number,
+  find: string,
+  replacement: string,
+): Promise<number | null> {
+  try {
+    const outcome = await commands.replaceText(assetId, find, replacement);
+    useAppStore.getState().setEdits(outcome.edits);
+    return outcome.replaced;
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
+}
+
+/** The glossary of the open project, or null when it cannot be read. */
+export async function loadGlossary(): Promise<string[] | null> {
+  try {
+    return await commands.projectGlossary();
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
+}
+
+/** Stores the glossary of the open project. Resolves to whether it was stored. */
+export async function saveGlossary(terms: string[]): Promise<boolean> {
+  try {
+    await commands.setProjectGlossary(terms);
+    return true;
+  } catch (error) {
+    reportError(error);
+    return false;
+  }
+}
+
+/** The transcription models. Rejects when they cannot be read. */
+export function fetchModels(): Promise<ModelsView> {
+  return commands.modelsView();
+}
+
+export function selectModel(id: string): Promise<void> {
+  return guarded(async () => {
+    await commands.selectModel(id);
+  });
+}
+
+export function downloadModel(id: string): Promise<void> {
+  return guarded(async () => {
+    await commands.downloadModel(id);
+  });
+}
+
+export function removeModel(id: string): Promise<void> {
+  return guarded(async () => {
+    await commands.removeModel(id);
+  });
+}
+
+/** Asks for a model file and copies it into the models folder, checking it. */
+export function pickModelToImport(): Promise<void> {
+  return guarded(async () => {
+    const path = await open({
+      multiple: false,
+      filters: [{ name: i18n.t("dialogs.model"), extensions: ["bin"] }],
+    });
+    if (path !== null) await commands.importModel(path);
+  });
 }
 
 /** The waveform of a stretch, for `pixels` of width. Rejects when it cannot be read. */

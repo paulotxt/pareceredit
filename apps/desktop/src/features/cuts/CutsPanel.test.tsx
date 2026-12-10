@@ -22,6 +22,8 @@ function operation(overrides: Partial<OperationView> = {}): OperationView {
     manual: false,
     confidence: 100,
     gainCdb: null,
+    reason: "silence",
+    text: null,
     ...overrides,
   };
 }

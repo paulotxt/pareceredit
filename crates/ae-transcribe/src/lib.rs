@@ -2,6 +2,7 @@
 
 mod models;
 mod platform;
+mod transcript;
 mod whisper;
 
 pub use models::{
@@ -9,6 +10,10 @@ pub use models::{
     ModelStore,
 };
 
+pub use transcript::{
+    place_words, transcribe, windows, Audio, Done, HeardWord, Job, TranscribeOptions, Transcript,
+    TRANSCRIPT_VERSION,
+};
 pub use whisper::{
     DtwModelPreset, Segment, TranscribeError, Transcriber, TranscriberOptions, SAMPLE_RATE,
 };

@@ -10,7 +10,8 @@ use ae_core::media::{MediaFlags, MediaInfo};
 use ae_core::ops::{Anchor, OpId, OpKind, OpState, Operation, Origin, SourceRange};
 use ae_core::project::AssetId;
 use ae_core::time::Micros;
-use ae_store::{Change, NewAsset, ProjectStore, StoreError};
+use ae_core::words::{Word, WordId};
+use ae_store::{Change, NewAsset, ProjectStore, StoreError, TranscriptInfo, TranscriptRecord};
 use proptest::prelude::*;
 use proptest::test_runner::{Config, TestRunner};
 
@@ -485,4 +486,215 @@ fn undoing_everything_restores_the_start_and_redoing_the_end() {
             Ok(())
         })
         .unwrap();
+}
+
+fn heard_words(asset: AssetId, texts: &[&str]) -> Vec<Word> {
+    texts
+        .iter()
+        .enumerate()
+        .map(|(index, &text)| Word {
+            id: WordId(0),
+            asset_id: asset,
+            text: text.into(),
+            heard: text.into(),
+            start: Micros(index as i64 * 500_000),
+            end: Micros(index as i64 * 500_000 + 400_000),
+            confidence: 0.5 + index as f32 / 10.0,
+            speaker: None,
+            is_filler: text == "é",
+        })
+        .collect()
+}
+
+fn info(model: &str) -> TranscriptInfo {
+    TranscriptInfo {
+        model: model.into(),
+        language: "pt".into(),
+        cache_key: format!("key-{model}"),
+    }
+}
+
+#[test]
+fn a_transcript_enters_as_a_command_and_can_be_undone() {
+    let (path, mut store, asset) = project("transcript");
+    assert_eq!(store.transcript(asset).unwrap(), None);
+    assert_eq!(store.next_word_id().unwrap(), 1);
+
+    let first = heard_words(asset, &["Olá", "é", "pessoal"]);
+    let applied = store
+        .apply(
+            "transcript.set",
+            vec![Change::Transcript {
+                asset_id: asset,
+                before: None,
+                after: Some(TranscriptRecord {
+                    info: info("small"),
+                    words: first,
+                }),
+            }],
+        )
+        .unwrap();
+    // Words without ids get them, in order.
+    let stored = store.words(asset).unwrap();
+    assert_eq!(
+        stored.iter().map(|word| word.id.0).collect::<Vec<_>>(),
+        [1, 2, 3]
+    );
+    assert!(stored[1].is_filler);
+    assert!((stored[2].confidence - 0.7).abs() < 1e-6);
+    assert_eq!(store.transcript_info(asset).unwrap(), Some(info("small")));
+    assert_eq!(applied.revision, 1);
+    assert_eq!(store.next_word_id().unwrap(), 4);
+
+    // A second transcription replaces the first, as one more command.
+    let before = store.transcript(asset).unwrap();
+    let second = heard_words(asset, &["Olá", "pessoal", "tudo", "bem"]);
+    store
+        .apply(
+            "transcript.set",
+            vec![Change::Transcript {
+                asset_id: asset,
+                before: before.clone(),
+                after: Some(TranscriptRecord {
+                    info: info("base"),
+                    words: second,
+                }),
+            }],
+        )
+        .unwrap();
+    assert_eq!(store.words(asset).unwrap().len(), 4);
+    // The new words have ids of their own.
+    assert_eq!(store.words(asset).unwrap()[0].id, WordId(4));
+
+    // Undo brings back the first transcript exactly, ids included.
+    store.undo().unwrap();
+    assert_eq!(store.transcript(asset).unwrap(), before);
+    store.undo().unwrap();
+    assert_eq!(store.transcript(asset).unwrap(), None);
+    assert!(store.words(asset).unwrap().is_empty());
+    store.redo().unwrap();
+    assert_eq!(store.transcript(asset).unwrap(), before);
+    drop(store);
+
+    // All of it survives closing the project.
+    let mut store = ProjectStore::open(&path).unwrap();
+    assert_eq!(store.transcript(asset).unwrap(), before);
+    assert_eq!(store.redo().unwrap().unwrap().kind, "transcript.set");
+    assert_eq!(store.transcript_info(asset).unwrap(), Some(info("base")));
+    remove(&path);
+}
+
+#[test]
+fn a_transcript_prepared_from_an_old_view_is_refused() {
+    let (path, mut store, asset) = project("transcript_conflict");
+    let record = TranscriptRecord {
+        info: info("small"),
+        words: heard_words(asset, &["um", "dois"]),
+    };
+    store
+        .apply(
+            "transcript.set",
+            vec![Change::Transcript {
+                asset_id: asset,
+                before: None,
+                after: Some(record),
+            }],
+        )
+        .unwrap();
+    // Made while thinking the asset had no transcript.
+    let stale = store.apply(
+        "transcript.set",
+        vec![Change::Transcript {
+            asset_id: asset,
+            before: None,
+            after: Some(TranscriptRecord {
+                info: info("base"),
+                words: heard_words(asset, &["três"]),
+            }),
+        }],
+    );
+    assert!(matches!(stale, Err(StoreError::Conflict(_))), "{stale:?}");
+    assert_eq!(store.words(asset).unwrap().len(), 2);
+    remove(&path);
+}
+
+#[test]
+fn correcting_a_word_is_a_command_that_keeps_its_time() {
+    let (path, mut store, asset) = project("correct");
+    store
+        .apply(
+            "transcript.set",
+            vec![Change::Transcript {
+                asset_id: asset,
+                before: None,
+                after: Some(TranscriptRecord {
+                    info: info("small"),
+                    words: heard_words(asset, &["edisão", "de", "vídeo"]),
+                }),
+            }],
+        )
+        .unwrap();
+    let before = store.words(asset).unwrap().remove(0);
+    let after = Word {
+        text: "edição".into(),
+        confidence: 1.0,
+        ..before.clone()
+    };
+    store
+        .apply(
+            "text.correct",
+            vec![Change::Word {
+                before: before.clone(),
+                after: after.clone(),
+            }],
+        )
+        .unwrap();
+    let now = store.words(asset).unwrap().remove(0);
+    assert_eq!(now, after);
+    // What the model heard stays, for comparison.
+    assert_eq!(now.heard, "edisão");
+
+    // A correction prepared from the old text is refused.
+    let stale = store.apply(
+        "text.correct",
+        vec![Change::Word {
+            before: before.clone(),
+            after: Word {
+                text: "edicão".into(),
+                ..before.clone()
+            },
+        }],
+    );
+    assert!(matches!(stale, Err(StoreError::Conflict(_))), "{stale:?}");
+
+    store.undo().unwrap();
+    assert_eq!(store.words(asset).unwrap().remove(0), before);
+    store.redo().unwrap();
+    assert_eq!(store.words(asset).unwrap().remove(0), after);
+    remove(&path);
+}
+
+#[test]
+fn settings_of_the_project_are_kept_outside_the_undo_stack() {
+    let (path, store, _) = project("settings");
+    assert_eq!(store.setting("glossary").unwrap(), None);
+    store
+        .set_setting("glossary", &serde_json::json!(["ParecerEdit", "Insta 4K"]))
+        .unwrap();
+    store
+        .set_setting("glossary", &serde_json::json!(["ParecerEdit"]))
+        .unwrap();
+    assert_eq!(
+        store.setting("glossary").unwrap(),
+        Some(serde_json::json!(["ParecerEdit"]))
+    );
+    assert_eq!(store.revision().unwrap(), 0);
+    assert_eq!(store.undo_state().unwrap().undo, None);
+    drop(store);
+    let store = ProjectStore::open(&path).unwrap();
+    assert_eq!(
+        store.setting("glossary").unwrap(),
+        Some(serde_json::json!(["ParecerEdit"]))
+    );
+    remove(&path);
 }

@@ -37,6 +37,7 @@ dependencies = [
  "ae-media",
  "ae-store",
  "ae-tasks",
+ "ae-transcribe",
  "anyhow",
  "serde_json",
 ]
@@ -124,6 +125,8 @@ name = "ae-transcribe"
 version = "0.1.0"
 dependencies = [
  "ae-core",
+ "ae-media",
+ "ae-store",
  "ae-tasks",
  "serde",
  "serde_json",
@@ -2971,6 +2974,7 @@ dependencies = [
  "ae-media",
  "ae-store",
  "ae-tasks",
+ "ae-transcribe",
  "rfd",
  "serde",
  "serde_json",

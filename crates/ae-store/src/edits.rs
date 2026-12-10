@@ -9,11 +9,13 @@ use ae_core::analysis::{AnalysisKind, AnalysisRecord, AnalysisStatus};
 use ae_core::ops::{Anchor, OpId, Operation, SourceRange};
 use ae_core::project::AssetId;
 use ae_core::time::Micros;
+use ae_core::words::Word;
 use rusqlite::{params, OptionalExtension, Row, Transaction};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::project::{now_ms, ProjectStore, StoreError};
+use crate::words::{next_word_id, number_words, write_transcript, write_word, TranscriptRecord};
 
 /// One change to the operations of a project.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -30,6 +32,18 @@ pub enum Change {
         before: Operation,
         after: Operation,
     },
+    /// The whole transcript of an asset replaced: a transcription that
+    /// finished. Words of `after` with id zero get ids from the store.
+    Transcript {
+        asset_id: AssetId,
+        before: Option<TranscriptRecord>,
+        after: Option<TranscriptRecord>,
+    },
+    /// One word changed: its text corrected, or confirmed.
+    Word {
+        before: Word,
+        after: Word,
+    },
 }
 
 impl Change {
@@ -38,6 +52,19 @@ impl Change {
             Self::Insert { op } => Self::Delete { op: op.clone() },
             Self::Delete { op } => Self::Insert { op: op.clone() },
             Self::Update { before, after } => Self::Update {
+                before: after.clone(),
+                after: before.clone(),
+            },
+            Self::Transcript {
+                asset_id,
+                before,
+                after,
+            } => Self::Transcript {
+                asset_id: *asset_id,
+                before: after.clone(),
+                after: before.clone(),
+            },
+            Self::Word { before, after } => Self::Word {
                 before: after.clone(),
                 after: before.clone(),
             },
@@ -145,8 +172,8 @@ fn operation_from(row: OperationRow) -> Result<Operation, StoreError> {
 
 fn asset_of(op: &Operation) -> Option<i64> {
     match op.anchor {
-        Anchor::Source { asset_id, .. } => Some(asset_id.0),
-        Anchor::Word { .. } | Anchor::Timeline { .. } => None,
+        Anchor::Source { asset_id, .. } | Anchor::Word { asset_id, .. } => Some(asset_id.0),
+        Anchor::Timeline { .. } => None,
     }
 }
 
@@ -234,6 +261,12 @@ fn write(transaction: &Transaction<'_>, change: &Change) -> Result<(), StoreErro
                 ],
             )?;
         }
+        Change::Transcript {
+            asset_id,
+            before,
+            after,
+        } => write_transcript(transaction, *asset_id, before.as_ref(), after.as_ref())?,
+        Change::Word { before, after } => write_word(transaction, before, after)?,
     }
     Ok(())
 }
@@ -314,6 +347,7 @@ impl ProjectStore {
             [],
             |row| row.get(0),
         )?;
+        let mut next_word = next_word_id(&transaction)?;
 
         let mut applied = Vec::with_capacity(changes.len());
         for change in changes {
@@ -330,7 +364,21 @@ impl ProjectStore {
                     after.revision = revision;
                     Change::Update { before, after }
                 }
-                delete @ Change::Delete { .. } => delete,
+                Change::Transcript {
+                    asset_id,
+                    before,
+                    mut after,
+                } => {
+                    if let Some(record) = after.as_mut() {
+                        number_words(&mut record.words, &mut next_word);
+                    }
+                    Change::Transcript {
+                        asset_id,
+                        before,
+                        after,
+                    }
+                }
+                other @ (Change::Delete { .. } | Change::Word { .. }) => other,
             };
             write(&transaction, &change)?;
             applied.push(change);

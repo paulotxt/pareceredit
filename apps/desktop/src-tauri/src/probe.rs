@@ -22,6 +22,9 @@ use crate::stream::{self, MediaRegistry};
 const MEDIA_VAR: &str = "PARECEREDIT_PROBE_MEDIA";
 /// Media file to import, play and export in the flow probe.
 const FLOW_VAR: &str = "PARECEREDIT_PROBE_FLOW";
+/// Model file the flow probe imports and transcribes with. Without it the
+/// probe stops before the transcription.
+const MODEL_VAR: &str = "PARECEREDIT_PROBE_MODEL";
 /// File that receives the probe result as JSON.
 const REPORT_VAR: &str = "PARECEREDIT_PROBE_REPORT";
 const MEDIA_ID: &str = "preview-probe";
@@ -75,7 +78,11 @@ pub struct FlowProbeConfig {
     pub export_path: String,
     /// Where the export made after the cuts are accepted goes.
     pub cuts_export_path: String,
+    /// Where the export made after words are deleted goes.
+    pub text_export_path: String,
     pub diagnostics_path: String,
+    /// Model file to import for the transcription steps.
+    pub model_path: Option<String>,
 }
 
 /// One step of the flow probe, as the webview saw it.
@@ -217,7 +224,10 @@ pub fn setup(app: &AppHandle) {
             second_project_path: file("segundo projeto.autoedit"),
             export_path: file("exportado.mp4"),
             cuts_export_path: file("exportado com cortes.mp4"),
+            text_export_path: file("exportado do texto.mp4"),
             diagnostics_path: file("diagnóstico.txt"),
+            model_path: std::env::var_os(MODEL_VAR)
+                .map(|path| PathBuf::from(path).to_string_lossy().into_owned()),
         });
     }
     if let (Some(_), Some(media)) = (&target.report, std::env::var_os(MEDIA_VAR)) {

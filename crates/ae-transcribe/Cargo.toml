@@ -13,6 +13,8 @@ vulkan = ["whisper-rs/vulkan"]
 
 [dependencies]
 ae-core = { path = "../ae-core" }
+ae-media = { path = "../ae-media" }
+ae-store = { path = "../ae-store" }
 ae-tasks = { path = "../ae-tasks" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

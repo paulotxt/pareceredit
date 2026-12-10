@@ -78,6 +78,30 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (asset_id, kind)
     ) STRICT;
 ",
+    "
+    CREATE TABLE transcript (
+        asset_id  INTEGER NOT NULL PRIMARY KEY REFERENCES media_asset (id),
+        model     TEXT    NOT NULL,
+        language  TEXT    NOT NULL,
+        cache_key TEXT    NOT NULL
+    ) STRICT;
+    CREATE TABLE word (
+        id         INTEGER PRIMARY KEY,
+        asset_id   INTEGER NOT NULL REFERENCES media_asset (id),
+        text       TEXT    NOT NULL,
+        heard      TEXT    NOT NULL,
+        start_us   INTEGER NOT NULL,
+        end_us     INTEGER NOT NULL,
+        confidence REAL    NOT NULL,
+        speaker    INTEGER,
+        filler     INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX word_asset ON word (asset_id, start_us);
+    CREATE TABLE setting (
+        key   TEXT NOT NULL PRIMARY KEY,
+        value TEXT NOT NULL
+    ) STRICT;
+",
 ];
 
 #[derive(Debug, Error)]

@@ -11,14 +11,20 @@ use ae_core::analysis::AnalysisStatus;
 use ae_core::media::{MediaFlags, MediaInfo};
 use ae_core::ops::{OpKind, OpState};
 use ae_core::project::MediaAsset;
-use ae_cuts::{accept_all, detected, edits, subject, suggest_cuts, CutParams, Intensity};
+use ae_cuts::{
+    accept_all, adopt_transcript, detected, edits, removed_words, subject, suggest_cuts,
+    words_from, CutParams, Intensity,
+};
 use ae_export::{export_edited, export_unedited, Edits, ExportRequest};
 use ae_media::{
     available_h264_encoders, classify, expand_media_paths, generate_proxy, probe, H264Encoder,
     ProxyRequest,
 };
-use ae_store::{fast_hash, NewAsset, ProjectStore};
+use ae_store::{fast_hash, NewAsset, ProjectStore, TranscriptInfo};
 use ae_tasks::CancelToken;
+use ae_transcribe::{
+    detect_hardware, identify, manifest, model, recommended, Audio, ModelStore, TranscribeOptions,
+};
 use anyhow::{bail, Context, Result};
 use serde_json::json;
 
@@ -32,9 +38,17 @@ commands:
   list <project>              media files stored in a project
   operations <project>        cuts and other edits stored in a project
   analyses <project>          analyses recorded for the media files of a project
-  process <project> --cuts <soft|balanced|dynamic> [--export <folder>] [--cache <folder>]
-                              analyse every media file of a project, cut its silences
-                              and, with --export, write the result of each one
+  transcript <project>        words of each transcribed media file of a project
+  process <project> [--cuts <soft|balanced|dynamic>] [--transcribe] [--model <id>]
+          [--models <folder>] [--export <folder>] [--cache <folder>]
+                              analyse every media file of a project; with --transcribe,
+                              write down its words and look for fillers and repeated
+                              takes; with --cuts, cut its silences and accept every
+                              suggestion; with --export, write the result of each one
+  models [--models <folder>]  transcription models: which exist, which are here and which
+                              suits this machine
+  models import <file> [--models <folder>]
+                              copy a model file into the models folder, checking it
   proxy <input> <output>      generate the editing proxy of a media file
   export <input> <output>     export a media file without edits and validate the result
   encoders                    H.264 encoders that work on this machine, best first
@@ -197,6 +211,155 @@ fn default_cache() -> Result<PathBuf> {
     Ok(PathBuf::from(local).join("ParecerEdit").join("cache"))
 }
 
+/// The models folder the desktop app uses.
+fn default_models() -> Result<PathBuf> {
+    let local = std::env::var_os("LOCALAPPDATA")
+        .filter(|value| !value.is_empty())
+        .context("LOCALAPPDATA is not set: pass --models <folder>")?;
+    Ok(PathBuf::from(local).join("ParecerEdit").join("models"))
+}
+
+fn models_folder(args: &[String]) -> Result<PathBuf> {
+    match option(args, "--models")? {
+        Some(folder) => Ok(PathBuf::from(folder)),
+        None => default_models(),
+    }
+}
+
+fn models_command(args: &[String]) -> Result<()> {
+    let store = ModelStore::new(models_folder(args)?);
+    if args.first().map(String::as_str) == Some("import") {
+        let Some(file) = args.get(1).filter(|arg| !arg.starts_with("--")) else {
+            bail!("usage: ae models import <file> [--models <folder>]");
+        };
+        let file = Path::new(file);
+        let spec = identify(file)?
+            .with_context(|| format!("`{}` is not one of the known models", file.display()))?;
+        store.import(spec, file, &CancelToken::new(), |_, _| {})?;
+        println!(
+            "{}",
+            json!({ "imported": spec.id, "path": store.path(spec) })
+        );
+        return Ok(());
+    }
+    let best = recommended(&detect_hardware())?;
+    for spec in manifest()? {
+        println!(
+            "{}",
+            json!({
+                "id": spec.id,
+                "size_bytes": spec.size_bytes,
+                "installed": store.is_installed(spec),
+                "recommended": spec.id == best.model.id,
+            })
+        );
+    }
+    Ok(())
+}
+
+fn transcript_command(args: &[String]) -> Result<()> {
+    let [project] = args else {
+        bail!("usage: ae transcript <project>");
+    };
+    let store = ProjectStore::open(Path::new(project))
+        .with_context(|| format!("cannot open the project `{project}`"))?;
+    for asset in store.assets()? {
+        let Some(info) = store.transcript_info(asset.id)? else {
+            continue;
+        };
+        let words = store.words(asset.id)?;
+        let removed = removed_words(&words, &store.operations(Some(asset.id))?);
+        let words: Vec<serde_json::Value> = words
+            .iter()
+            .zip(removed)
+            .map(|(word, removed)| {
+                json!({
+                    "id": word.id,
+                    "text": word.text,
+                    "heard": word.heard,
+                    "start": word.start,
+                    "end": word.end,
+                    "confidence": word.confidence,
+                    "filler": word.is_filler,
+                    "removed": removed,
+                })
+            })
+            .collect();
+        println!(
+            "{}",
+            json!({ "id": asset.id, "model": info.model, "words": words })
+        );
+    }
+    Ok(())
+}
+
+/// Transcribes `asset` (or finds its transcript in the cache) and puts the
+/// words in the project, with the fillers and takes as suggestions. Returns
+/// the words.
+fn transcribe_asset(
+    store: &mut ProjectStore,
+    asset: &MediaAsset,
+    cache: &Path,
+    models: &ModelStore,
+    model_id: Option<&str>,
+) -> Result<Vec<ae_transcribe::HeardWord>> {
+    let spec = match model_id {
+        Some(id) => model(id)?,
+        None => recommended(&detect_hardware())?.model,
+    };
+    if !models.is_installed(spec) {
+        bail!(
+            "the model {} is not in the models folder: run `ae models import <file>`",
+            spec.id
+        );
+    }
+    let (speech, _) = detected(asset, cache, &VadParams::default())?;
+    let glossary: Vec<String> = store
+        .setting("glossary")?
+        .and_then(|value| serde_json::from_value(value).ok())
+        .unwrap_or_default();
+    let threads = std::thread::available_parallelism()
+        .map_or(4, |count| count.get() / 2)
+        .max(1);
+    let options = TranscribeOptions {
+        language: "pt".into(),
+        glossary,
+        threads: u16::try_from(threads).unwrap_or(4),
+    };
+    let job = ae_transcribe::Job {
+        audio: Audio {
+            ffmpeg: ffmpeg(),
+            media: Path::new(&asset.original_path),
+            track: asset.voice_track,
+            duration: asset.probe.duration,
+        },
+        fast_hash: &asset.fast_hash,
+        cache_root: cache,
+        model: spec,
+        models,
+        // The CLI runs on the CPU: a GPU build is the app's (docs/adr/0013).
+        use_gpu: false,
+        options: &options,
+    };
+    let done = job
+        .run(&speech, &CancelToken::new(), |_, _| {})
+        .with_context(|| format!("cannot transcribe `{}`", asset.original_path))?;
+    let words = done.transcript.words;
+    let info = TranscriptInfo {
+        model: spec.id.clone(),
+        language: options.language.clone(),
+        cache_key: done.cache_key,
+    };
+    let stored = words_from(
+        asset,
+        words
+            .iter()
+            .map(|word| (word.text.clone(), word.start, word.end, word.confidence)),
+    );
+    adopt_transcript(store, asset, info, stored, &speech)?;
+    Ok(words)
+}
+
 /// Runs the analyses of `asset` that are not in the cache and records all of
 /// them in the project. Returns the names of the ones that had to run.
 fn analyse(store: &ProjectStore, asset: &MediaAsset, cache: &Path) -> Result<Vec<&'static str>> {
@@ -221,23 +384,29 @@ fn analyse(store: &ProjectStore, asset: &MediaAsset, cache: &Path) -> Result<Vec
 }
 
 fn process_command(args: &[String]) -> Result<()> {
-    let usage = "usage: ae process <project> --cuts <soft|balanced|dynamic> \
-                 [--export <folder>] [--cache <folder>]";
+    let usage = "usage: ae process <project> [--cuts <soft|balanced|dynamic>] [--transcribe] \
+                 [--model <id>] [--models <folder>] [--export <folder>] [--cache <folder>]";
     let Some(project) = args.first().filter(|arg| !arg.starts_with("--")) else {
         bail!("{usage}");
     };
     let intensity = match option(args, "--cuts")? {
-        Some("soft") => Intensity::Soft,
-        Some("balanced") => Intensity::Balanced,
-        Some("dynamic") => Intensity::Dynamic,
-        _ => bail!("{usage}"),
+        Some("soft") => Some(Intensity::Soft),
+        Some("balanced") => Some(Intensity::Balanced),
+        Some("dynamic") => Some(Intensity::Dynamic),
+        Some(_) => bail!("{usage}"),
+        None => None,
     };
+    let transcribe = args.iter().any(|arg| arg == "--transcribe");
+    if intensity.is_none() && !transcribe {
+        bail!("{usage}");
+    }
+    let models = ModelStore::new(models_folder(args)?);
+    let model_id = option(args, "--model")?;
     let cache = match option(args, "--cache")? {
         Some(folder) => PathBuf::from(folder),
         None => default_cache()?,
     };
     let export_to = option(args, "--export")?.map(PathBuf::from);
-    let params = CutParams::preset(intensity);
 
     let mut store = ProjectStore::open(Path::new(project))
         .with_context(|| format!("cannot open the project `{project}`"))?;
@@ -247,9 +416,19 @@ fn process_command(args: &[String]) -> Result<()> {
     };
     for asset in store.assets()? {
         let computed = analyse(&store, &asset, &cache)?;
-        suggest_cuts(&mut store, &asset, &cache, &params)?;
-        // Headless: there is nobody to review, so every suggestion is accepted.
-        accept_all(&mut store, &asset)?;
+        let words = if transcribe {
+            Some(transcribe_asset(
+                &mut store, &asset, &cache, &models, model_id,
+            )?)
+        } else {
+            None
+        };
+        if let Some(intensity) = intensity {
+            suggest_cuts(&mut store, &asset, &cache, &CutParams::preset(intensity))?;
+            // Headless: there is nobody to review, so every suggestion is
+            // accepted, those of the fillers and the takes included.
+            accept_all(&mut store, &asset)?;
+        }
         let (map, gains) = edits(&store, &asset)?;
         let (speech, breaths) = detected(&asset, &cache, &VadParams::default())?;
         let operations = store.operations(Some(asset.id))?;
@@ -302,6 +481,7 @@ fn process_command(args: &[String]) -> Result<()> {
                 "source_duration_us": map.source_duration(),
                 "output_duration_us": map.output_duration(),
                 "exported": exported,
+                "words": words,
             })
         );
     }
@@ -382,6 +562,8 @@ fn run(args: &[String]) -> Result<()> {
         "list" => list_command(rest),
         "operations" => operations_command(rest),
         "analyses" => analyses_command(rest),
+        "transcript" => transcript_command(rest),
+        "models" => models_command(rest),
         "process" => process_command(rest),
         "proxy" => proxy_command(rest),
         "export" => export_command(rest),

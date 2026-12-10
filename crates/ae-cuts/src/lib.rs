@@ -9,6 +9,8 @@
 mod engine;
 mod project;
 mod reprocess;
+mod speech;
+mod text;
 
 pub use engine::{
     accepted_cuts, suggest, BreathHandling, CutInput, CutParams, Intensity, CUTS_MODULE,
@@ -17,3 +19,11 @@ pub use project::{
     accept_all, adjust_range, detected, edits, set_state, subject, suggest_cuts, CutsError,
 };
 pub use reprocess::{reprocess, Replacement};
+pub use speech::{
+    filler_operations, find_fillers, find_takes, take_operations, Filler, FillerKind, Take,
+    FILLERS_MODULE, TAKES_MODULE,
+};
+pub use text::{
+    adopt_transcript, correct_word, delete_words, remaining_text, removed_words, replace_text,
+    restore_words, suggest_speech_cuts, words_from,
+};

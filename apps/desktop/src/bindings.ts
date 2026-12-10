@@ -54,13 +54,48 @@ export const commands = {
 	redo: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<EditView_Serialize>("redo", { assetId }, options),
 	/** The edits made to the open project, newest first. */
 	editHistory: (options?: InvokeOptions) => __TAURI_INVOKE<HistoryEntryView[]>("edit_history", undefined, options),
+	/** The models, which are on this machine and which one is used. */
+	modelsView: (options?: InvokeOptions) => __TAURI_INVOKE<ModelsView_Serialize>("models_view", undefined, options),
+	/** Chooses the model to transcribe with. */
+	selectModel: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("select_model", { id }, options),
+	/**
+	 * Starts downloading a model, going on from an unfinished download.
+	 * Returns the task id.
+	 */
+	downloadModel: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("download_model", { id }, options),
+	/**
+	 * Starts copying a model file the user already has, after recognising it
+	 * by its size. Returns the task id.
+	 */
+	importModel: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("import_model", { path }, options),
+	/** Removes a model, and any unfinished download of it, from this machine. */
+	removeModel: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_model", { id }, options),
+	/**
+	 * Starts transcribing an asset with the chosen model. The words enter the
+	 * project as one command, with the fillers and takes found in them as
+	 * suggestions. Returns the task id.
+	 */
+	transcribeAsset: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<number>("transcribe_asset", { assetId }, options),
+	/** The transcript of an asset, with what the edits did to each word. */
+	transcriptView: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<TranscriptView_Serialize>("transcript_view", { assetId }, options),
+	/** Deletes words from the text: the video is cut where they are. */
+	deleteWords: (assetId: number, wordIds: number[], options?: InvokeOptions) => __TAURI_INVOKE<EditView_Serialize>("delete_words", { assetId, wordIds }, options),
+	/** Brings deleted words back. */
+	restoreWords: (assetId: number, wordIds: number[], options?: InvokeOptions) => __TAURI_INVOKE<EditView_Serialize>("restore_words", { assetId, wordIds }, options),
+	/** Corrects the text of one word, or confirms it when the text is the same. */
+	correctWord: (assetId: number, wordId: number, text: string, options?: InvokeOptions) => __TAURI_INVOKE<EditView_Serialize>("correct_word", { assetId, wordId, text }, options),
+	/** Replaces a word everywhere in the text, without touching any cut. */
+	replaceText: (assetId: number, find: string, replacement: string, options?: InvokeOptions) => __TAURI_INVOKE<ReplaceOutcome_Serialize>("replace_text", { assetId, find, replacement }, options),
+	/** The terms of the project that the transcription writes the user's way. */
+	projectGlossary: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("project_glossary", undefined, options),
+	setProjectGlossary: (terms: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("set_project_glossary", { terms }, options),
 	/**
 	 * The waveform of `[start_ms, end_ms)` of an asset, for `pixels` of width.
 	 * Only the visible stretch travels, at the resolution it will be drawn in.
 	 */
 	waveformWindow: (assetId: number, startMs: number, endMs: number, pixels: number, options?: InvokeOptions) => __TAURI_INVOKE<WaveformWindow>("waveform_window", { assetId, startMs, endMs, pixels }, options),
 	/** What the webview should do at startup. */
-	probeRequest: (options?: InvokeOptions) => __TAURI_INVOKE<ProbeRequest>("probe_request", undefined, options),
+	probeRequest: (options?: InvokeOptions) => __TAURI_INVOKE<ProbeRequest_Serialize>("probe_request", undefined, options),
 	/** Stores the jump measurements and closes the app. Does nothing outside a probe. */
 	previewProbeReport: (jumps: ProbeJump[], shortJumps: ProbeJump[], longJumps: ProbeJump[], options?: InvokeOptions) => __TAURI_INVOKE<null>("preview_probe_report", { jumps, shortJumps, longJumps }, options),
 	/** Stores the layout texts and closes the app. Does nothing outside a probe. */
@@ -112,12 +147,22 @@ export type AppEvent = AppEvent_Serialize | AppEvent_Deserialize;
 /**  Everything the Rust side pushes to the webview, through one channel. */
 export type AppEvent_Deserialize = { type: "task"; payload: TaskView_Deserialize } | 
 /**  An asset was added to the open project or changed. */
-{ type: "asset"; payload: AssetView_Deserialize };
+{ type: "asset"; payload: AssetView_Deserialize } | 
+/**
+ *  The edits of an asset changed outside a command of the interface:
+ *  a transcription that finished. Carries the asset id.
+ */
+{ type: "edited"; payload: number };
 
 /**  Everything the Rust side pushes to the webview, through one channel. */
 export type AppEvent_Serialize = { type: "task"; payload: TaskView_Serialize } | 
 /**  An asset was added to the open project or changed. */
-{ type: "asset"; payload: AssetView_Serialize };
+{ type: "asset"; payload: AssetView_Serialize } | 
+/**
+ *  The edits of an asset changed outside a command of the interface:
+ *  a transcription that finished. Carries the asset id.
+ */
+{ type: "edited"; payload: number };
 
 /**  Product name and version shown in the interface. */
 export type AppInfo = {
@@ -268,13 +313,27 @@ export type ErrorCode = "noProject" | "alreadyExists" | "notAProject" | "newerVe
 /**  The analyses of the media have not finished yet. */
 "notAnalysed" | 
 /**  The media has no audio track to work on. */
-"noAudio" | "io" | "internal";
+"noAudio" | 
+/**  The transcription model chosen is not on this machine. */
+"modelMissing" | 
+/**  A file is not one of the transcription models. */
+"wrongModelFile" | 
+/**  A download failed. */
+"network" | 
+/**  The text given is not a single word. */
+"invalidText" | "io" | "internal";
 
 /**
  *  Files of the flow probe. Everything but the media file is created by the
  *  probe, in a folder next to the report.
  */
-export type FlowProbeConfig = {
+export type FlowProbeConfig = FlowProbeConfig_Serialize | FlowProbeConfig_Deserialize;
+
+/**
+ *  Files of the flow probe. Everything but the media file is created by the
+ *  probe, in a folder next to the report.
+ */
+export type FlowProbeConfig_Deserialize = {
 	mediaPath: string,
 	projectPath: string,
 	/**  A second project that imports the same media, to find the proxy in the cache. */
@@ -282,7 +341,30 @@ export type FlowProbeConfig = {
 	exportPath: string,
 	/**  Where the export made after the cuts are accepted goes. */
 	cutsExportPath: string,
+	/**  Where the export made after words are deleted goes. */
+	textExportPath: string,
 	diagnosticsPath: string,
+	/**  Model file to import for the transcription steps. */
+	modelPath?: string | null,
+};
+
+/**
+ *  Files of the flow probe. Everything but the media file is created by the
+ *  probe, in a folder next to the report.
+ */
+export type FlowProbeConfig_Serialize = {
+	mediaPath: string,
+	projectPath: string,
+	/**  A second project that imports the same media, to find the proxy in the cache. */
+	secondProjectPath: string,
+	exportPath: string,
+	/**  Where the export made after the cuts are accepted goes. */
+	cutsExportPath: string,
+	/**  Where the export made after words are deleted goes. */
+	textExportPath: string,
+	diagnosticsPath: string,
+	/**  Model file to import for the transcription steps. */
+	modelPath: string | null,
 };
 
 /**  One step of the flow probe, as the webview saw it. */
@@ -334,6 +416,39 @@ export type LayoutReport = {
 	timelineLabel: string,
 };
 
+export type ModelView = {
+	id: string,
+	sizeMb: number,
+	installed: boolean,
+	/**  Of an unfinished download, what is already on disk. */
+	downloadedMb: number,
+	minRamGb: number,
+	recommended: boolean,
+	selected: boolean,
+};
+
+export type ModelsView = ModelsView_Serialize | ModelsView_Deserialize;
+
+export type ModelsView_Deserialize = {
+	models: ModelView[],
+	/**  Memory of the machine, in tenths of a GB. */
+	ramTenthsGb: number,
+	/**  Memory of the dedicated GPU, in tenths of a GB, if there is one. */
+	vramTenthsGb?: number | null,
+	/**  Whether the selected model runs on the GPU. */
+	usesGpu: boolean,
+};
+
+export type ModelsView_Serialize = {
+	models: ModelView[],
+	/**  Memory of the machine, in tenths of a GB. */
+	ramTenthsGb: number,
+	/**  Memory of the dedicated GPU, in tenths of a GB, if there is one. */
+	vramTenthsGb: number | null,
+	/**  Whether the selected model runs on the GPU. */
+	usesGpu: boolean,
+};
+
 export type OperationKindView = "cut" | 
 /**  A stretch turned down, such as a breath. */
 "gain";
@@ -354,6 +469,13 @@ export type OperationView_Deserialize = {
 	confidence?: number | null,
 	/**  Gain of a `gain` operation, in hundredths of a dB. */
 	gainCdb?: number | null,
+	/**
+	 *  Why the operation exists: `silence`, `breath`, `filler`, `take`,
+	 *  `text`... as the module that made it says.
+	 */
+	reason?: string | null,
+	/**  The words a filler or a take cut removes, as transcribed. */
+	text?: string | null,
 };
 
 export type OperationView_Serialize = {
@@ -368,6 +490,13 @@ export type OperationView_Serialize = {
 	confidence: number | null,
 	/**  Gain of a `gain` operation, in hundredths of a dB. */
 	gainCdb: number | null,
+	/**
+	 *  Why the operation exists: `silence`, `breath`, `filler`, `take`,
+	 *  `text`... as the module that made it says.
+	 */
+	reason: string | null,
+	/**  The words a filler or a take cut removes, as transcribed. */
+	text: string | null,
 };
 
 export type PreviewProbeConfig = {
@@ -396,7 +525,10 @@ export type ProbeJump = {
 };
 
 /**  What the webview should do instead of, or after, starting normally. */
-export type ProbeRequest = 
+export type ProbeRequest = ProbeRequest_Serialize | ProbeRequest_Deserialize;
+
+/**  What the webview should do instead of, or after, starting normally. */
+export type ProbeRequest_Deserialize = 
 /**  Normal start. */
 { kind: "none" } | 
 /**  Render the app as usual and report the base layout. */
@@ -413,7 +545,27 @@ export type ProbeRequest =
  */
 {
 	kind: "flow",
-} & FlowProbeConfig;
+} & FlowProbeConfig_Deserialize;
+
+/**  What the webview should do instead of, or after, starting normally. */
+export type ProbeRequest_Serialize = 
+/**  Normal start. */
+{ kind: "none" } | 
+/**  Render the app as usual and report the base layout. */
+{ kind: "layout" } | 
+/**  Play the cut lists with the player of the app and report every jump. */
+{
+	kind: "preview",
+} & PreviewProbeConfig | 
+/**
+ *  Render the app as usual, then create a project, import the media
+ *  file, wait for its proxy, play it, export it and reopen the project;
+ *  then wait for the analyses, cut the silences, undo and redo, export
+ *  with the cuts and reopen again.
+ */
+{
+	kind: "flow",
+} & FlowProbeConfig_Serialize;
 
 /**  A piece of the source to play, in microseconds. */
 export type ProbeSegment = {
@@ -444,6 +596,20 @@ export type RecentProject = {
 	openedAt: number,
 };
 
+export type ReplaceOutcome = ReplaceOutcome_Serialize | ReplaceOutcome_Deserialize;
+
+export type ReplaceOutcome_Deserialize = {
+	edits: EditView_Deserialize,
+	/**  How many words changed. */
+	replaced: number,
+};
+
+export type ReplaceOutcome_Serialize = {
+	edits: EditView_Serialize,
+	/**  How many words changed. */
+	replaced: number,
+};
+
 export type SpriteView = {
 	url: string,
 	columns: number,
@@ -455,7 +621,9 @@ export type SpriteView = {
 };
 
 /**  What a background task is doing; the webview turns it into a sentence. */
-export type TaskKind = "proxy" | "analysis" | "export";
+export type TaskKind = "proxy" | "analysis" | "export" | 
+/**  A transcription model downloaded or imported; the subject is its id. */
+"model" | "transcription";
 
 export type TaskStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled";
 
@@ -491,6 +659,22 @@ export type TaskView_Serialize = {
 	etaMs: number | null,
 };
 
+export type TranscriptView = TranscriptView_Serialize | TranscriptView_Deserialize;
+
+export type TranscriptView_Deserialize = {
+	assetId: number,
+	/**  Model that made the transcript; `None` before there is one. */
+	model?: string | null,
+	words: WordView_Deserialize[],
+};
+
+export type TranscriptView_Serialize = {
+	assetId: number,
+	/**  Model that made the transcript; `None` before there is one. */
+	model: string | null,
+	words: WordView_Serialize[],
+};
+
 /**
  *  A stretch of the waveform for the timeline, already reduced to about one
  *  (minimum, maximum) pair per pixel.
@@ -505,6 +689,36 @@ export type WaveformWindow = {
 	startMs: number,
 	/**  Minimum and maximum of each stretch, interleaved, from -32768 to 32767. */
 	peaks: number[],
+};
+
+export type WordView = WordView_Serialize | WordView_Deserialize;
+
+export type WordView_Deserialize = {
+	id: number,
+	text: string,
+	startMs: number,
+	endMs: number,
+	/**  How sure the model was, in per cent; 100 once confirmed or corrected. */
+	confidence: number,
+	filler: boolean,
+	/**  An accepted cut removes it from the result. */
+	removed: boolean,
+	/**  A cut suggested over it (filler or take), not yet decided. */
+	suggestion?: number | null,
+};
+
+export type WordView_Serialize = {
+	id: number,
+	text: string,
+	startMs: number,
+	endMs: number,
+	/**  How sure the model was, in per cent; 100 once confirmed or corrected. */
+	confidence: number,
+	filler: boolean,
+	/**  An accepted cut removes it from the result. */
+	removed: boolean,
+	/**  A cut suggested over it (filler or take), not yet decided. */
+	suggestion: number | null,
 };
 
 /* Tauri Specta runtime */

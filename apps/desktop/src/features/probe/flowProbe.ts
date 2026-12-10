@@ -1,10 +1,13 @@
 import { commands, type FlowProbeConfig, type FlowStep } from "@/bindings";
+import type { AssetView, TaskView } from "@/lib/types";
 import { useAppStore } from "@/store/app";
 
 const PROXY_TIMEOUT_MS = 180_000;
 const EXPORT_TIMEOUT_MS = 180_000;
 const ANALYSIS_TIMEOUT_MS = 180_000;
 const PLAYBACK_TIMEOUT_MS = 20_000;
+const MODEL_TIMEOUT_MS = 60_000;
+const TRANSCRIPTION_TIMEOUT_MS = 240_000;
 /// Playback must really advance, not just show the first frame.
 const PLAYED_SECONDS = 0.5;
 
@@ -442,6 +445,198 @@ export async function runFlowProbe(config: FlowProbeConfig): Promise<void> {
       },
     ],
   ];
+
+  // From here on, the Sprint 3 flow, on the second project; only when a
+  // model file was given, since the earlier sprints measure without one.
+  const modelPath = config.modelPath;
+  if (typeof modelPath === "string") {
+    const asset = (): AssetView => {
+      const found = store().assets[0];
+      if (found === undefined) throw new Error("no asset");
+      return found;
+    };
+    const finished = (id: number, what: string, timeoutMs: number): Promise<TaskView> =>
+      until(what, timeoutMs, () => {
+        const current = store().tasks[id];
+        return current !== undefined && !["queued", "running"].includes(current.status)
+          ? current
+          : null;
+      });
+    let deleted: number[] = [];
+    flow.push(
+      [
+        "import a model",
+        async () => {
+          const id = await commands.importModel(modelPath);
+          const task = await finished(id, "the model import", MODEL_TIMEOUT_MS);
+          if (task.status !== "succeeded") throw new Error(`${task.status}: ${task.error ?? ""}`);
+          await commands.selectModel(task.subject);
+          const models = await commands.modelsView();
+          const chosen = models.models.find((model) => model.selected);
+          if (chosen?.id !== task.subject || !chosen.installed) {
+            throw new Error(`the model in use is ${JSON.stringify(chosen)}`);
+          }
+          return `${task.subject} copied and checked in ${task.elapsedMs} ms, in use`;
+        },
+      ],
+      [
+        "transcribe",
+        async () => {
+          const id = await commands.transcribeAsset(asset().id);
+          const task = await finished(id, "the transcription", TRANSCRIPTION_TIMEOUT_MS);
+          if (task.status !== "succeeded") throw new Error(`${task.status}: ${task.error ?? ""}`);
+          const transcript = await commands.transcriptView(asset().id);
+          store().setTranscript(transcript);
+          if (transcript.words.length < 50 || transcript.model === null) {
+            throw new Error(`${transcript.words.length} words`);
+          }
+          const edits = await commands.editView(asset().id);
+          if (edits.undo !== "transcript.set") throw new Error(`undo is ${edits.undo ?? "empty"}`);
+          return `${transcript.words.length} words in ${task.elapsedMs} ms with ${transcript.model}, as one undoable step`;
+        },
+      ],
+      [
+        "delete words",
+        async () => {
+          const id = asset().id;
+          const before = await commands.transcriptView(id);
+          const operations = (await commands.editView(id)).operations;
+          const plain = (text: string): string =>
+            text.toLowerCase().replace(/[^\p{L}\p{N}-]/gu, "");
+          const at = (text: string, from = 0): number =>
+            before.words.findIndex((word, index) => index >= from && plain(word.text) === text);
+          // A whole phrase, and one word in the middle of another.
+          const first = at("primeira") - 1;
+          const last = at("silencioso", first);
+          const single = at("pessoal");
+          if (first < 0 || last < first || single < 0) {
+            throw new Error("the words to delete were not found in the transcript");
+          }
+          const phrase = before.words.slice(first, last + 1);
+          const lone = before.words[single];
+          if (lone === undefined) throw new Error("no word to delete");
+          deleted = [...phrase, lone].map((word) => word.id);
+          const edits = await commands.deleteWords(id, deleted);
+          const after = await commands.transcriptView(id);
+          // Two new cuts, the user's own, and nothing else changed.
+          const added = edits.operations.filter(
+            (operation) => !operations.some((old) => old.id === operation.id),
+          );
+          if (added.length !== 2 || added.some((cut) => !cut.manual || cut.state !== "accepted")) {
+            throw new Error(`added ${JSON.stringify(added)}`);
+          }
+          const changed = after.words.filter(
+            (word, index) => word.removed !== before.words[index]?.removed,
+          );
+          const wanted = new Set(deleted);
+          if (
+            changed.length !== deleted.length ||
+            changed.some((word) => !wanted.has(word.id) || !word.removed)
+          ) {
+            throw new Error(`${changed.length} words changed, ${deleted.length} deleted`);
+          }
+          // Each cut starts at its first word and keeps the next word whole.
+          for (const words of [phrase, [lone]]) {
+            const start = words[0]?.startMs ?? -1;
+            const cut = added.find((operation) => operation.startMs === start);
+            const next =
+              after.words[after.words.findIndex((word) => word.id === words.at(-1)?.id) + 1];
+            if (cut === undefined || (next !== undefined && cut.endMs > next.startMs)) {
+              throw new Error(`no cut from ${start} ms up to the next word`);
+            }
+          }
+          // One step to undo, one to redo.
+          await commands.undo(id);
+          const undone = await commands.transcriptView(id);
+          if (undone.words.some((word) => wanted.has(word.id) && word.removed)) {
+            throw new Error("undo did not bring the words back");
+          }
+          store().setEdits(await commands.redo(id));
+          const redone = await commands.transcriptView(id);
+          store().setTranscript(redone);
+          if (
+            redone.words.filter((word) => word.removed).length !==
+            after.words.filter((word) => word.removed).length
+          ) {
+            throw new Error("redo did not delete the words again");
+          }
+          return `${deleted.length} words deleted in 2 cuts (${phrase.length} of a phrase and 1 alone), exactly them removed, undone and redone`;
+        },
+      ],
+      [
+        "export without the words",
+        async () => {
+          const id = await commands.exportAsset(asset().id, config.textExportPath);
+          const task = await finished(id, "the export", EXPORT_TIMEOUT_MS);
+          if (task.status !== "succeeded") throw new Error(`${task.status}: ${task.error ?? ""}`);
+          return `${task.elapsedMs} ms`;
+        },
+      ],
+      [
+        "correct and replace",
+        async () => {
+          const id = asset().id;
+          const cuts = JSON.stringify((await commands.editView(id)).operations);
+          const before = await commands.transcriptView(id);
+          const target = before.words.find((word) => !word.removed && word.text.length > 3);
+          if (target === undefined) throw new Error("no word to correct");
+          await commands.correctWord(id, target.id, "ParecerEdit");
+          const corrected = await commands.transcriptView(id);
+          const now = corrected.words.find((word) => word.id === target.id);
+          if (
+            now?.text !== "ParecerEdit" ||
+            now.confidence !== 100 ||
+            now.startMs !== target.startMs
+          ) {
+            throw new Error(`the corrected word is ${JSON.stringify(now)}`);
+          }
+          const outcome = await commands.replaceText(id, "vídeo", "filme");
+          if (outcome.replaced < 2) throw new Error(`${outcome.replaced} words replaced`);
+          // Text only: no cut moved.
+          if (JSON.stringify(outcome.edits.operations) !== cuts) {
+            throw new Error("changing the text changed the cuts");
+          }
+          // The whole replacement goes back in one step, then the correction.
+          await commands.undo(id);
+          await commands.undo(id);
+          const restored = await commands.transcriptView(id);
+          if (JSON.stringify(restored.words) !== JSON.stringify(before.words)) {
+            throw new Error("undo did not restore the text");
+          }
+          store().setTranscript(restored);
+          store().setEdits(await commands.editView(id));
+          return `1 word corrected, ${outcome.replaced} replaced, the cuts untouched; both undone`;
+        },
+      ],
+      [
+        "fillers and takes",
+        async () => {
+          const id = asset().id;
+          const edits = await commands.editView(id);
+          const takes = edits.operations.filter(
+            (operation) => operation.reason === "take" && operation.state === "suggested",
+          );
+          const fillers = edits.operations.filter(
+            (operation) =>
+              ["filler", "hesitation", "repeated", "unheard"].includes(operation.reason ?? "") &&
+              operation.state === "suggested",
+          );
+          const take = takes[0];
+          if (take === undefined) throw new Error("no repeated take was suggested");
+          // One click accepts it: the abandoned words leave the result.
+          await commands.setOperationState(id, take.id, "accepted");
+          const after = await commands.transcriptView(id);
+          const gone = after.words.filter(
+            (word) => word.removed && word.startMs >= take.startMs && word.endMs <= take.endMs,
+          );
+          if (gone.length < 2) throw new Error(`accepting the take removed ${gone.length} words`);
+          store().setEdits(await commands.undo(id));
+          store().setTranscript(await commands.transcriptView(id));
+          return `${fillers.length} fillers and ${takes.length} take suggested; accepting the take removed its ${gone.length} words; undone`;
+        },
+      ],
+    );
+  }
 
   for (const [name, action] of flow) {
     if (!(await step(name, action))) break;

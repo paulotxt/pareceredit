@@ -165,6 +165,9 @@ pub enum TaskKind {
     Proxy,
     Analysis,
     Export,
+    /// A transcription model downloaded or imported; the subject is its id.
+    Model,
+    Transcription,
 }
 
 impl TaskKind {
@@ -173,6 +176,8 @@ impl TaskKind {
             Self::Proxy => "proxy",
             Self::Analysis => "analysis",
             Self::Export => "export",
+            Self::Model => "model",
+            Self::Transcription => "transcription",
         }
     }
 
@@ -183,10 +188,16 @@ impl TaskKind {
 
     fn parse(label: &str) -> Option<(Self, &str)> {
         let (tag, subject) = label.split_once(':')?;
-        [Self::Proxy, Self::Analysis, Self::Export]
-            .into_iter()
-            .find(|kind| kind.tag() == tag)
-            .map(|kind| (kind, subject))
+        [
+            Self::Proxy,
+            Self::Analysis,
+            Self::Export,
+            Self::Model,
+            Self::Transcription,
+        ]
+        .into_iter()
+        .find(|kind| kind.tag() == tag)
+        .map(|kind| (kind, subject))
     }
 }
 
@@ -251,6 +262,9 @@ pub enum AppEvent {
     Task(TaskView),
     /// An asset was added to the open project or changed.
     Asset(AssetView),
+    /// The edits of an asset changed outside a command of the interface:
+    /// a transcription that finished. Carries the asset id.
+    Edited(u32),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
@@ -305,6 +319,14 @@ pub enum ErrorCode {
     NotAnalysed,
     /// The media has no audio track to work on.
     NoAudio,
+    /// The transcription model chosen is not on this machine.
+    ModelMissing,
+    /// A file is not one of the transcription models.
+    WrongModelFile,
+    /// A download failed.
+    Network,
+    /// The text given is not a single word.
+    InvalidText,
     Io,
     Internal,
 }

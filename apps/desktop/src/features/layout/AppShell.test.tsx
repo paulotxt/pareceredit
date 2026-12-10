@@ -192,6 +192,8 @@ describe("AppShell", () => {
           manual: false,
           confidence: 100,
           gainCdb: null,
+          reason: "silence",
+          text: null,
         },
       ],
       sourceDurationMs: 15_000,

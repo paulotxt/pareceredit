@@ -7,8 +7,10 @@ mod edits;
 mod paths;
 mod probe;
 mod recent;
+mod settings;
 mod state;
 mod stream;
+mod transcription;
 
 use std::path::Path;
 
@@ -66,6 +68,19 @@ fn specta_builder() -> Builder<tauri::Wry> {
         edits::undo,
         edits::redo,
         edits::edit_history,
+        transcription::models_view,
+        transcription::select_model,
+        transcription::download_model,
+        transcription::import_model,
+        transcription::remove_model,
+        transcription::transcribe_asset,
+        transcription::transcript_view,
+        transcription::delete_words,
+        transcription::restore_words,
+        transcription::correct_word,
+        transcription::replace_text,
+        transcription::project_glossary,
+        transcription::set_project_glossary,
         edits::waveform_window,
         probe::probe_request,
         probe::preview_probe_report,

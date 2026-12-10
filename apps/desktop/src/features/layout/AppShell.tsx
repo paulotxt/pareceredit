@@ -6,6 +6,8 @@ import { commands } from "@/bindings";
 import { Button } from "@/components/ui/button";
 import { CutsPanel } from "@/features/cuts/CutsPanel";
 import { HistoryView, useActionName } from "@/features/history/HistoryView";
+import { ReviewQueue } from "@/features/review/ReviewQueue";
+import { TranscriptPanel } from "@/features/transcript/TranscriptPanel";
 import { ImportPrompt } from "@/features/media/ImportButtons";
 import { InfoPanel } from "@/features/media/InfoPanel";
 import { MediaList } from "@/features/media/MediaList";
@@ -20,12 +22,14 @@ import {
   closeProject,
   exportAsset,
   loadEdits,
+  loadTranscript,
   redoEdit,
   undoEdit,
 } from "@/lib/backend";
+import { cn } from "@/lib/cn";
 import { useAppStore } from "@/store/app";
 import { playhead } from "@/store/playhead";
-import { useUiStore } from "@/store/ui";
+import { TOOLS, useUiStore } from "@/store/ui";
 
 import { Notices } from "./Notices";
 import { Sidebar } from "./Sidebar";
@@ -55,6 +59,8 @@ export function AppShell() {
   const actionName = useActionName();
   const section = useUiStore((state) => state.section);
   const setSection = useUiStore((state) => state.setSection);
+  const tool = useUiStore((state) => state.tool);
+  const setTool = useUiStore((state) => state.setTool);
   const project = useAppStore((state) => state.project);
   const assets = useAppStore((state) => state.assets);
   const selectedId = useAppStore((state) => state.selectedAssetId);
@@ -70,6 +76,12 @@ export function AppShell() {
   useEffect(() => {
     if (selectedAssetId !== null) void loadEdits(selectedAssetId);
   }, [selectedAssetId, analysed]);
+  // Its words, asked again after every edit, undo and redo: they show what
+  // the cuts removed.
+  const revision = edits?.revision ?? null;
+  useEffect(() => {
+    if (selectedAssetId !== null && revision !== null) void loadTranscript(selectedAssetId);
+  }, [selectedAssetId, revision]);
 
   // Playback jumps over the accepted cuts.
   const skips = useMemo(
@@ -236,11 +248,32 @@ export function AppShell() {
           </main>
           <aside
             aria-label={t("panel.label")}
-            className="flex w-80 shrink-0 flex-col gap-6 overflow-y-auto border-l border-border bg-surface p-4"
+            className="flex w-96 shrink-0 flex-col gap-6 overflow-y-auto border-l border-border bg-surface p-4"
           >
             {selected !== null ? (
               <>
-                <CutsPanel asset={selected} onSeek={seek} />
+                <div role="tablist" aria-label={t("tools.label")} className="flex gap-1">
+                  {TOOLS.map((name) => (
+                    <button
+                      key={name}
+                      type="button"
+                      role="tab"
+                      aria-selected={tool === name}
+                      onClick={() => setTool(name)}
+                      className={cn(
+                        "flex-1 rounded-md border px-2 py-1 text-xs transition-colors duration-150",
+                        tool === name
+                          ? "border-accent text-foreground"
+                          : "border-border text-muted hover:text-foreground",
+                      )}
+                    >
+                      {t(`tools.${name}`)}
+                    </button>
+                  ))}
+                </div>
+                {tool === "cuts" && <CutsPanel asset={selected} onSeek={seek} />}
+                {tool === "text" && <TranscriptPanel asset={selected} onSeek={seek} />}
+                {tool === "review" && <ReviewQueue asset={selected} onSeek={seek} />}
                 <InfoPanel asset={selected} />
               </>
             ) : (
