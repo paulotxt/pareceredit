@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "highlight",
+  "name": "Highlight",
+  "style": {
+    "font_family": "Anton",
+    "font_weight": 400,
+    "font_size": 0.075,
+    "color": "#FFFFFF",
+    "uppercase": true,
+    "outline": { "color": "#000000", "width": 0.06 },
+    "position": { "align": "center", "bottom": 0.72, "max_width": 0.86 },
+    "highlight": { "kind": "background", "color": "#ADADFB", "text_color": "#0E0F11" }
+  },
+  "animation": { "enter": "word_by_word", "exit": "none", "duration_ms": 0 },
+  "segmentation": {
+    "mode": "dynamic",
+    "max_words": 4,
+    "max_chars_per_line": 24,
+    "min_duration_ms": 500,
+    "max_duration_ms": 3000
+  }
+}

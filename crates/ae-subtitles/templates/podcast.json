@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "podcast",
+  "name": "Podcast",
+  "style": {
+    "font_family": "Poppins",
+    "font_weight": 700,
+    "font_size": 0.045,
+    "color": "#FFFFFF",
+    "background": { "shape": "box", "color": "#000000B3", "padding": 0.25 },
+    "position": { "align": "center", "bottom": 0.9, "max_width": 0.8 },
+    "highlight": { "kind": "color", "color": "#ADADFB" }
+  },
+  "animation": { "enter": "fade", "exit": "fade", "duration_ms": 120 },
+  "segmentation": {
+    "mode": "traditional",
+    "max_chars_per_line": 42,
+    "max_lines": 2,
+    "max_chars_per_second": 17.0,
+    "min_duration_ms": 1000,
+    "max_duration_ms": 7000
+  }
+}

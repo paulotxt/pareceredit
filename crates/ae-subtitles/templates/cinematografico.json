@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "cinematografico",
+  "name": "Cinematográfico",
+  "style": {
+    "font_family": "DM Serif Display",
+    "font_weight": 400,
+    "font_size": 0.05,
+    "color": "#F5F1E8",
+    "shadow": { "color": "#000000CC", "offset_x": 0.0, "offset_y": 0.04, "blur": 0.12 },
+    "position": { "align": "center", "bottom": 0.9, "max_width": 0.75 }
+  },
+  "animation": { "enter": "fade", "exit": "fade", "duration_ms": 300 },
+  "segmentation": {
+    "mode": "traditional",
+    "max_chars_per_line": 38,
+    "max_lines": 2,
+    "max_chars_per_second": 15.0,
+    "min_duration_ms": 1200,
+    "max_duration_ms": 7000
+  }
+}

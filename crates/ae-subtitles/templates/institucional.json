@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "institucional",
+  "name": "Institucional",
+  "style": {
+    "font_family": "Poppins",
+    "font_weight": 400,
+    "font_size": 0.042,
+    "color": "#FFFFFF",
+    "background": { "shape": "box", "color": "#0E0F11D9", "padding": 0.3 },
+    "position": { "align": "left", "bottom": 0.9, "max_width": 0.7 }
+  },
+  "animation": { "enter": "slide", "exit": "fade", "duration_ms": 200 },
+  "segmentation": {
+    "mode": "traditional",
+    "max_chars_per_line": 42,
+    "max_lines": 2,
+    "max_chars_per_second": 17.0,
+    "min_duration_ms": 1000,
+    "max_duration_ms": 7000
+  }
+}
