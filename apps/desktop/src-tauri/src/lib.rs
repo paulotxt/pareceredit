@@ -143,6 +143,9 @@ pub fn startup_failure_message(error: &dyn std::error::Error) -> String {
 /// Starts the application and blocks until the last window closes.
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let paths = AppPaths::from_environment()?;
+    // GPU drivers keep their caches with the other derived data, not in
+    // `%APPDATA%` (invariant 7).
+    ae_media::set_driver_cache_dir(paths.cache.join("gpu-driver"));
     // Dropping the guard flushes the log file.
     let mut log_guard = Some(diagnostics::init_logging(&paths.logs)?);
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "starting");

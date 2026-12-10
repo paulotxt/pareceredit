@@ -589,6 +589,16 @@ fn run(args: &[String]) -> Result<()> {
     let Some((command, rest)) = args.split_first() else {
         bail!("{USAGE}");
     };
+    // GPU drivers keep their caches with the other derived data, not in
+    // `%APPDATA%` (invariant 7). Without `LOCALAPPDATA` and `--cache`, the
+    // commands that need a cache fail on their own with a clear message.
+    let driver_cache = match option(rest, "--cache")? {
+        Some(folder) => Some(PathBuf::from(folder)),
+        None => default_cache().ok(),
+    };
+    if let Some(cache) = driver_cache {
+        ae_media::set_driver_cache_dir(cache.join("gpu-driver"));
+    }
     match command.as_str() {
         "probe" => probe_command(rest),
         "import" => import_command(rest),

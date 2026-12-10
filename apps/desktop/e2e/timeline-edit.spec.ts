@@ -221,7 +221,11 @@ test("thumbnails that fail to load do not stop the timeline", async ({ page }) =
   const isForeground = (colour: number[]): boolean =>
     colour.length >= 3 &&
     foreground.every((value, index) => Math.abs((colour[index] ?? 0) - value) <= 8);
-  await page.mouse.click(box.x + 300, box.y + box.height / 2);
+  // Click at 20 s, far from the edges of every cut: a fixed pixel lands on
+  // an edge whenever the side panel changes the width of the timeline, and a
+  // press on an edge grabs it instead of moving the playhead.
+  const clickX = Math.round(xAt(fitView(DURATION_MS, box.width), 20_000));
+  await page.mouse.click(box.x + clickX, box.y + box.height / 2);
   await page.waitForTimeout(150);
-  expect(isForeground(await pixel(page, 300, 14))).toBe(true);
+  expect(isForeground(await pixel(page, clickX, 14))).toBe(true);
 });

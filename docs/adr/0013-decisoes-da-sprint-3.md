@@ -50,6 +50,8 @@ A Sprint 3 traz a transcrição e tudo o que depende das palavras: edição pelo
 ### Medições
 
 26. **Amostras reais sem taxa de erro:** não há texto de referência para os vídeos do usuário. O `accept` mede neles o que dá para medir sem gabarito (velocidade, palavras por minuto e parcela de palavras com baixa confiança). A lista fica em `config-local/amostras-reais.txt`, fora do git.
+27. **Cache do driver da GPU dentro de `ParecerEdit`:** no segundo computador de desenvolvimento (i5-12400F, RTX 4060), o NVENC fez o driver da NVIDIA criar `%APPDATA%\NVIDIA\ComputeCache` na primeira codificação, e os quatro `accept` reprovaram o `INV-dados`. Todo processo do FFmpeg e do FFprobe agora recebe `CUDA_CACHE_PATH` apontando para `%LOCALAPPDATA%\ParecerEdit\cache\gpu-driver`, no app e na CLI. Conferido à mão: com a variável, nada aparece em `%APPDATA%`, e o driver cria a pasta se ela não existir. No primeiro computador (Iris Xe, QSV) a pasta nunca apareceu.
+28. **Teste "miniaturas quebradas" clica num tempo, não num pixel fixo:** o painel lateral da Sprint 3 deixou a linha do tempo com 608 pixels no Playwright, e o clique em x = 300 caía na borda do corte de 30 s, que pega a borda em vez de mover o cursor. O teste falhava sempre, também com a máquina ociosa; não era carga do Lightroom, como o primeiro diagnóstico supôs. O clique agora vai em 20 s, calculado pelo modelo da linha do tempo, longe das bordas.
 
 ## Alternativas consideradas
 
