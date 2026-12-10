@@ -346,11 +346,14 @@ struct ProbeSample {
 #[serde(rename_all = "camelCase")]
 struct ProbePlayback {
     media_times: Vec<f64>,
-    presented_frames: Vec<u64>,
     drawn_at_us: Vec<Option<i64>>,
     render_ms: Vec<f64>,
-    total_video_frames: u64,
     dropped_video_frames: u64,
+    layer: bool,
+    long_tasks: Vec<(f64, f64)>,
+    raf_intervals: Vec<f64>,
+    focused: (bool, bool),
+    visible: (bool, bool),
 }
 
 #[derive(Deserialize)]
@@ -358,7 +361,8 @@ struct ProbeReport {
     error: Option<String>,
     #[serde(default)]
     samples: Vec<ProbeSample>,
-    playback: Option<ProbePlayback>,
+    #[serde(default)]
+    passes: Vec<ProbePlayback>,
 }
 
 fn decode_base64(text: &str) -> Result<Vec<u8>> {
@@ -668,78 +672,114 @@ fn preview_metrics(ae: &Path, root: &Path, data: &Path, work: &Path) -> Result<V
         )),
     };
 
-    // S4-A4: the frames the video presented while the layer animated.
-    let playback = report.playback.context("the probe did not play")?;
+    // S4-A4: the frames the video presented in each pass; the layer passes
+    // count, the still ones tell what the machine drops on its own.
     let fps = ratio.num() as f64 / ratio.den() as f64;
+    let mut worst_layer = f64::INFINITY;
+    let mut worst_sync = f64::INFINITY;
+    let mut fewest_redraws = usize::MAX;
+    let mut lines = Vec::new();
+    for (index, pass) in report.passes.iter().enumerate() {
+        let (presented, expected) = presented_frames(pass, &kept, fps)?;
+        let shown = expected
+            .iter()
+            .filter(|frame| presented.contains(frame))
+            .count();
+        let share = shown as f64 / expected.len().max(1) as f64;
+        let missing: Vec<String> = expected
+            .iter()
+            .filter(|frame| !presented.contains(frame))
+            .map(i64::to_string)
+            .collect();
+        let long_tasks = pass
+            .long_tasks
+            .iter()
+            .map(|task| task.1)
+            .fold(0.0, f64::max);
+        if pass.layer {
+            worst_layer = worst_layer.min(share);
+            fewest_redraws = fewest_redraws.min(pass.render_ms.len());
+            let drawn: HashSet<i64> = pass.drawn_at_us.iter().flatten().copied().collect();
+            let in_sync = presented
+                .iter()
+                .filter_map(|&frame| output_frame(&kept, frame))
+                .filter(|&output| {
+                    rate.frame_start(output)
+                        .is_some_and(|at| drawn.contains(&at.0))
+                })
+                .count();
+            worst_sync = worst_sync.min(in_sync as f64 / presented.len().max(1) as f64);
+        }
+        lines.push(format!(
+            "pass {} ({}): {shown} of {} ({:.1}%), {} dropped, missing [{}], {} redraws \
+             (p95 {:.1} ms), {} long tasks (longest {long_tasks:.0} ms), animation frames \
+             p95 {:.1} ms max {:.1} ms, focus {:?}, visible {:?}",
+            index + 1,
+            if pass.layer { "layer" } else { "still" },
+            expected.len(),
+            share * 100.0,
+            pass.dropped_video_frames,
+            missing.join(" "),
+            pass.render_ms.len(),
+            percentile(&pass.render_ms, 0.95),
+            pass.long_tasks.len(),
+            percentile(&pass.raf_intervals, 0.95),
+            pass.raf_intervals.iter().copied().fold(0.0, f64::max),
+            pass.focused,
+            pass.visible,
+        ));
+    }
+    if !worst_layer.is_finite() {
+        bail!("the probe played no pass with the layer");
+    }
+    let a4 = Metric {
+        id: "S4-A4".into(),
+        description: "frames presented by the player of the app while the highlight subtitles \
+                      animate, 30 fps (requestVideoFrameCallback), worst of the layer passes"
+            .into(),
+        value: worst_layer * 100.0,
+        unit: "%".into(),
+        target: ">= 97, and the layer redrawn as it plays".into(),
+        pass: worst_layer >= 0.97 && fewest_redraws >= 20,
+        note: Some(format!(
+            "15 s from 2 s of source, across the joins, four passes in one launch, layer and \
+             still in turn; {}",
+            lines.join("; ")
+        )),
+    };
+    let sync = Metric {
+        id: "S4-previa-sincronia".into(),
+        description: "presented frames whose own subtitle frame the worker drew, worst of the \
+                      layer passes"
+            .into(),
+        value: worst_sync * 100.0,
+        unit: "%".into(),
+        target: ">= 95".into(),
+        pass: worst_sync >= 0.95,
+        note: None,
+    };
+    Ok(vec![a1, control, a4, sync])
+}
+
+/// Source frames the video presented while playing, and the kept frames
+/// between the first and the last of them (those it should have presented).
+fn presented_frames(
+    playback: &ProbePlayback,
+    kept: &[FrameSpan],
+    fps: f64,
+) -> Result<(BTreeSet<i64>, Vec<i64>)> {
     let presented: BTreeSet<i64> = playback
         .media_times
         .iter()
         .map(|&time| (time * fps).round() as i64)
         .collect();
-    let (first_frame, last_frame) = match (presented.first(), presented.last()) {
-        (Some(&a), Some(&b)) => (a, b),
-        _ => bail!("no frame was presented"),
+    let (Some(&first), Some(&last)) = (presented.first(), presented.last()) else {
+        bail!("no frame was presented");
     };
-    let expected: Vec<i64> = (first_frame..=last_frame)
-        .filter(|&frame| output_frame(&kept, frame).is_some())
+    let expected: Vec<i64> = (first..=last)
+        .filter(|&frame| output_frame(kept, frame).is_some())
         .collect();
-    let shown = expected
-        .iter()
-        .filter(|frame| presented.contains(frame))
-        .count();
-    let presented_ratio = shown as f64 / expected.len().max(1) as f64;
-    let drawn: HashSet<i64> = playback.drawn_at_us.iter().flatten().copied().collect();
-    let in_sync = presented
-        .iter()
-        .filter_map(|&frame| output_frame(&kept, frame))
-        .filter(|&output| {
-            rate.frame_start(output)
-                .is_some_and(|at| drawn.contains(&at.0))
-        })
-        .count();
-    let sync_ratio = in_sync as f64 / presented.len().max(1) as f64;
-    let redraws = playback.render_ms.len();
-    let p95 = percentile(&playback.render_ms, 0.95);
-    let gaps = playback
-        .presented_frames
-        .windows(2)
-        .filter(|pair| pair[1] > pair[0] + 1)
-        .count();
-    let a4 = Metric {
-        id: "S4-A4".into(),
-        description: "frames presented by the player of the app while the highlight subtitles \
-                      animate, 30 fps (requestVideoFrameCallback)"
-            .into(),
-        value: presented_ratio * 100.0,
-        unit: "%".into(),
-        target: ">= 97, and the layer redrawn as it plays".into(),
-        pass: presented_ratio >= 0.97 && redraws >= 20,
-        note: Some(format!(
-            "{shown} of {} kept frames between {:.2} s and {:.2} s of source, across the \
-             joins; {redraws} redraws of the layer; the video reported {} frames and {} \
-             dropped; {gaps} gaps in presentedFrames",
-            expected.len(),
-            first_frame as f64 / fps,
-            last_frame as f64 / fps,
-            playback.total_video_frames,
-            playback.dropped_video_frames
-        )),
-    };
-    let sync = Metric {
-        id: "S4-previa-sincronia".into(),
-        description: "presented frames whose own subtitle frame the worker drew".into(),
-        value: sync_ratio * 100.0,
-        unit: "%".into(),
-        target: ">= 95".into(),
-        pass: sync_ratio >= 0.95,
-        note: Some(format!(
-            "{in_sync} of {} presented frames; worker time per redraw: p95 {p95:.1} ms, max \
-             {:.1} ms",
-            presented.len(),
-            playback.render_ms.iter().copied().fold(0.0, f64::max)
-        )),
-    };
-    Ok(vec![a1, control, a4, sync])
+    Ok((presented, expected))
 }
 
 /// Names of the processor and the graphics adapters of this machine.
@@ -932,21 +972,14 @@ fn subtitle_files_metric(ae: &Path, root: &Path, work: &Path) -> Result<Metric> 
         .map(PathBuf::from)
         .collect();
     let transcript: StoredTranscript = serde_json::from_str(
-        run_ae(ae, &[OsString::from("transcript"), project.clone().into()])?
+        run_ae(ae, &[OsString::from("transcript"), project.into()])?
             .lines()
             .find(|line| line.starts_with('{'))
             .context("no transcript")?,
     )?;
-    let operations: Vec<Operation> = run_ae(ae, &[OsString::from("operations"), project.into()])?
-        .lines()
-        .filter(|line| line.starts_with('{'))
-        .map(serde_json::from_str)
-        .collect::<Result<_, _>>()?;
-    let cuts: Vec<SourceRange> = operations
-        .iter()
-        .filter(|operation| operation.kind == OpKind::Cut && operation.state == OpState::Accepted)
-        .map(|operation| operation.range)
-        .collect();
+    // The cuts the export used, as `process` reports them.
+    let cuts: Vec<SourceRange> =
+        serde_json::from_value(line.get("cut_ranges").cloned().context("no cut ranges")?)?;
     let duration = line
         .get("source_duration_us")
         .and_then(Value::as_i64)
@@ -1016,7 +1049,7 @@ fn subtitle_files_metric(ae: &Path, root: &Path, work: &Path) -> Result<Metric> 
             let next = read.get(index + 1).map_or(i64::MAX, |cue| cue.0);
             if (start - word_start).abs() > tolerance
                 || end + tolerance < word_end
-                || end > next + tolerance
+                || end > next.saturating_add(tolerance)
             {
                 problems.push(format!(
                     "{format} cue {index}: {start}-{end} us, words at {word_start}-{word_end} us"

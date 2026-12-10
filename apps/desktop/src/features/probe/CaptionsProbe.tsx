@@ -54,7 +54,19 @@ interface Playback {
   renderMs: number[];
   totalVideoFrames: number;
   droppedVideoFrames: number;
+  /** Whether the layer followed the video in this pass (else it stood still). */
+  layer: boolean;
+  /** Long tasks of the main thread during the pass: start (ms from its start) and length. */
+  longTasks: [number, number][];
+  /** Time between animation frames of the page, in ms. */
+  rafIntervals: number[];
+  /** Whether the window had the focus and was visible, at the start and at the end. */
+  focused: [boolean, boolean];
+  visible: [boolean, boolean];
 }
+
+/** Passes played: the layer following the video, then still, twice. */
+const PASSES = [true, false, true, false];
 
 /**
  * The subtitle layer of the app over its player, measured: the pixels it
@@ -65,6 +77,7 @@ export function CaptionsProbe({ config }: { config: CaptionsProbeConfig }) {
   const { t } = useTranslation();
   const container = useRef<HTMLDivElement>(null);
   const layer = useRef<CaptionLayerHandle>(null);
+  const forward = useRef(true);
   const media = useMemo(
     () => ({
       proxyUrl: config.mediaUrl ?? null,
@@ -141,42 +154,82 @@ export function CaptionsProbe({ config }: { config: CaptionsProbeConfig }) {
         if (cancelled) return;
       }
 
-      const seeked = new Promise((resolve) =>
-        video.addEventListener("seeked", resolve, { once: true }),
-      );
-      video.currentTime = config.playFromUs / 1e6;
-      await seeked;
-      await pause(300);
-      captionLayerStats.drawnAtUs.length = 0;
-      captionLayerStats.renderMs.length = 0;
-      const before = video.getVideoPlaybackQuality();
-      const playback: Playback = {
-        mediaTimes: [],
-        presentedFrames: [],
-        drawnAtUs: [],
-        renderMs: [],
-        totalVideoFrames: 0,
-        droppedVideoFrames: 0,
-      };
-      let handle: number;
-      const onFrame = (_now: number, metadata: VideoFrameCallbackMetadata): void => {
-        playback.mediaTimes.push(metadata.mediaTime);
-        playback.presentedFrames.push(metadata.presentedFrames);
+      const play = async (layerOn: boolean): Promise<Playback> => {
+        forward.current = layerOn;
+        const seeked = new Promise((resolve) =>
+          video.addEventListener("seeked", resolve, { once: true }),
+        );
+        video.currentTime = config.playFromUs / 1e6;
+        await seeked;
+        await pause(300);
+        captionLayerStats.drawnAtUs.length = 0;
+        captionLayerStats.renderMs.length = 0;
+        const before = video.getVideoPlaybackQuality();
+        const playback: Playback = {
+          mediaTimes: [],
+          presentedFrames: [],
+          drawnAtUs: [],
+          renderMs: [],
+          totalVideoFrames: 0,
+          droppedVideoFrames: 0,
+          layer: layerOn,
+          longTasks: [],
+          rafIntervals: [],
+          focused: [document.hasFocus(), false],
+          visible: [document.visibilityState === "visible", false],
+        };
+        const started = performance.now();
+        const observer = new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            playback.longTasks.push([entry.startTime - started, entry.duration]);
+          }
+        });
+        try {
+          observer.observe({ type: "longtask", buffered: false });
+        } catch {
+          // Not every engine reports long tasks; the pass goes on without them.
+        }
+        let lastRaf = 0;
+        let raf: number;
+        const onRaf = (now: number): void => {
+          if (lastRaf !== 0) playback.rafIntervals.push(now - lastRaf);
+          lastRaf = now;
+          raf = requestAnimationFrame(onRaf);
+        };
+        raf = requestAnimationFrame(onRaf);
+        let handle: number;
+        const onFrame = (_now: number, metadata: VideoFrameCallbackMetadata): void => {
+          playback.mediaTimes.push(metadata.mediaTime);
+          playback.presentedFrames.push(metadata.presentedFrames);
+          handle = video.requestVideoFrameCallback(onFrame);
+        };
         handle = video.requestVideoFrameCallback(onFrame);
+        await video.play();
+        await pause(config.playMs);
+        video.pause();
+        video.cancelVideoFrameCallback(handle);
+        cancelAnimationFrame(raf);
+        observer.disconnect();
+        // The last frames asked for reach the worker.
+        await pause(200);
+        const after = video.getVideoPlaybackQuality();
+        playback.totalVideoFrames = after.totalVideoFrames - before.totalVideoFrames;
+        playback.droppedVideoFrames = after.droppedVideoFrames - before.droppedVideoFrames;
+        playback.drawnAtUs = [...captionLayerStats.drawnAtUs];
+        playback.renderMs = [...captionLayerStats.renderMs];
+        playback.focused[1] = document.hasFocus();
+        playback.visible[1] = document.visibilityState === "visible";
+        return playback;
       };
-      handle = video.requestVideoFrameCallback(onFrame);
-      await video.play();
-      await pause(config.playMs);
-      video.pause();
-      video.cancelVideoFrameCallback(handle);
-      // The last frames asked for reach the worker.
-      await pause(200);
-      const after = video.getVideoPlaybackQuality();
-      playback.totalVideoFrames = after.totalVideoFrames - before.totalVideoFrames;
-      playback.droppedVideoFrames = after.droppedVideoFrames - before.droppedVideoFrames;
-      playback.drawnAtUs = [...captionLayerStats.drawnAtUs];
-      playback.renderMs = [...captionLayerStats.renderMs];
-      if (!cancelled) await commands.captionsProbeReport(JSON.stringify({ samples, playback }));
+      // The layer passes and the still passes take turns, so a hiccup of
+      // the machine falls on both kinds and one of the layer shows alone.
+      const passes: Playback[] = [];
+      for (const layerOn of PASSES) {
+        passes.push(await play(layerOn));
+        if (cancelled) return;
+      }
+      forward.current = true;
+      await commands.captionsProbeReport(JSON.stringify({ samples, passes }));
     };
     void run();
     return () => {
@@ -190,7 +243,9 @@ export function CaptionsProbe({ config }: { config: CaptionsProbeConfig }) {
       <Player
         asset={media}
         skips={skips}
-        onFrame={(mediaTime) => layer.current?.show(mediaTime)}
+        onFrame={(mediaTime) => {
+          if (forward.current) layer.current?.show(mediaTime);
+        }}
         overlay={<CaptionLayer ref={layer} captions={captions} fontUrls={[]} />}
       />
     </div>
