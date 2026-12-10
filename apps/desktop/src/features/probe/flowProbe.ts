@@ -1,4 +1,5 @@
 import { commands, type FlowProbeConfig, type FlowStep } from "@/bindings";
+import { captionLayerStats } from "@/features/captions/CaptionLayer";
 import type { AssetView, TaskView } from "@/lib/types";
 import { useAppStore } from "@/store/app";
 
@@ -633,6 +634,108 @@ export async function runFlowProbe(config: FlowProbeConfig): Promise<void> {
           store().setEdits(await commands.undo(id));
           store().setTranscript(await commands.transcriptView(id));
           return `${fillers.length} fillers and ${takes.length} take suggested; accepting the take removed its ${gone.length} words; undone`;
+        },
+      ],
+      [
+        "captions on",
+        async () => {
+          const id = asset().id;
+          const templates = await commands.captionTemplates();
+          const first = templates[0];
+          if (templates.length !== 6 || first === undefined) {
+            throw new Error(`${templates.length} templates`);
+          }
+          const view = await commands.setCaptionTemplate(id, first);
+          store().setCaptions(view);
+          const edits = await commands.editView(id);
+          store().setEdits(edits);
+          if (view.blocks.length < 5 || view.scene === null || view.keptFrames.length === 0) {
+            throw new Error(
+              `${view.blocks.length} blocks, scene ${view.scene === null ? "absent" : "present"}`,
+            );
+          }
+          if (edits.undo !== "captions.template")
+            throw new Error(`undo is ${edits.undo ?? "empty"}`);
+          return `${view.blocks.length} blocks at ${view.width}x${view.height}, ${view.keptFrames.length} kept spans, one undoable step`;
+        },
+      ],
+      [
+        "caption template and block",
+        async () => {
+          const id = asset().id;
+          const templates = await commands.captionTemplates();
+          const highlight = templates.find(
+            (json) => (JSON.parse(json) as { id: string }).id === "highlight",
+          );
+          if (highlight === undefined) throw new Error("no highlight template");
+          const styled = await commands.setCaptionTemplate(id, highlight);
+          const block = styled.blocks.find((candidate) => candidate.lines.flat().length >= 2);
+          const second = block?.lines.flat()[1];
+          if (block === undefined || second === undefined) throw new Error("no block to split");
+          const ids = block.lines.flat().map((word) => word.id);
+          const at = ids.indexOf(second.id);
+          const edited = await commands.editCaptionBlocks(id, [
+            { lines: [ids.slice(0, at)], style: null },
+            { lines: [ids.slice(at)], style: null },
+          ]);
+          const pinned = edited.blocks.filter((candidate) => candidate.pinned !== null);
+          if (pinned.length !== 2)
+            throw new Error(`${pinned.length} pinned blocks after the split`);
+          const undone = await commands.undo(id);
+          if (
+            (await commands.captionsView(id)).blocks.some((candidate) => candidate.pinned !== null)
+          ) {
+            throw new Error("undo kept a pinned block");
+          }
+          store().setEdits(await commands.redo(id));
+          const redone = await commands.captionsView(id);
+          store().setCaptions(redone);
+          if (redone.blocks.filter((candidate) => candidate.pinned !== null).length !== 2) {
+            throw new Error("redo did not pin the blocks again");
+          }
+          return `highlight in use; block of ${ids.length} words split in two pinned blocks; undo (${undone.undo ?? "nothing left"}) and redo`;
+        },
+      ],
+      [
+        "caption preview draws",
+        async () => {
+          const view = store().captions;
+          const block = view?.blocks[0];
+          if (view === null || block === undefined) throw new Error("no subtitles to show");
+          // A source time inside the first block: its output time, back
+          // through the kept frames, at the rate of the export.
+          const fps = view.frameRate[0] / view.frameRate[1];
+          let outputFrame = Math.ceil(((block.startMs + 100) / 1000) * fps);
+          let sourceFrame: number | null = null;
+          for (const span of view.keptFrames) {
+            if (outputFrame < span.end - span.start) {
+              sourceFrame = span.start + outputFrame;
+              break;
+            }
+            outputFrame -= span.end - span.start;
+          }
+          if (sourceFrame === null) throw new Error("the first block is past the kept frames");
+          const video = await until("the player", PLAYBACK_TIMEOUT_MS, () =>
+            document.querySelector("video"),
+          );
+          await until("the subtitle engine", PLAYBACK_TIMEOUT_MS, () =>
+            captionLayerStats.ready ? true : null,
+          );
+          const before = captionLayerStats.visible;
+          video.currentTime = (sourceFrame + 0.5) / fps;
+          await until("a drawn subtitle", PLAYBACK_TIMEOUT_MS, () =>
+            captionLayerStats.visible > before ? true : null,
+          );
+          return `the WebAssembly engine drew the block at source frame ${sourceFrame} in the worker`;
+        },
+      ],
+      [
+        "export with captions",
+        async () => {
+          const id = await commands.exportAsset(asset().id, config.captionsExportPath);
+          const task = await finished(id, "the export", EXPORT_TIMEOUT_MS);
+          if (task.status !== "succeeded") throw new Error(`${task.status}: ${task.error ?? ""}`);
+          return `${task.elapsedMs} ms`;
         },
       ],
     );

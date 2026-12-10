@@ -19,13 +19,28 @@ export type EngineRequest =
   | { type: "scene"; json: string | null; width: number; height: number }
   | { type: "frame"; atUs: number | null }
   /** One picture of `json` at `atUs`, answered as a bitmap. */
-  | { type: "snapshot"; id: string; json: string; width: number; height: number; atUs: number };
+  | { type: "snapshot"; id: string; json: string; width: number; height: number; atUs: number }
+  /** The pixels the canvas shows now (measurements of the probes). */
+  | { type: "capture" };
 
 export type EngineReply =
   | { type: "ready" }
   | { type: "error"; message: string }
-  /** A frame was handled: `changed` says whether the canvas was redrawn. */
-  | { type: "frame"; atUs: number | null; changed: boolean; visible: boolean }
+  /**
+   * A frame was handled: `changed` says whether the canvas was redrawn and
+   * `renderMs` how long that took.
+   */
+  | { type: "frame"; atUs: number | null; changed: boolean; visible: boolean; renderMs: number }
+  /** RGBA of the part of the canvas that is not transparent, and the frame it shows. */
+  | {
+      type: "capture";
+      atUs: number | null;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      pixels: ArrayBuffer;
+    }
   | { type: "snapshot"; id: string; bitmap: ImageBitmap };
 
 interface WorkerScope {
@@ -39,8 +54,16 @@ let context: OffscreenCanvasRenderingContext2D | null = null;
 let size = { width: 0, height: 0 };
 let hasScene = false;
 let visible = false;
+/** Output time of what the canvas shows. */
+let shownAtUs: number | null = null;
 const queue: EngineRequest[] = [];
 let ready = false;
+/**
+ * The frame asked for last and not drawn yet. Frames asked for while one is
+ * drawn are not queued: only the newest is drawn, so a slow frame never
+ * makes the layer fall behind the video.
+ */
+let pendingFrame: Extract<EngineRequest, { type: "frame" }> | null = null;
 
 function give(bytes: Uint8Array): [number, number] {
   if (engine === null) throw new Error("engine not started");
@@ -107,6 +130,7 @@ function handle(request: EngineRequest): void {
   }
   if (engine === null || context === null) return;
   if (request.type === "scene") {
+    shownAtUs = null;
     size = { width: request.width, height: request.height };
     context.canvas.width = request.width;
     context.canvas.height = request.height;
@@ -120,30 +144,83 @@ function handle(request: EngineRequest): void {
     }
     return;
   }
-  if (request.type !== "frame") return;
-  if (!hasScene || request.atUs === null) {
-    const changed = visible;
-    if (visible) context.clearRect(0, 0, size.width, size.height);
-    visible = false;
-    scope.postMessage({ type: "frame", atUs: request.atUs, changed, visible });
+  if (request.type === "capture") {
+    capture();
     return;
   }
-  const answer = engine.ae_render_at(BigInt(request.atUs));
-  const changed = answer !== 2;
-  if (answer === 1) {
-    // The view is made after the render: memory may have grown during it.
-    const pixels = new Uint8ClampedArray(
-      engine.memory.buffer,
-      engine.ae_canvas_pixels(),
-      size.width * size.height * 4,
-    );
-    context.putImageData(new ImageData(pixels, size.width, size.height), 0, 0);
-    visible = true;
-  } else if (answer === 0) {
-    context.clearRect(0, 0, size.width, size.height);
+  if (request.type !== "frame") return;
+  const started = performance.now();
+  let changed: boolean;
+  if (!hasScene || request.atUs === null) {
+    changed = visible;
+    if (visible) context.clearRect(0, 0, size.width, size.height);
     visible = false;
+  } else {
+    const answer = engine.ae_render_at(BigInt(request.atUs));
+    changed = answer !== 2;
+    if (answer === 1) {
+      // The view is made after the render: memory may have grown during it.
+      const pixels = new Uint8ClampedArray(
+        engine.memory.buffer,
+        engine.ae_canvas_pixels(),
+        size.width * size.height * 4,
+      );
+      context.putImageData(new ImageData(pixels, size.width, size.height), 0, 0);
+      visible = true;
+    } else if (answer === 0) {
+      context.clearRect(0, 0, size.width, size.height);
+      visible = false;
+    }
   }
-  scope.postMessage({ type: "frame", atUs: request.atUs, changed, visible });
+  shownAtUs = request.atUs;
+  scope.postMessage({
+    type: "frame",
+    atUs: request.atUs,
+    changed,
+    visible,
+    renderMs: performance.now() - started,
+  });
+}
+
+/** Sends the pixels the canvas shows, cropped to what is not transparent. */
+function capture(): void {
+  if (context === null) return;
+  const all = context.getImageData(0, 0, size.width, size.height).data;
+  let [left, top, right, bottom] = [size.width, size.height, -1, -1];
+  for (let y = 0; y < size.height; y += 1) {
+    for (let x = 0; x < size.width; x += 1) {
+      if ((all[(y * size.width + x) * 4 + 3] ?? 0) === 0) continue;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+    }
+  }
+  const width = Math.max(0, right - left + 1);
+  const height = Math.max(0, bottom - top + 1);
+  const pixels = new Uint8ClampedArray(width * height * 4);
+  for (let row = 0; row < height; row += 1) {
+    const from = ((top + row) * size.width + left) * 4;
+    pixels.set(all.subarray(from, from + width * 4), row * width * 4);
+  }
+  scope.postMessage(
+    { type: "capture", atUs: shownAtUs, x: left, y: top, width, height, pixels: pixels.buffer },
+    [pixels.buffer],
+  );
+}
+
+function run(request: EngineRequest): void {
+  try {
+    handle(request);
+  } catch (error) {
+    scope.postMessage({ type: "error", message: String(error) });
+  }
+}
+
+function drawPending(): void {
+  const frame = pendingFrame;
+  pendingFrame = null;
+  if (frame !== null) run(frame);
 }
 
 scope.onmessage = (event) => {
@@ -153,7 +230,7 @@ scope.onmessage = (event) => {
       .then(() => {
         ready = true;
         scope.postMessage({ type: "ready" });
-        for (const waiting of queue.splice(0)) handle(waiting);
+        for (const waiting of queue.splice(0)) run(waiting);
       })
       .catch((error: unknown) => {
         scope.postMessage({ type: "error", message: String(error) });
@@ -169,9 +246,14 @@ scope.onmessage = (event) => {
     queue.push(request);
     return;
   }
-  try {
-    handle(request);
-  } catch (error) {
-    scope.postMessage({ type: "error", message: String(error) });
+  if (request.type === "frame") {
+    // Drawn after the messages already waiting, so a newer frame replaces it.
+    if (pendingFrame === null) setTimeout(drawPending, 0);
+    pendingFrame = request;
+    return;
   }
+  // A capture shows the newest frame; a new scene makes older frames moot.
+  if (request.type === "capture") drawPending();
+  else if (request.type === "scene") pendingFrame = null;
+  run(request);
 };

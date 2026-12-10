@@ -4,6 +4,8 @@
 //! A probe is active only when `PARECEREDIT_PROBE_REPORT` names the file that
 //! receives the result. With `PARECEREDIT_PROBE_MEDIA` also set, the player of
 //! the app plays the probe cut lists and reports every jump; with
+//! `PARECEREDIT_PROBE_CAPTIONS`, the player draws a subtitle scene and the
+//! app reports the pixels of chosen frames and how playback went; with
 //! `PARECEREDIT_PROBE_FLOW`, the app
 //! takes a media file through the whole Sprint 1 flow, using the same commands
 //! as the interface; with neither, the app reports the base layout it
@@ -25,6 +27,10 @@ const FLOW_VAR: &str = "PARECEREDIT_PROBE_FLOW";
 /// Model file the flow probe imports and transcribes with. Without it the
 /// probe stops before the transcription.
 const MODEL_VAR: &str = "PARECEREDIT_PROBE_MODEL";
+/// JSON file with the media and the subtitle scene of the captions probe
+/// (`CaptionsProbeConfig`), written by `cargo xtask accept --sprint 4`.
+const CAPTIONS_VAR: &str = "PARECEREDIT_PROBE_CAPTIONS";
+const CAPTIONS_MEDIA_ID: &str = "captions-probe";
 /// File that receives the probe result as JSON.
 const REPORT_VAR: &str = "PARECEREDIT_PROBE_REPORT";
 const MEDIA_ID: &str = "preview-probe";
@@ -43,10 +49,11 @@ pub struct ProbeTarget {
     report: Option<PathBuf>,
     preview: bool,
     flow: Option<FlowProbeConfig>,
+    captions: Option<CaptionsProbeConfig>,
 }
 
 /// A piece of the source to play, in microseconds.
-#[derive(Debug, Clone, Serialize, Type)]
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ProbeSegment {
     pub start_us: u32,
@@ -66,6 +73,42 @@ pub struct PreviewProbeConfig {
     pub long_segments: Vec<ProbeSegment>,
 }
 
+/// Frames `[start, end)` of the source kept in the output.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ProbeFrameSpan {
+    pub start: u32,
+    pub end: u32,
+}
+
+/// The captions probe: the player of the app plays `media_path` with the
+/// subtitle layer drawing `scene`, as the interface does. The webview
+/// captures the layer at each frame of `samples` (S4-A1), then plays
+/// `play_ms` from `play_from_us` and reports the frames presented (S4-A4).
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptionsProbeConfig {
+    /// Filled at startup: where the webview reads the media.
+    #[serde(default)]
+    pub media_url: String,
+    pub media_path: String,
+    pub duration_ms: u32,
+    /// Rate of the export, numerator and denominator.
+    pub frame_rate: (u32, u32),
+    /// Size of the export.
+    pub width: u32,
+    pub height: u32,
+    /// The scene, as `ae_subtitles::Scene` JSON.
+    pub scene: String,
+    pub kept_frames: Vec<ProbeFrameSpan>,
+    /// The cuts, which the player jumps over.
+    pub skips: Vec<ProbeSegment>,
+    /// Source frames whose subtitles are captured.
+    pub samples: Vec<u32>,
+    pub play_from_us: u32,
+    pub play_ms: u32,
+}
+
 /// Files of the flow probe. Everything but the media file is created by the
 /// probe, in a folder next to the report.
 #[derive(Debug, Clone, Serialize, Type)]
@@ -80,6 +123,8 @@ pub struct FlowProbeConfig {
     pub cuts_export_path: String,
     /// Where the export made after words are deleted goes.
     pub text_export_path: String,
+    /// Where the export with subtitles goes; its SRT, VTT and ASS go beside it.
+    pub captions_export_path: String,
     pub diagnostics_path: String,
     /// Model file to import for the transcription steps.
     pub model_path: Option<String>,
@@ -104,6 +149,8 @@ pub enum ProbeRequest {
     Layout,
     /// Play the cut lists with the player of the app and report every jump.
     Preview(PreviewProbeConfig),
+    /// Play a media file with a subtitle scene and report pixels and frames.
+    Captions(CaptionsProbeConfig),
     /// Render the app as usual, then create a project, import the media
     /// file, wait for its proxy, play it, export it and reopen the project;
     /// then wait for the analyses, cut the silences, undo and redo, export
@@ -213,6 +260,7 @@ pub fn setup(app: &AppHandle) {
         report: std::env::var_os(REPORT_VAR).map(PathBuf::from),
         preview: false,
         flow: None,
+        captions: None,
     };
     if let (Some(report), Some(media)) = (&target.report, std::env::var_os(FLOW_VAR)) {
         // The folder has an accent and a space on purpose (CLAUDE.md section 6).
@@ -225,10 +273,29 @@ pub fn setup(app: &AppHandle) {
             export_path: file("exportado.mp4"),
             cuts_export_path: file("exportado com cortes.mp4"),
             text_export_path: file("exportado do texto.mp4"),
+            captions_export_path: file("exportado com legendas.mp4"),
             diagnostics_path: file("diagnóstico.txt"),
             model_path: std::env::var_os(MODEL_VAR)
                 .map(|path| PathBuf::from(path).to_string_lossy().into_owned()),
         });
+    }
+    if let (Some(_), Some(config)) = (&target.report, std::env::var_os(CAPTIONS_VAR)) {
+        let read = std::fs::read_to_string(&config)
+            .map_err(|error| error.to_string())
+            .and_then(|json| {
+                serde_json::from_str::<CaptionsProbeConfig>(&json)
+                    .map_err(|error| error.to_string())
+            });
+        match read {
+            Ok(mut config) => {
+                app.state::<MediaRegistry>()
+                    .register(CAPTIONS_MEDIA_ID, PathBuf::from(&config.media_path));
+                config.media_url = stream::url_for(CAPTIONS_MEDIA_ID);
+                target.captions = Some(config);
+            }
+            // The report then holds the layout, which the measurement rejects.
+            Err(error) => tracing::error!(%error, "captions probe configuration"),
+        }
     }
     if let (Some(_), Some(media)) = (&target.report, std::env::var_os(MEDIA_VAR)) {
         app.state::<MediaRegistry>()
@@ -243,6 +310,9 @@ pub fn setup(app: &AppHandle) {
 pub fn probe_request(target: State<'_, ProbeTarget>) -> ProbeRequest {
     if let (Some(_), Some(flow)) = (&target.report, &target.flow) {
         return ProbeRequest::Flow(flow.clone());
+    }
+    if let (Some(_), Some(captions)) = (&target.report, &target.captions) {
+        return ProbeRequest::Captions(captions.clone());
     }
     match (&target.report, target.preview) {
         (None, _) => ProbeRequest::None,
@@ -289,6 +359,17 @@ pub fn preview_probe_report(
         long_jumps: &long_jumps,
     };
     finish(&app, &target, serde_json::to_string_pretty(&report))
+}
+
+/// Stores the report of the captions probe, JSON made by the webview, and
+/// closes the app. Does nothing outside a probe.
+#[tauri::command]
+pub fn captions_probe_report(
+    app: AppHandle,
+    target: State<'_, ProbeTarget>,
+    report: String,
+) -> Result<(), String> {
+    finish(&app, &target, Ok(report))
 }
 
 /// Stores the layout texts and closes the app. Does nothing outside a probe.

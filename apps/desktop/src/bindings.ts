@@ -132,6 +132,11 @@ export const commands = {
 	layoutProbeReport: (layout: LayoutReport, options?: InvokeOptions) => __TAURI_INVOKE<null>("layout_probe_report", { layout }, options),
 	/** Stores the steps of the flow probe and closes the app. Does nothing outside a probe. */
 	flowProbeReport: (steps: FlowStep[], options?: InvokeOptions) => __TAURI_INVOKE<null>("flow_probe_report", { steps }, options),
+	/**
+	 * Stores the report of the captions probe, JSON made by the webview, and
+	 * closes the app. Does nothing outside a probe.
+	 */
+	captionsProbeReport: (report: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("captions_probe_report", { report }, options),
 };
 
 /** Built-in Tauri events */
@@ -340,6 +345,68 @@ export type CaptionWordView = {
 	text: string,
 };
 
+/**
+ *  The captions probe: the player of the app plays `media_path` with the
+ *  subtitle layer drawing `scene`, as the interface does. The webview
+ *  captures the layer at each frame of `samples` (S4-A1), then plays
+ *  `play_ms` from `play_from_us` and reports the frames presented (S4-A4).
+ */
+export type CaptionsProbeConfig = CaptionsProbeConfig_Serialize | CaptionsProbeConfig_Deserialize;
+
+/**
+ *  The captions probe: the player of the app plays `media_path` with the
+ *  subtitle layer drawing `scene`, as the interface does. The webview
+ *  captures the layer at each frame of `samples` (S4-A1), then plays
+ *  `play_ms` from `play_from_us` and reports the frames presented (S4-A4).
+ */
+export type CaptionsProbeConfig_Deserialize = {
+	/**  Filled at startup: where the webview reads the media. */
+	mediaUrl?: string,
+	mediaPath: string,
+	durationMs: number,
+	/**  Rate of the export, numerator and denominator. */
+	frameRate: [number, number],
+	/**  Size of the export. */
+	width: number,
+	height: number,
+	/**  The scene, as `ae_subtitles::Scene` JSON. */
+	scene: string,
+	keptFrames: ProbeFrameSpan[],
+	/**  The cuts, which the player jumps over. */
+	skips: ProbeSegment[],
+	/**  Source frames whose subtitles are captured. */
+	samples: number[],
+	playFromUs: number,
+	playMs: number,
+};
+
+/**
+ *  The captions probe: the player of the app plays `media_path` with the
+ *  subtitle layer drawing `scene`, as the interface does. The webview
+ *  captures the layer at each frame of `samples` (S4-A1), then plays
+ *  `play_ms` from `play_from_us` and reports the frames presented (S4-A4).
+ */
+export type CaptionsProbeConfig_Serialize = {
+	/**  Filled at startup: where the webview reads the media. */
+	mediaUrl: string,
+	mediaPath: string,
+	durationMs: number,
+	/**  Rate of the export, numerator and denominator. */
+	frameRate: [number, number],
+	/**  Size of the export. */
+	width: number,
+	height: number,
+	/**  The scene, as `ae_subtitles::Scene` JSON. */
+	scene: string,
+	keptFrames: ProbeFrameSpan[],
+	/**  The cuts, which the player jumps over. */
+	skips: ProbeSegment[],
+	/**  Source frames whose subtitles are captured. */
+	samples: number[],
+	playFromUs: number,
+	playMs: number,
+};
+
 export type CaptionsView = CaptionsView_Serialize | CaptionsView_Deserialize;
 
 export type CaptionsView_Deserialize = {
@@ -475,6 +542,8 @@ export type FlowProbeConfig_Deserialize = {
 	cutsExportPath: string,
 	/**  Where the export made after words are deleted goes. */
 	textExportPath: string,
+	/**  Where the export with subtitles goes; its SRT, VTT and ASS go beside it. */
+	captionsExportPath: string,
 	diagnosticsPath: string,
 	/**  Model file to import for the transcription steps. */
 	modelPath?: string | null,
@@ -494,6 +563,8 @@ export type FlowProbeConfig_Serialize = {
 	cutsExportPath: string,
 	/**  Where the export made after words are deleted goes. */
 	textExportPath: string,
+	/**  Where the export with subtitles goes; its SRT, VTT and ASS go beside it. */
+	captionsExportPath: string,
 	diagnosticsPath: string,
 	/**  Model file to import for the transcription steps. */
 	modelPath: string | null,
@@ -701,6 +772,12 @@ export type PreviewProbeConfig = {
 	longSegments: ProbeSegment[],
 };
 
+/**  Frames `[start, end)` of the source kept in the output. */
+export type ProbeFrameSpan = {
+	start: number,
+	end: number,
+};
+
 /**  What the webview measured at one jump between two kept pieces. */
 export type ProbeJump = {
 	/**  How late (positive) or early (negative) playback resumed, in frames. */
@@ -726,6 +803,10 @@ export type ProbeRequest_Deserialize =
 {
 	kind: "preview",
 } & PreviewProbeConfig | 
+/**  Play a media file with a subtitle scene and report pixels and frames. */
+{
+	kind: "captions",
+} & CaptionsProbeConfig_Deserialize | 
 /**
  *  Render the app as usual, then create a project, import the media
  *  file, wait for its proxy, play it, export it and reopen the project;
@@ -746,6 +827,10 @@ export type ProbeRequest_Serialize =
 {
 	kind: "preview",
 } & PreviewProbeConfig | 
+/**  Play a media file with a subtitle scene and report pixels and frames. */
+{
+	kind: "captions",
+} & CaptionsProbeConfig_Serialize | 
 /**
  *  Render the app as usual, then create a project, import the media
  *  file, wait for its proxy, play it, export it and reopen the project;

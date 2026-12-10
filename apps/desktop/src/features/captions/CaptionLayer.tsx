@@ -10,10 +10,32 @@ import { frameStartMicros, outputFrame } from "./timing";
 export interface CaptionLayerHandle {
   /** Shows the subtitles of the source frame presented at `mediaTime` seconds. */
   show: (mediaTime: number) => void;
+  /** The pixels the layer shows now, for the measurements of the probes. */
+  capture: () => Promise<CaptionCapture>;
 }
 
-/** What the layer did with the last frames, for the measurements of the probes. */
-export const captionLayerStats = { frames: 0, redrawn: 0, visible: 0 };
+/** The non-transparent part of the layer, and the output time it shows. */
+export type CaptionCapture = Omit<Extract<EngineReply, { type: "capture" }>, "type">;
+
+/** What the layer did, for the measurements of the probes. */
+export const captionLayerStats = {
+  ready: false,
+  frames: 0,
+  redrawn: 0,
+  visible: 0,
+  /** Time the worker took for each frame it redrew, newest last. */
+  renderMs: [] as number[],
+  /** Output time of each frame the worker drew, newest last. */
+  drawnAtUs: [] as (number | null)[],
+};
+
+/** Keeps the lists of the statistics from growing without end. */
+const STATS_LIMIT = 10_000;
+
+function record<T>(list: T[], value: T): void {
+  list.push(value);
+  if (list.length > STATS_LIMIT) list.splice(0, list.length - STATS_LIMIT);
+}
 
 function supported(): boolean {
   return (
@@ -42,6 +64,7 @@ export function CaptionLayer({
   const worker = useRef<Worker | null>(null);
   const current = useRef(captions);
   const lastTime = useRef<number | null>(null);
+  const captures = useRef<((capture: CaptionCapture) => void)[]>([]);
   const fontsKey = fontUrls.join("\n");
 
   const post = (request: EngineRequest, transfer: Transferable[] = []): void => {
@@ -59,7 +82,13 @@ export function CaptionLayer({
     post({ type: "frame", atUs: frame === null ? null : frameStartMicros(frame, rate) });
   };
 
-  useImperativeHandle(ref, () => ({ show }));
+  const capture = (): Promise<CaptionCapture> =>
+    new Promise((resolve) => {
+      captures.current.push(resolve);
+      post({ type: "capture" });
+    });
+
+  useImperativeHandle(ref, () => ({ show, capture }));
 
   // One worker per set of fonts: a new font needs a new engine.
   useEffect(() => {
@@ -68,14 +97,22 @@ export function CaptionLayer({
     const engine = new Worker(new URL("./engine.worker.ts", import.meta.url), { type: "module" });
     engine.onmessage = (event: MessageEvent<EngineReply>) => {
       const reply = event.data;
-      if (reply.type === "error") {
+      if (reply.type === "ready") {
+        captionLayerStats.ready = true;
+      } else if (reply.type === "capture") {
+        captures.current.shift()?.(reply);
+      } else if (reply.type === "error") {
         useAppStore
           .getState()
           .notify({ kind: "error", code: "captionEngine", detail: reply.message });
       } else if (reply.type === "frame") {
         captionLayerStats.frames += 1;
-        if (reply.changed) captionLayerStats.redrawn += 1;
+        if (reply.changed) {
+          captionLayerStats.redrawn += 1;
+          record(captionLayerStats.renderMs, reply.renderMs);
+        }
         if (reply.visible) captionLayerStats.visible += 1;
+        record(captionLayerStats.drawnAtUs, reply.atUs);
       }
     };
     const offscreen = element.transferControlToOffscreen();
@@ -92,6 +129,7 @@ export function CaptionLayer({
     return () => {
       engine.terminate();
       worker.current = null;
+      captionLayerStats.ready = false;
     };
     // The worker is made again only when the fonts change.
   }, [fontsKey]);

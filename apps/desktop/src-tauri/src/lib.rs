@@ -95,7 +95,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
         probe::probe_request,
         probe::preview_probe_report,
         probe::layout_probe_report,
-        probe::flow_probe_report
+        probe::flow_probe_report,
+        probe::captions_probe_report
     ])
 }
 
