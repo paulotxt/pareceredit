@@ -63,4 +63,5 @@ Cada ADR fica em `docs/adr/NNNN-titulo.md`, com as seções Contexto, Decisão, 
 | [0010](adr/0010-decisoes-da-sprint-1.md) | Decisões da Sprint 1 (tarefas, eventos, importação, proxy, CLI) | 1 | aceito |
 | [0011](adr/0011-vad-silero-com-tract.md) | VAD Silero rodando com tract | 2 | aceito |
 | [0012](adr/0012-decisoes-da-sprint-2.md) | Decisões da Sprint 2 (operações, cortes, análises, timeline, prévia) | 2 | aceito; itens 7 e 16 revistos no ADR 0013 |
-| [0013](adr/0013-decisoes-da-sprint-3.md) | Decisões da Sprint 3 (transcrição, edição pelo texto, vícios e takes) | 3 | em elaboração |
+| [0013](adr/0013-decisoes-da-sprint-3.md) | Decisões da Sprint 3 (transcrição, edição pelo texto, vícios e takes) | 3 | aceito |
+| [0014](adr/0014-decisoes-da-sprint-4.md) | Decisões da Sprint 4 (motor de legendas, templates, blocos, prévia, exportação, medição) | 4 | aceito |

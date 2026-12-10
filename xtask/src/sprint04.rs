@@ -577,15 +577,15 @@ fn preview_metrics(ae: &Path, root: &Path, data: &Path, work: &Path) -> Result<V
         .collect();
     let (w, h) = (width as usize, height as usize);
     let frames = decode_frames(&exported, &wanted, w * h * 3)?;
-    let frame_of = |output: i64| -> &[u8] {
+    let frame_of = |output: i64| -> Result<&[u8]> {
         let index = wanted
             .iter()
             .position(|&frame| frame == output)
-            .unwrap_or(0);
-        &frames[index]
+            .with_context(|| format!("output frame {output} was not decoded"))?;
+        Ok(&frames[index])
     };
     // The grey of the export where nothing is drawn: a corner of a frame.
-    let corner = frame_of(SAMPLE_OUTPUT_FRAMES[0]);
+    let corner = frame_of(SAMPLE_OUTPUT_FRAMES[0])?;
     let background = [corner[0], corner[1], corner[2]];
     let mut aligned = Vec::new();
     let mut shifted = Vec::new();
@@ -610,14 +610,14 @@ fn preview_metrics(ae: &Path, root: &Path, data: &Path, work: &Path) -> Result<V
             );
         }
         aligned.push(different_fraction(
-            frame_of(output),
+            frame_of(output)?,
             w,
             sample,
             &rgba,
             background,
         ));
         shifted.push(different_fraction(
-            frame_of(output - 1),
+            frame_of(output - 1)?,
             w,
             sample,
             &rgba,

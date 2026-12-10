@@ -2,7 +2,7 @@
 
 - **Período:** 2026-12-10
 - **Branch:** `sprint/04-legendas`
-- **Resultado:** EM AUDITORIA.
+- **Resultado:** CONCLUÍDA; auditoria APROVADA, sem ressalvas.
 
 ## O que foi feito
 
@@ -113,7 +113,18 @@ Passos de `S4-app-fluxo`, no app compilado, depois dos fluxos das sprints anteri
 
 ## Auditoria
 
-AUDITORIA_AQUI
+- **Auditoria (568e1d6): APROVADA**, sem ressalvas e sem apontamentos bloqueantes. Rodada própria do auditor na mesma máquina: `verify` e `accept --sprint 4` com exit code 0, 9 de 9 (S4-A6 0,186×), fixtures conferidas por SHA-256 antes e depois. Recalculou o S4-A1 com outras tolerâncias (pior quadro 0,079% com 24, 0,156% com 16, 0,303% com 8; com 16 o controle ainda reprova os 20) e julgou honesta a regra das passadas alternadas do S4-A4.
+- Apontamentos não bloqueantes e o que foi feito:
+  1. A sonda do S4-A4 usa o Highlight, que redesenha em ~13% dos quadros; animação contínua (fade, pop) não é medida: em Pendências.
+  2. A execução com 94,4% só existia num log fora do git: a nota dela foi copiada no ADR 0014, item 41.
+  3. Diário do `PROGRESSO.md` incompleto e S4-T05 marcando emojis como feitos: corrigidos.
+  4. Índice de ADRs sem a 0014 e com a 0013 em elaboração: corrigido; ADRs 0013 e 0014 aceitos.
+  5. ADR 0014 em elaboração: aceito.
+  6. Data do aviso do `ttf-parser` imprecisa no ADR 0014, item 44: corrigida.
+  7. Nomes dos templates na galeria vêm do JSON, sem i18n: em Pendências.
+  8. Receitas e Configurações sem feature flag, anterior à sprint: em Pendências (fecha na Sprint 5, que traz as receitas).
+  9. `unwrap_or(0)` na busca de quadro da medição do S4-A1: agora é erro.
+  10. Lista de arquivos por área: mantida, com o comando da lista completa.
 
 ## Problemas encontrados
 
@@ -127,4 +138,7 @@ AUDITORIA_AQUI
 - **Emojis:** sem a Noto Color Emoji (escolha do usuário, ADR 0014, item 10), emoji não é desenhado na legenda.
 - **Arrastar as bordas de um bloco** não existe: o tempo do bloco segue as palavras (ADR 0014, item 36).
 - **Metas de desempenho medidas só no segundo computador** (i5-12400F, RTX 4060); no primeiro (i7-1165G7) a sonda da prévia e a exportação longa não foram repetidas.
+- **Animação contínua na medição do S4-A4:** a sonda usa o Highlight (troca de palavra); acrescentar uma passada com fade ou pop, que redesenha quadro a quadro nas transições (apontamento da auditoria).
+- **Nomes dos templates sem i18n:** a galeria mostra o `name` do JSON; usar `captions.templates.<id>` para os templates da v1 (apontamento da auditoria).
+- **Receitas e Configurações sem feature flag**, anterior à sprint (apontado também na Sprint 3); resolver na Sprint 5.
 - **A queda isolada do S4-A4** (94,4%) não foi reproduzida; se voltar, a nota da métrica já traz o controle para atribuí-la.
