@@ -57,8 +57,9 @@ fn frame_to_sample(frame: i64, rate: FrameRate, sample_rate: u32) -> Result<i64,
 /// Where the graph reads from and what is applied before the cuts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GraphSources<'a> {
-    /// Input pad of the picture, without brackets: `0:v` or `0:3`.
-    pub video_pad: &'a str,
+    /// Input pad of the picture, without brackets: `0:v` or `0:3`; `None`
+    /// gives a graph without picture (to measure the sound alone).
+    pub video_pad: Option<&'a str>,
     /// Filters applied to the picture before it is cut (scaling, tone
     /// mapping), as a comma-separated chain; may be empty.
     pub video_filters: &'a str,
@@ -67,15 +68,19 @@ pub struct GraphSources<'a> {
     /// Filters applied to the sound before it is cut, while its time is
     /// still that of the source; may be empty.
     pub audio_filters: &'a str,
+    /// Filters applied to the sound after the cuts, in output time (the
+    /// voice chain, the normalisation); may be empty.
+    pub audio_post_filters: &'a str,
 }
 
 impl Default for GraphSources<'_> {
     fn default() -> Self {
         Self {
-            video_pad: "0:v",
+            video_pad: Some("0:v"),
             video_filters: "",
             audio_pad: Some("0:a"),
             audio_filters: "",
+            audio_post_filters: "",
         }
     }
 }
@@ -137,34 +142,39 @@ pub fn build_cut_graph_from(
     // Video: normalise to the constant frame rate starting at zero, then one
     // `trim` per kept range. A single `select` expression would be simpler,
     // but FFmpeg's expression parser rejects a few hundred terms.
-    let video_filters = if sources.video_filters.is_empty() {
-        String::new()
-    } else {
-        format!("{},", sources.video_filters)
-    };
-    let _ = write!(
-        filter,
-        "[{}]{video_filters}fps={fps_num}/{fps_den}:start_time=0,split={}",
-        sources.video_pad,
-        keep.len()
-    );
-    for index in 0..keep.len() {
-        let _ = write!(filter, "[v{index}]");
-    }
-    filter.push_str(";\n");
-    for (index, range) in keep.iter().enumerate() {
-        let _ = writeln!(
+    if let Some(video_pad) = sources.video_pad {
+        let video_filters = if sources.video_filters.is_empty() {
+            String::new()
+        } else {
+            format!("{},", sources.video_filters)
+        };
+        let _ = write!(
             filter,
-            "[v{index}]trim=start_frame={}:end_frame={},setpts=PTS-STARTPTS[t{index}];",
-            range.start, range.end
+            "[{}]{video_filters}fps={fps_num}/{fps_den}:start_time=0,split={}",
+            video_pad,
+            keep.len()
         );
+        for index in 0..keep.len() {
+            let _ = write!(filter, "[v{index}]");
+        }
+        filter.push_str(";\n");
+        for (index, range) in keep.iter().enumerate() {
+            let _ = writeln!(
+                filter,
+                "[v{index}]trim=start_frame={}:end_frame={},setpts=PTS-STARTPTS[t{index}];",
+                range.start, range.end
+            );
+        }
+        for index in 0..keep.len() {
+            let _ = write!(filter, "[t{index}]");
+        }
+        let _ = write!(filter, "concat=n={}:v=1:a=0[{VIDEO_LABEL}]", keep.len());
     }
-    for index in 0..keep.len() {
-        let _ = write!(filter, "[t{index}]");
-    }
-    let _ = write!(filter, "concat=n={}:v=1:a=0[{VIDEO_LABEL}]", keep.len());
     // Audio: one sample-accurate timeline starting at zero, split per piece.
     if let Some(audio_pad) = sources.audio_pad {
+        if sources.video_pad.is_some() {
+            filter.push_str(";\n");
+        }
         let audio_filters = if sources.audio_filters.is_empty() {
             String::new()
         } else {
@@ -172,7 +182,7 @@ pub fn build_cut_graph_from(
         };
         let _ = write!(
             filter,
-            ";\n[{audio_pad}]aresample={sample_rate}:async=1:first_pts=0{audio_filters},asplit={}",
+            "[{audio_pad}]aresample={sample_rate}:async=1:first_pts=0{audio_filters},asplit={}",
             keep.len()
         );
         for index in 0..keep.len() {
@@ -221,7 +231,16 @@ pub fn build_cut_graph_from(
         for index in 0..keep.len() {
             let _ = write!(filter, "[s{index}]");
         }
-        let _ = writeln!(filter, "concat=n={}:v=0:a=1[{AUDIO_LABEL}]", keep.len());
+        let post = if sources.audio_post_filters.is_empty() {
+            String::new()
+        } else {
+            format!(",{}", sources.audio_post_filters)
+        };
+        let _ = writeln!(
+            filter,
+            "concat=n={}:v=0:a=1{post}[{AUDIO_LABEL}]",
+            keep.len()
+        );
     }
 
     let total_samples = frame_to_sample(out_frame, rate, sample_rate)?;

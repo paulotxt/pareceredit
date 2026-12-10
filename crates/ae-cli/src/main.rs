@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use ae_analysis::{jobs, Job, Sources, VadParams, Versions};
+use ae_audio::chain::{AudioPreset, VoiceChain, DEFAULT_DENOISE_DB};
+use ae_audio::{prepare_voice, PrepareRequest};
 use ae_core::analysis::AnalysisStatus;
 use ae_core::media::{MediaFlags, MediaInfo};
 use ae_core::ops::{OpKind, OpState};
@@ -16,7 +18,7 @@ use ae_cuts::{
     words_from, CutParams, Intensity,
 };
 use ae_export::{
-    export_edited, export_unedited, write_subtitle_files, Edits, ExportRequest, Subtitles,
+    export_edited, export_unedited, write_subtitle_files, Edits, ExportRequest, Subtitles, Voice,
 };
 use ae_media::{
     available_h264_encoders, classify, expand_media_paths, generate_proxy, probe, H264Encoder,
@@ -43,13 +45,18 @@ commands:
   transcript <project>        words of each transcribed media file of a project
   process <project> [--cuts <soft|balanced|dynamic>] [--transcribe] [--model <id>]
           [--captions <template>] [--fonts <folder>]
+          [--audio <preset> [--denoise <dB>] [--loudness <LUFS>]]
           [--models <folder>] [--export <folder>] [--cache <folder>]
                               analyse every media file of a project; with --transcribe,
                               write down its words and look for fillers and repeated
                               takes; with --cuts, cut its silences and accept every
                               suggestion; with --captions, turn its subtitles on with a
                               template (minimalista, podcast, social-media, highlight,
-                              cinematografico, institucional); with --export, write the
+                              cinematografico, institucional); with --audio, turn its
+                              voice chain on with a preset (natural_voice, podcast,
+                              interview, corporate, cinematic), noise reduction of up
+                              to --denoise dB (default 20, 0 for none) and the
+                              preset's loudness or --loudness; with --export, write the
                               result of each one, with the subtitles burnt in and as
                               SRT, VTT and ASS files
   models [--models <folder>]  transcription models: which exist, which are here and which
@@ -436,6 +443,7 @@ fn analyse(store: &ProjectStore, asset: &MediaAsset, cache: &Path) -> Result<Vec
 fn process_command(args: &[String]) -> Result<()> {
     let usage = "usage: ae process <project> [--cuts <soft|balanced|dynamic>] [--transcribe] \
                  [--model <id>] [--captions <template>] [--fonts <folder>] [--models <folder>] \
+                 [--audio <preset> [--denoise <dB>] [--loudness <LUFS>]] \
                  [--export <folder>] [--cache <folder>]";
     let Some(project) = args.first().filter(|arg| !arg.starts_with("--")) else {
         bail!("{usage}");
@@ -455,7 +463,36 @@ fn process_command(args: &[String]) -> Result<()> {
         ),
         None => None,
     };
-    if intensity.is_none() && !transcribe && template.is_none() {
+    let chain = match option(args, "--audio")? {
+        Some(name) => {
+            let preset = AudioPreset::parse(name)
+                .with_context(|| format!("unknown audio preset `{name}`\n{usage}"))?;
+            let denoise_db = match option(args, "--denoise")? {
+                Some(value) => value
+                    .parse()
+                    .with_context(|| format!("--denoise takes whole dB, not `{value}`"))?,
+                None => DEFAULT_DENOISE_DB,
+            };
+            let target_lufs = match option(args, "--loudness")? {
+                Some(value) => Some(
+                    value
+                        .parse()
+                        .with_context(|| format!("--loudness takes LUFS, not `{value}`"))?,
+                ),
+                None => None,
+            };
+            Some(VoiceChain {
+                preset,
+                denoise_db,
+                target_lufs,
+            })
+        }
+        None if option(args, "--denoise")?.is_some() || option(args, "--loudness")?.is_some() => {
+            bail!("--denoise and --loudness go with --audio\n{usage}")
+        }
+        None => None,
+    };
+    if intensity.is_none() && !transcribe && template.is_none() && chain.is_none() {
         bail!("{usage}");
     }
     let fonts = match &template {
@@ -495,6 +532,10 @@ fn process_command(args: &[String]) -> Result<()> {
         if let Some(template) = &template {
             ae_captions::set_template(&mut store, &asset, template.clone())?;
         }
+        if let Some(chain) = &chain {
+            ae_audio::set_chain(&mut store, &asset, chain)?;
+        }
+        let voice_chain = ae_audio::chain_of(&store, &asset)?;
         let captions = ae_captions::captions(&store, &asset)?;
         let scene = captions.as_ref().map(ae_captions::Captions::scene);
         let (map, gains) = edits(&store, &asset)?;
@@ -522,6 +563,27 @@ fn process_command(args: &[String]) -> Result<()> {
                 voice_track: asset.voice_track,
                 encoders: &encoders,
             };
+            // The voice chain starts from the voice after the high-pass
+            // filter and DeepFilterNet, kept in the cache.
+            let prepared = match &voice_chain {
+                Some(chain) if !asset.probe.audio.is_empty() => {
+                    let request = PrepareRequest {
+                        ffmpeg: ffmpeg(),
+                        input,
+                        audio_stream: asset.voice_track,
+                        fast_hash: &asset.fast_hash,
+                        cache_root: &cache,
+                        denoise_db: chain.denoise_db,
+                        duration: asset.probe.duration,
+                    };
+                    Some(
+                        prepare_voice(&request, &CancelToken::new(), |_| {}).with_context(
+                            || format!("cannot treat the voice of `{}`", asset.original_path),
+                        )?,
+                    )
+                }
+                _ => None,
+            };
             let edits = Edits {
                 cuts: &map,
                 gains: &gains,
@@ -529,6 +591,10 @@ fn process_command(args: &[String]) -> Result<()> {
                     scene,
                     fonts: &fonts,
                 }),
+                voice: voice_chain
+                    .as_ref()
+                    .zip(prepared.as_deref())
+                    .map(|(chain, prepared)| Voice { chain, prepared }),
             };
             let report = export_edited(&request, &edits, &CancelToken::new(), |_| {})
                 .with_context(|| format!("cannot export `{}`", asset.original_path))?;
@@ -562,6 +628,7 @@ fn process_command(args: &[String]) -> Result<()> {
                 "exported": exported,
                 "words": words,
                 "caption_blocks": captions.as_ref().map(|captions| captions.blocks.len()),
+                "audio": voice_chain,
             })
         );
     }

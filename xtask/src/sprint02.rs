@@ -697,6 +697,7 @@ fn joins_metric(fixtures: &Path, work: &Path, known: &Known) -> Result<Metric> {
         cuts: &map,
         gains: &[],
         subtitles: None,
+        voice: None,
     };
     export_edited(&request, &edits, &CancelToken::new(), |_| {})?;
 
@@ -712,10 +713,11 @@ fn joins_metric(fixtures: &Path, work: &Path, known: &Known) -> Result<Metric> {
         })
         .collect();
     let sources = GraphSources {
-        video_pad: "0:v",
+        video_pad: Some("0:v"),
         video_filters: &plan.filter,
         audio_pad: Some("0:a"),
         audio_filters: "",
+        audio_post_filters: "",
     };
     let joins = build_cut_graph_from(&keep, rate, SAMPLE_RATE, EXPORT_FADE, &sources)?.joins;
 

@@ -10,6 +10,6 @@ pub use cut_graph::{
 };
 pub use export::{
     check_fonts, export_edited, export_unedited, is_same_file, write_subtitle_files, Edits,
-    ExportError, ExportReport, ExportRequest, Subtitles,
+    ExportError, ExportReport, ExportRequest, Subtitles, Voice,
 };
-pub use validate::{validate_export, ExpectedOutput};
+pub use validate::{validate_export, ExpectedLoudness, ExpectedOutput, LOUDNESS_TOLERANCE_MLU};

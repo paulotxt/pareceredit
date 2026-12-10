@@ -506,6 +506,7 @@ fn preview_metrics(ae: &Path, root: &Path, data: &Path, work: &Path) -> Result<V
             scene: &scene,
             fonts: &fonts,
         }),
+        voice: None,
     };
     export_edited(&request, &edits, &CancelToken::new(), |_| {})?;
 
@@ -833,6 +834,7 @@ fn long_export_metric(root: &Path, work: &Path) -> Result<Metric> {
             scene: &scene,
             fonts: &fonts,
         }),
+        voice: None,
     };
     let started = Instant::now();
     let report = export_edited(&request, &edits, &CancelToken::new(), |_| {})?;

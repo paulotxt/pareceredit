@@ -32,8 +32,36 @@ pub fn decode_mono_f32_stream(
     audio_stream: u32,
     sample_rate: u32,
     cancel: &CancelToken,
+    on_samples: impl FnMut(&[f32]),
+) -> Result<(), MediaError> {
+    decode_mono_f32_filtered(
+        ffmpeg,
+        input,
+        audio_stream,
+        sample_rate,
+        "",
+        cancel,
+        on_samples,
+    )
+}
+
+/// Like [`decode_mono_f32_stream`], with `filters` (a comma-separated FFmpeg
+/// chain, may be empty) applied to the mono sound at `sample_rate`, after
+/// its start has been placed at zero: `highpass=f=80`, for example.
+pub fn decode_mono_f32_filtered(
+    ffmpeg: &Path,
+    input: &Path,
+    audio_stream: u32,
+    sample_rate: u32,
+    filters: &str,
+    cancel: &CancelToken,
     mut on_samples: impl FnMut(&[f32]),
 ) -> Result<(), MediaError> {
+    let filters = if filters.is_empty() {
+        String::new()
+    } else {
+        format!(",{filters}")
+    };
     let mut command = Command::new(ffmpeg);
     command
         .args([
@@ -50,7 +78,7 @@ pub fn decode_mono_f32_stream(
         // stretching the sound.
         .args([
             "-af",
-            &format!("aresample={sample_rate}:async=1:first_pts=0"),
+            &format!("aresample={sample_rate}:async=1:first_pts=0{filters}"),
         ])
         .args(["-ar", &sample_rate.to_string(), "-f", "f32le", "pipe:1"])
         .stdin(Stdio::null())

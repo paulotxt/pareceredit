@@ -8,6 +8,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+ae-analysis = { path = "../ae-analysis" }
+ae-audio = { path = "../ae-audio" }
 ae-core = { path = "../ae-core" }
 ae-media = { path = "../ae-media" }
 ae-subtitles = { path = "../ae-subtitles" }

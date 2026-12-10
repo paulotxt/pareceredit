@@ -5,7 +5,7 @@
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
 - **Sprint atual:** 5
-- **Tarefa atual:** S5-T02
+- **Tarefa atual:** S5-T05
 - **Última verificação completa:** 2026-12-10, `verify` e `accept --sprint 4` com exit code 0 no commit 816b298 (segundo computador: i5-12400F, RTX 4060)
 
 ## Sprints
@@ -34,9 +34,9 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 Sprint 5 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
 - [ ] S5-T01 — apontamentos da auditoria da Sprint 4: nomes dos templates pelo i18n; passada com animação contínua (fade ou pop) na sonda do S4-A4
-- [ ] S5-T02 — `ae-audio`: medição de loudness (integrado, true peak, LRA) e cadeia da voz (passa-altas 80 Hz, EQ do preset, compressor, normalização em duas passagens, limitador a −1 dBTP)
+- [x] S5-T02 — `ae-audio`: medição de loudness (integrado, true peak, LRA) e cadeia da voz (passa-altas 80 Hz, EQ do preset, compressor, normalização em duas passagens, limitador a −1 dBTP)
 - [x] S5-T03 — DeepFilterNet no `ae-audio`: modelo DFN3 embutido, inferência portada para o tract 0.23 (o `deep_filter` fixa o tract 0.19, com RUSTSEC-2026-0217), PCM na entrada, limite de atenuação; cache fica com a cadeia (T02)
-- [ ] S5-T04 — presets de áudio (Voz natural, Podcast −16 LUFS, Entrevista, Institucional, Cinematográfico; redes sociais −14 LUFS) como operação do projeto, aplicados na exportação; validação do loudness a ±0,5 LU (S5-A1)
+- [x] S5-T04 — presets de áudio (Voz natural, Podcast −16 LUFS, Entrevista, Institucional, Cinematográfico; redes sociais −14 LUFS) como operação do projeto, aplicados na exportação; validação do loudness a ±0,5 LU (S5-A1)
 - [ ] S5-T05 — presets de exportação (Original, 1080p, 4K, Vertical 1080×1920, Teste rápido 540p; FPS, qualidade ou bitrate, pasta de destino)
 - [ ] S5-T06 — interface: botão [ÁUDIO], painel com preset e intensidade, medidor de LUFS, antes/depois sem interromper a reprodução (S5-A4)
 - [ ] S5-T07 — receitas: modelo versionado, salvar, editar, aplicar a um arquivo
@@ -47,6 +47,7 @@ Sprint 5 (as tarefas das sprints anteriores estão nos relatórios em `docs/spri
 
 ## Diário
 
+- 2026-12-10 — S5-T02 e S5-T04: cadeia da voz. HPF 80 Hz + DFN na timeline da fonte, em cache (WAV f32 mono). EQ, compressor (limiar relativo à voz), ganho linear de duas passagens (até 3 correções) e limitador true peak (alimiter a 192 kHz, teto −1,5, `level=false`, `latency=true`), tudo depois dos cortes; mono → estéreo explícito. Op `AudioChain` manual e desfazível. Export valida loudness ±0,5 LU e TP ≤ −1. CLI `process --audio <preset> [--denoise] [--loudness]`. Medido nas 3 fixtures de fala, preset Podcast: −16,0 LUFS, −1,5 dBTP. Teste de alinhamento com áudio que começa em 0,2 s: lag ≤ 2 amostras (atraso de grupo). ADR 0015, itens 11–20.
 - 2026-12-10 — Sprint 5: usuário autorizou o DeepFilterNet3 (B4 resolvido). Prova com o `deep_filter` 0.5.6: compila, 14,5× o tempo real em release, piso de ruído −19,8 dB com limite de 20 dB, mas a fala perde 1,03 LU (meta 1): o modelo abaixa a fala uniformemente até na fixture limpa (mediana −0,98 dB por quadro). Regra de medição do S5-A2 fixada antes de ajustar (ADR 0015, item 7); sem compensação de ganho; ressalva provável. O `deep_filter` traz o tract 0.19 com RUSTSEC-2026-0217: inferência portada para o tract 0.23 (diferença máxima 1,2e-7 contra o original; 9,4× o tempo real em dev); atalho de silêncio do original removido (deslocava o tempo). T03 feita.
 - 2026-12-10 — Sprint 5 iniciada: branch `sprint/05-audio-receitas-lote`, 11 tarefas listadas. O modelo DeepFilterNet depende de autorização de download (BLOQUEIOS B4); as outras tarefas seguem. Próximo passo: S5-T01.
 - 2026-12-10 — Sprint 4 CONCLUÍDA: auditoria APROVADA, sem ressalvas, no commit 568e1d6 (rodada do auditor: `verify` e `accept --sprint 4` com exit code 0, 9 de 9). Apontamentos não bloqueantes corrigidos (nota da execução de 94,4% no ADR 0014, índice de ADRs, status dos ADRs 0013 e 0014, erro no lugar de `unwrap_or(0)` na medição) ou levados às pendências do relatório (animação contínua no S4-A4, nomes dos templates sem i18n, Receitas sem feature flag). Merge em `main` e tag `sprint-04`. Próximo passo: Sprint 5.

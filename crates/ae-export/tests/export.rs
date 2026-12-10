@@ -223,6 +223,7 @@ fn validation_rejects_wrong_files() {
         duration: Micros(2_000_000),
         video_duration: Some(Micros(2_000_000)),
         has_audio: true,
+        loudness: None,
     };
     let check =
         |expected: ExpectedOutput| match validate_export(ffmpeg(), ffprobe(), &file, &expected) {
@@ -323,6 +324,7 @@ fn exports_with_cuts_and_gains() {
             cuts: &cuts,
             gains: &gains,
             subtitles: None,
+            voice: None,
         },
         &CancelToken::new(),
         |fraction| last = fraction,
@@ -397,6 +399,7 @@ fn edits_that_change_nothing_or_remove_everything() {
             cuts: &whole,
             gains: &[],
             subtitles: None,
+            voice: None,
         },
         &CancelToken::new(),
         |_| {},
@@ -417,6 +420,7 @@ fn edits_that_change_nothing_or_remove_everything() {
             cuts: &nothing,
             gains: &[],
             subtitles: None,
+            voice: None,
         },
         &CancelToken::new(),
         |_| {},
@@ -466,6 +470,7 @@ fn a_picture_cut_short_is_rejected() {
         duration: Micros(2_000_000),
         video_duration: Some(Micros(2_000_000)),
         has_audio: true,
+        loudness: None,
     };
     match validate_export(ffmpeg(), ffprobe(), &truncated, &expected) {
         Err(ExportError::Validation(message)) => {
@@ -595,6 +600,7 @@ fn burns_the_subtitles_in_output_time_through_the_cuts() {
                 scene: &scene,
                 fonts: &fonts,
             }),
+            voice: None,
         },
         &CancelToken::new(),
         |_| {},
@@ -646,6 +652,7 @@ fn a_missing_subtitle_font_is_an_error_before_encoding() {
                 scene: &scene,
                 fonts: &fonts,
             }),
+            voice: None,
         },
         &CancelToken::new(),
         |_| {},
@@ -690,6 +697,7 @@ fn cancelling_an_export_with_subtitles_stops_the_frame_writer() {
                 scene: &scene,
                 fonts: &fonts,
             }),
+            voice: None,
         },
         &cancel,
         |_| {},
@@ -780,4 +788,160 @@ fn subtitle_files_parse_and_keep_the_output_times() {
     }
     let srt = std::fs::read_to_string(&files[0]).unwrap();
     assert!(srt.contains("Edição\r\npronta."));
+}
+
+/// 3 s, 25 fps, with a 150 ms rising chirp (200 to 1400 Hz) every half second
+/// over faint noise (syllables, roughly),
+/// in a sound track that starts 0.2 s after the picture.
+fn late_voice_source(name: &str) -> PathBuf {
+    let media = scratch(name);
+    let encode = [
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=size=320x240:rate=25",
+        "-itsoffset",
+        "0.2",
+        "-f",
+        "lavfi",
+        "-i",
+        "aevalsrc=0.3*lt(mod(t\\,0.5)\\,0.15)*(0.5+0.5*sin(2*PI*7*t))*sin(2*PI*(200+4000*mod(t\\,0.5))*mod(t\\,0.5))+0.003*(random(0)-0.5):s=48000",
+        "-t",
+        "3.2",
+        "-map",
+        "0:v",
+        "-map",
+        "1:a",
+        "-t",
+        "3",
+        "-c:v",
+        "mpeg4",
+        "-q:v",
+        "5",
+        "-c:a",
+        "aac",
+    ];
+    let mut args: Vec<&OsStr> = encode.iter().map(OsStr::new).collect();
+    args.push(media.as_os_str());
+    run(&args);
+    media
+}
+
+/// Lag of `b` against `a` in samples, within `reach`: the peak of their
+/// cross-correlation (the chirps make it unique).
+fn lag(a: &[f32], b: &[f32], reach: i64) -> i64 {
+    let n = a.len().min(b.len()) as i64;
+    (-reach..=reach)
+        .max_by(|&x, &y| {
+            let score = |k: i64| -> f64 {
+                (reach..n - reach)
+                    .map(|i| f64::from(a[i as usize] * b[(i + k) as usize]))
+                    .sum()
+            };
+            score(x).total_cmp(&score(y))
+        })
+        .unwrap()
+}
+
+#[test]
+fn the_voice_chain_normalises_and_keeps_the_sound_on_the_picture() {
+    use ae_audio::chain::{AudioPreset, VoiceChain};
+    use ae_audio::{prepare_voice, PrepareRequest};
+    use ae_export::Voice;
+
+    let Some(encoders) = encoders() else { return };
+    let input = late_voice_source("voz atrasada.mp4");
+    let info = probe(ffprobe(), &input).unwrap();
+    let flags = classify(&info, &input);
+    let cache = scratch("cache da voz");
+    let _ = std::fs::remove_dir_all(&cache);
+
+    // The prepared voice lines up with the source whatever the model does:
+    // with and without DeepFilterNet it has the length of the source.
+    let prepare = |denoise_db: u8| {
+        let request = PrepareRequest {
+            ffmpeg: ffmpeg(),
+            input: &input,
+            audio_stream: 0,
+            fast_hash: "voz-atrasada",
+            cache_root: &cache,
+            denoise_db,
+            duration: info.duration,
+        };
+        prepare_voice(&request, &CancelToken::new(), |_| {}).unwrap()
+    };
+    let plain = prepare(0);
+    let denoised = prepare(20);
+    assert_ne!(plain, denoised);
+    let plain_samples = decode_mono_f32(ffmpeg(), &plain, 0, 48_000).unwrap();
+    let denoised_samples = decode_mono_f32(ffmpeg(), &denoised, 0, 48_000).unwrap();
+    assert_eq!(plain_samples.len(), denoised_samples.len());
+    assert_eq!(lag(&plain_samples, &denoised_samples, 960), 0);
+    // Sample n is the sound at n / 48000 s of the source, like the decoding
+    // the analyses use; the sound track starts 0.2 s in (within the timing
+    // of the AAC source itself).
+    let source = decode_mono_f32(ffmpeg(), &input, 0, 48_000).unwrap();
+    // One sample (21 us) is the group delay of the high-pass filter.
+    assert!(lag(&source, &plain_samples, 960).abs() <= 1);
+    let first = plain_samples.iter().position(|x| x.abs() > 0.1).unwrap();
+    assert!(
+        (first as i64 - 9600).abs() <= 240,
+        "first burst at sample {first}"
+    );
+
+    let cuts = TimeMap::from_cuts(Micros::from_millis(3000), &[ms(1000, 1400)]);
+    let export = |name: &str, voice: Option<Voice<'_>>| {
+        let output = scratch(name);
+        let _ = std::fs::remove_file(&output);
+        let request = ExportRequest {
+            ffmpeg: ffmpeg(),
+            ffprobe: ffprobe(),
+            input: &input,
+            output: &output,
+            info: &info,
+            flags: &flags,
+            voice_track: 0,
+            encoders: &encoders,
+        };
+        let edits = Edits {
+            cuts: &cuts,
+            gains: &[],
+            subtitles: None,
+            voice,
+        };
+        export_edited(&request, &edits, &CancelToken::new(), |_| {}).unwrap();
+        assert!(!scratch(&format!("{name}.audio.txt")).exists());
+        output
+    };
+    let chain = VoiceChain {
+        preset: AudioPreset::Podcast,
+        denoise_db: 0,
+        target_lufs: None,
+    };
+    let treated = export(
+        "com cadeia de voz.mp4",
+        Some(Voice {
+            chain: &chain,
+            prepared: &plain,
+        }),
+    );
+    let untreated = export("sem cadeia de voz.mp4", None);
+
+    let loudness =
+        ae_analysis::measure_loudness(ffmpeg(), &treated, 0, &CancelToken::new()).unwrap();
+    let integrated = loudness.integrated_mlufs.unwrap();
+    assert!((integrated + 16_000).abs() <= 500, "{integrated} mLUFS");
+    let peak = loudness.true_peak_mdbtp.unwrap();
+    assert!(peak <= -1000, "{peak} mdBTP");
+
+    let treated = decode_mono_f32(ffmpeg(), &treated, 0, 48_000).unwrap();
+    let untreated = decode_mono_f32(ffmpeg(), &untreated, 0, 48_000).unwrap();
+    assert!((treated.len() as i64 - untreated.len() as i64).abs() <= 1024);
+    // The filters of the chain shift the peak of the correlation by their
+    // group delay, two samples (42 us). A timing error is far larger: the
+    // limiter's look-ahead left in would be 48 samples, the late start of
+    // the sound track 9600.
+    let shift = lag(&untreated, &treated, 960);
+    assert!(shift.abs() <= 2, "the treated sound is {shift} samples off");
 }

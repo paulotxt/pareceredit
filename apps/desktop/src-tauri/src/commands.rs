@@ -438,6 +438,7 @@ pub async fn export_asset(
                     scene,
                     fonts: &fonts,
                 }),
+                voice: None,
             };
             let report = export_edited(&request, &edits, context.cancel_token(), |fraction| {
                 // The last part of the bar is the validation of the file.

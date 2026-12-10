@@ -26,7 +26,14 @@ dependencies = [
 name = "ae-audio"
 version = "0.1.0"
 dependencies = [
+ "ae-analysis",
+ "ae-core",
+ "ae-media",
+ "ae-store",
+ "ae-tasks",
  "deep_filter",
+ "serde",
+ "serde_json",
  "thiserror 2.0.21",
  "tract-onnx",
  "tract-pulse",
@@ -51,6 +58,7 @@ name = "ae-cli"
 version = "0.1.0"
 dependencies = [
  "ae-analysis",
+ "ae-audio",
  "ae-captions",
  "ae-core",
  "ae-cuts",
@@ -96,6 +104,8 @@ version = "0.1.0"
 name = "ae-export"
 version = "0.1.0"
 dependencies = [
+ "ae-analysis",
+ "ae-audio",
  "ae-core",
  "ae-media",
  "ae-subtitles",

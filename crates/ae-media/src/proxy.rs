@@ -57,6 +57,7 @@ pub fn generate_proxy(
         audio_kbps: 128,
         graph: None,
         overlay: None,
+        audio_input: None,
     };
     write_atomically(request.output, |part| {
         encode_h264_mp4(&spec, part, cancel, on_progress)
