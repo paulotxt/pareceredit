@@ -2,7 +2,7 @@
 
 - **Período:** 2026-12-10
 - **Branch:** `sprint/03-transcricao-edicao-texto`
-- **Resultado:** em andamento.
+- **Resultado:** todos os critérios cumpridos; aguarda a auditoria.
 
 ## O que foi feito
 
@@ -22,7 +22,15 @@ Antes das entregas, os oito apontamentos da auditoria da Sprint 2 (seção "Audi
 
 ## Resultados
 
-(preenchido ao fim da sprint)
+Rodadas finais no segundo computador (i5-12400F, 32 GB, RTX 4060), commit 70d66ba (o `accept --sprint 3` repetido em 628986d, que só muda a nota do S3-A7):
+
+- `cargo xtask verify`: exit code 0 (rustfmt, clippy, testes Rust, eslint, typecheck, prettier, Vitest, Playwright, licenças npm, `cargo deny`).
+- `cargo xtask accept --sprint 0`: exit code 0, 14 de 14 (S0-A4 1,0).
+- `cargo xtask accept --sprint 1`: exit code 0, 9 de 9.
+- `cargo xtask accept --sprint 2`: exit code 0, 19 de 19 (S2-previa-pulos 50 de 50; S2-A7-timeline 60,0 quadros por segundo).
+- `cargo xtask accept --sprint 3`: exit code 0, 10 de 10.
+
+Arquivos alterados em relação ao `main`:
 
 <!-- arquivos:inicio -->
 | Área | Arquivos |
@@ -34,24 +42,60 @@ Antes das entregas, os oito apontamentos da auditoria da Sprint 2 (seção "Audi
 | `crates/ae-core` | 4 |
 | `crates/ae-cuts` | 7 |
 | `crates/ae-export` | 1 |
+| `crates/ae-media` | 4 |
 | `crates/ae-store` | 6 |
 | `crates/ae-tasks` | 1 |
 | `crates/ae-transcribe` | 9 |
-| `docs` | 8 |
+| `docs` | 11 |
 | `xtask` | 5 |
 
-87 arquivos em relação ao `main`.
+94 arquivos em relação ao `main`.
 <!-- arquivos:fim -->
 
 <!-- metricas:inicio -->
-(gerado por `python -I logs/report_s3.py` depois de um `accept --sprint 3` limpo)
+| Métrica | Medido | Meta | Situação | Nota |
+|---|---|---|---|---|
+| S3-A1 | WER 0,0 | ≤ 0,10 | ok | 75 palavras ouvidas, 75 no gabarito; `small-q5_1` na CPU, 9,9 s para 44 s de fala |
+| S3-A2 | 34 ms | ≤ 80 ms | ok | 75 de 75 palavras pareadas; 90% dentro de 148 ms; pior 201 ms |
+| S3-A3 | WER 0,0 | ≤ 0,10, e os cortes são as palavras apagadas | ok | 65 palavras ouvidas na exportação; 10 palavras apagadas em 2 cortes, exatamente elas removidas, desfeito e refeito |
+| S3-A4 | 1,0 | precisão ≥ 0,9 e revocação ≥ 0,7 | ok | precisão 1,00 (2 de 2), revocação 1,00 (2 de 2); os cortes não tiram nada das palavras vizinhas; a fixture tem só 2 vícios |
+| S3-A5 | 1 de 1 | = 1, sem outra sugestão de take | ok | corte de 5,10 a 8,01 s sobre o take de 5,10 a 7,10 s; o take de 8,00 s fica |
+| S3-A7 | 122,5 s | ≤ 600 s (perfil CPU, modelo small) | ok | 1014 palavras, 101 por minuto; 4,90x o tempo real no i5-12400F |
+| S3-faixa-voz | faixa 2 | = 2 | ok | faixa 2 de 2 gravada como detectada; 5 cortes achados na fala dela (a outra faixa é um tom de 220 Hz) |
+| S3-app-fluxo | 6 de 6 | = 6 | ok | passos abaixo |
+| S3-INFO-reais | — | informativa | — | nenhuma amostra real listada em `config-local/amostras-reais.txt` neste computador |
+| S3-INV-dados | 0 entradas | = 0 | ok | 166 arquivos em `ParecerEdit`, perfil do WebView2 incluído |
+
+Fixtures sem alteração (`fixtures_unchanged: true`).
 <!-- metricas:fim -->
 
 <!-- passos:inicio -->
-(gerado por `python -I logs/report_s3.py` depois de um `accept --sprint 3` limpo)
+Passos de `S3-app-fluxo`, no app compilado:
+
+1. **Importar um modelo:** `small-q5_1` copiado e conferido em 430 ms, e passa a ser o modelo em uso.
+2. **Transcrever:** 75 palavras em 7955 ms, num passo que pode ser desfeito.
+3. **Apagar palavras:** 10 palavras apagadas viram 2 cortes (9 de uma frase e 1 sozinha); desfeito e refeito.
+4. **Exportar sem as palavras:** 1656 ms.
+5. **Corrigir e substituir:** 1 palavra corrigida e 2 substituídas, sem mexer nos cortes; as duas ações desfeitas.
+6. **Vícios e takes:** 2 vícios e 1 take sugeridos; aceitar o take remove as 4 palavras dele; desfeito.
 <!-- passos:fim -->
 
 ## Critérios de aceite
+
+| Critério | Situação | Evidência |
+|---|---|---|
+| C1 | cumprido | `cargo xtask verify` com exit code 0 |
+| C2 | cumprido | busca por `todo!(`, `unimplemented!(`, `TODO` e `FIXME` no código de produção sem resultado |
+| C3 | cumprido | `fixtures_unchanged: true` nos quatro `accept` |
+| C4 | cumprido | este relatório e `docs/PROGRESSO.md` |
+| C5 | cumprido | textos novos em `pt-BR.json`; os testes de componente procuram os textos pelo catálogo |
+| S3-A1 [M] | cumprido | métrica `S3-A1` (WER 0); amostras reais sem gabarito, ver `S3-INFO-reais` e ADR 0013, item 26 |
+| S3-A2 [M] | cumprido | métrica `S3-A2` (34 ms) |
+| S3-A3 | cumprido | métrica `S3-A3` e passos 3 e 4 de `S3-app-fluxo` |
+| S3-A4 [M] | cumprido | métrica `S3-A4` |
+| S3-A5 [M] | cumprido | métrica `S3-A5` |
+| S3-A6 | cumprido | `crates/ae-transcribe/tests/models.rs`: `a_download_stopped_half_way_goes_on_from_where_it_was`, `a_connection_that_drops_is_picked_up_again_by_itself`, `a_file_with_the_wrong_sha256_is_refused_and_removed`, `a_model_is_imported_from_a_file_without_any_network` |
+| S3-A7 [M] | cumprido | métrica `S3-A7` (122,5 s para 600 s) |
 
 ## Auditoria
 
@@ -59,4 +103,16 @@ Ainda não feita.
 
 ## Problemas encontrados
 
+- **Medições de tempo no primeiro computador.** Com o Lightroom do usuário ocupando a CPU, S0-A4 deu 0,82 e 0,86 (meta 0,95) e S2-previa-pulos 47 de 50 (meta 48). No segundo computador, ocioso, deram 1,0 e 50 de 50. A sonda da prévia não usa código alterado nesta sprint.
+- **Playwright `timeline-edit:211` falhava sempre**, nos dois computadores, e não por carga: o painel lateral desta sprint deixou a linha do tempo com 608 pixels, e o clique fixo em x = 300 caía na borda do corte de 30 s. Corrigido em 70d66ba (ADR 0013, item 28).
+- **`INV-dados` reprovado no segundo computador:** o NVENC fazia o driver da NVIDIA criar `%APPDATA%\NVIDIA\ComputeCache`. Corrigido em 70d66ba com `CUDA_CACHE_PATH` em todo processo do FFmpeg e do FFprobe (ADR 0013, item 27).
+- **A nota do S3-A7 trazia o processador do primeiro computador fixo no código.** Agora lê o nome do registro (628986d).
+- **Duas falhas isoladas, que não se repetiram:** um `accept --sprint 0` em que o app fechou sem gravar o relatório da sonda de layout (repetido: 14 de 14), e um `verify` em que o teste de quadros por segundo da timeline mediu 56,4 (limiar 58; repetido: aprovado, e o `accept --sprint 2` mediu 60,0). Registradas para o auditor; nenhuma mudança de critério.
+- **Teste do download de modelos intermitente:** corrida entre o servidor de teste e o cliente (o servidor registrava o pedido depois de responder). Corrigido em f0ac46d.
+- **Callback de interrupção do whisper-rs 0.16 interrompia toda chamada:** substituído por um callback próprio (ADR 0013, item 15).
 ## Pendências
+
+- **Amostras reais:** a métrica informativa `S3-INFO-reais` não rodou no segundo computador, porque `config-local/amostras-reais.txt` ficou no primeiro.
+- **Tempos das palavras calibrados em voz sintética:** em fala real o erro de início deve ser maior; não há gabarito de tempo para as amostras reais (ADR 0013, Consequências).
+- **Fixture de vícios com só 2 vícios:** precisão e revocação medidas sobre poucos casos.
+- **Metas de desempenho calibradas no i7-1165G7:** neste computador mais rápido elas passam com folga; a reprodução no primeiro computador, ocioso, não foi repetida.
