@@ -6,7 +6,7 @@
 - **Escopo:** v1 + v2, Sprints 0 a 11
 - **Sprint atual:** 4
 - **Tarefa atual:** S4-T12
-- **Última verificação completa:** 2026-12-10, `verify` e `accept --sprint 0`, `1`, `2` e `3` com exit code 0, no commit 70d66ba (segundo computador: i5-12400F, RTX 4060); `verify` e `accept --sprint 3` repetidos pela segunda auditoria no commit 51ac912, com exit code 0
+- **Última verificação completa:** 2026-12-10, `verify` e `accept --sprint 4` com exit code 0 no commit 816b298 (segundo computador: i5-12400F, RTX 4060)
 
 ## Sprints
 
@@ -18,7 +18,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 1 | Esqueleto ponta a ponta | CONCLUÍDA | 2026-12-09 | 2026-12-09 | APROVADA (3ª auditoria) | [sprint-01.md](sprints/sprint-01.md) | sprint-01 |
 | 2 | Análise, cortes e timeline básica | CONCLUÍDA COM RESSALVAS | 2026-12-09 | 2026-12-10 | APROVADA COM RESSALVAS (1ª auditoria concluída) | [sprint-02.md](sprints/sprint-02.md) | sprint-02 |
 | 3 | Transcrição e edição pelo texto | CONCLUÍDA | 2026-12-10 | 2026-12-10 | APROVADA (2ª auditoria) | [sprint-03.md](sprints/sprint-03.md) | sprint-03 |
-| 4 | Legendas | EM ANDAMENTO | 2026-12-10 | | | | |
+| 4 | Legendas | EM AUDITORIA | 2026-12-10 | | | [sprint-04.md](sprints/sprint-04.md) | |
 | 5 | Áudio essencial, receitas e lote | PENDENTE | | | | | |
 | 6 | Estabilidade e distribuição da v1 | PENDENTE | | | | | |
 | 7 | Sound effects (v2) | PENDENTE | | | | | |
@@ -43,7 +43,7 @@ Sprint 4 (as tarefas das sprints anteriores estão nos relatórios em `docs/spri
 - [x] S4-T08 (fc85926) — shell: comandos e tarefas de legendas, templates, fontes e exportação com legendas
 - [x] S4-T09 (65f8f89) — interface: botão [LEGENDAS] com estados, aba Legendas (blocos e estilo), galeria de templates renderizada pelo motor
 - [x] S4-T10 (1212d83) — CLI: `ae process --captions` e exportação com legendas e arquivos SRT, VTT e ASS
-- [x] S4-T11 — `accept --sprint 4` (S4-A1, S4-A4, S4-A5, S4-A6, fluxo no app real)
+- [x] S4-T11 (f4a014c, f3c37db, 816b298) — `accept --sprint 4` (S4-A1, S4-A4, S4-A5, S4-A6, fluxo no app real)
 - [ ] S4-T12 — relatório, auditoria, merge e tag
 
 ## Diário

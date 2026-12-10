@@ -1,0 +1,86 @@
+{
+  "sprint": 4,
+  "fixtures_unchanged": true,
+  "metrics": [
+    {
+      "id": "S4-paridade",
+      "description": "pixels that differ between native and wasm, all templates and animation instants",
+      "value": 0.0,
+      "unit": "pixels",
+      "target": "= 0, and something drawn",
+      "pass": true,
+      "note": "72 frames at 1080x1920, 4535747 drawn pixels, all identical"
+    },
+    {
+      "id": "S4-A1",
+      "description": "pixels that differ between the preview layer of the app and the export, worst of 20 frames",
+      "value": 0.037085262345679014,
+      "unit": "% of the frame",
+      "target": "<= 0.5, on the output frame the export shows",
+      "pass": true,
+      "note": "highlight template, 18 blocks, cuts joining at 4, 9 and 14 s of output; tolerance 32 per channel (4:2:0 export); per frame: 0.036, 0.014, 0.030, 0.014, 0.030, 0.030, 0.013, 0.036, 0.009, 0.030, 0.007, 0.033, 0.014, 0.022, 0.009, 0.030, 0.007, 0.033, 0.024, 0.037; every capture showed the output time of its own frame"
+    },
+    {
+      "id": "S4-A1-controle",
+      "description": "the same captures against the export frame before: comparisons that fail, as they must",
+      "value": 20.0,
+      "unit": "of 20",
+      "target": "= 20 (a preview one frame off is caught)",
+      "pass": true,
+      "note": "least difference one frame off: 0.774% of the frame; per frame: 1.386, 0.949, 1.276, 0.949, 1.276, 1.276, 0.774, 1.386, 1.894, 1.885, 1.193, 2.226, 1.830, 1.574, 1.894, 1.885, 1.193, 2.226, 1.907, 2.502"
+    },
+    {
+      "id": "S4-A4",
+      "description": "frames presented by the player of the app while the highlight subtitles animate, 30 fps (requestVideoFrameCallback), worst of the layer passes",
+      "value": 100.0,
+      "unit": "%",
+      "target": ">= 97, and the layer redrawn as it plays",
+      "pass": true,
+      "note": "15 s from 2 s of source, across the joins, four passes in one launch, layer and still in turn; pass 1 (layer): 450 of 450 (100.0%), 0 dropped, missing [], 60 redraws (p95 11.9 ms), 0 long tasks (longest 0 ms), animation frames p95 16.9 ms max 17.0 ms, focus (true, true), visible (true, true); pass 2 (still): 449 of 449 (100.0%), 0 dropped, missing [], 0 redraws (p95 0.0 ms), 0 long tasks (longest 0 ms), animation frames p95 16.9 ms max 17.0 ms, focus (true, true), visible (true, true); pass 3 (layer): 448 of 448 (100.0%), 0 dropped, missing [], 59 redraws (p95 10.6 ms), 0 long tasks (longest 0 ms), animation frames p95 16.9 ms max 17.2 ms, focus (true, true), visible (true, true); pass 4 (still): 449 of 449 (100.0%), 0 dropped, missing [], 0 redraws (p95 0.0 ms), 0 long tasks (longest 0 ms), animation frames p95 16.9 ms max 17.0 ms, focus (true, true), visible (true, true)"
+    },
+    {
+      "id": "S4-previa-sincronia",
+      "description": "presented frames whose own subtitle frame the worker drew, worst of the layer passes",
+      "value": 100.0,
+      "unit": "%",
+      "target": ">= 95",
+      "pass": true
+    },
+    {
+      "id": "S4-A5",
+      "description": "SRT, VTT and ASS cues read by ffprobe whose times match the edited timeline",
+      "value": 24.0,
+      "unit": "of 24",
+      "target": "= 24, three files of 8 cues",
+      "pass": true,
+      "note": "fala-base.mp4 transcribed and cut (7 cuts) by the CLI, minimalista; each cue starts on its first word through the cuts (1 ms, ASS 10 ms) and ends after its last word and before the next"
+    },
+    {
+      "id": "S4-A6",
+      "description": "export of 10 min of 1080p with cuts and subtitles, time over duration",
+      "value": 0.18719339076086955,
+      "unit": "x",
+      "target": "<= 1.0 with a hardware encoder",
+      "pass": true,
+      "note": "103.3 s for 552.0 s of output, validation included; 60 cuts, 551 blocks of social-media (pop and highlight); encoder h264_nvenc; 12th Gen Intel(R) Core(TM) i5-12400F; NVIDIA GeForce RTX 4060"
+    },
+    {
+      "id": "S4-app-fluxo",
+      "description": "steps of subtitles on, template, block edit, preview and export done by the built app",
+      "value": 4.0,
+      "unit": "of 4",
+      "target": "= 4",
+      "pass": true,
+      "note": "captions on: 9 blocks at 1280x720, 9 kept spans, one undoable step; caption template and block: highlight in use; block of 2 words split in two pinned blocks; undo (captions.template) and redo; caption preview draws: the WebAssembly engine drew the block at source frame 33 in the worker; export with captions: 2459 ms; from the outside: 1 style and 2 pinned blocks in the project, export files: mp4 24708805 B, srt 1247 B, vtt 1103 B, ass 2088 B"
+    },
+    {
+      "id": "S4-INV-dados",
+      "description": "entries the app created in %LOCALAPPDATA% and %APPDATA% outside ParecerEdit",
+      "value": 0.0,
+      "unit": "entries",
+      "target": "= 0",
+      "pass": true,
+      "note": "197 files under ParecerEdit, WebView2 profile included; the folders started empty and the user's real folders were left untouched"
+    }
+  ]
+}
