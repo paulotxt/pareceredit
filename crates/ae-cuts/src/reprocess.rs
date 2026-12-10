@@ -5,7 +5,8 @@
 //! is, an accepted suggestion stays accepted, and a rejected one is not
 //! offered again.
 
-use ae_core::ops::{OpKind, OpState, Operation};
+use ae_core::ops::{Anchor, OpKind, OpState, Operation, SourceRange};
+use ae_core::time::Micros;
 
 /// What has to change in the project for the new suggestions to take the
 /// place of the old ones.
@@ -17,6 +18,10 @@ pub struct Replacement {
     pub insert: Vec<Operation>,
 }
 
+/// What is left of a suggestion around a rejected region is not worth an
+/// operation when it is shorter than this.
+const SHORTEST_PIECE: Micros = Micros::from_millis(40);
+
 /// Share of `new` that `old` covers, 0 to 1.
 fn covered(new: &Operation, old: &Operation) -> f64 {
     let length = new.range.duration().0.max(1) as f64;
@@ -25,13 +30,52 @@ fn covered(new: &Operation, old: &Operation) -> f64 {
         .map_or(0.0, |common| common.duration().0 as f64 / length)
 }
 
+/// `range` without the stretches in `holes`: the pieces left, in order.
+fn carve(range: SourceRange, holes: &[SourceRange]) -> Vec<SourceRange> {
+    let mut holes: Vec<SourceRange> = holes
+        .iter()
+        .filter_map(|hole| hole.intersection(range))
+        .collect();
+    holes.sort();
+    let mut pieces = Vec::new();
+    let mut cursor = range.start;
+    for hole in holes {
+        if hole.start > cursor {
+            pieces.push(SourceRange::new(cursor, hole.start));
+        }
+        cursor = cursor.max(hole.end);
+    }
+    if range.end > cursor {
+        pieces.push(SourceRange::new(cursor, range.end));
+    }
+    pieces
+}
+
+/// `operation` moved to `range`.
+fn moved_to(operation: &Operation, range: SourceRange) -> Operation {
+    Operation {
+        range,
+        anchor: match operation.anchor {
+            Anchor::Source { asset_id, .. } => Anchor::Source {
+                asset_id,
+                at: range.start,
+            },
+            other => other,
+        },
+        ..operation.clone()
+    }
+}
+
 /// Decides how `suggested`, fresh from `module`, replaces what the project
 /// has in `existing`.
 ///
 /// - Old results of the module that the user did not adjust are deleted.
 /// - A suggestion that touches an operation of the same kind that the user
 ///   adjusted (pinned or manual) is dropped: the user's version stands.
-/// - A suggestion mostly inside a region the user rejected is dropped.
+/// - A suggestion mostly inside the regions the user rejected is dropped.
+///   From any other, the rejected regions are taken out, so that nothing
+///   suggested ever reaches into what was rejected: a larger suggestion that
+///   contains a rejected region comes back as the pieces around it.
 /// - A suggestion that mostly matches an old accepted result starts accepted.
 pub fn reprocess(existing: &[Operation], suggested: Vec<Operation>, module: &str) -> Replacement {
     let (replaceable, kept): (Vec<&Operation>, Vec<&Operation>) = existing
@@ -41,16 +85,32 @@ pub fn reprocess(existing: &[Operation], suggested: Vec<Operation>, module: &str
     let same_kind = |a: &Operation, b: &Operation| a.kind == b.kind;
     let insert = suggested
         .into_iter()
+        // The user's own version of an edit stands.
         .filter(|new| {
             !kept.iter().any(|old| {
                 same_kind(new, old)
-                    && match old.state {
-                        // Remembered: the same region is not suggested again.
-                        OpState::Rejected => covered(new, old) > 0.5,
-                        // The user's own version of this edit stands.
-                        OpState::Suggested | OpState::Accepted => new.range.overlaps(old.range),
-                    }
+                    && old.state != OpState::Rejected
+                    && new.range.overlaps(old.range)
             })
+        })
+        // Remembered: a rejected region is not suggested again.
+        .flat_map(|new| {
+            let rejected: Vec<SourceRange> = kept
+                .iter()
+                .filter(|old| same_kind(&new, old) && old.state == OpState::Rejected)
+                .map(|old| old.range)
+                .collect();
+            let pieces = carve(new.range, &rejected);
+            let left: i64 = pieces.iter().map(|piece| piece.duration().0).sum();
+            // Mostly rejected already: the leftovers are not a suggestion.
+            if left * 2 < new.range.duration().0 {
+                return Vec::new();
+            }
+            pieces
+                .into_iter()
+                .filter(|piece| piece.duration() >= SHORTEST_PIECE)
+                .map(|piece| moved_to(&new, piece))
+                .collect()
         })
         .map(|mut new| {
             let was_accepted = replaceable.iter().any(|old| {
@@ -73,9 +133,8 @@ pub fn reprocess(existing: &[Operation], suggested: Vec<Operation>, module: &str
 
 #[cfg(test)]
 mod tests {
-    use ae_core::ops::{Origin, SourceRange};
+    use ae_core::ops::Origin;
     use ae_core::project::AssetId;
-    use ae_core::time::Micros;
 
     use super::*;
     use crate::engine::{suggest, CutInput, CutParams, Intensity, CUTS_MODULE};
@@ -236,9 +295,73 @@ mod tests {
         // Rejected: 2152-3102 ms. Soft suggests 2210-3060 there: inside it.
         let soft = reprocess(&[rejected.clone()], run(Intensity::Soft, 2), CUTS_MODULE);
         assert_eq!(soft.insert.len(), 7);
-        // A rejection of a sliver at the edge does not block the whole cut.
+        // A rejection of a sliver at the edge does not block the whole cut:
+        // the cut comes back without the sliver.
         rejected.range = ms(2152, 2300);
-        let again = reprocess(&[rejected], run(Intensity::Soft, 3), CUTS_MODULE);
+        let again = reprocess(&[rejected.clone()], run(Intensity::Soft, 3), CUTS_MODULE);
         assert_eq!(again.insert.len(), 8);
+        assert_eq!(again.insert[0].range, ms(2300, 3060));
+        assert!(again
+            .insert
+            .iter()
+            .all(|new| !new.range.overlaps(rejected.range)));
+    }
+
+    /// A suggestion larger than a rejected region, which contains it, must
+    /// not bring the region back: it is offered as the pieces around it.
+    #[test]
+    fn a_suggestion_that_contains_a_rejected_region_is_cut_around_it() {
+        let mut rejected = run(Intensity::Balanced, 1).remove(0);
+        rejected.state = OpState::Rejected;
+        rejected.range = ms(2152, 3102);
+        let wide = |start: i64, end: i64| {
+            let mut suggestion = run(Intensity::Balanced, 2).remove(0);
+            suggestion.range = ms(start, end);
+            suggestion
+        };
+
+        // The region is a quarter of the suggestion: under the old rule the
+        // suggestion passed whole, and accepting it cut what was rejected.
+        let around = reprocess(&[rejected.clone()], vec![wide(1000, 5000)], CUTS_MODULE);
+        let ranges: Vec<SourceRange> = around.insert.iter().map(|new| new.range).collect();
+        assert_eq!(ranges, [ms(1000, 2152), ms(3102, 5000)]);
+        // Each piece is an operation of its own, anchored where it starts.
+        for piece in &around.insert {
+            assert_eq!(
+                piece.anchor,
+                Anchor::Source {
+                    asset_id: AssetId(1),
+                    at: piece.range.start
+                }
+            );
+            assert_eq!(piece.state, OpState::Suggested);
+        }
+
+        // A leftover too short to be a cut is not offered.
+        let short = reprocess(&[rejected.clone()], vec![wide(2130, 5000)], CUTS_MODULE);
+        let ranges: Vec<SourceRange> = short.insert.iter().map(|new| new.range).collect();
+        assert_eq!(ranges, [ms(3102, 5000)]);
+
+        // Two rejected regions inside one suggestion leave three pieces.
+        let mut second = rejected.clone();
+        second.range = ms(4000, 4300);
+        let both = reprocess(&[rejected, second], vec![wide(1000, 5000)], CUTS_MODULE);
+        let ranges: Vec<SourceRange> = both.insert.iter().map(|new| new.range).collect();
+        assert_eq!(ranges, [ms(1000, 2152), ms(3102, 4000), ms(4300, 5000)]);
+    }
+
+    #[test]
+    fn carving_handles_holes_at_the_edges_and_outside() {
+        let whole = ms(1000, 2000);
+        assert_eq!(carve(whole, &[]), [whole]);
+        assert_eq!(carve(whole, &[ms(0, 500), ms(2000, 2500)]), [whole]);
+        assert_eq!(carve(whole, &[ms(500, 1200)]), [ms(1200, 2000)]);
+        assert_eq!(carve(whole, &[ms(1800, 2500)]), [ms(1000, 1800)]);
+        assert_eq!(carve(whole, &[ms(0, 3000)]), []);
+        // Overlapping holes, given out of order.
+        assert_eq!(
+            carve(whole, &[ms(1500, 1700), ms(1100, 1600)]),
+            [ms(1000, 1100), ms(1700, 2000)]
+        );
     }
 }

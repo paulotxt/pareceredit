@@ -319,6 +319,43 @@ pub async fn redo(app: AppHandle, asset_id: u32) -> Result<EditView, CommandErro
     .await
 }
 
+/// One command of the project, for the history screen.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryEntryView {
+    pub id: u32,
+    /// Kind of the command, for example `cuts.accept`.
+    pub kind: String,
+    /// When it was made, in seconds since the Unix epoch.
+    pub at: u32,
+    /// Undone, and still there to be redone.
+    pub undone: bool,
+}
+
+/// How many commands the history shows, the newest ones.
+const HISTORY_LIMIT: usize = 200;
+
+/// The edits made to the open project, newest first.
+#[tauri::command]
+pub async fn edit_history(app: AppHandle) -> Result<Vec<HistoryEntryView>, CommandError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<AppState>().with_project(|open| {
+            let entries = open.store.history(HISTORY_LIMIT)?;
+            Ok(entries
+                .into_iter()
+                .map(|entry| HistoryEntryView {
+                    id: u32::try_from(entry.command.id).unwrap_or(u32::MAX),
+                    kind: entry.command.kind,
+                    at: u32::try_from(entry.created_at_ms / 1000).unwrap_or(0),
+                    undone: entry.undone,
+                })
+                .collect())
+        })
+    })
+    .await
+    .map_err(|error| CommandError::new(ErrorCode::Internal, error.to_string()))?
+}
+
 /// A stretch of the waveform for the timeline, already reduced to about one
 /// (minimum, maximum) pair per pixel.
 #[derive(Debug, Clone, Serialize, Type)]

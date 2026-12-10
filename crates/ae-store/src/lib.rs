@@ -6,6 +6,6 @@ mod fast_hash;
 mod project;
 
 pub use cache::{cache_key, cache_path};
-pub use edits::{Applied, Change, CommandInfo, UndoState};
+pub use edits::{Applied, Change, CommandInfo, HistoryEntry, UndoState};
 pub use fast_hash::fast_hash;
 pub use project::{NewAsset, ProjectStore, StoreError, BACKUPS_KEPT};

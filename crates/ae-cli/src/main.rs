@@ -31,6 +31,7 @@ commands:
                               project, creating it if needed
   list <project>              media files stored in a project
   operations <project>        cuts and other edits stored in a project
+  analyses <project>          analyses recorded for the media files of a project
   process <project> --cuts <soft|balanced|dynamic> [--export <folder>] [--cache <folder>]
                               analyse every media file of a project, cut its silences
                               and, with --export, write the result of each one
@@ -159,6 +160,20 @@ fn operations_command(args: &[String]) -> Result<()> {
         .with_context(|| format!("cannot open the project `{project}`"))?;
     for operation in store.operations(None)? {
         println!("{}", serde_json::to_string(&operation)?);
+    }
+    Ok(())
+}
+
+fn analyses_command(args: &[String]) -> Result<()> {
+    let [project] = args else {
+        bail!("usage: ae analyses <project>");
+    };
+    let store = ProjectStore::open(Path::new(project))
+        .with_context(|| format!("cannot open the project `{project}`"))?;
+    for asset in store.assets()? {
+        for record in store.analyses(asset.id)? {
+            println!("{}", serde_json::to_string(&record)?);
+        }
     }
     Ok(())
 }
@@ -366,6 +381,7 @@ fn run(args: &[String]) -> Result<()> {
         "import" => import_command(rest),
         "list" => list_command(rest),
         "operations" => operations_command(rest),
+        "analyses" => analyses_command(rest),
         "process" => process_command(rest),
         "proxy" => proxy_command(rest),
         "export" => export_command(rest),

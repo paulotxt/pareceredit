@@ -13,7 +13,7 @@ pub use measure::{
 };
 pub use run::{
     jobs, load_loudness, load_noisiness, load_scenes, load_voice_activity, load_waveform, run,
-    AnalysisError, Job, Sources, Subject, Versions,
+    AnalysisError, Job, Picture, Sources, Subject, Versions,
 };
 pub use vad::{
     VadError, VadParams, VoiceActivity, VoiceActivityBuilder, VAD_SAMPLE_RATE, VAD_VERSION,

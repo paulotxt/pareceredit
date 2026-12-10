@@ -238,6 +238,82 @@ fn the_undo_stack_survives_closing_the_project() {
 }
 
 #[test]
+fn the_history_lists_the_commands_newest_first() {
+    let (path, mut store, asset) = project("history");
+    assert!(store.history(10).unwrap().is_empty());
+    let started = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
+    for (kind, start) in [
+        ("first", 1_000_000),
+        ("second", 3_000_000),
+        ("third", 5_000_000),
+    ] {
+        store
+            .apply(
+                kind,
+                vec![Change::Insert {
+                    op: cut(asset, start, start + 500_000),
+                }],
+            )
+            .unwrap();
+    }
+    store.undo().unwrap();
+
+    let listed = |store: &ProjectStore, limit: usize| -> Vec<(String, bool)> {
+        store
+            .history(limit)
+            .unwrap()
+            .into_iter()
+            .map(|entry| (entry.command.kind, entry.undone))
+            .collect()
+    };
+    let name = |kind: &str, undone: bool| (kind.to_owned(), undone);
+    assert_eq!(
+        listed(&store, 10),
+        [
+            name("third", true),
+            name("second", false),
+            name("first", false)
+        ]
+    );
+    // Only the newest ones when there are more than asked for.
+    assert_eq!(listed(&store, 1), [name("third", true)]);
+    assert!(listed(&store, 0).is_empty());
+    let entries = store.history(10).unwrap();
+    assert!(entries
+        .iter()
+        .all(|entry| entry.created_at_ms >= started && entry.created_at_ms < started + 60_000));
+    assert_eq!(
+        entries
+            .iter()
+            .map(|entry| entry.command.revision)
+            .collect::<Vec<_>>(),
+        [3, 2, 1]
+    );
+
+    // A new command takes the place of what had been undone.
+    store
+        .apply(
+            "fourth",
+            vec![Change::Insert {
+                op: cut(asset, 9_000_000, 9_500_000),
+            }],
+        )
+        .unwrap();
+    assert_eq!(
+        listed(&store, 10),
+        [
+            name("fourth", false),
+            name("second", false),
+            name("first", false)
+        ]
+    );
+    remove(&path);
+}
+
+#[test]
 fn analysis_records_are_replaced_by_kind() {
     let (path, store, asset) = project("analysis");
     let record = |kind, algo_version, status| AnalysisRecord {

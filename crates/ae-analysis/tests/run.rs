@@ -11,7 +11,7 @@ use std::time::SystemTime;
 
 use ae_analysis::{
     jobs, load_loudness, load_noisiness, load_scenes, load_voice_activity, load_waveform, run,
-    AnalysisError, Job, Sources, Subject, VadParams, Versions,
+    AnalysisError, Job, Picture, Sources, Subject, VadParams, Versions,
 };
 use ae_core::analysis::AnalysisKind;
 use ae_core::time::Micros;
@@ -82,6 +82,7 @@ fn everything_is_computed_once_and_recomputed_alone() {
         fast_hash: "clip-hash",
         voice_track: Some(0),
         has_video: true,
+        picture: Picture::Original,
     };
     let sources = Sources {
         ffmpeg: Path::new("ffmpeg"),
@@ -178,6 +179,7 @@ fn a_cancelled_or_failed_run_leaves_no_file() {
         fast_hash: "missing",
         voice_track: Some(0),
         has_video: true,
+        picture: Picture::Original,
     };
     let missing = dir.join("não existe.mkv");
     let sources = Sources {
@@ -217,6 +219,7 @@ fn an_interrupted_run_resumes_from_what_was_done() {
         fast_hash: "resumed-hash",
         voice_track: Some(0),
         has_video: true,
+        picture: Picture::Original,
     };
     let sources = Sources {
         ffmpeg: Path::new("ffmpeg"),

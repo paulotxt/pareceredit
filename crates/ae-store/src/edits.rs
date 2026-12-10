@@ -55,6 +55,16 @@ pub struct CommandInfo {
     pub revision: u64,
 }
 
+/// A command of the undo stack as the history shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HistoryEntry {
+    pub command: CommandInfo,
+    /// When the command was first applied, in milliseconds since the Unix epoch.
+    pub created_at_ms: i64,
+    /// Undone, and still there to be redone.
+    pub undone: bool,
+}
+
 /// Result of applying a command.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Applied {
@@ -359,6 +369,30 @@ impl ProjectStore {
             undo: next(NEXT_UNDO)?,
             redo: next(NEXT_REDO)?,
         })
+    }
+
+    /// The commands of the project, newest first, at most `limit` of them.
+    /// A command that was undone and then replaced by a new one is gone: it
+    /// can no longer be redone, so it is not part of the history.
+    pub fn history(&self, limit: usize) -> Result<Vec<HistoryEntry>, StoreError> {
+        let mut statement = self.conn.prepare(
+            "SELECT id, kind, revision, created_at_ms, undone FROM command
+             ORDER BY id DESC LIMIT ?1",
+        )?;
+        let rows =
+            statement.query_map(params![i64::try_from(limit).unwrap_or(i64::MAX)], |row| {
+                let revision: i64 = row.get(2)?;
+                Ok(HistoryEntry {
+                    command: CommandInfo {
+                        id: row.get(0)?,
+                        kind: row.get(1)?,
+                        revision: u64::try_from(revision).unwrap_or(0),
+                    },
+                    created_at_ms: row.get(3)?,
+                    undone: row.get(4)?,
+                })
+            })?;
+        Ok(rows.collect::<Result<_, _>>()?)
     }
 
     /// Reverts the last command that is still in effect. Returns it, or

@@ -3,7 +3,7 @@ import { useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
-import { acceptAllCuts, setOperationState, suggestCuts } from "@/lib/backend";
+import { acceptAllCuts, prepareAsset, setOperationState, suggestCuts } from "@/lib/backend";
 import { cn } from "@/lib/cn";
 import { formatDuration, formatPrecise } from "@/lib/format";
 import type {
@@ -14,7 +14,7 @@ import type {
   OperationStateView,
   OperationView,
 } from "@/lib/types";
-import { activeTaskOf, useAppStore } from "@/store/app";
+import { activeTaskOf, lastTaskOf, useAppStore } from "@/store/app";
 
 type Mode = IntensityView | "custom";
 const MODES: Mode[] = ["soft", "balanced", "dynamic", "custom"];
@@ -36,7 +36,14 @@ const PAGE = 100;
 
 /** State of the module, as the [CORTES] button shows it. */
 type Phase =
-  "noAudio" | "missing" | "notAnalysed" | "analysing" | "ready" | "suggestions" | "applied";
+  | "noAudio"
+  | "missing"
+  | "notAnalysed"
+  | "failed"
+  | "analysing"
+  | "ready"
+  | "suggestions"
+  | "applied";
 
 function NumberField({
   label,
@@ -230,6 +237,7 @@ export function CutsPanel({
   const { t } = useTranslation();
   const edits = useAppStore((state) => (state.edits?.assetId === asset.id ? state.edits : null));
   const analysis = useAppStore((state) => activeTaskOf(state.tasks, "analysis", asset.fileName));
+  const lastAnalysis = useAppStore((state) => lastTaskOf(state.tasks, "analysis", asset.fileName));
   const [mode, setMode] = useState<Mode>("balanced");
   const [custom, setCustom] = useState<CustomCutsView>(CUSTOM_START);
   const [busy, setBusy] = useState(false);
@@ -248,7 +256,10 @@ export function CutsPanel({
           : // Without the original there is nothing to analyse.
             asset.missing
             ? "missing"
-            : "notAnalysed"
+            : // No task is at it: it failed, was cancelled or never ran.
+              lastAnalysis?.status === "failed"
+              ? "failed"
+              : "notAnalysed"
         : undecided > 0
           ? "suggestions"
           : accepted
@@ -269,7 +280,8 @@ export function CutsPanel({
   const buttonText = {
     noAudio: t("cuts.button.noAudio"),
     missing: t("media.missing"),
-    notAnalysed: t("cuts.button.notAnalysed"),
+    notAnalysed: t("cuts.button.analyse"),
+    failed: t("cuts.button.retry"),
     analysing: t("cuts.button.analysing", {
       percent: Math.round((analysis?.progress ?? 0) * 100),
     }),
@@ -281,12 +293,15 @@ export function CutsPanel({
     noAudio: t("cuts.button.noAudio"),
     missing: t("cuts.state.notAnalysed"),
     notAnalysed: t("cuts.state.notAnalysed"),
+    failed: t("cuts.state.failed"),
     analysing: t("cuts.state.analysing"),
     ready: t("cuts.state.ready"),
     suggestions: t("cuts.state.suggestions", { count: undecided }),
     applied: t("cuts.state.applied"),
   }[phase];
   const canRun = phase === "ready" || phase === "suggestions" || phase === "applied";
+  // Nothing is analysing the sound and nothing will: the button does it.
+  const canAnalyse = phase === "notAnalysed" || phase === "failed";
 
   return (
     <section aria-labelledby="cuts-title" className="flex flex-col gap-3">
@@ -300,7 +315,8 @@ export function CutsPanel({
             "text-xs",
             phase === "applied" && "text-success",
             phase === "suggestions" && "text-warning",
-            phase !== "applied" && phase !== "suggestions" && "text-muted",
+            phase === "failed" && "text-danger",
+            phase !== "applied" && phase !== "suggestions" && phase !== "failed" && "text-muted",
           )}
         >
           {stateText}
@@ -340,17 +356,28 @@ export function CutsPanel({
       <div className="flex flex-col gap-2">
         <Button
           variant="primary"
-          disabled={!canRun || busy}
+          disabled={!(canRun || canAnalyse) || busy}
           aria-label={`${t("cuts.button.label")}: ${buttonText}`}
-          onClick={() => void run()}
+          onClick={() => void (canAnalyse ? prepareAsset(asset.id) : run())}
         >
-          {phase === "applied" || phase === "suggestions" ? (
+          {phase === "applied" || phase === "suggestions" || phase === "failed" ? (
             <RotateCcw aria-hidden />
           ) : (
             <Scissors aria-hidden />
           )}
           {buttonText}
         </Button>
+        {phase === "notAnalysed" && (
+          <p className="text-xs text-muted">{t("cuts.notAnalysedHint")}</p>
+        )}
+        {phase === "failed" && (
+          <p role="alert" className="select-text break-words text-xs text-muted">
+            {t("cuts.failedHint")}
+            {lastAnalysis !== null && lastAnalysis.error !== null && (
+              <> {t("errors.detail", { detail: lastAnalysis.error })}</>
+            )}
+          </p>
+        )}
         {undecided > 0 && (
           <Button disabled={busy} onClick={() => void acceptAllCuts(asset.id)}>
             <Check aria-hidden />

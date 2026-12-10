@@ -13,7 +13,7 @@ import {
 } from "@/lib/backend";
 import { useAppStore } from "@/store/app";
 import { useUiStore } from "@/store/ui";
-import { makeAsset, makeProject } from "@/test/fixtures";
+import { makeAsset, makeProject, makeTask } from "@/test/fixtures";
 
 import { AppShell } from "./AppShell";
 
@@ -85,6 +85,7 @@ describe("AppShell", () => {
   it("shows the selected asset and exports it by the button and by Ctrl+E", () => {
     const asset = makeAsset();
     app().setProject(makeProject([asset]));
+    app().upsertTask(makeTask({ kind: "proxy" }));
     render(<AppShell />);
 
     expect(screen.getByText(ptBR.player.waitingProxy)).toBeVisible();

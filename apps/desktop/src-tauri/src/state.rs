@@ -1,11 +1,12 @@
 //! State shared by the commands: the open project, the task queue and the
 //! channel to the webview.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
-use ae_analysis::{jobs, Job, Sources, Versions, Waveform};
-use ae_core::analysis::AnalysisStatus;
+use ae_analysis::{jobs, Job, Picture, Sources, Subject, Versions, Waveform};
+use ae_core::analysis::{AnalysisKind, AnalysisRecord, AnalysisStatus};
 use ae_core::project::{MediaAsset, ProxyRef};
 use ae_media::{
     available_h264_encoders, generate_proxy, generate_sprite, plan_sprite, plan_transcode,
@@ -61,6 +62,80 @@ pub struct OpenProject {
     pub store: ProjectStore,
 }
 
+/// The files that queued and running tasks are going to produce, by cache
+/// key, so the same proxy or analysis is never made by two tasks at once.
+#[derive(Clone, Default)]
+struct Claims(Arc<Mutex<ClaimsInner>>);
+
+#[derive(Default)]
+struct ClaimsInner {
+    /// Which claim holds each cache key.
+    holders: HashMap<String, u64>,
+    last_claim: u64,
+}
+
+/// Cache keys reserved for one task. Dropping it frees them, whether the
+/// task ran, failed, or was cancelled while still in the queue.
+struct Claim {
+    id: u64,
+    keys: Vec<String>,
+    claims: Claims,
+}
+
+impl Claims {
+    fn lock(&self) -> MutexGuard<'_, ClaimsInner> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Reserves the `keys` nobody holds. Returns which of them were free, in
+    /// the order given, and the claim that now holds those.
+    fn take(&self, keys: &[String]) -> (Vec<bool>, Claim) {
+        let mut inner = self.lock();
+        inner.last_claim += 1;
+        let id = inner.last_claim;
+        let free: Vec<bool> = keys
+            .iter()
+            .map(|key| {
+                let taken = inner.holders.contains_key(key);
+                if !taken {
+                    inner.holders.insert(key.clone(), id);
+                }
+                !taken
+            })
+            .collect();
+        let held = keys
+            .iter()
+            .zip(&free)
+            .filter(|(_, &free)| free)
+            .map(|(key, _)| key.clone())
+            .collect();
+        let claim = Claim {
+            id,
+            keys: held,
+            claims: self.clone(),
+        };
+        (free, claim)
+    }
+
+    /// Frees everything: for when every task was told to stop. Work that is
+    /// being abandoned must not keep the next project waiting for it.
+    fn forget(&self) {
+        self.lock().holders.clear();
+    }
+}
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        let mut inner = self.claims.lock();
+        for key in &self.keys {
+            // After `forget`, the key may be another claim's by now.
+            if inner.holders.get(key) == Some(&self.id) {
+                inner.holders.remove(key);
+            }
+        }
+    }
+}
+
 pub struct AppState {
     pub paths: AppPaths,
     pub tools: Tools,
@@ -71,6 +146,7 @@ pub struct AppState {
     /// The waveform read last, by cache key: the timeline asks for stretches
     /// of the same one many times a second while it scrolls.
     waveform: Mutex<Option<(String, Arc<Waveform>)>>,
+    in_flight: Claims,
 }
 
 impl AppState {
@@ -102,7 +178,14 @@ impl AppState {
             project: Mutex::default(),
             encoders: OnceLock::new(),
             waveform: Mutex::default(),
+            in_flight: Claims::default(),
         }
+    }
+
+    /// Stops every task: the project they worked for is going away.
+    pub fn cancel_all_tasks(&self) {
+        self.tasks.cancel_all();
+        self.in_flight.forget();
     }
 
     /// Encoders that work on this machine. The first call tests them, which
@@ -202,31 +285,104 @@ fn publish(registry: &MediaRegistry, files: &DerivedFiles) -> Derived {
     derived
 }
 
-/// The analyses that apply to `asset`, with their place in the cache.
+/// The analyses that apply to `asset`, with their place in the cache. The
+/// app looks for the scenes in the proxy.
 fn analysis_jobs(paths: &AppPaths, asset: &MediaAsset) -> Vec<Job> {
-    jobs(&paths.cache, &ae_cuts::subject(asset), &Versions::default())
+    let subject = Subject {
+        picture: Picture::Proxy {
+            height: PROXY_HEIGHT,
+        },
+        ..ae_cuts::subject(asset)
+    };
+    jobs(&paths.cache, &subject, &Versions::default())
+}
+
+/// Whether `job` works on the sound alone. Those need nothing but the
+/// original file; the scenes are looked for in the proxy and wait for it.
+fn listens(job: &Job) -> bool {
+    job.kind != AnalysisKind::Scenes
 }
 
 pub fn asset_view(app: &AppHandle, asset: &MediaAsset) -> AssetView {
     let state = app.state::<AppState>();
     let files = derived_files(&state.paths, asset);
     let mut derived = publish(&app.state::<MediaRegistry>(), &files);
-    let analyses = analysis_jobs(&state.paths, asset);
-    derived.analysed = !analyses.is_empty() && analyses.iter().all(Job::is_cached);
+    // The cuts and the waveform need what listens to the sound, not the scenes.
+    let heard: Vec<Job> = analysis_jobs(&state.paths, asset)
+        .into_iter()
+        .filter(listens)
+        .collect();
+    derived.analysed = !heard.is_empty() && heard.iter().all(Job::is_cached);
     AssetView::new(asset, derived)
 }
 
-/// Queues the analyses of `asset` that are not in the cache (waveform,
-/// loudness, voice activity, scenes, breaths). Safe to call again: finished
-/// results are reused, which is also how an interrupted run is resumed when
-/// the project is opened again.
+/// Of the records of the analyses that are `finished`, the ones the project
+/// does not hold as they are.
+fn records_to_write(
+    recorded: &[AnalysisRecord],
+    finished: Vec<AnalysisRecord>,
+) -> Vec<AnalysisRecord> {
+    finished
+        .into_iter()
+        .filter(|record| !recorded.contains(record))
+        .collect()
+}
+
+/// Writes in the project which analyses of `asset` are in the cache, if
+/// `project_path` is still the open project. A result may have been made
+/// for another project, or by the CLI: this project has to point at it all
+/// the same. Returns how many records were written.
+fn record_analyses(
+    state: &AppState,
+    project_path: &Path,
+    asset: &MediaAsset,
+    jobs: &[Job],
+) -> Result<usize, ae_store::StoreError> {
+    let guard = state.project();
+    let Some(open) = guard.as_ref().filter(|open| open.path == project_path) else {
+        return Ok(0);
+    };
+    let finished = jobs
+        .iter()
+        .filter(|job| job.is_cached())
+        .map(|job| job.record(asset.id, AnalysisStatus::Done))
+        .collect();
+    let missing = records_to_write(&open.store.analyses(asset.id)?, finished);
+    for record in &missing {
+        open.store.set_analysis(record)?;
+    }
+    Ok(missing.len())
+}
+
+/// Queues the analyses of `asset` that are not in the cache and can run now:
+/// what listens to the sound (waveform, loudness, voice activity, breaths)
+/// as soon as there is an original file, the scenes once there is a proxy
+/// to look at. Safe to call again: finished results are reused, which is
+/// also how an interrupted run is resumed when the project is opened again,
+/// and what a task is already making is not queued twice.
 pub fn ensure_analysed(app: &AppHandle, project_path: &Path, asset: &MediaAsset) {
     let state = app.state::<AppState>();
     let original = Path::new(&asset.original_path);
-    let pending = analysis_jobs(&state.paths, asset)
+    let all = analysis_jobs(&state.paths, asset);
+    let has_proxy = derived_files(&state.paths, asset).proxy.is_file();
+    let wanted: Vec<Job> = all
+        .iter()
+        .filter(|job| original.is_file() && !job.is_cached() && (listens(job) || has_proxy))
+        .cloned()
+        .collect();
+    let keys: Vec<String> = wanted.iter().map(|job| job.cache_key.clone()).collect();
+    let (free, claim) = state.in_flight.take(&keys);
+    let pending: Vec<Job> = wanted
         .into_iter()
-        .any(|job| !job.is_cached());
-    if !pending || !original.is_file() {
+        .zip(free)
+        .filter(|(_, free)| *free)
+        .map(|(job, _)| job)
+        .collect();
+    if pending.is_empty() {
+        // Nothing to make, but what is in the cache still has to be recorded.
+        if let Err(error) = record_analyses(&state, project_path, asset, &all) {
+            tracing::warn!(%error, "could not record the cached analyses in the project");
+        }
         return;
     }
     let subject = original
@@ -242,18 +398,19 @@ pub fn ensure_analysed(app: &AppHandle, project_path: &Path, asset: &MediaAsset)
     };
     let (app, asset, project_path) = (app.clone(), asset.clone(), project_path.to_path_buf());
     state.tasks.submit(spec, move |context| {
+        // Held until the task ends, however it ends.
+        let _claim = claim;
         let state = app.state::<AppState>();
-        let all = analysis_jobs(&state.paths, &asset);
-        let pending: Vec<Job> = all.iter().filter(|job| !job.is_cached()).cloned().collect();
         let original = PathBuf::from(&asset.original_path);
-        // Scene changes are looked for in the proxy when there is one: the
-        // same picture, much faster to decode.
-        let files = derived_files(&state.paths, &asset);
-        let picture = if files.proxy.is_file() {
-            files.proxy
-        } else {
-            original.clone()
-        };
+        // Scene changes are looked for in the proxy: the same picture, much
+        // faster to decode.
+        let picture = derived_files(&state.paths, &asset).proxy;
+        // Another program may have made some of them in the meantime, and
+        // the proxy may be gone from the cache.
+        let pending: Vec<Job> = pending
+            .into_iter()
+            .filter(|job| !job.is_cached() && (listens(job) || picture.is_file()))
+            .collect();
         let sources = Sources {
             ffmpeg: &state.tools.ffmpeg,
             original: &original,
@@ -276,16 +433,13 @@ pub fn ensure_analysed(app: &AppHandle, project_path: &Path, asset: &MediaAsset)
             Err(error) => return Err(TaskError::Failed(error.to_string())),
         }
         // Remember in the project what was run, if it is still the open one.
-        if let Some(open) = state
+        record_analyses(&state, &project_path, &asset, &all)
+            .map_err(|error| TaskError::Failed(error.to_string()))?;
+        if state
             .project()
             .as_ref()
-            .filter(|open| open.path == project_path)
+            .is_some_and(|open| open.path == project_path)
         {
-            for job in &all {
-                open.store
-                    .set_analysis(&job.record(asset.id, AnalysisStatus::Done))
-                    .map_err(|error| TaskError::Failed(error.to_string()))?;
-            }
             state.sink.send(AppEvent::Asset(asset_view(&app, &asset)));
         }
         Ok(())
@@ -348,7 +502,9 @@ fn derived_step(
 }
 
 /// Queues the generation of the proxy and the thumbnails of `asset` if they
-/// are not in the cache. Safe to call again: finished work is reused.
+/// are not in the cache, and its analyses. Safe to call again: finished work
+/// is reused, and what a task is already making is not queued twice. Calling
+/// it again is also how a failed or cancelled attempt is repeated.
 pub fn ensure_derived(app: &AppHandle, project_path: &Path, asset: &MediaAsset) {
     let state = app.state::<AppState>();
     let files = derived_files(&state.paths, asset);
@@ -370,9 +526,15 @@ pub fn ensure_derived(app: &AppHandle, project_path: &Path, asset: &MediaAsset) 
             tracing::warn!(%error, "could not record the cached proxy in the project");
         }
     }
+    // What listens to the sound does not wait for the proxy, and does not
+    // depend on it being made at all.
+    ensure_analysed(app, project_path, asset);
     if step != DerivedStep::Generate {
-        // Nothing to wait for: the analyses can start right away.
-        ensure_analysed(app, project_path, asset);
+        return;
+    }
+    let (free, claim) = state.in_flight.take(std::slice::from_ref(&files.proxy_key));
+    if free != [true] {
+        // A task is already making this proxy.
         return;
     }
     let subject = original
@@ -388,6 +550,8 @@ pub fn ensure_derived(app: &AppHandle, project_path: &Path, asset: &MediaAsset) 
     };
     let (app, asset, project_path) = (app.clone(), asset.clone(), project_path.to_path_buf());
     state.tasks.submit(spec, move |context| {
+        // Held until the task ends, however it ends.
+        let _claim = claim;
         let state = app.state::<AppState>();
         let files = derived_files(&state.paths, &asset);
         let Some(plan) = files.plan.clone() else {
@@ -437,8 +601,7 @@ pub fn ensure_derived(app: &AppHandle, project_path: &Path, asset: &MediaAsset) 
             };
             state.sink.send(AppEvent::Asset(asset_view(&app, &asset)));
         }
-        // With the proxy in place, the analyses that look at the picture
-        // can use it.
+        // With the proxy in place, the scenes can be looked for in it.
         ensure_analysed(&app, &project_path, &asset);
         Ok(())
     });
@@ -446,7 +609,81 @@ pub fn ensure_derived(app: &AppHandle, project_path: &Path, asset: &MediaAsset) 
 
 #[cfg(test)]
 mod tests {
+    use ae_core::project::AssetId;
+
     use super::*;
+
+    fn record(kind: AnalysisKind, cache_key: &str) -> AnalysisRecord {
+        AnalysisRecord {
+            asset_id: AssetId(1),
+            kind,
+            algo_version: 1,
+            params_hash: "p".into(),
+            cache_key: cache_key.into(),
+            status: AnalysisStatus::Done,
+        }
+    }
+
+    /// The defect the audit of Sprint 2 found: a project whose analyses
+    /// were all in the cache already was left without their records.
+    #[test]
+    fn analyses_found_in_the_cache_are_recorded_once() {
+        let finished = vec![
+            record(AnalysisKind::Waveform, "w"),
+            record(AnalysisKind::Vad, "v"),
+        ];
+        // Imported into a second project: the results exist, the project does not know.
+        assert_eq!(records_to_write(&[], finished.clone()), finished);
+        // Opened again later: nothing to write.
+        assert_eq!(records_to_write(&finished, finished.clone()), []);
+        // A new version of one algorithm made a new result: only that record changes.
+        let newer = vec![
+            record(AnalysisKind::Waveform, "w"),
+            record(AnalysisKind::Vad, "v2"),
+        ];
+        assert_eq!(
+            records_to_write(&finished, newer),
+            [record(AnalysisKind::Vad, "v2")]
+        );
+    }
+
+    #[test]
+    fn an_analysis_is_claimed_by_one_task_at_a_time() {
+        let claims = Claims::default();
+        let keys =
+            |names: &[&str]| -> Vec<String> { names.iter().map(|&n| n.to_owned()).collect() };
+
+        let (free, first) = claims.take(&keys(&["vad", "waveform"]));
+        assert_eq!(free, [true, true]);
+        // A second request while the first task lives gets only what is new.
+        let (free, second) = claims.take(&keys(&["vad", "scenes"]));
+        assert_eq!(free, [false, true]);
+        // When the first task ends, however it ends, its analyses are free again.
+        drop(first);
+        let (free, third) = claims.take(&keys(&["vad", "scenes"]));
+        assert_eq!(free, [true, false]);
+        drop(second);
+        drop(third);
+        assert!(claims.lock().holders.is_empty());
+    }
+
+    #[test]
+    fn forgetting_the_claims_does_not_let_an_old_task_free_a_new_claim() {
+        let claims = Claims::default();
+        let key = vec!["vad".to_owned()];
+        let (_, abandoned) = claims.take(&key);
+        // Every task was told to stop; the next project asks for the same analysis.
+        claims.forget();
+        let (free, current) = claims.take(&key);
+        assert_eq!(free, [true]);
+        // The abandoned task ends later: the key still belongs to the new one.
+        drop(abandoned);
+        let (free, _) = claims.take(&key);
+        assert_eq!(free, [false]);
+        drop(current);
+        let (free, _) = claims.take(&key);
+        assert_eq!(free, [true]);
+    }
 
     fn proxy(key: &str) -> ProxyRef {
         ProxyRef {

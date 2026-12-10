@@ -22,6 +22,7 @@ export type {
   CommandError,
   CustomCutsView,
   CutsRequest,
+  HistoryEntryView,
   IntensityView,
   OperationStateView,
   WaveformWindow,

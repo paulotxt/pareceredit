@@ -16,7 +16,9 @@ import type {
   CutsRequest,
   EditView,
   ErrorCode,
+  HistoryEntryView,
   OperationStateView,
+  ProjectView,
   WaveformWindow,
 } from "@/lib/types";
 import { useAppStore } from "@/store/app";
@@ -60,6 +62,18 @@ async function refreshRecents(): Promise<void> {
 }
 
 /**
+ * Shows a project that was just created or opened. The work queued for its
+ * media while it opened is asked for again: showing a project starts from an
+ * empty task list, and a task still waiting in the queue sends no event.
+ */
+async function showProject(project: ProjectView): Promise<void> {
+  const store = useAppStore.getState();
+  store.setProject(project);
+  store.setTasks(await commands.tasksSnapshot());
+  await refreshRecents();
+}
+
+/**
  * Connects to the Rust side and loads the current state. Outside Tauri (the
  * web build used by the browser tests without a mocked IPC) every call fails
  * and the interface starts empty.
@@ -90,8 +104,7 @@ export function createProject(): Promise<void> {
       defaultPath: folder === null ? undefined : `${folder}\\`,
     });
     if (path === null) return;
-    useAppStore.getState().setProject(await commands.createProject(path, fileStem(path)));
-    await refreshRecents();
+    await showProject(await commands.createProject(path, fileStem(path)));
   });
 }
 
@@ -99,8 +112,7 @@ export function openProject(path?: string): Promise<void> {
   return guarded(async () => {
     const chosen = path ?? (await open({ filters: [PROJECT_FILTER], multiple: false }));
     if (chosen === null) return;
-    useAppStore.getState().setProject(await commands.openProject(chosen));
-    await refreshRecents();
+    await showProject(await commands.openProject(chosen));
   });
 }
 
@@ -158,6 +170,21 @@ export function cancelTask(id: number): Promise<void> {
   return guarded(async () => {
     await commands.cancelTask(id);
   });
+}
+
+/**
+ * Queues again what an asset still lacks: its proxy and its analyses. For
+ * when an attempt failed or was cancelled.
+ */
+export function prepareAsset(assetId: number): Promise<void> {
+  return guarded(async () => {
+    await commands.prepareAsset(assetId);
+  });
+}
+
+/** The edits made to the open project, newest first. Rejects when they cannot be read. */
+export function fetchHistory(): Promise<HistoryEntryView[]> {
+  return commands.editHistory();
 }
 
 /** Asks where to save the diagnostics report. Resolves to the path, or null if cancelled. */

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { makeAsset, makeProject, makeTask } from "@/test/fixtures";
 
-import { proxyTaskOf, useAppStore } from "./app";
+import { lastTaskOf, proxyTaskOf, useAppStore } from "./app";
 
 const state = () => useAppStore.getState();
 
@@ -73,5 +73,20 @@ describe("proxyTaskOf", () => {
     };
     expect(proxyTaskOf(tasks, "entrevista.mp4")?.id).toBe(4);
     expect(proxyTaskOf(tasks, "ausente.mp4")).toBeNull();
+  });
+});
+
+describe("lastTaskOf", () => {
+  it("finds the newest task of that kind and file, whatever became of it", () => {
+    const tasks = {
+      9: makeTask({ id: 9, kind: "analysis", status: "succeeded" }),
+      12: makeTask({ id: 12, kind: "analysis", status: "failed" }),
+      // Newer, but of another kind or of another file.
+      20: makeTask({ id: 20, kind: "proxy" }),
+      21: makeTask({ id: 21, kind: "analysis", subject: "outro.mp4" }),
+    };
+    expect(lastTaskOf(tasks, "analysis", "entrevista.mp4")?.id).toBe(12);
+    expect(lastTaskOf(tasks, "export", "entrevista.mp4")).toBeNull();
+    expect(lastTaskOf({}, "analysis", "entrevista.mp4")).toBeNull();
   });
 });

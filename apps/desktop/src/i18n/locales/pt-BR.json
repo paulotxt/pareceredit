@@ -51,7 +51,8 @@
     },
     "history": {
       "title": "Histórico",
-      "empty": "Nenhuma ação registrada."
+      "empty": "Nenhuma edição foi feita neste projeto ainda.",
+      "needsProject": "Abra ou crie um projeto para ver o histórico de edições."
     },
     "settings": {
       "title": "Configurações",
@@ -103,6 +104,9 @@
     "pause": "Pausar",
     "position": "Posição",
     "waitingProxy": "O vídeo aparece aqui quando o proxy ficar pronto.",
+    "noProxy": "O proxy deste vídeo não foi gerado.",
+    "proxyFailed": "Não foi possível gerar o proxy deste vídeo.",
+    "makeProxy": "Gerar o proxy",
     "noSelection": "Selecione uma mídia para ver."
   },
   "info": {
@@ -212,6 +216,12 @@
     "canvas": "Linha do tempo de {{file}}: {{cuts}} cortes aceitos, {{suggested}} sugestões",
     "help": "Clique para ir a um ponto. Arraste a borda de um corte para ajustar. Role para aproximar; Shift + rolar desloca."
   },
+  "history": {
+    "listLabel": "Edições do projeto, da mais recente para a mais antiga",
+    "undone": "desfeita",
+    "hint": "Desfazer (Ctrl+Z) e refazer (Ctrl+Shift+Z) percorrem esta lista. Uma edição desfeita some quando você faz outra no lugar.",
+    "failed": "Não foi possível ler o histórico."
+  },
   "edits": {
     "action": {
       "cuts": {
@@ -229,7 +239,8 @@
   "cuts": {
     "title": "Cortes",
     "button": {
-      "notAnalysed": "Aguardando análise",
+      "analyse": "Analisar o áudio",
+      "retry": "Analisar de novo",
       "analysing": "Analisando: {{percent}}%",
       "noAudio": "Sem áudio para analisar",
       "suggest": "Sugerir cortes",
@@ -238,6 +249,7 @@
     },
     "state": {
       "notAnalysed": "Não analisado",
+      "failed": "A análise falhou",
       "analysing": "Analisando",
       "ready": "Pronto para sugerir",
       "suggestions_one": "{{count}} sugestão para revisar",
@@ -266,6 +278,8 @@
       "breathCut": "Cortar",
       "breathGain": "Atenuação (dB)"
     },
+    "notAnalysedHint": "O áudio deste vídeo ainda não foi analisado, ou a análise foi cancelada.",
+    "failedHint": "Não foi possível analisar o áudio deste vídeo.",
     "acceptAll": "Aceitar todos",
     "summary": "Original {{source}} · Resultado {{output}} · {{saved}} a menos",
     "list": {

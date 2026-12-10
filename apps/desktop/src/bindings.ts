@@ -23,6 +23,12 @@ export const commands = {
 	 * Each imported asset is announced through the event channel as it is added.
 	 */
 	importPaths: (paths: string[], options?: InvokeOptions) => __TAURI_INVOKE<ImportOutcome>("import_paths", { paths }, options),
+	/**
+	 * Queues again what an asset still lacks: its proxy, its thumbnails and its
+	 * analyses. For when an attempt failed or was cancelled; what is ready or
+	 * already being made is left alone.
+	 */
+	prepareAsset: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("prepare_asset", { assetId }, options),
 	tasksSnapshot: (options?: InvokeOptions) => __TAURI_INVOKE<TaskView_Serialize[]>("tasks_snapshot", undefined, options),
 	cancelTask: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("cancel_task", { id }, options),
 	/** Starts the export of one asset to `output_path` and returns the task id. */
@@ -46,6 +52,8 @@ export const commands = {
 	adjustOperation: (assetId: number, operationId: number, startMs: number, endMs: number, options?: InvokeOptions) => __TAURI_INVOKE<EditView_Serialize>("adjust_operation", { assetId, operationId, startMs, endMs }, options),
 	undo: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<EditView_Serialize>("undo", { assetId }, options),
 	redo: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<EditView_Serialize>("redo", { assetId }, options),
+	/** The edits made to the open project, newest first. */
+	editHistory: (options?: InvokeOptions) => __TAURI_INVOKE<HistoryEntryView[]>("edit_history", undefined, options),
 	/**
 	 * The waveform of `[start_ms, end_ms)` of an asset, for `pixels` of width.
 	 * Only the visible stretch travels, at the resolution it will be drawn in.
@@ -285,6 +293,17 @@ export type FlowStep = {
 };
 
 export type HdrView = "hlg" | "pq" | "dolbyVision";
+
+/**  One command of the project, for the history screen. */
+export type HistoryEntryView = {
+	id: number,
+	/**  Kind of the command, for example `cuts.accept`. */
+	kind: string,
+	/**  When it was made, in seconds since the Unix epoch. */
+	at: number,
+	/**  Undone, and still there to be redone. */
+	undone: boolean,
+};
 
 export type ImportIssue = {
 	path: string,

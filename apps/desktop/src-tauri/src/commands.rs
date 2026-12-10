@@ -49,7 +49,7 @@ fn activate(
 ) -> Result<ProjectView, CommandError> {
     let state = app.state::<AppState>();
     // Work for the previous project must not land in this one.
-    state.tasks.cancel_all();
+    state.cancel_all_tasks();
     let project = store.project()?;
     let assets = store.assets()?;
     *state.project() = Some(OpenProject {
@@ -158,7 +158,7 @@ pub async fn current_project(app: AppHandle) -> Result<Option<ProjectView>, Comm
 
 #[tauri::command]
 pub fn close_project(state: State<'_, AppState>) {
-    state.tasks.cancel_all();
+    state.cancel_all_tasks();
     *state.project() = None;
 }
 
@@ -228,8 +228,10 @@ fn import_file(
     let asset =
         added.map_err(|error| issue(file, ImportIssueKind::Unreadable, error.to_string()))?;
     tracing::info!(path = %text, id = asset.id.0, ?flags, "media imported");
-    state.sink.send(AppEvent::Asset(asset_view(app, &asset)));
+    // The work is queued before the asset is announced, so the interface
+    // never sees an asset that nothing is preparing.
     ensure_derived(app, project_path, &asset);
+    state.sink.send(AppEvent::Asset(asset_view(app, &asset)));
     Ok(())
 }
 
@@ -265,6 +267,28 @@ pub async fn import_paths(
             }
         }
         Ok(outcome)
+    })
+    .await
+}
+
+/// Queues again what an asset still lacks: its proxy, its thumbnails and its
+/// analyses. For when an attempt failed or was cancelled; what is ready or
+/// already being made is left alone.
+#[tauri::command]
+pub async fn prepare_asset(app: AppHandle, asset_id: u32) -> Result<(), CommandError> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let (path, asset) = state.with_project(|open| {
+            let asset = open
+                .store
+                .assets()?
+                .into_iter()
+                .find(|asset| asset.id.0 == i64::from(asset_id))
+                .ok_or_else(|| CommandError::new(ErrorCode::UnknownAsset, asset_id.to_string()))?;
+            Ok((open.path.clone(), asset))
+        })?;
+        ensure_derived(&app, &path, &asset);
+        Ok(())
     })
     .await
 }

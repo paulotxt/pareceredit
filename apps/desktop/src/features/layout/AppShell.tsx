@@ -5,10 +5,12 @@ import { useTranslation } from "react-i18next";
 import { commands } from "@/bindings";
 import { Button } from "@/components/ui/button";
 import { CutsPanel } from "@/features/cuts/CutsPanel";
+import { HistoryView, useActionName } from "@/features/history/HistoryView";
 import { ImportPrompt } from "@/features/media/ImportButtons";
 import { InfoPanel } from "@/features/media/InfoPanel";
 import { MediaList } from "@/features/media/MediaList";
 import { Player, type PlayerHandle } from "@/features/player/Player";
+import { ProxyWaiting } from "@/features/player/ProxyWaiting";
 import { ProjectStart } from "@/features/project/ProjectStart";
 import { SettingsView } from "@/features/settings/SettingsView";
 import { TaskList } from "@/features/tasks/TaskList";
@@ -49,7 +51,8 @@ function useAppVersion(): string | null {
 }
 
 export function AppShell() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const actionName = useActionName();
   const section = useUiStore((state) => state.section);
   const setSection = useUiStore((state) => state.setSection);
   const project = useAppStore((state) => state.project);
@@ -98,12 +101,6 @@ export function AppShell() {
     return () => window.removeEventListener("keydown", onKey);
   }, [selected]);
 
-  /** Sentence for an undo or redo button, from the kind of the command. */
-  const actionName = (kind: string): string => {
-    const key = `edits.action.${kind}`;
-    return i18n.exists(key) ? t(key as never) : t("edits.action.other");
-  };
-
   const hasProject = project !== null && project !== undefined;
   let content: ReactNode;
   if (section === "settings") {
@@ -115,12 +112,19 @@ export function AppShell() {
     else if (assets.length === 0) content = <ImportPrompt />;
     else if (selected === null)
       content = <p className="text-sm text-muted">{t("player.noSelection")}</p>;
+    else if (selected.proxyUrl === null) content = <ProxyWaiting asset={selected} />;
     else content = <Player ref={player} asset={selected} skips={skips} />;
   } else if (section === "media") {
     content = hasProject ? (
       <MediaList onOpen={() => setSection("home")} />
     ) : (
       <p className="text-sm text-muted">{t("sections.media.needsProject")}</p>
+    );
+  } else if (section === "history") {
+    content = hasProject ? (
+      <HistoryView />
+    ) : (
+      <p className="text-sm text-muted">{t("sections.history.needsProject")}</p>
     );
   } else {
     content = <p className="text-sm text-muted">{t(`sections.${section}.empty`)}</p>;

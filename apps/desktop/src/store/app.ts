@@ -119,6 +119,20 @@ export function activeTaskOf(
   return active[0] ?? null;
 }
 
+/** The latest task of `kind` about the file `fileName`, whatever became of it. */
+export function lastTaskOf(
+  tasks: Record<number, TaskView>,
+  kind: TaskView["kind"],
+  fileName: string,
+): TaskView | null {
+  let latest: TaskView | null = null;
+  for (const task of Object.values(tasks)) {
+    if (task.kind === kind && task.subject === fileName && (latest === null || task.id > latest.id))
+      latest = task;
+  }
+  return latest;
+}
+
 /** The task generating the proxy of the file `fileName`, if one is queued or running. */
 export function proxyTaskOf(tasks: Record<number, TaskView>, fileName: string): TaskView | null {
   return activeTaskOf(tasks, "proxy", fileName);
