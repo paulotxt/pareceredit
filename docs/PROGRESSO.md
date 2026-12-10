@@ -5,8 +5,8 @@
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
 - **Sprint atual:** 3
-- **Tarefa atual:** S3-T01
-- **Última verificação completa:** 2026-12-10, `verify` e `accept --sprint 2` (duas vezes seguidas) com exit code 0, rodados pelo auditor no commit 74ce092; `accept --sprint 0` e `accept --sprint 1` com exit code 0 em 2026-12-09, no commit 044463b
+- **Tarefa atual:** S3-T04 a S3-T08 (núcleo da transcrição); a S3-T03 (faixa de voz) vem depois
+- **Última verificação completa:** 2026-12-10, `verify` e `accept --sprint 2`, `--sprint 1` e `--sprint 0` com exit code 0, no commit ac92465
 
 ## Sprints
 
@@ -33,11 +33,11 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 Sprint 3 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- [ ] S3-T01 — apontamentos da auditoria da Sprint 2 no núcleo: registros de análise gravados também quando ela vem do cache; sinal do ganho abaixo de 1 dB; sugestão que contém uma região rejeitada; origem da imagem na chave de cache das cenas; testes da camada de projeto do `ae-cuts`; métrica de ruído com as três intensidades
-- [ ] S3-T02 — apontamentos da auditoria na interface: botão [CORTES] com saída quando a análise falha ou é cancelada; análise de áudio sem depender do proxy; tela Histórico
+- [x] S3-T01 (8676011) — apontamentos da auditoria da Sprint 2 no núcleo: registros de análise gravados também quando ela vem do cache; sinal do ganho abaixo de 1 dB; sugestão que contém uma região rejeitada; origem da imagem na chave de cache das cenas; testes da camada de projeto do `ae-cuts`; métrica de ruído com as três intensidades
+- [x] S3-T02 (8676011, no mesmo commit da T01) — apontamentos da auditoria na interface: botão [CORTES] e área do player com saída quando a análise ou o proxy falha ou é cancelado; análise de áudio sem depender do proxy; tela Histórico listando os comandos do projeto
 - [ ] S3-T03 — faixa de voz: escolha pelo usuário e padrão pela faixa com mais fala (§8)
 - [ ] S3-T04 — `ae-core` e `ae-store`: palavras, transcrição no projeto, correção de texto como comando com inverso, cortes ancorados em palavras
-- [ ] S3-T05 — `ae-transcribe`: gerenciador de modelos (manifesto, download com retomada e SHA-256, importação offline, remoção, escolha por perfil de hardware) (S3-A6)
+- [ ] S3-T05 (ac92465: núcleo) — `ae-transcribe`: gerenciador de modelos (manifesto, download com retomada e SHA-256, importação offline, remoção, escolha por perfil de hardware) (S3-A6)
 - [ ] S3-T06 — `ae-transcribe`: transcrição por trechos de fala, glossário e hesitações no prompt, palavras com tempo refinado e confiança, cache (S3-A1, S3-A2, S3-A7)
 - [ ] S3-T07 — `ae-cuts`: vícios de linguagem e takes repetidos (S3-A4, S3-A5)
 - [ ] S3-T08 — edição pelo texto no núcleo: apagar palavras vira corte, restaurar, buscar e substituir, fila de revisão (S3-A3)
@@ -51,6 +51,7 @@ Sprint 3 (as tarefas das sprints anteriores estão nos relatórios em `docs/spri
 
 (Entradas curtas, a mais recente primeiro: data, sprint, o que foi feito, próximo passo.)
 
+- 2026-12-10 — Sprint 3: T01 e T02 feitas (8676011): os oito apontamentos da auditoria da Sprint 2, cada um com teste; o defeito da região rejeitada foi reintroduzido para conferir que os testes o pegam. `verify` completo: tudo passou menos o Playwright, por um teste cuja simulação não punha o proxy na fila como o app faz; corrigido, e os 6 testes de navegador passaram. O teste de quadros por segundo da timeline deu 53,8 numa de três execuções, logo depois de compilações, e 60 nas outras: registrar no relatório. O primeiro `accept --sprint 2` depois da T01 saiu com exit code 1 (`S2-previa-pulos` 47 de 50, três pulos de 1 a 1,5 quadro atrasados no meio da lista), porque rodei `cargo tree`, `cargo search` e scripts durante a medição; a sonda da prévia não abre projeto, então a mudança na fila de análises não a afeta. Repetido sem nada em paralelo: `verify` e `accept` 2, 1 e 0 com exit code 0 (S2-previa-pulos 50 de 50). ADR 0013 aberto. Gerenciador de modelos (S3-T05, núcleo) em ac92465. Próximo passo: palavras no projeto e transcrição (S3-T04, T06).
 - 2026-12-10 — Sprint 3 iniciada: branch `sprint/03-transcricao-edicao-texto`, 13 tarefas listadas. Próximo passo: S3-T01.
 - 2026-12-10 — Sprint 2 CONCLUÍDA COM RESSALVAS: auditoria APROVADA COM RESSALVAS no commit 74ce092 (`verify` e dois `accept --sprint 2` com exit code 0; nenhum critério falhou; o S2-A7 passou com o limiar de 58 quadros por segundo na timeline, medido 59,8 e 60,0). Duas tentativas anteriores foram interrompidas sem veredito: o computador entrou em modo de espera, e depois o usuário mandou parar. Merge em `main` e tag `sprint-02`. Apontamentos do auditor que abrem a Sprint 3 (S3-T01): registros de análise quando ela vem do cache; botão [CORTES] sem saída depois de análise que falha ou é cancelada, e análise presa ao sucesso do proxy; métrica de ruído com as três intensidades; testes da camada de projeto do `ae-cuts`; sinal do ganho abaixo de 1 dB na exportação; região rejeitada dentro de uma sugestão maior; origem da imagem na chave de cache das cenas; texto da tela Histórico. Próximo passo: Sprint 3.
 - 2026-12-09 — Sprint 2: T05 a T13 feitas. Autorrevisão antes da auditoria achou e corrigiu: áudio que não começa no zero analisado fora do tempo; timeline presa ao playhead e a 39,5 quadros por segundo com escala de 150%; medição de emendas que não tinha como falhar; prévia que contrariava o ADR 0004 sem medição à altura (a prova P1 passou a medir o player do produto: 50 de 50 pulos dentro de 1 quadro, meio quadro adiantados). `verify` completo e `accept` das Sprints 0, 1 e 2 (este duas vezes) com exit code 0 no commit 044463b. ADR 0012 e relatório escritos. Próximo passo: auditoria (S2-T14).
