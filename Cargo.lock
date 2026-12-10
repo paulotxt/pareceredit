@@ -3017,11 +3017,13 @@ name = "pareceredit-desktop"
 version = "0.1.0"
 dependencies = [
  "ae-analysis",
+ "ae-captions",
  "ae-core",
  "ae-cuts",
  "ae-export",
  "ae-media",
  "ae-store",
+ "ae-subtitles",
  "ae-tasks",
  "ae-transcribe",
  "rfd",

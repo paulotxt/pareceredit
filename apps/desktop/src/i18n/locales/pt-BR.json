@@ -210,7 +210,10 @@
     "modelMissing": "O modelo de transcrição escolhido não está neste computador. Baixe ou importe o modelo em Configurações.",
     "wrongModelFile": "Esse arquivo não é um dos modelos de transcrição aceitos, ou está incompleto.",
     "network": "Não foi possível baixar. Confira a conexão e tente de novo: o download continua de onde parou.",
-    "invalidText": "Escreva uma palavra, sem espaços."
+    "invalidText": "Escreva uma palavra, sem espaços.",
+    "invalidTemplate": "Esse estilo de legenda não pode ser usado. Confira os valores e tente de novo.",
+    "invalidFont": "Esse arquivo não é uma fonte TTF ou OTF.",
+    "missingFont": "A legenda usa uma fonte que não está disponível. Importe a fonte ou escolha outro template."
   },
   "notices": {
     "label": "Avisos",

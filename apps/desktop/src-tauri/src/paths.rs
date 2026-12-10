@@ -41,6 +41,11 @@ impl AppPaths {
         })
     }
 
+    /// Fonts the user imported for the subtitles: settings, not cache.
+    pub fn fonts(&self) -> PathBuf {
+        self.config.join("fonts")
+    }
+
     pub fn from_environment() -> Result<Self, String> {
         Self::resolve(
             std::env::var_os("LOCALAPPDATA"),

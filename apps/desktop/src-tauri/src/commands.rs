@@ -6,7 +6,10 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ae_core::project::{MediaAsset, VoiceChoice};
-use ae_export::{export_edited, is_same_file, Edits, ExportError, ExportRequest};
+use ae_export::{
+    check_fonts, export_edited, is_same_file, write_subtitle_files, Edits, ExportError,
+    ExportRequest, Subtitles,
+};
 use ae_media::{classify, expand_media_paths, is_cloud_only, probe, tool_version, MediaError};
 use ae_store::{fast_hash, NewAsset, ProjectStore};
 use ae_tasks::{Priority, ResourceClass, TaskError, TaskId, TaskSpec};
@@ -363,7 +366,7 @@ pub async fn export_asset(
         let state = app.state::<AppState>();
         // The edits are read now: what is exported is the project as it was
         // when the user asked, whatever is edited while the task runs.
-        let (asset, cuts, gains) = state.with_project(|open| {
+        let (asset, cuts, gains, scene) = state.with_project(|open| {
             let asset = open
                 .store
                 .assets()?
@@ -371,8 +374,23 @@ pub async fn export_asset(
                 .find(|asset| asset.id.0 == i64::from(asset_id))
                 .ok_or_else(|| CommandError::new(ErrorCode::UnknownAsset, asset_id.to_string()))?;
             let (cuts, gains) = ae_cuts::edits(&open.store, &asset)?;
-            Ok((asset, cuts, gains))
+            // With the subtitles on, they are burnt in and written as files.
+            let scene =
+                ae_captions::captions(&open.store, &asset)?.map(|captions| captions.scene());
+            Ok((asset, cuts, gains, scene))
         })?;
+        let fonts = match &scene {
+            Some(_) => ae_captions::all_fonts(&state.paths.fonts())?,
+            None => Vec::new(),
+        };
+        // A missing font is told now, not as a failed task later.
+        if let Some(scene) = &scene {
+            check_fonts(&Subtitles {
+                scene,
+                fonts: &fonts,
+            })
+            .map_err(|error| CommandError::new(ErrorCode::MissingFont, error.to_string()))?;
+        }
         let mut output = PathBuf::from(output_path);
         if output
             .extension()
@@ -416,11 +434,22 @@ pub async fn export_asset(
             let edits = Edits {
                 cuts: &cuts,
                 gains: &gains,
-                subtitles: None,
+                subtitles: scene.as_ref().map(|scene| Subtitles {
+                    scene,
+                    fonts: &fonts,
+                }),
             };
             let report = export_edited(&request, &edits, context.cancel_token(), |fraction| {
                 // The last part of the bar is the validation of the file.
                 context.progress(fraction * 0.95, "encoding");
+            })
+            .and_then(|report| {
+                if let Some(scene) = &scene {
+                    let files =
+                        write_subtitle_files(&input, &output, scene, report.width, report.height)?;
+                    tracing::info!(?files, "subtitle files written");
+                }
+                Ok(report)
             });
             match report {
                 Ok(report) => {

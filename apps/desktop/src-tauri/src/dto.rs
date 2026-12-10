@@ -343,6 +343,12 @@ pub enum ErrorCode {
     Network,
     /// The text given is not a single word.
     InvalidText,
+    /// A subtitle template or style that cannot be used.
+    InvalidTemplate,
+    /// A file that is not a TTF or OTF font.
+    InvalidFont,
+    /// The subtitles use a font that is not available.
+    MissingFont,
     Io,
     Internal,
 }

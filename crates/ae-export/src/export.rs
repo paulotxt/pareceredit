@@ -63,7 +63,7 @@ const SUBTITLED_LABEL: &str = "vsub";
 
 /// Refuses a scene whose template or block styles use a font family that
 /// none of `fonts` provides, instead of drawing it with another font.
-fn check_fonts(subtitles: &Subtitles<'_>) -> Result<(), ExportError> {
+pub fn check_fonts(subtitles: &Subtitles<'_>) -> Result<(), ExportError> {
     let engine = Engine::new(subtitles.fonts.iter().cloned());
     let scene = subtitles.scene;
     let families = std::iter::once(&scene.template.style.font_family).chain(

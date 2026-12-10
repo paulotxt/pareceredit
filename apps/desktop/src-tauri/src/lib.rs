@@ -1,5 +1,6 @@
 //! ParecerEdit desktop shell: Tauri commands, events, media protocol and window.
 
+mod captions;
 mod commands;
 mod diagnostics;
 mod dto;
@@ -83,6 +84,14 @@ fn specta_builder() -> Builder<tauri::Wry> {
         transcription::project_glossary,
         transcription::set_project_glossary,
         edits::waveform_window,
+        captions::captions_view,
+        captions::set_caption_template,
+        captions::disable_captions,
+        captions::edit_caption_blocks,
+        captions::unpin_caption_block,
+        captions::caption_templates,
+        captions::caption_fonts,
+        captions::import_caption_font,
         probe::probe_request,
         probe::preview_probe_report,
         probe::layout_probe_report,

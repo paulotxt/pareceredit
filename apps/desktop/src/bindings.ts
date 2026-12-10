@@ -99,6 +99,31 @@ export const commands = {
 	 * Only the visible stretch travels, at the resolution it will be drawn in.
 	 */
 	waveformWindow: (assetId: number, startMs: number, endMs: number, pixels: number, options?: InvokeOptions) => __TAURI_INVOKE<WaveformWindow>("waveform_window", { assetId, startMs, endMs, pixels }, options),
+	/** The subtitles of one asset. */
+	captionsView: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<CaptionsView_Serialize>("captions_view", { assetId }, options),
+	/** Turns the subtitles on with `template` (JSON), or changes the template. */
+	setCaptionTemplate: (assetId: number, template: string, options?: InvokeOptions) => __TAURI_INVOKE<CaptionsView_Serialize>("set_caption_template", { assetId, template }, options),
+	/** Turns the subtitles off. The edited blocks are kept. */
+	disableCaptions: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<CaptionsView_Serialize>("disable_captions", { assetId }, options),
+	/**
+	 * Pins the given blocks as they are, replacing the edited blocks that
+	 * share words with them: one undoable step.
+	 */
+	editCaptionBlocks: (assetId: number, blocks: BlockEditView_Deserialize[], options?: InvokeOptions) => __TAURI_INVOKE<CaptionsView_Serialize>("edit_caption_blocks", { assetId, blocks }, options),
+	/** Gives an edited block back to the automatic segmentation. */
+	unpinCaptionBlock: (assetId: number, operationId: number, options?: InvokeOptions) => __TAURI_INVOKE<CaptionsView_Serialize>("unpin_caption_block", { assetId, operationId }, options),
+	/** The templates that ship with the app, as JSON, in gallery order. */
+	captionTemplates: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("caption_templates", undefined, options),
+	/**
+	 * The fonts the user imported. Those that ship with the app are not listed:
+	 * the interface has them.
+	 */
+	captionFonts: (options?: InvokeOptions) => __TAURI_INVOKE<FontView_Serialize[]>("caption_fonts", undefined, options),
+	/**
+	 * Imports the TTF or OTF file at `path`. The answer carries what the font
+	 * says about its licence, which the interface shows before it is used.
+	 */
+	importCaptionFont: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<FontView_Serialize>("import_caption_font", { path }, options),
 	/** What the webview should do at startup. */
 	probeRequest: (options?: InvokeOptions) => __TAURI_INVOKE<ProbeRequest_Serialize>("probe_request", undefined, options),
 	/** Stores the jump measurements and closes the app. Does nothing outside a probe. */
@@ -261,7 +286,99 @@ export type AudioTrackView_Serialize = {
 	language: string | null,
 };
 
+/**  A block as the user wants it. */
+export type BlockEditView = BlockEditView_Serialize | BlockEditView_Deserialize;
+
+/**  A block as the user wants it. */
+export type BlockEditView_Deserialize = {
+	/**  Word ids, line by line. */
+	lines: number[][],
+	/**  The block's own style, as JSON. */
+	style?: string | null,
+};
+
+/**  A block as the user wants it. */
+export type BlockEditView_Serialize = {
+	/**  Word ids, line by line. */
+	lines: number[][],
+	/**  The block's own style, as JSON. */
+	style: string | null,
+};
+
 export type BreathModeView = "keep" | "attenuate" | "cut";
+
+export type CaptionBlockView = CaptionBlockView_Serialize | CaptionBlockView_Deserialize;
+
+export type CaptionBlockView_Deserialize = {
+	/**  Stable while the first word stays: the id of that word. */
+	key: number,
+	/**  The operation of a block the user edited; absent for derived ones. */
+	pinned?: number | null,
+	/**  Output time. */
+	startMs: number,
+	endMs: number,
+	lines: CaptionWordView[][],
+	/**  The block's own style, as JSON, when it has one. */
+	style?: string | null,
+};
+
+export type CaptionBlockView_Serialize = {
+	/**  Stable while the first word stays: the id of that word. */
+	key: number,
+	/**  The operation of a block the user edited; absent for derived ones. */
+	pinned: number | null,
+	/**  Output time. */
+	startMs: number,
+	endMs: number,
+	lines: CaptionWordView[][],
+	/**  The block's own style, as JSON, when it has one. */
+	style: string | null,
+};
+
+export type CaptionWordView = {
+	id: number,
+	text: string,
+};
+
+export type CaptionsView = CaptionsView_Serialize | CaptionsView_Deserialize;
+
+export type CaptionsView_Deserialize = {
+	assetId: number,
+	revision: number,
+	/**  The template as JSON; absent when the subtitles are off. */
+	template?: string | null,
+	blocks: CaptionBlockView_Deserialize[],
+	/**
+	 *  What the subtitle engine draws, as JSON (times in output
+	 *  microseconds); absent when the subtitles are off.
+	 */
+	scene?: string | null,
+	/**  Size of the exported picture: the preview draws at this size. */
+	width: number,
+	height: number,
+	/**  Frame rate of the export, as numerator and denominator. */
+	frameRate: [number, number],
+	keptFrames: FrameSpanView[],
+};
+
+export type CaptionsView_Serialize = {
+	assetId: number,
+	revision: number,
+	/**  The template as JSON; absent when the subtitles are off. */
+	template: string | null,
+	blocks: CaptionBlockView_Serialize[],
+	/**
+	 *  What the subtitle engine draws, as JSON (times in output
+	 *  microseconds); absent when the subtitles are off.
+	 */
+	scene: string | null,
+	/**  Size of the exported picture: the preview draws at this size. */
+	width: number,
+	height: number,
+	/**  Frame rate of the export, as numerator and denominator. */
+	frameRate: [number, number],
+	keptFrames: FrameSpanView[],
+};
 
 /**
  *  Failure of a command. `code` selects the message shown to the user;
@@ -314,6 +431,8 @@ export type EditView_Serialize = {
 	redo: string | null,
 };
 
+export type EmbeddingView = "installable" | "editable" | "previewAndPrint" | "restricted" | "unknown";
+
 export type ErrorCode = "noProject" | "alreadyExists" | "notAProject" | "newerVersion" | "corrupt" | "unknownAsset" | "wouldOverwriteSource" | 
 /**  The project changed while the edit was being prepared. */
 "conflict" | 
@@ -328,7 +447,13 @@ export type ErrorCode = "noProject" | "alreadyExists" | "notAProject" | "newerVe
 /**  A download failed. */
 "network" | 
 /**  The text given is not a single word. */
-"invalidText" | "io" | "internal";
+"invalidText" | 
+/**  A subtitle template or style that cannot be used. */
+"invalidTemplate" | 
+/**  A file that is not a TTF or OTF font. */
+"invalidFont" | 
+/**  The subtitles use a font that is not available. */
+"missingFont" | "io" | "internal";
 
 /**
  *  Files of the flow probe. Everything but the media file is created by the
@@ -379,6 +504,63 @@ export type FlowStep = {
 	name: string,
 	ok: boolean,
 	detail: string,
+};
+
+export type FontFaceView = FontFaceView_Serialize | FontFaceView_Deserialize;
+
+export type FontFaceView_Deserialize = {
+	family: string,
+	weight: number,
+	italic: boolean,
+	embedding: EmbeddingView,
+	license?: string | null,
+	licenseUrl?: string | null,
+	copyright?: string | null,
+};
+
+export type FontFaceView_Serialize = {
+	family: string,
+	weight: number,
+	italic: boolean,
+	embedding: EmbeddingView,
+	license: string | null,
+	licenseUrl: string | null,
+	copyright: string | null,
+};
+
+/**
+ *  An imported font: its file name, where the preview reads it, and what it
+ *  says about its licence.
+ */
+export type FontView = FontView_Serialize | FontView_Deserialize;
+
+/**
+ *  An imported font: its file name, where the preview reads it, and what it
+ *  says about its licence.
+ */
+export type FontView_Deserialize = {
+	fileName: string,
+	url: string,
+	faces: FontFaceView_Deserialize[],
+};
+
+/**
+ *  An imported font: its file name, where the preview reads it, and what it
+ *  says about its licence.
+ */
+export type FontView_Serialize = {
+	fileName: string,
+	url: string,
+	faces: FontFaceView_Serialize[],
+};
+
+/**
+ *  Frames `[start, end)` of the source kept in the output, at the rate of
+ *  the export: how the preview turns the time of a frame into output time.
+ */
+export type FrameSpanView = {
+	start: number | null,
+	end: number | null,
 };
 
 export type HdrView = "hlg" | "pq" | "dolbyVision";
