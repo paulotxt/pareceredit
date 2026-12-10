@@ -27,34 +27,36 @@ A Sprint 4 transforma o motor de legendas da prova P2 (ADR 0005) no módulo comp
 10. **Emojis: limitação registrada.** O usuário preferiu não trazer a Noto Color Emoji (25 MB). Sem uma fonte com o glifo, o emoji não é desenhado (o motor nunca usa as fontes do sistema). Volta a ser avaliado quando houver pedido.
 11. **Família ausente é erro, não substituição.** `Engine::has_family` permite à exportação recusar um template cuja fonte não foi carregada, em vez de desenhar com outra fonte em silêncio.
 
+12. **Fontes importadas:** só TTF e OTF, copiadas para `%APPDATA%\ParecerEdit\fonts` (configuração do usuário, que sobrevive a uma limpeza do cache; o arquivo original só é lido). Um nome repetido com outro conteúdo ganha " (2)", nunca sobrescreve. Ao importar, o app lê o que a fonte diz da própria licença (permissão de incorporação do OS/2, licença e copyright da tabela `name`, via `ttf-parser`, que já estava na árvore pelo `fontdb`) para o aviso que o usuário precisa ver; uma fonte "restrita" recebe aviso mais forte, mas a decisão é do usuário. Um arquivo ilegível na pasta é erro mostrado, não fonte que some em silêncio.
+
 ### Segmentação PT-BR
 
-12. **O bloco termina em fim de frase (`.`, `!`, `?`, `…`), em pausa de 700 ms ou mais, num corte e quando um limite é atingido:** caracteres por linha e linhas (tradicional) ou palavras e uma linha (dinâmico), mais a duração máxima. O corte encerra o bloco porque ali a imagem salta.
-13. **Nenhuma linha nem bloco termina em artigo, preposição (com as contrações: do, da, no, na, ao, à, pelo, pela, num, numa…) ou conjunção.** Entre os blocos possíveis, o maior que respeita a regra; entre as quebras de linha, a que respeita a regra e deixa as linhas mais parecidas. Palavra seguida de pontuação ("de,") fecha a frase e pode terminar a linha.
-14. **Conflito com o limite de 42 caracteres: o limite vence.** Se nenhuma divisão respeita a regra (uma sequência de palavras funcionais maior que o bloco), o bloco fica com o máximo de palavras que cabe. Uma palavra maior que a linha fica sozinha no bloco, sem ser partida.
-15. **Duração:** o bloco fica no ar no mínimo a duração mínima e o tempo de leitura (caracteres ÷ cps), sem passar da duração máxima e sem invadir o bloco seguinte.
-16. **S4-A2 é medido por 30 casos de snapshot (`insta`)**, revistos um a um, em `crates/ae-subtitles/tests/segmentation.rs`.
+13. **O bloco termina em fim de frase (`.`, `!`, `?`, `…`), em pausa de 700 ms ou mais, num corte e quando um limite é atingido:** caracteres por linha e linhas (tradicional) ou palavras e uma linha (dinâmico), mais a duração máxima. O corte encerra o bloco porque ali a imagem salta.
+14. **Nenhuma linha nem bloco termina em artigo, preposição (com as contrações: do, da, no, na, ao, à, pelo, pela, num, numa…) ou conjunção.** Entre os blocos possíveis, o maior que respeita a regra; entre as quebras de linha, a que respeita a regra e deixa as linhas mais parecidas. Palavra seguida de pontuação ("de,") fecha a frase e pode terminar a linha.
+15. **Conflito com o limite de 42 caracteres: o limite vence.** Se nenhuma divisão respeita a regra (uma sequência de palavras funcionais maior que o bloco), o bloco fica com o máximo de palavras que cabe. Uma palavra maior que a linha fica sozinha no bloco, sem ser partida.
+16. **Duração:** o bloco fica no ar no mínimo a duração mínima e o tempo de leitura (caracteres ÷ cps), sem passar da duração máxima e sem invadir o bloco seguinte.
+17. **S4-A2 é medido por 30 casos de snapshot (`insta`)**, revistos um a um, em `crates/ae-subtitles/tests/segmentation.rs`.
 
 ### Blocos derivados e blocos fixados
 
-17. **O projeto guarda só o que o usuário decidiu.** O template de cada mídia fica numa operação `CaptionStyle` (manual, aceita, com o template inteiro nos parâmetros, para que os ajustes do painel de estilo não mudem se um template embutido mudar). Os blocos editados ficam em operações `CaptionBlock` fixadas, com os ids das palavras linha a linha. Todo o resto é derivado na leitura (`ae-captions::derive`) das palavras que sobrevivem aos cortes aceitos. Não existe "rodar o módulo de legendas" para regenerar blocos: mudar os cortes já os atualiza.
-18. **Sem `CaptionStyle`, a legenda está desligada.** Não há template padrão implícito. Um template guardado que não pode ser lido (JSON inválido ou versão desconhecida) é erro mostrado ao usuário, nunca substituído em silêncio.
-19. **Uma só função gera a cena.** `derive` produz o `Scene` que a prévia entrega ao WASM e que a exportação desenha, o que garante o invariante 5 por construção.
-20. **Quais palavras sobrevivem:** a mesma regra da transcrição (`removed_words`: a palavra some quando a maior parte dela está dentro de um corte). Os tempos vêm do `TimeMap` dos cortes aceitos; uma palavra só raspada por um corte fica com a parte que sobrou.
-21. **Regras dos blocos fixados:**
+18. **O projeto guarda só o que o usuário decidiu.** O template de cada mídia fica numa operação `CaptionStyle` (manual, aceita, com o template inteiro nos parâmetros, para que os ajustes do painel de estilo não mudem se um template embutido mudar). Os blocos editados ficam em operações `CaptionBlock` fixadas, com os ids das palavras linha a linha. Todo o resto é derivado na leitura (`ae-captions::derive`) das palavras que sobrevivem aos cortes aceitos. Não existe "rodar o módulo de legendas" para regenerar blocos: mudar os cortes já os atualiza.
+19. **Sem `CaptionStyle`, a legenda está desligada.** Não há template padrão implícito. Um template guardado que não pode ser lido (JSON inválido ou versão desconhecida) é erro mostrado ao usuário, nunca substituído em silêncio.
+20. **Uma só função gera a cena.** `derive` produz o `Scene` que a prévia entrega ao WASM e que a exportação desenha, o que garante o invariante 5 por construção.
+21. **Quais palavras sobrevivem:** a mesma regra da transcrição (`removed_words`: a palavra some quando a maior parte dela está dentro de um corte). Os tempos vêm do `TimeMap` dos cortes aceitos; uma palavra só raspada por um corte fica com a parte que sobrou.
+22. **Regras dos blocos fixados:**
     - com todas as palavras cortadas, o bloco fica oculto mas continua no projeto, e volta se o corte for desfeito;
     - com parte das palavras cortadas, mostra só as que sobraram, sem as linhas que ficaram vazias, com o tempo tirado delas;
     - os blocos fixados são fronteiras: a segmentação automática roda em cada trecho entre eles, então um corte só refaz os blocos do seu trecho;
     - um bloco fixado também recebe a duração mínima do template, e nenhum bloco invade o seguinte;
     - uma palavra reivindicada por dois blocos fica com o mais antigo;
     - a correção do texto mantém o id da palavra, então o bloco continua com ela; uma nova transcrição troca os ids, e os blocos fixados da transcrição antiga ficam ocultos (voltam com o desfazer).
-22. **Editar blocos é um comando só** (`captions.edit`): dividir, juntar, mudar a quebra de linha ou o estilo de um bloco substitui de uma vez os blocos editados que compartilham palavras com a edição. Desfixar (`captions.unpin`) devolve as palavras à segmentação automática.
-23. **Os comandos de cortes só aceitam cortes e ganhos.** `set_state` e `adjust_range` recusam o id de uma operação de legenda.
+23. **Editar blocos é um comando só** (`captions.edit`): dividir, juntar, mudar a quebra de linha ou o estilo de um bloco substitui de uma vez os blocos editados que compartilham palavras com a edição. Desfixar (`captions.unpin`) devolve as palavras à segmentação automática.
+24. **Os comandos de cortes só aceitam cortes e ganhos.** `set_state` e `adjust_range` recusam o id de uma operação de legenda.
 
 ### Exportação
 
-24. **Legenda gravada por um pipe RGBA.** O exportador desenha cada quadro com o mesmo motor da prévia e o manda pela entrada padrão do FFmpeg (`-f rawvideo -pix_fmt rgba -i pipe:0`). O grafo o põe sobre a imagem já cortada, depois do `concat` (`[vout][1:v]overlay=0:0:eof_action=pass`), então os tempos são os da saída. São exatamente tantos quadros quanto a saída tem, na taxa dela. `eof_action=pass` e não `shortest`: se os quadros acabarem antes, a imagem segue e o erro do escritor falha a exportação.
-25. **Quadro repetido não é redesenhado.** `Scene::frame_key` diz quando dois instantes desenham os mesmos pixels (mesmo bloco, mesmo estado de animação); o quadro anterior é reenviado. Spike em 60 s de 1080p30 com NVENC (RTX desta máquina), template Social Media com destaque e pop:
+25. **Legenda gravada por um pipe RGBA.** O exportador desenha cada quadro com o mesmo motor da prévia e o manda pela entrada padrão do FFmpeg (`-f rawvideo -pix_fmt rgba -i pipe:0`). O grafo o põe sobre a imagem já cortada, depois do `concat` (`[vout][1:v]overlay=0:0:eof_action=pass`), então os tempos são os da saída. São exatamente tantos quadros quanto a saída tem, na taxa dela. `eof_action=pass` e não `shortest`: se os quadros acabarem antes, a imagem segue e o erro do escritor falha a exportação.
+26. **Quadro repetido não é redesenhado.** `Scene::frame_key` diz quando dois instantes desenham os mesmos pixels (mesmo bloco, mesmo estado de animação); o quadro anterior é reenviado. Spike em 60 s de 1080p30 com NVENC (RTX desta máquina), template Social Media com destaque e pop:
 
     | Modo | Tempo ÷ duração |
     |---|---|
@@ -65,9 +67,9 @@ A Sprint 4 transforma o motor de legendas da prova P2 (ADR 0005) no módulo comp
     | quadro inteiro com reuso (adotado) | 0,167× |
 
     O desenho domina (cerca de 13 ms por quadro). O quadro inteiro com reuso fica longe da meta de 1× e dispensa calcular e deslocar uma faixa, o que mantém a prévia e a exportação iguais por construção.
-26. **O escritor de quadros roda numa thread por tentativa de encoder.** Se o FFmpeg falha ou é cancelado, o escritor encontra o pipe fechado, e vale o erro do FFmpeg. Se o FFmpeg termina bem, um pipe fechado só quer dizer que ele já leu o que precisava. Qualquer outro erro de escrita falha a exportação. Cada nova tentativa (encoder seguinte) gera os quadros de novo.
-27. **Fonte ausente é erro antes de codificar** (`ExportError::MissingFont`), com a família no texto.
-28. **SRT, VTT e ASS ao lado do vídeo**, com as mesmas linhas da legenda gravada (caixa alta incluída) e tempos da saída: SRT e VTT em milissegundos, ASS em centésimos. O arredondamento nunca deixa um bloco vazio nem sobreposto ao anterior. O ASS leva um estilo com fonte, tamanho, cores, contorno, sombra ou caixa, alinhamento e margem; animações e destaque da palavra não vão para os arquivos. Chaves e barra invertida do texto são trocadas no ASS, onde abririam comandos.
+27. **O escritor de quadros roda numa thread por tentativa de encoder.** Se o FFmpeg falha ou é cancelado, o escritor encontra o pipe fechado, e vale o erro do FFmpeg. Se o FFmpeg termina bem, um pipe fechado só quer dizer que ele já leu o que precisava. Qualquer outro erro de escrita falha a exportação. Cada nova tentativa (encoder seguinte) gera os quadros de novo.
+28. **Fonte ausente é erro antes de codificar** (`ExportError::MissingFont`), com a família no texto.
+29. **SRT, VTT e ASS ao lado do vídeo**, com as mesmas linhas da legenda gravada (caixa alta incluída) e tempos da saída: SRT e VTT em milissegundos, ASS em centésimos. O arredondamento nunca deixa um bloco vazio nem sobreposto ao anterior. O ASS leva um estilo com fonte, tamanho, cores, contorno, sombra ou caixa, alinhamento e margem; animações e destaque da palavra não vão para os arquivos. Chaves e barra invertida do texto são trocadas no ASS, onde abririam comandos.
 
 ## Alternativas consideradas
 

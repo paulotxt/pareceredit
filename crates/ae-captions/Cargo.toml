@@ -13,6 +13,7 @@ workspace = true
 [dependencies]
 ae-core = { path = "../ae-core" }
 ae-cuts = { path = "../ae-cuts" }
+ae-media = { path = "../ae-media" }
 ae-store = { path = "../ae-store" }
 ae-subtitles = { path = "../ae-subtitles" }
 serde = { version = "1", features = ["derive"] }

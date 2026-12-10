@@ -12,9 +12,11 @@
 
 mod commands;
 mod derive;
+mod fonts;
 
 pub use commands::{disable, set_blocks, set_template, unpin, BlockEdit};
 pub use derive::{captions, derive, Block, Captions};
+pub use fonts::{all_fonts, import_font, imported_fonts, FontsError, ImportedFont};
 
 use ae_subtitles::template::Style;
 use ae_subtitles::{Template, TemplateError};

@@ -10,6 +10,7 @@ mod caption;
 pub mod demo;
 mod draw;
 mod engine;
+pub mod fonts;
 pub mod formats;
 mod raster;
 pub mod segment;
