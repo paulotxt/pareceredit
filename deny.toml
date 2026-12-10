@@ -6,6 +6,11 @@ all-features = true
 [advisories]
 version = 2
 yanked = "deny"
+ignore = [
+    # Unmaintained, not a vulnerability. cosmic-text (through fontdb) needs
+    # it too, so dropping our own use would not take it out (ADR 0014, item 44).
+    { id = "RUSTSEC-2026-0192", reason = "ttf-parser unmaintained; required by cosmic-text via fontdb" },
+]
 
 [licenses]
 version = 2

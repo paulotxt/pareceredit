@@ -91,6 +91,10 @@ A Sprint 4 transforma o motor de legendas da prova P2 (ADR 0005) no módulo comp
 42. **S4-A5 confere os arquivos contra as palavras, não contra a cena.** O `fala-base.mp4` é transcrito, cortado e exportado com legendas pela CLI; o ffprobe lê SRT, VTT e ASS; cada legenda começa no início da sua primeira palavra levado pelos cortes (`TimeMap::to_output`, tolerância 1 ms, ASS 10 ms) e termina depois da última palavra e antes da próxima legenda.
 43. **S4-A6 usa uma cena sintética densa** (bloco de Social Media a cada segundo, com pop e destaque) sobre os 10 min de 1080p e 60 cortes: a fonte longa é um tom, sem fala para transcrever. O tempo inclui a validação da saída. A nota grava encoder, processador e placa de vídeo.
 
+### Dependências
+
+44. **`ttf-parser` sem manutenção (RUSTSEC-2026-0192) fica aceito, com exceção nomeada no `deny.toml`.** O aviso saiu durante a sprint e é de crate sem manutenção, não de vulnerabilidade. O motor usa o `ttf-parser` direto para ler nomes e bits de incorporação das fontes, e o `cosmic-text` depende dele pelo `fontdb`: trocar só o uso direto pelo `skrifa` (a alternativa indicada) não tiraria o crate do grafo. A exceção vale só para esse ID. Revisar quando o `cosmic-text` trocar de leitor de fontes ou se sair um aviso de vulnerabilidade no `ttf-parser`.
+
 ## Alternativas consideradas
 
 - **Quebra de linha pelo motor (`cosmic-text` com `Wrap::Word`):** rejeitada. A quebra dependeria da largura em pixels e poderia divergir das linhas dos arquivos SRT, VTT e ASS e da regra de não quebrar depois de artigo ou preposição.
