@@ -184,43 +184,12 @@ pub enum Segmentation {
     },
 }
 
-/// Why a template cannot be used.
-#[derive(Debug, thiserror::Error)]
-pub enum TemplateError {
-    #[error("the template is not valid JSON for this version: {0}")]
-    Json(#[from] serde_json::Error),
-    #[error("template version {found} is not supported (expected {TEMPLATE_VERSION})")]
-    Version { found: u32 },
-    #[error("invalid template: {0}")]
-    Invalid(String),
-}
-
-impl Template {
-    /// Reads and checks a template.
-    pub fn from_json(json: &str) -> Result<Self, TemplateError> {
-        let template: Template = serde_json::from_str(json)?;
-        template.validate()?;
-        Ok(template)
-    }
-
-    pub fn to_json(&self) -> String {
-        // A template only holds strings, numbers and enums: serializing it
-        // cannot fail.
-        serde_json::to_string_pretty(self).unwrap_or_default()
-    }
-
-    /// Checks the ranges that the renderer and the segmenter rely on.
+impl Style {
+    /// Checks the ranges the renderer supposes. A block style goes through
+    /// here too.
     pub fn validate(&self) -> Result<(), TemplateError> {
-        if self.version != TEMPLATE_VERSION {
-            return Err(TemplateError::Version {
-                found: self.version,
-            });
-        }
         let invalid = |what: &str| Err(TemplateError::Invalid(what.to_owned()));
-        let style = &self.style;
-        if self.id.trim().is_empty() || self.name.trim().is_empty() {
-            return invalid("id and name must not be empty");
-        }
+        let style = self;
         if style.font_family.trim().is_empty() {
             return invalid("font_family must not be empty");
         }
@@ -258,6 +227,60 @@ impl Template {
         {
             return invalid("highlight.scale must be between 1 and 2");
         }
+        Ok(())
+    }
+}
+
+impl Segmentation {
+    /// The shortest time a block stays on screen, in microseconds.
+    pub fn min_duration_us(&self) -> i64 {
+        let (Self::Traditional {
+            min_duration_ms, ..
+        }
+        | Self::Dynamic {
+            min_duration_ms, ..
+        }) = self;
+        i64::from(*min_duration_ms) * 1000
+    }
+}
+
+/// Why a template cannot be used.
+#[derive(Debug, thiserror::Error)]
+pub enum TemplateError {
+    #[error("the template is not valid JSON for this version: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("template version {found} is not supported (expected {TEMPLATE_VERSION})")]
+    Version { found: u32 },
+    #[error("invalid template: {0}")]
+    Invalid(String),
+}
+
+impl Template {
+    /// Reads and checks a template.
+    pub fn from_json(json: &str) -> Result<Self, TemplateError> {
+        let template: Template = serde_json::from_str(json)?;
+        template.validate()?;
+        Ok(template)
+    }
+
+    pub fn to_json(&self) -> String {
+        // A template only holds strings, numbers and enums: serializing it
+        // cannot fail.
+        serde_json::to_string_pretty(self).unwrap_or_default()
+    }
+
+    /// Checks the ranges that the renderer and the segmenter rely on.
+    pub fn validate(&self) -> Result<(), TemplateError> {
+        if self.version != TEMPLATE_VERSION {
+            return Err(TemplateError::Version {
+                found: self.version,
+            });
+        }
+        let invalid = |what: &str| Err(TemplateError::Invalid(what.to_owned()));
+        if self.id.trim().is_empty() || self.name.trim().is_empty() {
+            return invalid("id and name must not be empty");
+        }
+        self.style.validate()?;
         if self.animation.duration_ms > 2000 {
             return invalid("animation.duration_ms must be at most 2000");
         }

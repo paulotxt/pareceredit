@@ -35,6 +35,22 @@ A Sprint 4 transforma o motor de legendas da prova P2 (ADR 0005) no módulo comp
 15. **Duração:** o bloco fica no ar no mínimo a duração mínima e o tempo de leitura (caracteres ÷ cps), sem passar da duração máxima e sem invadir o bloco seguinte.
 16. **S4-A2 é medido por 30 casos de snapshot (`insta`)**, revistos um a um, em `crates/ae-subtitles/tests/segmentation.rs`.
 
+### Blocos derivados e blocos fixados
+
+17. **O projeto guarda só o que o usuário decidiu.** O template de cada mídia fica numa operação `CaptionStyle` (manual, aceita, com o template inteiro nos parâmetros, para que os ajustes do painel de estilo não mudem se um template embutido mudar). Os blocos editados ficam em operações `CaptionBlock` fixadas, com os ids das palavras linha a linha. Todo o resto é derivado na leitura (`ae-captions::derive`) das palavras que sobrevivem aos cortes aceitos. Não existe "rodar o módulo de legendas" para regenerar blocos: mudar os cortes já os atualiza.
+18. **Sem `CaptionStyle`, a legenda está desligada.** Não há template padrão implícito. Um template guardado que não pode ser lido (JSON inválido ou versão desconhecida) é erro mostrado ao usuário, nunca substituído em silêncio.
+19. **Uma só função gera a cena.** `derive` produz o `Scene` que a prévia entrega ao WASM e que a exportação desenha, o que garante o invariante 5 por construção.
+20. **Quais palavras sobrevivem:** a mesma regra da transcrição (`removed_words`: a palavra some quando a maior parte dela está dentro de um corte). Os tempos vêm do `TimeMap` dos cortes aceitos; uma palavra só raspada por um corte fica com a parte que sobrou.
+21. **Regras dos blocos fixados:**
+    - com todas as palavras cortadas, o bloco fica oculto mas continua no projeto, e volta se o corte for desfeito;
+    - com parte das palavras cortadas, mostra só as que sobraram, sem as linhas que ficaram vazias, com o tempo tirado delas;
+    - os blocos fixados são fronteiras: a segmentação automática roda em cada trecho entre eles, então um corte só refaz os blocos do seu trecho;
+    - um bloco fixado também recebe a duração mínima do template, e nenhum bloco invade o seguinte;
+    - uma palavra reivindicada por dois blocos fica com o mais antigo;
+    - a correção do texto mantém o id da palavra, então o bloco continua com ela; uma nova transcrição troca os ids, e os blocos fixados da transcrição antiga ficam ocultos (voltam com o desfazer).
+22. **Editar blocos é um comando só** (`captions.edit`): dividir, juntar, mudar a quebra de linha ou o estilo de um bloco substitui de uma vez os blocos editados que compartilham palavras com a edição. Desfixar (`captions.unpin`) devolve as palavras à segmentação automática.
+23. **Os comandos de cortes só aceitam cortes e ganhos.** `set_state` e `adjust_range` recusam o id de uma operação de legenda.
+
 ## Alternativas consideradas
 
 - **Quebra de linha pelo motor (`cosmic-text` com `Wrap::Word`):** rejeitada. A quebra dependeria da largura em pixels e poderia divergir das linhas dos arquivos SRT, VTT e ASS e da regra de não quebrar depois de artigo ou preposição.

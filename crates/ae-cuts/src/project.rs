@@ -120,11 +120,15 @@ pub fn suggest_cuts(
     Ok(store.apply("cuts.suggest", changes)?)
 }
 
+/// One operation this module handles (a cut or a gain). Operations of other
+/// modules, captions for example, are unknown to its commands.
 fn find(store: &ProjectStore, id: OpId) -> Result<Operation, CutsError> {
     store
         .operations(None)?
         .into_iter()
-        .find(|operation| operation.id == id)
+        .find(|operation| {
+            operation.id == id && matches!(operation.kind, OpKind::Cut | OpKind::Volume)
+        })
         .ok_or(CutsError::UnknownOperation(id.0))
 }
 
