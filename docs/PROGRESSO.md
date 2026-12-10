@@ -5,7 +5,7 @@
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
 - **Sprint atual:** 4
-- **Tarefa atual:** S4-T07
+- **Tarefa atual:** S4-T09
 - **Última verificação completa:** 2026-12-10, `verify` e `accept --sprint 0`, `1`, `2` e `3` com exit code 0, no commit 70d66ba (segundo computador: i5-12400F, RTX 4060); `verify` e `accept --sprint 3` repetidos pela segunda auditoria no commit 51ac912, com exit code 0
 
 ## Sprints
@@ -39,8 +39,8 @@ Sprint 4 (as tarefas das sprints anteriores estão nos relatórios em `docs/spri
 - [x] S4-T04 (4390309) — blocos de legenda como operações derivadas das palavras que sobrevivem aos cortes; recalculados quando os cortes mudam, fixados preservados (S4-A3); edição de texto, tempo e estilo pontual
 - [x] S4-T05 (b9755fb, 2c2cbf0) — os 6 templates da v1 e as fontes OFL (google/fonts, SHA-256 conferido); importação de TTF e OTF com aviso de licença; emojis
 - [x] S4-T06 (b797a51) — exportação: legenda gravada na imagem pelo pipe RGBA e `overlay`; SRT, VTT e ASS nos tempos da timeline editada (S4-A5)
-- [ ] S4-T07 — prévia: módulo WASM com a API real de blocos, camada no player sincronizada por `requestVideoFrameCallback`, áreas seguras de TikTok, Reels e Shorts
-- [ ] S4-T08 — shell: comandos e tarefas de legendas, templates, fontes e exportação com legendas
+- [x] S4-T07 (8c92371) — prévia: módulo WASM com a API real de blocos, camada no player sincronizada por `requestVideoFrameCallback`, áreas seguras de TikTok, Reels e Shorts
+- [x] S4-T08 (fc85926) — shell: comandos e tarefas de legendas, templates, fontes e exportação com legendas
 - [ ] S4-T09 — interface: botão [LEGENDAS] com estados, aba Legendas (blocos e estilo), galeria de templates renderizada pelo motor
 - [ ] S4-T10 — CLI: `ae process --captions` e exportação com legendas e arquivos SRT, VTT e ASS
 - [ ] S4-T11 — `accept --sprint 4` (S4-A1, S4-A4, S4-A5, S4-A6, fluxo no app real)
@@ -49,6 +49,8 @@ Sprint 4 (as tarefas das sprints anteriores estão nos relatórios em `docs/spri
 ## Diário
 
 (Entradas curtas, a mais recente primeiro: data, sprint, o que foi feito, próximo passo.)
+
+- 2026-12-10, Sprint 4: T08 (comandos de legenda no shell, fontes importadas em `%APPDATA%\ParecerEdit\fonts`, exportação do app com legenda e SRT/VTT/ASS) e T07 (prévia: worker com o módulo WASM em OffscreenCanvas no tamanho da exportação, tempo de saída calculado como na exportação, áreas seguras). `verify --quick` exit 0; e2e `caption-preview` 2/2. Próximo: T09, interface.
 
 - 2026-12-10 — Sprint 4 iniciada: branch `sprint/04-legendas`, 12 tarefas listadas. Próximo passo: S4-T01.
 - 2026-12-10 — Sprint 3 CONCLUÍDA: segunda auditoria APROVADA, sem ressalvas, no commit 51ac912 (`verify` e `accept --sprint 3` com exit code 0 na rodada do auditor; S3-A7 125,7 s). Métricas da Sprint 3 gravadas dessa rodada. Apontamentos não bloqueantes no relatório: `as never` na chave do i18n da fila de revisão (pendência); Templates e Receitas sem feature flag e SQLite aberto pelo caminho, anteriores à sprint. Merge em `main` e tag `sprint-03`. Próximo passo: Sprint 4 (legendas).
