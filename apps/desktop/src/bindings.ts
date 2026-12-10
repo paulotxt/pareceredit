@@ -29,6 +29,11 @@ export const commands = {
 	 * already being made is left alone.
 	 */
 	prepareAsset: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("prepare_asset", { assetId }, options),
+	/**
+	 * Chooses which audio track carries the voice. What depends on it (the
+	 * proxy and the analyses) is made for that track, or found in the cache.
+	 */
+	setVoiceTrack: (assetId: number, track: number, options?: InvokeOptions) => __TAURI_INVOKE<AssetView_Serialize>("set_voice_track", { assetId, track }, options),
 	tasksSnapshot: (options?: InvokeOptions) => __TAURI_INVOKE<TaskView_Serialize[]>("tasks_snapshot", undefined, options),
 	cancelTask: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("cancel_task", { id }, options),
 	/** Starts the export of one asset to `output_path` and returns the task id. */
@@ -189,6 +194,7 @@ export type AssetView_Deserialize = {
 	frameRate?: [number, number] | null,
 	audio: AudioTrackView_Deserialize[],
 	voiceTrack: number,
+	voiceChoice: VoiceChoiceView,
 	vfr: boolean,
 	hdr?: HdrView | null,
 	rotation: number,
@@ -222,6 +228,7 @@ export type AssetView_Serialize = {
 	frameRate: [number, number] | null,
 	audio: AudioTrackView_Serialize[],
 	voiceTrack: number,
+	voiceChoice: VoiceChoiceView,
 	vfr: boolean,
 	hdr: HdrView | null,
 	rotation: number,
@@ -674,6 +681,11 @@ export type TranscriptView_Serialize = {
 	model: string | null,
 	words: WordView_Serialize[],
 };
+
+/**  How the voice track was decided. */
+export type VoiceChoiceView = 
+/**  The app is still looking for the track with the most speech. */
+"pending" | "detected" | "user";
 
 /**
  *  A stretch of the waveform for the timeline, already reduced to about one

@@ -56,6 +56,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::close_project,
         commands::import_paths,
         commands::prepare_asset,
+        commands::set_voice_track,
         commands::tasks_snapshot,
         commands::cancel_task,
         commands::export_asset,

@@ -2,7 +2,7 @@
 //! integers, so times are in milliseconds and sizes in KiB, as `u32`.
 
 use ae_core::media::Hdr;
-use ae_core::project::{MediaAsset, Project};
+use ae_core::project::{MediaAsset, Project, VoiceChoice};
 use ae_tasks::{TaskEvent, TaskState};
 use serde::Serialize;
 use specta::Type;
@@ -44,6 +44,16 @@ pub enum HdrView {
     DolbyVision,
 }
 
+/// How the voice track was decided.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum VoiceChoiceView {
+    /// The app is still looking for the track with the most speech.
+    Pending,
+    Detected,
+    User,
+}
+
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SpriteView {
@@ -75,6 +85,7 @@ pub struct AssetView {
     pub frame_rate: Option<(u32, u32)>,
     pub audio: Vec<AudioTrackView>,
     pub voice_track: u32,
+    pub voice_choice: VoiceChoiceView,
     pub vfr: bool,
     pub hdr: Option<HdrView>,
     pub rotation: u16,
@@ -141,6 +152,11 @@ impl AssetView {
                 })
                 .collect(),
             voice_track: asset.voice_track,
+            voice_choice: match asset.voice_choice {
+                VoiceChoice::Pending => VoiceChoiceView::Pending,
+                VoiceChoice::Detected => VoiceChoiceView::Detected,
+                VoiceChoice::User => VoiceChoiceView::User,
+            },
             vfr: asset.flags.vfr,
             hdr: asset.flags.hdr.map(|hdr| match hdr {
                 Hdr::Hlg => HdrView::Hlg,

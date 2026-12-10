@@ -77,6 +77,8 @@ test("following a proxy being generated causes no long task", async ({ page }) =
         },
       ],
       recent_projects: () => [],
+      // The words of the media: none, it was never transcribed.
+      transcript_view: () => ({ assetId: 1, model: null, words: [] }),
       // Drag and drop listener of the webview: returns the listener id.
       "plugin:event|listen": () => 0,
       edit_view: () => ({

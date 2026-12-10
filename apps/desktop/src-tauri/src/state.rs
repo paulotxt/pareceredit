@@ -5,9 +5,11 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
-use ae_analysis::{jobs, Job, Picture, Sources, Subject, Versions, Waveform};
+use ae_analysis::{
+    jobs, most_speech, speech_per_track, Job, Picture, Sources, Subject, Versions, Waveform,
+};
 use ae_core::analysis::{AnalysisKind, AnalysisRecord, AnalysisStatus};
-use ae_core::project::{MediaAsset, ProxyRef};
+use ae_core::project::{MediaAsset, ProxyRef, VoiceChoice};
 use ae_media::{
     available_h264_encoders, generate_proxy, generate_sprite, plan_sprite, plan_transcode,
     H264Encoder, MediaError, ProxyRequest, SpriteLayout, TranscodePlan, PROXY_VERSION,
@@ -451,6 +453,84 @@ fn task_error(error: MediaError) -> TaskError {
         MediaError::Cancelled => TaskError::Cancelled,
         other => TaskError::Failed(other.to_string()),
     }
+}
+
+/// Gets an asset ready to work on: first, when it has several audio tracks
+/// and nobody chose yet, the track with the most speech is found and taken
+/// as the voice; then its proxy, thumbnails and analyses, for that track.
+pub fn prepare(app: &AppHandle, project_path: &Path, asset: &MediaAsset) {
+    let state = app.state::<AppState>();
+    let original = Path::new(&asset.original_path);
+    let tracks = u32::try_from(asset.probe.audio.len()).unwrap_or(u32::MAX);
+    if asset.voice_choice != VoiceChoice::Pending || tracks < 2 || !original.is_file() {
+        ensure_derived(app, project_path, asset);
+        return;
+    }
+    let (free, claim) = state
+        .in_flight
+        .take(std::slice::from_ref(&format!("voice:{}", asset.fast_hash)));
+    if free != [true] {
+        // A task is already listening to its tracks.
+        return;
+    }
+    let subject = original
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    let spec = TaskSpec {
+        label: TaskKind::Analysis.label(&subject),
+        priority: Priority::InitialAnalysis,
+        class: ResourceClass::CpuHeavy,
+        user_initiated: false,
+    };
+    let (app, asset, project_path) = (app.clone(), asset.clone(), project_path.to_path_buf());
+    state.tasks.submit(spec, move |context| {
+        let _claim = claim;
+        let state = app.state::<AppState>();
+        let original = PathBuf::from(&asset.original_path);
+        let sources = Sources {
+            ffmpeg: &state.tools.ffmpeg,
+            original: &original,
+            picture: &original,
+            duration: asset.probe.duration,
+        };
+        let totals = speech_per_track(
+            &state.paths.cache,
+            &asset.fast_hash,
+            tracks,
+            &sources,
+            context.cancel_token(),
+            |fraction| context.progress(fraction, "voice"),
+        )
+        .map_err(|error| match error {
+            ae_analysis::AnalysisError::Media(MediaError::Cancelled) => TaskError::Cancelled,
+            other => TaskError::Failed(other.to_string()),
+        })?;
+        let track = most_speech(&totals).unwrap_or(0);
+        tracing::info!(asset = asset.id.0, ?totals, track, "voice track found");
+        let updated = {
+            let guard = state.project();
+            match guard.as_ref().filter(|open| open.path == project_path) {
+                Some(open) => {
+                    open.store
+                        .set_voice_track(asset.id, track, VoiceChoice::Detected)
+                        .map_err(|error| TaskError::Failed(error.to_string()))?;
+                    Some(MediaAsset {
+                        voice_track: track,
+                        voice_choice: VoiceChoice::Detected,
+                        ..asset.clone()
+                    })
+                }
+                None => None,
+            }
+        };
+        if let Some(asset) = updated {
+            state.sink.send(AppEvent::Asset(asset_view(&app, &asset)));
+            ensure_derived(&app, &project_path, &asset);
+        }
+        Ok(())
+    });
 }
 
 /// Writes in the project which proxy `asset` uses, if `project_path` is

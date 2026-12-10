@@ -84,6 +84,8 @@ async function open(page: Page, spriteUrl: string | null = null): Promise<void> 
           assets: [asset],
         }),
         tasks_snapshot: () => [],
+        // The words of the media: none, it was never transcribed.
+        transcript_view: () => ({ assetId: 1, model: null, words: [] }),
         recent_projects: () => [],
         "plugin:event|listen": () => 0,
         edit_view: view,

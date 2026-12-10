@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use ae_core::media::{AudioStream, MediaFlags, MediaInfo, VideoStream};
-use ae_core::project::ProxyRef;
+use ae_core::project::{ProxyRef, VoiceChoice};
 use ae_core::time::{Micros, Rational};
 use ae_store::{NewAsset, ProjectStore, StoreError, BACKUPS_KEPT};
 
@@ -291,8 +291,11 @@ fn a_project_of_the_previous_version_is_migrated_and_keeps_its_data() {
     }
     // What Sprint 2 left behind: schema 2, without the tables of the transcripts.
     let conn = rusqlite::Connection::open(&path).unwrap();
-    conn.execute_batch("DROP TABLE word; DROP TABLE transcript; DROP TABLE setting;")
-        .unwrap();
+    conn.execute_batch(
+        "DROP TABLE word; DROP TABLE transcript; DROP TABLE setting;
+         ALTER TABLE media_asset DROP COLUMN voice_choice;",
+    )
+    .unwrap();
     conn.pragma_update(None, "user_version", 2).unwrap();
     drop(conn);
 
@@ -300,6 +303,8 @@ fn a_project_of_the_previous_version_is_migrated_and_keeps_its_data() {
     assert_eq!(store.project().unwrap().schema_version, 3);
     let assets = store.assets().unwrap();
     assert_eq!(assets.len(), 1);
+    // The voice track of an asset that was already there stays as it was.
+    assert_eq!(assets[0].voice_choice, VoiceChoice::Detected);
     assert!(store.words(assets[0].id).unwrap().is_empty());
     assert_eq!(store.transcript_info(assets[0].id).unwrap(), None);
     assert_eq!(store.setting("glossary").unwrap(), None);
@@ -318,4 +323,49 @@ fn a_project_of_the_previous_version_is_migrated_and_keeps_its_data() {
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
     assert_eq!(version, 2);
+}
+
+#[test]
+fn the_voice_track_is_looked_for_only_when_there_are_several() {
+    let path = scratch("voice");
+    let mut two = info();
+    two.audio.push(AudioStream {
+        index: 2,
+        codec: "aac".into(),
+        sample_rate: 48_000,
+        channels: 1,
+        language: None,
+    });
+    let one = info();
+    let store = ProjectStore::create(&path, "Voz", "0.1.0").unwrap();
+    let single = store
+        .add_asset(new_asset("C:/vídeos/uma.mp4", &one))
+        .unwrap();
+    let double = store
+        .add_asset(new_asset("C:/vídeos/duas.mp4", &two))
+        .unwrap();
+    assert_eq!(single.voice_choice, VoiceChoice::Detected);
+    assert_eq!(double.voice_choice, VoiceChoice::Pending);
+
+    assert!(store
+        .set_voice_track(double.id, 1, VoiceChoice::Detected)
+        .unwrap());
+    assert!(!store
+        .set_voice_track(ae_core::project::AssetId(99), 0, VoiceChoice::User)
+        .unwrap());
+    drop(store);
+    let store = ProjectStore::open(&path).unwrap();
+    let assets = store.assets().unwrap();
+    assert_eq!(
+        (assets[0].voice_track, assets[0].voice_choice),
+        (0, VoiceChoice::Detected)
+    );
+    assert_eq!(
+        (assets[1].voice_track, assets[1].voice_choice),
+        (1, VoiceChoice::Detected)
+    );
+    store
+        .set_voice_track(double.id, 0, VoiceChoice::User)
+        .unwrap();
+    assert_eq!(store.assets().unwrap()[1].voice_choice, VoiceChoice::User);
 }

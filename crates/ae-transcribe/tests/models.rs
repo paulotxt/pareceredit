@@ -69,7 +69,14 @@ struct Behaviour {
     drops: Vec<Option<usize>>,
 }
 
-fn answer(stream: &mut TcpStream, behaviour: &Behaviour, connection: usize) -> Served {
+/// Answers one request. What is about to be sent is logged first: once the
+/// client has the answer, the log already has it.
+fn answer(
+    stream: &mut TcpStream,
+    behaviour: &Behaviour,
+    connection: usize,
+    log: &Mutex<Vec<Served>>,
+) {
     let mut range = None;
     let mut reader = BufReader::new(stream.try_clone().unwrap());
     loop {
@@ -110,16 +117,16 @@ fn answer(stream: &mut TcpStream, behaviour: &Behaviour, connection: usize) -> S
         .flatten()
         .unwrap_or(body.len())
         .min(body.len());
+    log.lock().unwrap().push(Served {
+        range,
+        status,
+        sent: limit,
+    });
     let _ = stream.write_all(head.as_bytes());
     let _ = stream.write_all(&body[..limit]);
     let _ = stream.flush();
     // Closing before the announced length is what a dropped connection looks like.
     let _ = stream.shutdown(Shutdown::Both);
-    Served {
-        range,
-        status,
-        sent: limit,
-    }
 }
 
 fn serve(behaviour: Behaviour) -> Server {
@@ -131,8 +138,7 @@ fn serve(behaviour: Behaviour) -> Server {
     thread::spawn(move || {
         for (connection, stream) in listener.incoming().enumerate() {
             let Ok(mut stream) = stream else { continue };
-            let served = answer(&mut stream, &behaviour, connection);
-            seen.lock().unwrap().push(served);
+            answer(&mut stream, &behaviour, connection, &seen);
         }
     });
     Server { url, log }

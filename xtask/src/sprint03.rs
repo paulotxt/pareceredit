@@ -418,6 +418,66 @@ fn long_metric(ae: &Path, fixtures: &Path, work: &Path, models: &Path) -> Result
     })
 }
 
+/// The voice track found by listening: a copy of the fixture of two tracks
+/// with the speech moved to the second one.
+fn voice_track_metric(ae: &Path, fixtures: &Path, work: &Path) -> Result<Metric> {
+    let swapped = work.join("voz na segunda faixa.mp4");
+    let status = std::process::Command::new("ffmpeg")
+        .args(["-hide_banner", "-v", "error", "-nostdin", "-y", "-i"])
+        .arg(fixtures.join("fala-duas-faixas.mp4"))
+        .args([
+            "-map", "0:v", "-map", "0:a:1", "-map", "0:a:0", "-c", "copy",
+        ])
+        .arg(&swapped)
+        .status()
+        .context("failed to start ffmpeg")?;
+    if !status.success() {
+        bail!("could not make the file with the voice on the second track");
+    }
+    let project = work.join("faixa de voz.autoedit");
+    import(ae, &project, &swapped)?;
+    let processed = run_ae(
+        ae,
+        &[
+            OsString::from("process"),
+            project.clone().into(),
+            "--cuts".into(),
+            "balanced".into(),
+            "--cache".into(),
+            work.join("cache-faixa").into(),
+        ],
+    )?;
+    let listed = run_ae(ae, &[OsString::from("list"), project.into()])?;
+    let asset: Value = serde_json::from_str(
+        listed
+            .lines()
+            .find(|line| line.starts_with('{'))
+            .context("`ae list` printed nothing")?,
+    )?;
+    let track = asset.get("voice_track").and_then(Value::as_u64);
+    let choice = asset.get("voice_choice").and_then(Value::as_str);
+    let cuts = processed
+        .lines()
+        .find(|line| line.starts_with('{'))
+        .and_then(|line| serde_json::from_str::<Value>(line).ok())
+        .and_then(|line| line.get("cuts").and_then(Value::as_u64))
+        .unwrap_or(0);
+    Ok(Metric {
+        id: "S3-faixa-voz".into(),
+        description: "voice track chosen by the speech found, with the voice on the second track"
+            .into(),
+        value: track.map_or(-1.0, |track| track as f64 + 1.0),
+        unit: "track".into(),
+        target: "= 2".into(),
+        pass: track == Some(1) && choice == Some("detected") && cuts > 0,
+        note: Some(format!(
+            "track {} of 2 recorded as {}; {cuts} cuts found in its speech (the other track              is a 220 Hz tone)",
+            track.map_or(0, |track| track + 1),
+            choice.unwrap_or("nothing")
+        )),
+    })
+}
+
 /// Paths of real recordings to transcribe, one per line, in a file that is
 /// not versioned (docs/DECISOES.md, "Vídeos reais").
 fn real_samples(root: &Path) -> Vec<PathBuf> {
@@ -693,6 +753,7 @@ pub fn measure(root: &Path) -> Result<Vec<Metric>> {
         .collect();
     metrics.push(filler_metric(&key, &suggestions));
     metrics.push(take_metric(&key, &suggestions));
+    metrics.push(voice_track_metric(&ae, &fixtures, &work)?);
     metrics.push(long_metric(&ae, &fixtures, &work, &models)?);
     metrics.push(real_metric(&ae, root, &work, &models)?);
 

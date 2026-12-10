@@ -9,6 +9,7 @@ import {
   loadEdits,
   openProject,
   redoEdit,
+  setVoiceTrack,
   undoEdit,
 } from "@/lib/backend";
 import { useAppStore } from "@/store/app";
@@ -125,12 +126,48 @@ describe("AppShell", () => {
       ptBR.info.warning.vfr,
       ptBR.info.warning.hdr,
       i18n.t("info.warning.rotated", { degrees: 90 }),
-      i18n.t("info.warning.multiAudio", { index: 2 }),
       ptBR.info.warning.mixedRates,
       ptBR.info.warning.onedrive,
     ]) {
       expect(within(info).getByText(warning)).toBeVisible();
     }
+    // Two tracks: which one is the voice, and how it was chosen.
+    expect(within(info).getByRole("combobox", { name: ptBR.info.voiceTrack })).toHaveValue("1");
+    expect(within(info).getByText(ptBR.info.voiceChoice.detected)).toBeVisible();
+  });
+
+  it("changes the voice track", () => {
+    app().setProject(
+      makeProject([
+        makeAsset({
+          audio: [
+            { codec: "aac", sampleRate: 48_000, channels: 2, language: null },
+            { codec: "aac", sampleRate: 48_000, channels: 1, language: null },
+          ],
+        }),
+      ]),
+    );
+    render(<AppShell />);
+    const select = screen.getByRole("combobox", { name: ptBR.info.voiceTrack });
+    fireEvent.change(select, { target: { value: "1" } });
+    expect(setVoiceTrack).toHaveBeenCalledExactlyOnceWith(1, 1);
+  });
+
+  it("waits while the voice track is looked for", () => {
+    app().setProject(
+      makeProject([
+        makeAsset({
+          voiceChoice: "pending",
+          audio: [
+            { codec: "aac", sampleRate: 48_000, channels: 2, language: null },
+            { codec: "aac", sampleRate: 48_000, channels: 1, language: null },
+          ],
+        }),
+      ]),
+    );
+    render(<AppShell />);
+    expect(screen.getByRole("combobox", { name: ptBR.info.voiceTrack })).toBeDisabled();
+    expect(screen.getByText(ptBR.info.voiceChoice.pending)).toBeVisible();
   });
 
   it("lists the media and opens the one that is clicked", () => {

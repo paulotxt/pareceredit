@@ -16,6 +16,7 @@ export function makeAsset(overrides: Partial<AssetView> = {}): AssetView {
     frameRate: [30, 1],
     audio: [{ codec: "aac", sampleRate: 48_000, channels: 2, language: null }],
     voiceTrack: 0,
+    voiceChoice: "detected",
     vfr: false,
     hdr: null,
     rotation: 0,

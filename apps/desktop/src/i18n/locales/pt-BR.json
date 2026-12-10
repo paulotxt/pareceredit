@@ -128,10 +128,15 @@
       "vfr": "Taxa de quadros variável. O proxy usa taxa constante; os cortes continuam no tempo do original.",
       "hdr": "Vídeo HDR. A prévia e a exportação são convertidas para SDR.",
       "rotated": "Gravado com rotação de {{degrees}}°. O vídeo já aparece na orientação correta.",
-      "multiAudio": "Há mais de uma faixa de áudio. A faixa {{index}} está sendo usada como voz.",
       "mixedRates": "As faixas de áudio têm taxas de amostragem diferentes.",
       "onedrive": "O arquivo está numa pasta do OneDrive. Mantenha-o disponível neste computador.",
       "missing": "O arquivo original não está mais no local de onde foi importado."
+    },
+    "voiceTrack": "Faixa de voz",
+    "voiceChoice": {
+      "pending": "Procurando a faixa com mais fala…",
+      "detected": "A faixa com mais fala detectada. Você pode trocar.",
+      "user": "Escolhida por você."
     }
   },
   "tasks": {
@@ -161,7 +166,8 @@
       "downloading": "Baixando",
       "copying": "Copiando e conferindo",
       "loading": "Carregando o modelo",
-      "transcribing": "Transcrevendo"
+      "transcribing": "Transcrevendo",
+      "voice": "Procurando a faixa de voz"
     },
     "elapsed": "{{time}} decorridos",
     "remaining": "cerca de {{time}} restantes",

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ae_core::media::{MediaFlags, MediaInfo};
-use ae_core::project::{AssetId, MediaAsset, Project, ProxyRef};
+use ae_core::project::{AssetId, MediaAsset, Project, ProxyRef, VoiceChoice};
 use ae_core::time::Micros;
 use rusqlite::{params, Connection, ErrorCode, OpenFlags, OptionalExtension};
 use thiserror::Error;
@@ -101,6 +101,7 @@ const MIGRATIONS: &[&str] = &[
         key   TEXT NOT NULL PRIMARY KEY,
         value TEXT NOT NULL
     ) STRICT;
+    ALTER TABLE media_asset ADD COLUMN voice_choice TEXT NOT NULL DEFAULT 'detected';
 ",
 ];
 
@@ -222,6 +223,25 @@ fn backup(conn: &Connection, path: &Path) -> Result<(), StoreError> {
     Ok(())
 }
 
+fn choice_text(choice: VoiceChoice) -> &'static str {
+    match choice {
+        VoiceChoice::Pending => "pending",
+        VoiceChoice::Detected => "detected",
+        VoiceChoice::User => "user",
+    }
+}
+
+fn choice_from_text(text: &str) -> Result<VoiceChoice, StoreError> {
+    match text {
+        "pending" => Ok(VoiceChoice::Pending),
+        "detected" => Ok(VoiceChoice::Detected),
+        "user" => Ok(VoiceChoice::User),
+        other => Err(StoreError::Corrupt(format!(
+            "unknown voice choice `{other}`"
+        ))),
+    }
+}
+
 impl ProjectStore {
     /// Creates a new project file. Fails if anything exists at `path`.
     pub fn create(path: &Path, name: &str, app_version: &str) -> Result<Self, StoreError> {
@@ -299,15 +319,23 @@ impl ProjectStore {
     /// Adds a media file to the project and returns it with its new id.
     pub fn add_asset(&self, new: NewAsset<'_>) -> Result<MediaAsset, StoreError> {
         let offset = new.probe.start_time;
+        // With several tracks the voice is looked for; with one, it is there.
+        let voice_choice = if new.probe.audio.len() > 1 {
+            VoiceChoice::Pending
+        } else {
+            VoiceChoice::Detected
+        };
         self.conn.execute(
-            "INSERT INTO media_asset (original_path, fast_hash, probe, offset_us, flags, voice_track)
-             VALUES (?1, ?2, ?3, ?4, ?5, 0)",
+            "INSERT INTO media_asset (original_path, fast_hash, probe, offset_us, flags, voice_track,
+                                      voice_choice)
+             VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6)",
             params![
                 new.original_path,
                 new.fast_hash,
                 serde_json::to_string(new.probe)?,
                 offset.0,
                 serde_json::to_string(&new.flags)?,
+                choice_text(voice_choice),
             ],
         )?;
         Ok(MediaAsset {
@@ -318,6 +346,7 @@ impl ProjectStore {
             offset,
             flags: new.flags,
             voice_track: 0,
+            voice_choice,
             proxy: None,
         })
     }
@@ -325,7 +354,8 @@ impl ProjectStore {
     /// Every asset of the project, in the order they were added.
     pub fn assets(&self) -> Result<Vec<MediaAsset>, StoreError> {
         let mut statement = self.conn.prepare(
-            "SELECT id, original_path, fast_hash, probe, offset_us, flags, voice_track, proxy
+            "SELECT id, original_path, fast_hash, probe, offset_us, flags, voice_track, proxy,
+                    voice_choice
              FROM media_asset ORDER BY id",
         )?;
         let rows = statement.query_map([], |row| {
@@ -338,11 +368,13 @@ impl ProjectStore {
                 row.get::<_, String>(5)?,
                 row.get::<_, u32>(6)?,
                 row.get::<_, Option<String>>(7)?,
+                row.get::<_, String>(8)?,
             ))
         })?;
         let mut assets = Vec::new();
         for row in rows {
-            let (id, original_path, fast_hash, probe, offset_us, flags, voice_track, proxy) = row?;
+            let (id, original_path, fast_hash, probe, offset_us, flags, voice_track, proxy, choice) =
+                row?;
             assets.push(MediaAsset {
                 id: AssetId(id),
                 original_path,
@@ -351,10 +383,26 @@ impl ProjectStore {
                 offset: Micros(offset_us),
                 flags: serde_json::from_str(&flags)?,
                 voice_track,
+                voice_choice: choice_from_text(&choice)?,
                 proxy: proxy.as_deref().map(serde_json::from_str).transpose()?,
             });
         }
         Ok(assets)
+    }
+
+    /// Sets which audio track carries the voice, and how that was decided.
+    /// Returns `false` when the asset does not exist.
+    pub fn set_voice_track(
+        &self,
+        id: AssetId,
+        track: u32,
+        choice: VoiceChoice,
+    ) -> Result<bool, StoreError> {
+        let changed = self.conn.execute(
+            "UPDATE media_asset SET voice_track = ?1, voice_choice = ?2 WHERE id = ?3",
+            params![track, choice_text(choice), id.0],
+        )?;
+        Ok(changed == 1)
     }
 
     /// Records (or clears) the proxy of an asset. Returns `false` when the

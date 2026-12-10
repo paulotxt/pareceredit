@@ -10,7 +10,7 @@ use ae_analysis::{jobs, Job, Sources, VadParams, Versions};
 use ae_core::analysis::AnalysisStatus;
 use ae_core::media::{MediaFlags, MediaInfo};
 use ae_core::ops::{OpKind, OpState};
-use ae_core::project::MediaAsset;
+use ae_core::project::{MediaAsset, VoiceChoice};
 use ae_cuts::{
     accept_all, adopt_transcript, detected, edits, removed_words, subject, suggest_cuts,
     words_from, CutParams, Intensity,
@@ -360,6 +360,38 @@ fn transcribe_asset(
     Ok(words)
 }
 
+/// With several audio tracks and no choice made yet, takes as the voice the
+/// track with the most speech and records it in the project.
+fn find_voice(store: &ProjectStore, asset: MediaAsset, cache: &Path) -> Result<MediaAsset> {
+    let tracks = u32::try_from(asset.probe.audio.len()).unwrap_or(u32::MAX);
+    if asset.voice_choice != VoiceChoice::Pending || tracks < 2 {
+        return Ok(asset);
+    }
+    let original = Path::new(&asset.original_path);
+    let sources = Sources {
+        ffmpeg: ffmpeg(),
+        original,
+        picture: original,
+        duration: asset.probe.duration,
+    };
+    let totals = ae_analysis::speech_per_track(
+        cache,
+        &asset.fast_hash,
+        tracks,
+        &sources,
+        &CancelToken::new(),
+        |_| {},
+    )
+    .with_context(|| format!("cannot listen to the tracks of `{}`", asset.original_path))?;
+    let track = ae_analysis::most_speech(&totals).unwrap_or(0);
+    store.set_voice_track(asset.id, track, VoiceChoice::Detected)?;
+    Ok(MediaAsset {
+        voice_track: track,
+        voice_choice: VoiceChoice::Detected,
+        ..asset
+    })
+}
+
 /// Runs the analyses of `asset` that are not in the cache and records all of
 /// them in the project. Returns the names of the ones that had to run.
 fn analyse(store: &ProjectStore, asset: &MediaAsset, cache: &Path) -> Result<Vec<&'static str>> {
@@ -415,6 +447,7 @@ fn process_command(args: &[String]) -> Result<()> {
         None => Vec::new(),
     };
     for asset in store.assets()? {
+        let asset = find_voice(&store, asset, &cache)?;
         let computed = analyse(&store, &asset, &cache)?;
         let words = if transcribe {
             Some(transcribe_asset(

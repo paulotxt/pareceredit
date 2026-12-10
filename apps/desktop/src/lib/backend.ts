@@ -178,6 +178,13 @@ export function cancelTask(id: number): Promise<void> {
   });
 }
 
+/** Chooses the audio track that carries the voice. */
+export function setVoiceTrack(assetId: number, track: number): Promise<void> {
+  return guarded(async () => {
+    useAppStore.getState().upsertAsset(await commands.setVoiceTrack(assetId, track));
+  });
+}
+
 /**
  * Queues again what an asset still lacks: its proxy and its analyses. For
  * when an attempt failed or was cancelled.
