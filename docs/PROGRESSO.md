@@ -19,7 +19,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 2 | Análise, cortes e timeline básica | CONCLUÍDA COM RESSALVAS | 2026-12-09 | 2026-12-10 | APROVADA COM RESSALVAS (1ª auditoria concluída) | [sprint-02.md](sprints/sprint-02.md) | sprint-02 |
 | 3 | Transcrição e edição pelo texto | CONCLUÍDA | 2026-12-10 | 2026-12-10 | APROVADA (2ª auditoria) | [sprint-03.md](sprints/sprint-03.md) | sprint-03 |
 | 4 | Legendas | CONCLUÍDA | 2026-12-10 | 2026-12-10 | APROVADA (1ª auditoria) | [sprint-04.md](sprints/sprint-04.md) | sprint-04 |
-| 5 | Áudio essencial, receitas e lote | PENDENTE | | | | | |
+| 5 | Áudio essencial, receitas e lote | EM ANDAMENTO | 2026-12-10 | | | | |
 | 6 | Estabilidade e distribuição da v1 | PENDENTE | | | | | |
 | 7 | Sound effects (v2) | PENDENTE | | | | | |
 | 8 | Música, ducking e timeline multipista (v2) | PENDENTE | | | | | |
@@ -31,23 +31,23 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 (O agente lista aqui as tarefas da sprint em andamento: `- [ ]` pendente, `- [x]` feita com o hash do commit.)
 
-Sprint 4 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
+Sprint 5 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- [x] S4-T01 (b9755fb) — `ae-subtitles`: template JSON versionado (schema), estilo completo (contorno, sombra, caixa ou pílula, caixa alta, destaque de palavra por cor, escala ou fundo, posição na área segura) e paridade nativo/WASM
-- [x] S4-T02 (b9755fb) — `ae-subtitles`: animações de entrada e saída (fade, pop, slide, typewriter, palavra a palavra) em função do tempo do bloco
-- [x] S4-T03 (002e9f6) — segmentação PT-BR (tradicional e dinâmica, caracteres por linha e por segundo, durações mínima e máxima, sem quebra depois de artigo, preposição ou conjunção) com snapshot de 30 casos (S4-A2)
-- [x] S4-T04 (4390309) — blocos de legenda como operações derivadas das palavras que sobrevivem aos cortes; recalculados quando os cortes mudam, fixados preservados (S4-A3); edição de texto, tempo e estilo pontual
-- [x] S4-T05 (b9755fb, 2c2cbf0) — os 6 templates da v1 e as fontes OFL (google/fonts, SHA-256 conferido); importação de TTF e OTF com aviso de licença; emojis sem fonte colorida (limitação registrada, ADR 0014 item 10)
-- [x] S4-T06 (b797a51) — exportação: legenda gravada na imagem pelo pipe RGBA e `overlay`; SRT, VTT e ASS nos tempos da timeline editada (S4-A5)
-- [x] S4-T07 (8c92371) — prévia: módulo WASM com a API real de blocos, camada no player sincronizada por `requestVideoFrameCallback`, áreas seguras de TikTok, Reels e Shorts
-- [x] S4-T08 (fc85926) — shell: comandos e tarefas de legendas, templates, fontes e exportação com legendas
-- [x] S4-T09 (65f8f89) — interface: botão [LEGENDAS] com estados, aba Legendas (blocos e estilo), galeria de templates renderizada pelo motor
-- [x] S4-T10 (1212d83) — CLI: `ae process --captions` e exportação com legendas e arquivos SRT, VTT e ASS
-- [x] S4-T11 (f4a014c, f3c37db, 816b298) — `accept --sprint 4` (S4-A1, S4-A4, S4-A5, S4-A6, fluxo no app real)
-- [x] S4-T12 (568e1d6) — relatório, auditoria, merge e tag
+- [ ] S5-T01 — apontamentos da auditoria da Sprint 4: nomes dos templates pelo i18n; passada com animação contínua (fade ou pop) na sonda do S4-A4
+- [ ] S5-T02 — `ae-audio`: medição de loudness (integrado, true peak, LRA) e cadeia da voz (passa-altas 80 Hz, EQ do preset, compressor, normalização em duas passagens, limitador a −1 dBTP)
+- [ ] S5-T03 — DeepFilterNet no `ae-audio` (runtime tract, PCM na entrada, intensidade como limite de atenuação, resultado no cache) — depende do bloqueio B4
+- [ ] S5-T04 — presets de áudio (Voz natural, Podcast −16 LUFS, Entrevista, Institucional, Cinematográfico; redes sociais −14 LUFS) como operação do projeto, aplicados na exportação; validação do loudness a ±0,5 LU (S5-A1)
+- [ ] S5-T05 — presets de exportação (Original, 1080p, 4K, Vertical 1080×1920, Teste rápido 540p; FPS, qualidade ou bitrate, pasta de destino)
+- [ ] S5-T06 — interface: botão [ÁUDIO], painel com preset e intensidade, medidor de LUFS, antes/depois sem interromper a reprodução (S5-A4)
+- [ ] S5-T07 — receitas: modelo versionado, salvar, editar, aplicar a um arquivo
+- [ ] S5-T08 — lote: pasta inteira em fila, sem interação, relatório por arquivo, falha isolada, cancelável (S5-A3)
+- [ ] S5-T09 — CLI: `ae batch <pasta> --recipe <nome>` e áudio no `ae process`
+- [ ] S5-T10 — `accept --sprint 5` (S5-A1 a S5-A4, fluxo no app real)
+- [ ] S5-T11 — relatório, auditoria, merge e tag
 
 ## Diário
 
+- 2026-12-10 — Sprint 5 iniciada: branch `sprint/05-audio-receitas-lote`, 11 tarefas listadas. O modelo DeepFilterNet depende de autorização de download (BLOQUEIOS B4); as outras tarefas seguem. Próximo passo: S5-T01.
 - 2026-12-10 — Sprint 4 CONCLUÍDA: auditoria APROVADA, sem ressalvas, no commit 568e1d6 (rodada do auditor: `verify` e `accept --sprint 4` com exit code 0, 9 de 9). Apontamentos não bloqueantes corrigidos (nota da execução de 94,4% no ADR 0014, índice de ADRs, status dos ADRs 0013 e 0014, erro no lugar de `unwrap_or(0)` na medição) ou levados às pendências do relatório (animação contínua no S4-A4, nomes dos templates sem i18n, Receitas sem feature flag). Merge em `main` e tag `sprint-04`. Próximo passo: Sprint 5.
 - 2026-12-10 — Sprint 4: T11 e T12 até a auditoria. `accept --sprint 4` escrito (sonda de legendas no app real, S4-A1 com controle de um quadro deslocado, S4-A4, S4-A5 pela CLI, S4-A6, fluxo no app, INV-dados). A primeira rodada parou num overflow da conferência do S4-A5 (corrigido); a segunda deu S4-A4 94,4% (25 quadros descartados em pares a cada ~35 quadros, longe das emendas) e a terceira 100%, sem mudança na camada: a sonda passou a tocar quatro passadas alternadas (camada e parada) e o valor é a pior passada com camada (ADR 0014, item 41); duas rodadas completas com a regra nova, oito passadas a 100%. `verify` completo reprovou no `cargo deny` por RUSTSEC-2026-0192 (`ttf-parser` sem manutenção, também exigido pelo `cosmic-text`): exceção por ID (ADR 0014, item 44). Rodada final no commit 816b298: `verify` e `accept --sprint 4` com exit code 0, 9 de 9.
 - 2026-12-10 — Sprint 4: T09 (interface: botão [LEGENDAS], aba Legendas com blocos e estilo, galeria desenhada pelo motor, fontes importadas) e T10 (CLI `process --captions`, 28 blocos e três arquivos de legenda em `fala-base`). `verify --quick` exit 0; Playwright `captions-panel` 1/1.
