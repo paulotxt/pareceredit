@@ -51,7 +51,8 @@
     },
     "history": {
       "title": "Histórico",
-      "empty": "Nenhuma ação registrada."
+      "empty": "Nenhuma edição foi feita neste projeto ainda.",
+      "needsProject": "Abra ou crie um projeto para ver o histórico de edições."
     },
     "settings": {
       "title": "Configurações",
@@ -103,6 +104,9 @@
     "pause": "Pausar",
     "position": "Posição",
     "waitingProxy": "O vídeo aparece aqui quando o proxy ficar pronto.",
+    "noProxy": "O proxy deste vídeo não foi gerado.",
+    "proxyFailed": "Não foi possível gerar o proxy deste vídeo.",
+    "makeProxy": "Gerar o proxy",
     "noSelection": "Selecione uma mídia para ver."
   },
   "info": {
@@ -124,10 +128,15 @@
       "vfr": "Taxa de quadros variável. O proxy usa taxa constante; os cortes continuam no tempo do original.",
       "hdr": "Vídeo HDR. A prévia e a exportação são convertidas para SDR.",
       "rotated": "Gravado com rotação de {{degrees}}°. O vídeo já aparece na orientação correta.",
-      "multiAudio": "Há mais de uma faixa de áudio. A faixa {{index}} está sendo usada como voz.",
       "mixedRates": "As faixas de áudio têm taxas de amostragem diferentes.",
       "onedrive": "O arquivo está numa pasta do OneDrive. Mantenha-o disponível neste computador.",
       "missing": "O arquivo original não está mais no local de onde foi importado."
+    },
+    "voiceTrack": "Faixa de voz",
+    "voiceChoice": {
+      "pending": "Procurando a faixa com mais fala…",
+      "detected": "A faixa com mais fala detectada. Você pode trocar.",
+      "user": "Escolhida por você."
     }
   },
   "tasks": {
@@ -136,7 +145,9 @@
     "kind": {
       "proxy": "Proxy de {{subject}}",
       "analysis": "Análise de {{subject}}",
-      "export": "Exportação de {{subject}}"
+      "export": "Exportação de {{subject}}",
+      "model": "Modelo {{subject}}",
+      "transcription": "Transcrição de {{subject}}"
     },
     "status": {
       "queued": "Na fila",
@@ -151,7 +162,12 @@
       "loudness": "Medindo o volume",
       "scenes": "Procurando mudanças de cena",
       "done": "Finalizando",
-      "thumbnails": "Gerando miniaturas"
+      "thumbnails": "Gerando miniaturas",
+      "downloading": "Baixando",
+      "copying": "Copiando e conferindo",
+      "loading": "Carregando o modelo",
+      "transcribing": "Transcrevendo",
+      "voice": "Procurando a faixa de voz"
     },
     "elapsed": "{{time}} decorridos",
     "remaining": "cerca de {{time}} restantes",
@@ -171,7 +187,8 @@
     "video": "Vídeos",
     "text": "Arquivo de texto",
     "diagnosticsFile": "pareceredit-diagnostico.txt",
-    "exportFile": "{{name}} - ParecerEdit.mp4"
+    "exportFile": "{{name}} - ParecerEdit.mp4",
+    "model": "Modelo de transcrição"
   },
   "errors": {
     "title": "Algo deu errado",
@@ -189,7 +206,11 @@
     "io": "Não foi possível ler ou gravar o arquivo.",
     "internal": "Erro interno. Exporte o diagnóstico em Configurações.",
     "unexpected": "Erro inesperado. Exporte o diagnóstico em Configurações.",
-    "detail": "Detalhe técnico: {{detail}}"
+    "detail": "Detalhe técnico: {{detail}}",
+    "modelMissing": "O modelo de transcrição escolhido não está neste computador. Baixe ou importe o modelo em Configurações.",
+    "wrongModelFile": "Esse arquivo não é um dos modelos de transcrição aceitos, ou está incompleto.",
+    "network": "Não foi possível baixar. Confira a conexão e tente de novo: o download continua de onde parou.",
+    "invalidText": "Escreva uma palavra, sem espaços."
   },
   "notices": {
     "label": "Avisos",
@@ -212,6 +233,12 @@
     "canvas": "Linha do tempo de {{file}}: {{cuts}} cortes aceitos, {{suggested}} sugestões",
     "help": "Clique para ir a um ponto. Arraste a borda de um corte para ajustar. Role para aproximar; Shift + rolar desloca."
   },
+  "history": {
+    "listLabel": "Edições do projeto, da mais recente para a mais antiga",
+    "undone": "desfeita",
+    "hint": "Desfazer (Ctrl+Z) e refazer (Ctrl+Shift+Z) percorrem esta lista. Uma edição desfeita some quando você faz outra no lugar.",
+    "failed": "Não foi possível ler o histórico."
+  },
   "edits": {
     "action": {
       "cuts": {
@@ -223,13 +250,26 @@
         "adjust": "ajustar borda",
         "state": "mudar corte"
       },
-      "other": "última edição"
+      "other": "última edição",
+      "transcript": {
+        "set": "transcrever"
+      },
+      "text": {
+        "delete": "apagar palavras",
+        "restore": "restaurar palavras",
+        "correct": "corrigir palavra",
+        "replace": "substituir no texto"
+      },
+      "speech": {
+        "suggest": "sugerir vícios e takes"
+      }
     }
   },
   "cuts": {
     "title": "Cortes",
     "button": {
-      "notAnalysed": "Aguardando análise",
+      "analyse": "Analisar o áudio",
+      "retry": "Analisar de novo",
       "analysing": "Analisando: {{percent}}%",
       "noAudio": "Sem áudio para analisar",
       "suggest": "Sugerir cortes",
@@ -238,6 +278,7 @@
     },
     "state": {
       "notAnalysed": "Não analisado",
+      "failed": "A análise falhou",
       "analysing": "Analisando",
       "ready": "Pronto para sugerir",
       "suggestions_one": "{{count}} sugestão para revisar",
@@ -266,6 +307,8 @@
       "breathCut": "Cortar",
       "breathGain": "Atenuação (dB)"
     },
+    "notAnalysedHint": "O áudio deste vídeo ainda não foi analisado, ou a análise foi cancelada.",
+    "failedHint": "Não foi possível analisar o áudio deste vídeo.",
     "acceptAll": "Aceitar todos",
     "summary": "Original {{source}} · Resultado {{output}} · {{saved}} a menos",
     "list": {
@@ -292,6 +335,107 @@
       "suggested": "Sugestão",
       "accepted": "Aceito",
       "rejected": "Rejeitado"
+    }
+  },
+  "tools": {
+    "label": "Ferramentas",
+    "cuts": "Cortes",
+    "text": "Texto",
+    "review": "Revisão"
+  },
+  "transcript": {
+    "title": "Transcrição",
+    "start": "Transcrever",
+    "again": "Transcrever de novo",
+    "retry": "Tentar de novo",
+    "model": "Feita com o modelo {{model}}.",
+    "state": {
+      "noAudio": "Sem áudio para transcrever",
+      "waitingAnalysis": "Aguardando a análise do áudio",
+      "none": "Ainda não transcrito",
+      "running": "Transcrevendo: {{percent}}%",
+      "failed": "A transcrição falhou",
+      "done_one": "{{count}} palavra",
+      "done_other": "{{count}} palavras"
+    },
+    "glossary": "Termos do projeto",
+    "glossaryPlaceholder": "Nomes e termos, separados por vírgula",
+    "tools": "Edição do texto",
+    "delete": "Apagar",
+    "restore": "Restaurar",
+    "deleteHint": "Apagar as palavras corta o vídeo onde elas estão (Delete)",
+    "acceptSuggestion": "Cortar",
+    "rejectSuggestion": "Manter",
+    "correct": "Corrigir",
+    "editWord": "Corrigir a palavra {{word}}",
+    "selection_one": "{{count}} palavra selecionada, de {{start}} a {{end}}",
+    "selection_other": "{{count}} palavras selecionadas, de {{start}} a {{end}}",
+    "text": "Texto da transcrição",
+    "lowConfidence": "Confiança {{percent}}%",
+    "hint": "Clique numa palavra para ir até ela; Shift + clique seleciona um trecho. Delete apaga ou restaura; clique duplo corrige. Palavras sublinhadas têm baixa confiança; as destacadas têm um corte sugerido.",
+    "replace": {
+      "label": "Buscar e substituir",
+      "find": "Buscar",
+      "with": "Substituir por",
+      "all": "Substituir todas",
+      "done_one": "{{count}} palavra substituída",
+      "done_other": "{{count}} palavras substituídas"
+    }
+  },
+  "review": {
+    "title": "Fila de revisão",
+    "count_one": "{{count}} item",
+    "count_other": "{{count}} itens",
+    "empty": "Nada para revisar: cortes no limite, vícios, takes repetidos e palavras com baixa confiança aparecem aqui.",
+    "listLabel": "Decisões para revisar",
+    "hint": "Teclas: A aceita (ou confirma a palavra), R rejeita (ou corrige a palavra), setas mudam de item, Enter vai até ele.",
+    "confirm": "Confirmar a palavra",
+    "quote": "“{{text}}”",
+    "wordDetail": "“{{text}}”, confiança {{percent}}%",
+    "kind": {
+      "silence": "Corte no limite",
+      "filler": "Vício de linguagem",
+      "hesitation": "Hesitação",
+      "repeated": "Palavra repetida",
+      "unheard": "Fala sem transcrição",
+      "take": "Take repetido",
+      "word": "Palavra com baixa confiança"
+    }
+  },
+  "models": {
+    "title": "Modelos de transcrição",
+    "failed": "Não foi possível ler os modelos.",
+    "listLabel": "Modelos de transcrição",
+    "name": {
+      "small-q5_1": "Small",
+      "base-q5_1": "Base",
+      "large-v3-turbo-q5_0": "Large v3 Turbo"
+    },
+    "description": {
+      "small-q5_1": "Equilibrado: bom em português e rápido no processador. Precisa de 4 GB de memória.",
+      "base-q5_1": "O menor e mais rápido, menos preciso. Para computadores com pouca memória.",
+      "large-v3-turbo-q5_0": "O mais preciso. Lento no processador; rápido com placa de vídeo dedicada de 6 GB ou mais."
+    },
+    "size": "{{size}} MB",
+    "status": {
+      "installed": "Neste computador",
+      "missing": "Não baixado",
+      "partial": "Download parado em {{done}} de {{size}} MB",
+      "working": "Baixando ou conferindo: {{percent}}%"
+    },
+    "recommended": "Recomendado para este computador",
+    "selected": "Em uso",
+    "use": "Usar este",
+    "download": "Baixar",
+    "resume": "Continuar o download",
+    "remove": "Remover",
+    "import": "Importar arquivo de modelo…",
+    "importHint": "Sem internet? Copie o arquivo do modelo (ggml-…bin) de outro computador e importe aqui. Ele é conferido antes de ser usado.",
+    "machine": {
+      "noGpu": "Este computador: {{ram}} GB de memória, sem placa de vídeo dedicada.",
+      "gpu": "Este computador: {{ram}} GB de memória, placa de vídeo com {{vram}} GB.",
+      "onCpu": "A transcrição usa o processador.",
+      "onGpu": "A transcrição usa a placa de vídeo."
     }
   }
 }

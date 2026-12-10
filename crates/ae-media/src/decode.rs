@@ -56,7 +56,7 @@ pub fn decode_mono_f32_stream(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    crate::ffmpeg::hide_console_window(&mut command);
+    crate::ffmpeg::prepare_child(&mut command);
 
     let mut child = command.spawn().map_err(|source| MediaError::Spawn {
         program: ffmpeg.display().to_string(),

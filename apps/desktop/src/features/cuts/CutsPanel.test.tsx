@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import i18n from "@/i18n";
 import ptBR from "@/i18n/locales/pt-BR.json";
-import { acceptAllCuts, setOperationState, suggestCuts } from "@/lib/backend";
+import { acceptAllCuts, prepareAsset, setOperationState, suggestCuts } from "@/lib/backend";
 import type { EditView, OperationView } from "@/lib/types";
 import { useAppStore } from "@/store/app";
 import { makeAsset, makeProject, makeTask } from "@/test/fixtures";
@@ -22,6 +22,8 @@ function operation(overrides: Partial<OperationView> = {}): OperationView {
     manual: false,
     confidence: 100,
     gainCdb: null,
+    reason: "silence",
+    text: null,
     ...overrides,
   };
 }
@@ -66,16 +68,64 @@ describe("CutsPanel", () => {
   it("waits for the analysis and shows its progress", () => {
     const asset = makeAsset({ analysed: false });
     useAppStore.getState().setProject(makeProject([asset]));
-    const { rerender } = render(<CutsPanel asset={asset} onSeek={vi.fn()} />);
-    expect(screen.getByRole("status")).toHaveTextContent(ptBR.cuts.state.notAnalysed);
-    expect(mainButton(ptBR.cuts.button.notAnalysed)).toBeDisabled();
-
     useAppStore
       .getState()
       .upsertTask(makeTask({ kind: "analysis", stage: "audio", progress: 0.37 }));
-    rerender(<CutsPanel asset={asset} onSeek={vi.fn()} />);
+    render(<CutsPanel asset={asset} onSeek={vi.fn()} />);
     expect(screen.getByRole("status")).toHaveTextContent(ptBR.cuts.state.analysing);
     expect(mainButton(i18n.t("cuts.button.analysing", { percent: 37 }))).toBeDisabled();
+    // The intensity cannot be chosen before there is something to cut.
+    expect(screen.getByRole("radio", { name: ptBR.cuts.intensity.dynamic })).toBeDisabled();
+  });
+
+  it("offers to analyse when no task is doing it", () => {
+    const asset = makeAsset({ analysed: false });
+    useAppStore.getState().setProject(makeProject([asset]));
+    // The analysis was cancelled, and the proxy of the same file is running.
+    useAppStore.getState().upsertTask(makeTask({ id: 1, kind: "analysis", status: "cancelled" }));
+    useAppStore.getState().upsertTask(makeTask({ id: 2, kind: "proxy" }));
+    render(<CutsPanel asset={asset} onSeek={vi.fn()} />);
+
+    expect(screen.getByRole("status")).toHaveTextContent(ptBR.cuts.state.notAnalysed);
+    expect(screen.getByText(ptBR.cuts.notAnalysedHint)).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.click(mainButton(ptBR.cuts.button.analyse));
+    expect(prepareAsset).toHaveBeenCalledExactlyOnceWith(1);
+    expect(suggestCuts).not.toHaveBeenCalled();
+  });
+
+  it("says that the analysis failed, why, and offers to try again", () => {
+    const asset = makeAsset({ analysed: false });
+    useAppStore.getState().setProject(makeProject([asset]));
+    // An older attempt that worked does not hide the failure of the last one.
+    useAppStore.getState().upsertTask(makeTask({ id: 3, kind: "analysis", status: "succeeded" }));
+    useAppStore.getState().upsertTask(
+      makeTask({
+        id: 5,
+        kind: "analysis",
+        status: "failed",
+        error: "ffmpeg exited with code 1",
+      }),
+    );
+    const { rerender } = render(<CutsPanel asset={asset} onSeek={vi.fn()} />);
+
+    expect(screen.getByRole("status")).toHaveTextContent(ptBR.cuts.state.failed);
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent(ptBR.cuts.failedHint);
+    expect(alert).toHaveTextContent(
+      i18n.t("errors.detail", { detail: "ffmpeg exited with code 1" }),
+    );
+    fireEvent.click(mainButton(ptBR.cuts.button.retry));
+    expect(prepareAsset).toHaveBeenCalledExactlyOnceWith(1);
+
+    // The new attempt takes the place of the failure.
+    useAppStore
+      .getState()
+      .upsertTask(makeTask({ id: 6, kind: "analysis", status: "queued", progress: null }));
+    rerender(<CutsPanel asset={asset} onSeek={vi.fn()} />);
+    expect(screen.getByRole("status")).toHaveTextContent(ptBR.cuts.state.analysing);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(mainButton(i18n.t("cuts.button.analysing", { percent: 0 }))).toBeDisabled();
   });
 
   it("says so when the media has no audio or the original is gone", () => {

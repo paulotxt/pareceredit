@@ -8,6 +8,7 @@ import type {
   ProjectView,
   RecentProject,
   TaskView,
+  TranscriptView,
 } from "@/lib/types";
 
 /** A message for the user. `key` and `params` go through i18n when shown. */
@@ -29,6 +30,8 @@ interface AppState {
   importing: boolean;
   /** Cuts and gains of the selected asset; `null` until they are loaded. */
   edits: EditView | null;
+  /** Words of the selected asset; `null` until they are loaded. */
+  transcript: TranscriptView | null;
 
   setProject: (project: ProjectView | null) => void;
   upsertAsset: (asset: AssetView) => void;
@@ -39,6 +42,7 @@ interface AppState {
   setRecents: (recents: RecentProject[]) => void;
   setImporting: (importing: boolean) => void;
   setEdits: (edits: EditView | null) => void;
+  setTranscript: (transcript: TranscriptView | null) => void;
   notify: (notice: NewNotice) => void;
   dismissNotice: (id: number) => void;
 }
@@ -55,11 +59,19 @@ export const useAppStore = create<AppState>((set) => ({
   notices: [],
   importing: false,
   edits: null,
+  transcript: null,
 
   setProject: (project) =>
     set(() => {
       if (project === null) {
-        return { project: null, assets: [], selectedAssetId: null, tasks: {}, edits: null };
+        return {
+          project: null,
+          assets: [],
+          selectedAssetId: null,
+          tasks: {},
+          edits: null,
+          transcript: null,
+        };
       }
       const { assets, ...rest } = project;
       return {
@@ -68,6 +80,7 @@ export const useAppStore = create<AppState>((set) => ({
         selectedAssetId: assets[0]?.id ?? null,
         tasks: {},
         edits: null,
+        transcript: null,
       };
     }),
   upsertAsset: (asset) =>
@@ -83,7 +96,9 @@ export const useAppStore = create<AppState>((set) => ({
     }),
   // The edits shown belong to the selection: they go when it changes.
   selectAsset: (id) =>
-    set((state) => (state.selectedAssetId === id ? {} : { selectedAssetId: id, edits: null })),
+    set((state) =>
+      state.selectedAssetId === id ? {} : { selectedAssetId: id, edits: null, transcript: null },
+    ),
   upsertTask: (task) => set((state) => ({ tasks: { ...state.tasks, [task.id]: task } })),
   setTasks: (tasks) => set({ tasks: Object.fromEntries(tasks.map((task) => [task.id, task])) }),
   dismissTask: (id) =>
@@ -95,6 +110,10 @@ export const useAppStore = create<AppState>((set) => ({
   // An answer for an asset that is no longer selected is dropped.
   setEdits: (edits) =>
     set((state) => (edits === null || edits.assetId === state.selectedAssetId ? { edits } : {})),
+  setTranscript: (transcript) =>
+    set((state) =>
+      transcript === null || transcript.assetId === state.selectedAssetId ? { transcript } : {},
+    ),
   notify: (notice) =>
     set((state) => {
       const next = { ...notice, id: nextNoticeId++ } as Notice;
@@ -117,6 +136,20 @@ export function activeTaskOf(
       (task.status === "queued" || task.status === "running"),
   );
   return active[0] ?? null;
+}
+
+/** The latest task of `kind` about the file `fileName`, whatever became of it. */
+export function lastTaskOf(
+  tasks: Record<number, TaskView>,
+  kind: TaskView["kind"],
+  fileName: string,
+): TaskView | null {
+  let latest: TaskView | null = null;
+  for (const task of Object.values(tasks)) {
+    if (task.kind === kind && task.subject === fileName && (latest === null || task.id > latest.id))
+      latest = task;
+  }
+  return latest;
 }
 
 /** The task generating the proxy of the file `fileName`, if one is queued or running. */

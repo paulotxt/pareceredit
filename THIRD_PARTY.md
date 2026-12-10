@@ -17,7 +17,9 @@ O produto será vendido, então só entram licenças compatíveis com distribui�
 | whisper.cpp, ggml (compilados pelo whisper-rs-sys) | transcrição | MIT |
 | cosmic-text (com HarfRust, swash, fontdb) | shaping, layout e rasterização das legendas | MIT ou Apache-2.0 |
 | serde, serde_json, thiserror, anyhow | serialização e erros | MIT ou Apache-2.0 |
-| windows-sys | Job Object do Windows | MIT ou Apache-2.0 |
+| windows-sys, windows | Job Object do Windows; memória e GPU da máquina, para escolher o modelo de transcrição | MIT ou Apache-2.0 |
+| ureq (com native-tls e schannel) | download dos modelos, pelo TLS do Windows | MIT ou Apache-2.0 |
+| sha2 | conferência do SHA-256 dos modelos baixados ou importados | MIT ou Apache-2.0 |
 | blake3 | hash das fixtures (só no `xtask`) | CC0-1.0 ou Apache-2.0 |
 | tract-onnx | inferência ONNX em Rust puro, para o VAD | MIT ou Apache-2.0 |
 | rusqlite (com SQLite embutido) | arquivo de projeto | MIT; SQLite em domínio público |

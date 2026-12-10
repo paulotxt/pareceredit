@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Instant, SystemTime};
 
-use ae_analysis::{jobs, Job, Sources, Subject, Versions};
+use ae_analysis::{jobs, Job, Picture, Sources, Subject, Versions};
 use ae_core::analysis::AnalysisKind;
 use ae_core::ops::{OpKind, OpState, Operation, Origin, SourceRange};
 use ae_core::project::AssetId;
@@ -40,6 +40,7 @@ const SAMPLE_RATE: u32 = 48_000;
 struct Processed {
     analyses_computed: Vec<String>,
     speech: Vec<SourceRange>,
+    breaths: Vec<SourceRange>,
     cut_ranges: Vec<SourceRange>,
     output_duration_us: i64,
     exported: Option<Exported>,
@@ -387,17 +388,32 @@ fn noisy_metric(
     cache: &Path,
     known: &Known,
 ) -> Result<Metric> {
-    let project = work.join("ruido.autoedit");
-    run_ae(
-        ae,
-        &[
-            OsString::from("import"),
-            project.clone().into(),
-            fixtures.join("fala-ruido-snr10.mp4").into(),
-        ],
-    )?;
-    let processed = process(ae, &project, cache, "balanced", None)?;
-    let found = detection(known, &processed.speech);
+    // What the detector gives is the same whatever the intensity; what the
+    // cuts do with it is not, so each intensity is run and reported.
+    let mut runs = Vec::new();
+    for (_, name) in INTENSITIES {
+        let project = work.join(format!("ruido-{name}.autoedit"));
+        run_ae(
+            ae,
+            &[
+                OsString::from("import"),
+                project.clone().into(),
+                fixtures.join("fala-ruido-snr10.mp4").into(),
+            ],
+        )?;
+        runs.push(process(ae, &project, cache, name, None)?);
+    }
+    let first = runs.first().context("no intensity was run")?;
+    let found = detection(known, &first.speech);
+    let breaths_found = known
+        .breaths
+        .iter()
+        .filter(|breath| first.breaths.iter().any(|found| found.overlaps(**breath)))
+        .count();
+    let invasions: Vec<String> = runs
+        .iter()
+        .map(|run| invasion_ms(&run.cut_ranges, &known.words).to_string())
+        .collect();
     Ok(Metric {
         id: "S2-INFO-ruido".into(),
         description: "the same edges on the fixture with noise at 10 dB of signal to noise".into(),
@@ -406,9 +422,12 @@ fn noisy_metric(
         target: "informative (docs/adr/0011)".into(),
         pass: true,
         note: Some(format!(
-            "{}; cuts of the balanced intensity take at most {} ms of a word",
+            "{}; the cuts take at most {} ms of a word in the soft, balanced and dynamic \
+             intensities (S2-A2 allows 30 on the clean fixture); {breaths_found} of the {} \
+             breaths of the answer key detected",
             found.note(),
-            invasion_ms(&processed.cut_ranges, &known.words)
+            invasions.join(", "),
+            known.breaths.len()
         )),
     })
 }
@@ -464,6 +483,7 @@ fn version_metric(ae: &Path, project: &Path, cache: &Path, source: &Path) -> Res
         fast_hash,
         voice_track: Some(0),
         has_video: true,
+        picture: Picture::Original,
     };
     let sources = Sources {
         ffmpeg: Path::new("ffmpeg"),
@@ -851,6 +871,17 @@ fn app_flow(ae: &Path, root: &Path, data: &Path, fixtures: &Path, work: &Path) -
             "{adjusted} adjusted and {rejected} rejected operations stored, expected 1 of each"
         ));
     }
+    // Both projects know which analyses are theirs: the first ran them, the
+    // second found every one of them in the cache.
+    for name in ["projeto da sonda.autoedit", "segundo projeto.autoedit"] {
+        let listed = run_ae(ae, &[OsString::from("analyses"), dir.join(name).into()])?;
+        let records = listed.lines().filter(|line| line.starts_with('{')).count();
+        if records != 5 {
+            problems.push(format!(
+                "{records} analyses recorded in `{name}`, expected 5"
+            ));
+        }
+    }
     let source_duration = Micros(44_340_958);
     let expected = TimeMap::from_cuts(source_duration, &cuts).output_duration();
     let exported = dir.join("exportado com cortes.mp4");
@@ -892,7 +923,7 @@ fn app_flow(ae: &Path, root: &Path, data: &Path, fixtures: &Path, work: &Path) -
         note: Some(if problems.is_empty() {
             format!(
                 "{}; from the outside: {} accepted cuts, 1 adjusted and 1 rejected in the \
-                 project, export of {:.3} s",
+                 project, 5 analyses recorded in each project, export of {:.3} s",
                 own.iter()
                     .map(|step| format!("{}: {}", step.name, step.detail))
                     .collect::<Vec<_>>()

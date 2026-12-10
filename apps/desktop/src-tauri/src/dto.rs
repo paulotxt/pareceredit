@@ -2,7 +2,7 @@
 //! integers, so times are in milliseconds and sizes in KiB, as `u32`.
 
 use ae_core::media::Hdr;
-use ae_core::project::{MediaAsset, Project};
+use ae_core::project::{MediaAsset, Project, VoiceChoice};
 use ae_tasks::{TaskEvent, TaskState};
 use serde::Serialize;
 use specta::Type;
@@ -44,6 +44,16 @@ pub enum HdrView {
     DolbyVision,
 }
 
+/// How the voice track was decided.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum VoiceChoiceView {
+    /// The app is still looking for the track with the most speech.
+    Pending,
+    Detected,
+    User,
+}
+
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SpriteView {
@@ -75,6 +85,7 @@ pub struct AssetView {
     pub frame_rate: Option<(u32, u32)>,
     pub audio: Vec<AudioTrackView>,
     pub voice_track: u32,
+    pub voice_choice: VoiceChoiceView,
     pub vfr: bool,
     pub hdr: Option<HdrView>,
     pub rotation: u16,
@@ -141,6 +152,11 @@ impl AssetView {
                 })
                 .collect(),
             voice_track: asset.voice_track,
+            voice_choice: match asset.voice_choice {
+                VoiceChoice::Pending => VoiceChoiceView::Pending,
+                VoiceChoice::Detected => VoiceChoiceView::Detected,
+                VoiceChoice::User => VoiceChoiceView::User,
+            },
             vfr: asset.flags.vfr,
             hdr: asset.flags.hdr.map(|hdr| match hdr {
                 Hdr::Hlg => HdrView::Hlg,
@@ -165,6 +181,9 @@ pub enum TaskKind {
     Proxy,
     Analysis,
     Export,
+    /// A transcription model downloaded or imported; the subject is its id.
+    Model,
+    Transcription,
 }
 
 impl TaskKind {
@@ -173,6 +192,8 @@ impl TaskKind {
             Self::Proxy => "proxy",
             Self::Analysis => "analysis",
             Self::Export => "export",
+            Self::Model => "model",
+            Self::Transcription => "transcription",
         }
     }
 
@@ -183,10 +204,16 @@ impl TaskKind {
 
     fn parse(label: &str) -> Option<(Self, &str)> {
         let (tag, subject) = label.split_once(':')?;
-        [Self::Proxy, Self::Analysis, Self::Export]
-            .into_iter()
-            .find(|kind| kind.tag() == tag)
-            .map(|kind| (kind, subject))
+        [
+            Self::Proxy,
+            Self::Analysis,
+            Self::Export,
+            Self::Model,
+            Self::Transcription,
+        ]
+        .into_iter()
+        .find(|kind| kind.tag() == tag)
+        .map(|kind| (kind, subject))
     }
 }
 
@@ -251,6 +278,9 @@ pub enum AppEvent {
     Task(TaskView),
     /// An asset was added to the open project or changed.
     Asset(AssetView),
+    /// The edits of an asset changed outside a command of the interface:
+    /// a transcription that finished. Carries the asset id.
+    Edited(u32),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
@@ -305,6 +335,14 @@ pub enum ErrorCode {
     NotAnalysed,
     /// The media has no audio track to work on.
     NoAudio,
+    /// The transcription model chosen is not on this machine.
+    ModelMissing,
+    /// A file is not one of the transcription models.
+    WrongModelFile,
+    /// A download failed.
+    Network,
+    /// The text given is not a single word.
+    InvalidText,
     Io,
     Internal,
 }

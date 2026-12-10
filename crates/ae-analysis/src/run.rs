@@ -72,6 +72,27 @@ impl Versions {
     }
 }
 
+/// Which picture the scene detection looks at. The result is stored apart
+/// for each: a proxy is the same picture at another size, and what counts as
+/// a change of scene in one is not guaranteed to count in the other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Picture {
+    /// The original file.
+    Original,
+    /// The editing proxy of this height: much faster to decode.
+    Proxy { height: u32 },
+}
+
+impl Picture {
+    /// The picture as it goes into the cache key of the scenes.
+    fn params(self) -> String {
+        match self {
+            Self::Original => "picture=original".to_owned(),
+            Self::Proxy { height } => format!("picture=proxy;h={height}"),
+        }
+    }
+}
+
 /// What identifies the media being analysed.
 #[derive(Debug, Clone, Copy)]
 pub struct Subject<'a> {
@@ -80,6 +101,8 @@ pub struct Subject<'a> {
     /// The audio track that carries the voice; `None` when there is no audio.
     pub voice_track: Option<u32>,
     pub has_video: bool,
+    /// Where the scenes are looked for; see [`Sources::picture`].
+    pub picture: Picture,
 }
 
 /// One analysis of one media file and where its result is kept.
@@ -133,7 +156,7 @@ pub fn jobs(cache_root: &Path, subject: &Subject<'_>, versions: &Versions) -> Ve
         .into_iter()
         .filter_map(|kind| {
             let params = match kind {
-                AnalysisKind::Scenes => subject.has_video.then(String::new)?,
+                AnalysisKind::Scenes => subject.has_video.then(|| subject.picture.params())?,
                 // Everything else listens to the voice track.
                 _ => format!("track={}", subject.voice_track?),
             };
@@ -156,8 +179,8 @@ pub struct Sources<'a> {
     pub ffmpeg: &'a Path,
     /// The original file: the audio is always taken from it.
     pub original: &'a Path,
-    /// What to look at for scene changes: the proxy when there is one (same
-    /// picture, faster to decode), otherwise the original.
+    /// What to look at for scene changes: the file [`Subject::picture`]
+    /// names, the proxy (same picture, faster to decode) or the original.
     pub picture: &'a Path,
     /// Length of the media, for the progress report.
     pub duration: Micros,
@@ -286,6 +309,7 @@ mod tests {
         fast_hash: "abc",
         voice_track: Some(0),
         has_video: true,
+        picture: Picture::Original,
     };
 
     #[test]
@@ -335,6 +359,23 @@ mod tests {
             .map(|(a, _)| a.0)
             .collect();
         assert_eq!(same, [AnalysisKind::Scenes]);
+        // Another picture: only the scenes, which are the ones that look, change.
+        let from_proxy = keys(&Subject {
+            picture: Picture::Proxy { height: 720 },
+            ..SUBJECT
+        });
+        let changed: Vec<AnalysisKind> = base
+            .iter()
+            .zip(&from_proxy)
+            .filter(|(a, b)| a.1 != b.1)
+            .map(|(a, _)| a.0)
+            .collect();
+        assert_eq!(changed, [AnalysisKind::Scenes]);
+        let smaller_proxy = keys(&Subject {
+            picture: Picture::Proxy { height: 540 },
+            ..SUBJECT
+        });
+        assert_ne!(from_proxy[3], smaller_proxy[3]);
     }
 
     #[test]

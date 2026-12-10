@@ -5,7 +5,7 @@
     {
       "id": "S0-A7a",
       "description": "worst cancel latency over 5 runs",
-      "value": 0.0056909,
+      "value": 0.0087724,
       "unit": "s",
       "target": "<= 1",
       "pass": true
@@ -63,8 +63,8 @@
     },
     {
       "id": "S0-P3-speed",
-      "description": "transcription speed (44.3 s of audio in 26.7 s, 4 threads)",
-      "value": 1.6597221266174116,
+      "description": "transcription speed (44.3 s of audio in 7.7 s, 6 threads)",
+      "value": 5.795153610538311,
       "unit": "x real time",
       "target": "informative",
       "pass": true
@@ -81,20 +81,20 @@
     {
       "id": "S0-A5b",
       "description": "wasm time per 1920x1080 frame, mean of 200",
-      "value": 1.2765185000000017,
+      "value": 0.7977850000000004,
       "unit": "ms",
       "target": "<= 8",
       "pass": true,
-      "note": "p95 2.15 ms; native 0.96 ms"
+      "note": "p95 1.12 ms; native 0.73 ms"
     },
     {
       "id": "S0-P2-overlay",
       "description": "text pixels visible after a raw RGBA pipe overlay at 1280x720",
-      "value": 0.9598411871908357,
+      "value": 0.959971361624577,
       "unit": "ratio",
       "target": ">= 0.95",
       "pass": true,
-      "note": "150 frames written (expected 150); 166 fps including encode"
+      "note": "150 frames written (expected 150); 318 fps including encode"
     },
     {
       "id": "S0-A2",
@@ -112,7 +112,7 @@
       "unit": "entries",
       "target": "= 0",
       "pass": true,
-      "note": "188 files under ParecerEdit, WebView2 profile included; the folders started empty and the user's real folders were left untouched"
+      "note": "173 files under ParecerEdit, WebView2 profile included; the folders started empty and the user's real folders were left untouched"
     },
     {
       "id": "S0-A4",

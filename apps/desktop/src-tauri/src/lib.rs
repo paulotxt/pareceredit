@@ -7,8 +7,10 @@ mod edits;
 mod paths;
 mod probe;
 mod recent;
+mod settings;
 mod state;
 mod stream;
+mod transcription;
 
 use std::path::Path;
 
@@ -53,6 +55,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::current_project,
         commands::close_project,
         commands::import_paths,
+        commands::prepare_asset,
+        commands::set_voice_track,
         commands::tasks_snapshot,
         commands::cancel_task,
         commands::export_asset,
@@ -64,6 +68,20 @@ fn specta_builder() -> Builder<tauri::Wry> {
         edits::adjust_operation,
         edits::undo,
         edits::redo,
+        edits::edit_history,
+        transcription::models_view,
+        transcription::select_model,
+        transcription::download_model,
+        transcription::import_model,
+        transcription::remove_model,
+        transcription::transcribe_asset,
+        transcription::transcript_view,
+        transcription::delete_words,
+        transcription::restore_words,
+        transcription::correct_word,
+        transcription::replace_text,
+        transcription::project_glossary,
+        transcription::set_project_glossary,
         edits::waveform_window,
         probe::probe_request,
         probe::preview_probe_report,
@@ -125,6 +143,9 @@ pub fn startup_failure_message(error: &dyn std::error::Error) -> String {
 /// Starts the application and blocks until the last window closes.
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let paths = AppPaths::from_environment()?;
+    // GPU drivers keep their caches with the other derived data, not in
+    // `%APPDATA%` (invariant 7).
+    ae_media::set_driver_cache_dir(paths.cache.join("gpu-driver"));
     // Dropping the guard flushes the log file.
     let mut log_guard = Some(diagnostics::init_logging(&paths.logs)?);
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "starting");

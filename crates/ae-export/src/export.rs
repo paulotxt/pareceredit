@@ -55,6 +55,13 @@ fn seconds(time: Micros) -> String {
     format!("{}.{:06}", time / 1_000_000, time % 1_000_000)
 }
 
+/// A gain in hundredths of a dB as FFmpeg reads it: `-0.50dB`.
+fn decibels(gain_cdb: i32) -> String {
+    // The sign is written apart: dividing -50 by 100 gives 0, which has none.
+    let (sign, size) = (if gain_cdb < 0 { "-" } else { "" }, gain_cdb.unsigned_abs());
+    format!("{sign}{}.{:02}dB", size / 100, size % 100)
+}
+
 /// The `volume` filters that apply `gains`, each active only inside its
 /// stretch of the source.
 fn gain_filters(gains: &[(SourceRange, i32)]) -> String {
@@ -63,9 +70,8 @@ fn gain_filters(gains: &[(SourceRange, i32)]) -> String {
         .filter(|(range, gain)| !range.is_empty() && *gain != 0)
         .map(|(range, gain)| {
             format!(
-                "volume=volume={}.{:02}dB:enable='between(t,{},{})'",
-                gain / 100,
-                (gain % 100).abs(),
+                "volume=volume={}:enable='between(t,{},{})'",
+                decibels(*gain),
                 seconds(range.start),
                 seconds(range.end)
             )
@@ -309,5 +315,21 @@ mod tests {
              volume=volume=-15.50dB:enable='between(t,0.500000,0.750000)'"
         );
         assert_eq!(gain_filters(&[]), "");
+    }
+
+    #[test]
+    fn a_gain_under_one_decibel_keeps_its_sign() {
+        assert_eq!(decibels(-50), "-0.50dB");
+        assert_eq!(decibels(-1), "-0.01dB");
+        assert_eq!(decibels(-99), "-0.99dB");
+        assert_eq!(decibels(-100), "-1.00dB");
+        assert_eq!(decibels(50), "0.50dB");
+        assert_eq!(decibels(150), "1.50dB");
+        assert_eq!(decibels(i32::MIN), "-21474836.48dB");
+        let range = SourceRange::new(Micros(0), Micros(1_000_000));
+        assert_eq!(
+            gain_filters(&[(range, -50)]),
+            "volume=volume=-0.50dB:enable='between(t,0.000000,1.000000)'"
+        );
     }
 }

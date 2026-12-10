@@ -902,6 +902,7 @@ pub(crate) fn app_command(root: &Path, data: &Path) -> Result<Command> {
         .env_remove("PARECEREDIT_PROBE_REPORT")
         .env_remove("PARECEREDIT_PROBE_MEDIA")
         .env_remove("PARECEREDIT_PROBE_FLOW")
+        .env_remove("PARECEREDIT_PROBE_MODEL")
         .stdin(Stdio::null());
     Ok(command)
 }
@@ -915,13 +916,27 @@ pub(crate) fn run_probe(
     report: &Path,
     input: Option<(&str, &Path)>,
 ) -> Result<String> {
+    let vars: Vec<(&str, &std::ffi::OsStr)> = input
+        .iter()
+        .map(|&(variable, media)| (variable, media.as_os_str()))
+        .collect();
+    run_probe_with(root, data, report, &vars)
+}
+
+/// [`run_probe`] with any number of probe variables.
+pub(crate) fn run_probe_with(
+    root: &Path,
+    data: &Path,
+    report: &Path,
+    vars: &[(&str, &std::ffi::OsStr)],
+) -> Result<String> {
     if report.exists() {
         fs::remove_file(report)?;
     }
     let mut command = app_command(root, data)?;
     command.env("PARECEREDIT_PROBE_REPORT", report);
-    if let Some((variable, media)) = input {
-        command.env(variable, media);
+    for (variable, value) in vars {
+        command.env(variable, value);
     }
     let mut app = command.spawn().context("failed to start the app")?;
     let started = Instant::now();

@@ -86,6 +86,8 @@ test("the timeline of a two hour project runs at 60 fps", async ({ page }) => {
           assets: [asset],
         }),
         tasks_snapshot: () => [],
+        // The words of the media: none, it was never transcribed.
+        transcript_view: () => ({ assetId: 1, model: null, words: [] }),
         recent_projects: () => [],
         "plugin:event|listen": () => 0,
         edit_view: () => ({

@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use ae_core::project::{MediaAsset, VoiceChoice};
 use ae_export::{export_edited, is_same_file, Edits, ExportError, ExportRequest};
 use ae_media::{classify, expand_media_paths, is_cloud_only, probe, tool_version, MediaError};
 use ae_store::{fast_hash, NewAsset, ProjectStore};
@@ -14,11 +15,11 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::diagnostics::{build_report, ReportHeader};
 use crate::dto::{
-    AppEvent, CommandError, ErrorCode, ImportIssue, ImportIssueKind, ImportOutcome, ProjectView,
-    RecentProject, TaskKind, TaskView,
+    AppEvent, AssetView, CommandError, ErrorCode, ImportIssue, ImportIssueKind, ImportOutcome,
+    ProjectView, RecentProject, TaskKind, TaskView,
 };
 use crate::recent;
-use crate::state::{asset_view, ensure_derived, AppState, OpenProject};
+use crate::state::{asset_view, prepare, AppState, OpenProject};
 
 const PROJECT_EXTENSION: &str = "autoedit";
 
@@ -49,7 +50,7 @@ fn activate(
 ) -> Result<ProjectView, CommandError> {
     let state = app.state::<AppState>();
     // Work for the previous project must not land in this one.
-    state.tasks.cancel_all();
+    state.cancel_all_tasks();
     let project = store.project()?;
     let assets = store.assets()?;
     *state.project() = Some(OpenProject {
@@ -70,7 +71,7 @@ fn activate(
 
     let views = assets.iter().map(|asset| asset_view(app, asset)).collect();
     for asset in &assets {
-        ensure_derived(app, &path, asset);
+        prepare(app, &path, asset);
     }
     Ok(ProjectView::new(project, path_text, views))
 }
@@ -158,7 +159,7 @@ pub async fn current_project(app: AppHandle) -> Result<Option<ProjectView>, Comm
 
 #[tauri::command]
 pub fn close_project(state: State<'_, AppState>) {
-    state.tasks.cancel_all();
+    state.cancel_all_tasks();
     *state.project() = None;
 }
 
@@ -228,8 +229,10 @@ fn import_file(
     let asset =
         added.map_err(|error| issue(file, ImportIssueKind::Unreadable, error.to_string()))?;
     tracing::info!(path = %text, id = asset.id.0, ?flags, "media imported");
+    // The work is queued before the asset is announced, so the interface
+    // never sees an asset that nothing is preparing.
+    prepare(app, project_path, &asset);
     state.sink.send(AppEvent::Asset(asset_view(app, &asset)));
-    ensure_derived(app, project_path, &asset);
     Ok(())
 }
 
@@ -265,6 +268,71 @@ pub async fn import_paths(
             }
         }
         Ok(outcome)
+    })
+    .await
+}
+
+/// Queues again what an asset still lacks: its proxy, its thumbnails and its
+/// analyses. For when an attempt failed or was cancelled; what is ready or
+/// already being made is left alone.
+#[tauri::command]
+pub async fn prepare_asset(app: AppHandle, asset_id: u32) -> Result<(), CommandError> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let (path, asset) = state.with_project(|open| {
+            let asset = open
+                .store
+                .assets()?
+                .into_iter()
+                .find(|asset| asset.id.0 == i64::from(asset_id))
+                .ok_or_else(|| CommandError::new(ErrorCode::UnknownAsset, asset_id.to_string()))?;
+            Ok((open.path.clone(), asset))
+        })?;
+        prepare(&app, &path, &asset);
+        Ok(())
+    })
+    .await
+}
+
+/// Chooses which audio track carries the voice. What depends on it (the
+/// proxy and the analyses) is made for that track, or found in the cache.
+#[tauri::command]
+pub async fn set_voice_track(
+    app: AppHandle,
+    asset_id: u32,
+    track: u32,
+) -> Result<AssetView, CommandError> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let (path, asset) = state.with_project(|open| {
+            let asset = open
+                .store
+                .assets()?
+                .into_iter()
+                .find(|asset| asset.id.0 == i64::from(asset_id))
+                .ok_or_else(|| CommandError::new(ErrorCode::UnknownAsset, asset_id.to_string()))?;
+            if track as usize >= asset.probe.audio.len() {
+                return Err(CommandError::new(
+                    ErrorCode::Conflict,
+                    format!("the media has no audio track {track}"),
+                ));
+            }
+            open.store
+                .set_voice_track(asset.id, track, VoiceChoice::User)?;
+            Ok((
+                open.path.clone(),
+                MediaAsset {
+                    voice_track: track,
+                    voice_choice: VoiceChoice::User,
+                    ..asset
+                },
+            ))
+        })?;
+        tracing::info!(asset = asset.id.0, track, "voice track chosen");
+        prepare(&app, &path, &asset);
+        let view = asset_view(&app, &asset);
+        state.sink.send(AppEvent::Asset(view.clone()));
+        Ok(view)
     })
     .await
 }

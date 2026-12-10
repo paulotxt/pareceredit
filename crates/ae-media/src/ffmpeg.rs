@@ -3,9 +3,10 @@
 use std::collections::VecDeque;
 use std::ffi::OsStr;
 use std::io::{BufRead, BufReader, Read};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::OnceLock;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
@@ -82,7 +83,7 @@ impl RunningFfmpeg {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        hide_console_window(&mut command);
+        prepare_child(&mut command);
 
         let mut child = command.spawn().map_err(|source| MediaError::Spawn {
             program: program.display().to_string(),
@@ -191,7 +192,7 @@ where
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    hide_console_window(&mut command);
+    prepare_child(&mut command);
     let mut child = command.spawn().map_err(|source| MediaError::Spawn {
         program: program.display().to_string(),
         source,
@@ -260,19 +261,52 @@ fn read_tail(stream: impl Read) -> String {
     Vec::from(tail).join("\n")
 }
 
+/// Folder for the caches GPU drivers keep for the FFmpeg processes.
+static DRIVER_CACHE: OnceLock<PathBuf> = OnceLock::new();
+
+/// Points the GPU driver caches of every FFmpeg and FFprobe process at `dir`.
+///
+/// Without it, the NVIDIA driver creates `%APPDATA%\NVIDIA\ComputeCache` the
+/// first time NVENC runs, outside the folders of the product (invariant 7).
+/// `CUDA_CACHE_PATH` moves that cache. Only the first call counts.
+pub fn set_driver_cache_dir(dir: PathBuf) {
+    let _ = DRIVER_CACHE.set(dir);
+}
+
+/// What every child process of this crate gets before it starts.
+pub(crate) fn prepare_child(command: &mut Command) {
+    if let Some(dir) = DRIVER_CACHE.get() {
+        command.env("CUDA_CACHE_PATH", dir);
+    }
+    hide_console_window(command);
+}
+
 #[cfg(windows)]
-pub(crate) fn hide_console_window(command: &mut Command) {
+fn hide_console_window(command: &mut Command) {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     command.creation_flags(CREATE_NO_WINDOW);
 }
 
 #[cfg(not(windows))]
-pub(crate) fn hide_console_window(_command: &mut Command) {}
+fn hide_console_window(_command: &mut Command) {}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn children_keep_the_gpu_driver_cache_in_the_given_folder() {
+        let dir = std::env::temp_dir().join("ae-media-driver-cache");
+        set_driver_cache_dir(dir.clone());
+        let mut command = Command::new("ffmpeg");
+        prepare_child(&mut command);
+        let value = command
+            .get_envs()
+            .find(|(name, _)| *name == "CUDA_CACHE_PATH")
+            .and_then(|(_, value)| value);
+        assert_eq!(value, Some(dir.as_os_str()));
+    }
 
     #[test]
     fn parser_reports_once_per_block() {

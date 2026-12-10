@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use ae_analysis::{
-    jobs, load_noisiness, load_voice_activity, AnalysisError, Subject, VadParams, Versions,
+    jobs, load_noisiness, load_voice_activity, AnalysisError, Picture, Subject, VadParams, Versions,
 };
 use ae_core::analysis::AnalysisKind;
 use ae_core::ops::{Anchor, OpId, OpKind, OpState, Operation, Origin, SourceRange};
@@ -28,13 +28,19 @@ pub enum CutsError {
     UnknownOperation(i64),
     #[error("the range is empty or outside the media")]
     InvalidRange,
+    #[error("a word is not in the transcript")]
+    UnknownWord,
+    #[error("the text must be one word")]
+    InvalidText,
     #[error(transparent)]
     Analysis(#[from] AnalysisError),
     #[error(transparent)]
     Store(#[from] StoreError),
 }
 
-/// What identifies `asset` to the analyses.
+/// What identifies `asset` to the analyses, with the scenes looked for in
+/// the original file. Who has a proxy to look at instead says so in
+/// `picture`.
 pub fn subject(asset: &MediaAsset) -> Subject<'_> {
     Subject {
         fast_hash: &asset.fast_hash,
@@ -44,6 +50,7 @@ pub fn subject(asset: &MediaAsset) -> Subject<'_> {
             .get(asset.voice_track as usize)
             .map(|_| asset.voice_track),
         has_video: asset.probe.video.is_some(),
+        picture: Picture::Original,
     }
 }
 

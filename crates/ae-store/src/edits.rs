@@ -9,11 +9,13 @@ use ae_core::analysis::{AnalysisKind, AnalysisRecord, AnalysisStatus};
 use ae_core::ops::{Anchor, OpId, Operation, SourceRange};
 use ae_core::project::AssetId;
 use ae_core::time::Micros;
+use ae_core::words::Word;
 use rusqlite::{params, OptionalExtension, Row, Transaction};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::project::{now_ms, ProjectStore, StoreError};
+use crate::words::{next_word_id, number_words, write_transcript, write_word, TranscriptRecord};
 
 /// One change to the operations of a project.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -30,6 +32,18 @@ pub enum Change {
         before: Operation,
         after: Operation,
     },
+    /// The whole transcript of an asset replaced: a transcription that
+    /// finished. Words of `after` with id zero get ids from the store.
+    Transcript {
+        asset_id: AssetId,
+        before: Option<TranscriptRecord>,
+        after: Option<TranscriptRecord>,
+    },
+    /// One word changed: its text corrected, or confirmed.
+    Word {
+        before: Word,
+        after: Word,
+    },
 }
 
 impl Change {
@@ -38,6 +52,19 @@ impl Change {
             Self::Insert { op } => Self::Delete { op: op.clone() },
             Self::Delete { op } => Self::Insert { op: op.clone() },
             Self::Update { before, after } => Self::Update {
+                before: after.clone(),
+                after: before.clone(),
+            },
+            Self::Transcript {
+                asset_id,
+                before,
+                after,
+            } => Self::Transcript {
+                asset_id: *asset_id,
+                before: after.clone(),
+                after: before.clone(),
+            },
+            Self::Word { before, after } => Self::Word {
                 before: after.clone(),
                 after: before.clone(),
             },
@@ -53,6 +80,16 @@ pub struct CommandInfo {
     /// it into a sentence.
     pub kind: String,
     pub revision: u64,
+}
+
+/// A command of the undo stack as the history shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HistoryEntry {
+    pub command: CommandInfo,
+    /// When the command was first applied, in milliseconds since the Unix epoch.
+    pub created_at_ms: i64,
+    /// Undone, and still there to be redone.
+    pub undone: bool,
 }
 
 /// Result of applying a command.
@@ -135,8 +172,8 @@ fn operation_from(row: OperationRow) -> Result<Operation, StoreError> {
 
 fn asset_of(op: &Operation) -> Option<i64> {
     match op.anchor {
-        Anchor::Source { asset_id, .. } => Some(asset_id.0),
-        Anchor::Word { .. } | Anchor::Timeline { .. } => None,
+        Anchor::Source { asset_id, .. } | Anchor::Word { asset_id, .. } => Some(asset_id.0),
+        Anchor::Timeline { .. } => None,
     }
 }
 
@@ -224,6 +261,12 @@ fn write(transaction: &Transaction<'_>, change: &Change) -> Result<(), StoreErro
                 ],
             )?;
         }
+        Change::Transcript {
+            asset_id,
+            before,
+            after,
+        } => write_transcript(transaction, *asset_id, before.as_ref(), after.as_ref())?,
+        Change::Word { before, after } => write_word(transaction, before, after)?,
     }
     Ok(())
 }
@@ -304,6 +347,7 @@ impl ProjectStore {
             [],
             |row| row.get(0),
         )?;
+        let mut next_word = next_word_id(&transaction)?;
 
         let mut applied = Vec::with_capacity(changes.len());
         for change in changes {
@@ -320,7 +364,21 @@ impl ProjectStore {
                     after.revision = revision;
                     Change::Update { before, after }
                 }
-                delete @ Change::Delete { .. } => delete,
+                Change::Transcript {
+                    asset_id,
+                    before,
+                    mut after,
+                } => {
+                    if let Some(record) = after.as_mut() {
+                        number_words(&mut record.words, &mut next_word);
+                    }
+                    Change::Transcript {
+                        asset_id,
+                        before,
+                        after,
+                    }
+                }
+                other @ (Change::Delete { .. } | Change::Word { .. }) => other,
             };
             write(&transaction, &change)?;
             applied.push(change);
@@ -359,6 +417,30 @@ impl ProjectStore {
             undo: next(NEXT_UNDO)?,
             redo: next(NEXT_REDO)?,
         })
+    }
+
+    /// The commands of the project, newest first, at most `limit` of them.
+    /// A command that was undone and then replaced by a new one is gone: it
+    /// can no longer be redone, so it is not part of the history.
+    pub fn history(&self, limit: usize) -> Result<Vec<HistoryEntry>, StoreError> {
+        let mut statement = self.conn.prepare(
+            "SELECT id, kind, revision, created_at_ms, undone FROM command
+             ORDER BY id DESC LIMIT ?1",
+        )?;
+        let rows =
+            statement.query_map(params![i64::try_from(limit).unwrap_or(i64::MAX)], |row| {
+                let revision: i64 = row.get(2)?;
+                Ok(HistoryEntry {
+                    command: CommandInfo {
+                        id: row.get(0)?,
+                        kind: row.get(1)?,
+                        revision: u64::try_from(revision).unwrap_or(0),
+                    },
+                    created_at_ms: row.get(3)?,
+                    undone: row.get(4)?,
+                })
+            })?;
+        Ok(rows.collect::<Result<_, _>>()?)
     }
 
     /// Reverts the last command that is still in effect. Returns it, or

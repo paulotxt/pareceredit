@@ -4,6 +4,7 @@ mod breath;
 mod measure;
 mod run;
 mod vad;
+mod voice;
 mod waveform;
 
 pub use breath::{BreathError, Noisiness, NoisinessBuilder, BREATHS_VERSION};
@@ -13,9 +14,10 @@ pub use measure::{
 };
 pub use run::{
     jobs, load_loudness, load_noisiness, load_scenes, load_voice_activity, load_waveform, run,
-    AnalysisError, Job, Sources, Subject, Versions,
+    AnalysisError, Job, Picture, Sources, Subject, Versions,
 };
 pub use vad::{
     VadError, VadParams, VoiceActivity, VoiceActivityBuilder, VAD_SAMPLE_RATE, VAD_VERSION,
 };
+pub use voice::{most_speech, speech_per_track};
 pub use waveform::{Peak, Waveform, WaveformBuilder, WaveformError, WAVEFORM_VERSION};

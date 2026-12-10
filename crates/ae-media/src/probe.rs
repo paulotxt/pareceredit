@@ -237,7 +237,7 @@ pub fn probe(ffprobe: &Path, input: &Path) -> Result<MediaInfo, MediaError> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    crate::ffmpeg::hide_console_window(&mut command);
+    crate::ffmpeg::prepare_child(&mut command);
     let child = command.spawn().map_err(|source| MediaError::Spawn {
         program: ffprobe.display().to_string(),
         source,
@@ -282,7 +282,7 @@ pub fn tool_version(program: &Path, args: &[&str]) -> Option<String> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    crate::ffmpeg::hide_console_window(&mut command);
+    crate::ffmpeg::prepare_child(&mut command);
     let output = command.output().ok()?;
     let text = String::from_utf8_lossy(&output.stdout);
     text.lines()

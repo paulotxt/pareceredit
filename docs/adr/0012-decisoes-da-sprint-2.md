@@ -1,6 +1,6 @@
 # ADR 0012 — Decisões da Sprint 2 (operações, cortes, análises, timeline, prévia)
 
-- **Status:** aceito
+- **Status:** aceito; os itens 7 e 16 foram revistos no ADR 0013 (itens 1 e 4)
 - **Data:** 2026-12-09
 - **Sprint:** 2
 
@@ -27,7 +27,7 @@ A Sprint 2 trouxe a primeira automação (cortes) sobre a arquitetura não destr
    - descarta a sugestão que tem mais da metade dentro de uma região rejeitada;
    - mantém aceito o corte que substitui (em mais da metade) um corte que estava aceito.
 
-   **Limite conhecido da regra da região rejeitada** (apontado pela auditoria): ela mede quanto da sugestão nova está dentro da região. Uma sugestão que contém a região rejeitada e tem mais que o dobro do tamanho dela não é descartada, e aceitá-la corta o que o usuário tinha rejeitado. Entre as três intensidades isso não acontece: sobre o mesmo silêncio, o corte menor cobre pelo menos 77% do maior (650 de 840 ms num silêncio de 1 s, do Suave para o Dinâmico). Acontece no modo personalizado, quando cortar respirações junta num corte só os dois silêncios em volta de uma respiração, ou quando as margens mudam muito de uma rodada para a outra. A correção (a sugestão que contém uma região rejeitada é descartada ou aparada) fica para a Sprint 3.
+   **Limite conhecido da regra da região rejeitada** (apontado pela auditoria): ela mede quanto da sugestão nova está dentro da região. Uma sugestão que contém a região rejeitada e tem mais que o dobro do tamanho dela não é descartada, e aceitá-la corta o que o usuário tinha rejeitado. Entre as três intensidades isso não acontece: sobre o mesmo silêncio, o corte menor cobre pelo menos 77% do maior (650 de 840 ms num silêncio de 1 s, do Suave para o Dinâmico). Acontece no modo personalizado, quando cortar respirações junta num corte só os dois silêncios em volta de uma respiração, ou quando as margens mudam muito de uma rodada para a outra. A correção (a sugestão que contém uma região rejeitada é descartada ou aparada) fica para a Sprint 3. **Corrigido na Sprint 3:** as regiões rejeitadas são recortadas de toda sugestão (ADR 0013, item 1).
 8. **A CLI aceita todas as sugestões**, porque não há quem revise.
 9. **Silêncios com duração a até 50 ms do mínimo de corte ficam fora da comparação do S2-A1.** A fixture tem silêncios com exatamente 1,0 s e 0,3 s, que são os mínimos do Suave e do Dinâmico. Com o erro de detecção que o próprio critério admite (50 ms), cortar ou não cortar esses silêncios está certo dos dois jeitos. O S2-A2 (invasão da fala) é medido sobre todos os cortes, sem exceção. A confiança de cada corte sai do mesmo raciocínio: 50% para o silêncio que mal passa do mínimo, subindo até 100% no que tem o dobro do mínimo ou mais.
 
@@ -62,7 +62,7 @@ A Sprint 2 trouxe a primeira automação (cortes) sobre a arquitetura não destr
     **Um trecho mantido de um único quadro quase não aparece na prévia:** os dois pulos seguidos trocam o quadro em poucos milissegundos, e o pulo para dentro dele sai de 1,7 a 1,9 quadro adiantado, sem nenhum quadro errado. Esperar uma atualização de tela antes do segundo pulo foi medido e não resolveu (o quadro ficava uns 20 ms na tela e o pulo seguinte saía 1,3 quadro atrasado), então o player ficou sem essa espera. O motor de cortes não deixa trechos tão curtos (a fala mínima mais as margens passam de 6 quadros); só uma edição à mão chega a isso, e a exportação o inclui normalmente. Trechos de 2 quadros ficam dentro da meta. Por isso a lista de trechos curtos reprova o `accept` só se um quadro errado aparecer, e o tempo dela é informativo.
 
     O que se perde diante dos dois elementos: o meio quadro de adiantamento (eles mediram 0,00); o pulo passa a depender do tempo do seek, que os dois elementos escondiam deixando o trecho seguinte pronto de antemão; e não há fade de áudio no pulo da prévia (a exportação tem). Não foram medidos monitores que não sejam de 60 Hz (a máquina tem um só) nem proxies de 2 h (a fixture de 2 h só é gerada no teste de estabilidade, Sprint 6). Se a medição piorar com mídia real, o player de dois elementos está no histórico (`apps/desktop/src/player/cutPlayer.ts`, até o commit `c9f4cc9`).
-16. **Cenas são procuradas no proxy quando o app analisa** (mesma imagem, decodificação mais rápida) **e no original quando a CLI analisa** (ela não gera proxy). As duas leituras usam a mesma chave de cache, então o resultado guardado não diz de qual imagem veio (apontado pela auditoria). A origem entra na chave na Sprint 3, antes de alguma coisa usar as cenas.
+16. **Cenas são procuradas no proxy quando o app analisa** (mesma imagem, decodificação mais rápida) **e no original quando a CLI analisa** (ela não gera proxy). As duas leituras usam a mesma chave de cache, então o resultado guardado não diz de qual imagem veio (apontado pela auditoria). A origem entra na chave na Sprint 3, antes de alguma coisa usar as cenas. **Corrigido na Sprint 3** (ADR 0013, item 4).
 17. **A lista de revisão mostra 100 itens por vez.** Um vídeo de 2 h tem milhares de cortes.
 18. **Todo erro de comando é gravado no log, em `CommandError::new`**, além de chegar ao usuário.
 

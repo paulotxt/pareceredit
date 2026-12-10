@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 
+import { setVoiceTrack } from "@/lib/backend";
 import { fileName, formatBytes, formatDuration, formatFps } from "@/lib/format";
 import type { AssetView } from "@/lib/types";
 
@@ -20,7 +21,6 @@ function useWarnings(asset: AssetView): string[] {
     asset.vfr && t("info.warning.vfr"),
     asset.hdr !== null && t("info.warning.hdr"),
     asset.rotation !== 0 && t("info.warning.rotated", { degrees: asset.rotation }),
-    asset.audio.length > 1 && t("info.warning.multiAudio", { index: asset.voiceTrack + 1 }),
     asset.mixedSampleRates && t("info.warning.mixedRates"),
     asset.inOnedrive && t("info.warning.onedrive"),
   ].filter((warning): warning is string => typeof warning === "string");
@@ -62,6 +62,38 @@ export function InfoPanel({ asset }: { asset: AssetView }) {
         )}
         {asset.videoCodec !== null && <Row label={t("info.videoCodec")} value={asset.videoCodec} />}
         <Row label={t("info.container")} value={asset.container} />
+        {asset.audio.length > 1 && (
+          <div className="flex flex-col gap-1">
+            <dt>
+              <label htmlFor="voice-track" className="text-xs text-muted">
+                {t("info.voiceTrack")}
+              </label>
+            </dt>
+            <dd className="flex flex-col gap-1">
+              <select
+                id="voice-track"
+                value={asset.voiceTrack}
+                disabled={asset.voiceChoice === "pending"}
+                onChange={(event) => void setVoiceTrack(asset.id, Number(event.target.value))}
+                className="h-7 rounded-sm border border-border bg-background px-1 text-xs"
+              >
+                {asset.audio.map((track, index) => (
+                  <option key={index} value={index}>
+                    {t("info.audioTrack", {
+                      index: index + 1,
+                      codec: track.codec,
+                      rate: track.sampleRate,
+                      channels: track.channels,
+                    })}
+                  </option>
+                ))}
+              </select>
+              <span className="text-xs text-muted">
+                {t(`info.voiceChoice.${asset.voiceChoice}`)}
+              </span>
+            </dd>
+          </div>
+        )}
         <Row
           label={t("info.audio")}
           value={

@@ -56,8 +56,8 @@ impl SourceRange {
 pub enum Anchor {
     /// A moment of the media: follows the content and goes away if it is cut.
     Source { asset_id: AssetId, at: Micros },
-    /// A transcribed word.
-    Word { word_id: i64 },
+    /// A transcribed word of a media file.
+    Word { asset_id: AssetId, word_id: i64 },
     /// A moment of the edited timeline: music, logo, B-roll.
     Timeline { at: Micros },
 }

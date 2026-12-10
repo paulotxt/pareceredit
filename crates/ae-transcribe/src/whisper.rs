@@ -3,6 +3,7 @@
 use std::sync::Once;
 
 use ae_core::time::Micros;
+use ae_media::MediaError;
 use thiserror::Error;
 pub use whisper_rs::DtwModelPreset;
 use whisper_rs::{
@@ -23,6 +24,14 @@ pub enum TranscribeError {
     Inference(whisper_rs::WhisperError),
     #[error("whisper returned text that is not valid UTF-8")]
     InvalidText,
+    #[error(transparent)]
+    ModelFile(#[from] crate::models::ModelError),
+    #[error("the audio could not be read: {0}")]
+    Media(MediaError),
+    #[error("the stored transcript is not valid: {0}")]
+    Stored(String),
+    #[error("cancelled")]
+    Cancelled,
 }
 
 /// How a [`Transcriber`] is created.
@@ -72,6 +81,10 @@ impl Transcriber {
         let context = WhisperContext::new_from_buffer_with_params(model, parameters)
             .map_err(TranscribeError::Model)?;
         Ok(Self { context })
+    }
+
+    pub(crate) fn context(&self) -> &WhisperContext {
+        &self.context
     }
 
     /// Transcribes mono audio sampled at [`SAMPLE_RATE`].
