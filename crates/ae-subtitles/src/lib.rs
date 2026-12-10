@@ -11,6 +11,7 @@ pub mod demo;
 mod draw;
 mod engine;
 mod raster;
+pub mod segment;
 pub mod template;
 #[cfg(target_arch = "wasm32")]
 mod wasm;

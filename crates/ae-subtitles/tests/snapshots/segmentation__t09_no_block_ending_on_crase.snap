@@ -1,0 +1,6 @@
+---
+source: crates/ae-subtitles/tests/segmentation.rs
+expression: "show(\"Depois de exportar o vídeo eu volto para o projeto e confiro cada detalhe antes de enviar à equipe\",\n& TRADITIONAL)"
+---
+     0-  6040 ms | Depois de exportar o vídeo eu volto / para o projeto e confiro cada detalhe
+  6120-  8140 ms | antes de enviar à equipe

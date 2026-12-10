@@ -1,0 +1,7 @@
+---
+source: crates/ae-subtitles/tests/segmentation.rs
+expression: "show(\"Eu vou para casa agora mesmo\", & DYNAMIC)"
+---
+     0-   580 ms | Eu vou
+   660-  1900 ms | para casa agora
+  1980-  2380 ms | mesmo

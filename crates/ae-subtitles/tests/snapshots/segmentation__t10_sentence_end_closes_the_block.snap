@@ -1,0 +1,7 @@
+---
+source: crates/ae-subtitles/tests/segmentation.rs
+expression: "show(\"Oi. Tudo bem? Vamos começar.\", & TRADITIONAL)"
+---
+     0-   360 ms | Oi.
+   360-  1200 ms | Tudo bem?
+  1200-  2260 ms | Vamos começar.

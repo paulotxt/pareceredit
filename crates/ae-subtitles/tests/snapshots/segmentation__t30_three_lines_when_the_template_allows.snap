@@ -1,0 +1,6 @@
+---
+source: crates/ae-subtitles/tests/segmentation.rs
+expression: "show(\"Cada linha tem no máximo vinte letras para caber bem\", &three)"
+---
+     0-  3940 ms | Cada linha tem / no máximo vinte / letras para caber
+  4020-  5020 ms | bem

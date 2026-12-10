@@ -1,0 +1,5 @@
+---
+source: crates/ae-subtitles/tests/segmentation.rs
+expression: "show(\"Hoje eu vou mostrar como editar um vídeo inteiro sem sair do aplicativo\",\n& TRADITIONAL)"
+---
+     0-  5800 ms | Hoje eu vou mostrar como editar / um vídeo inteiro sem sair do aplicativo

@@ -1,0 +1,6 @@
+---
+source: crates/ae-subtitles/tests/segmentation.rs
+expression: "show(\"Isso aqui # ficou muito melhor\", & TRADITIONAL)"
+---
+     0-   840 ms | Isso aqui
+   840-  2260 ms | ficou muito melhor

@@ -1,0 +1,6 @@
+---
+source: crates/ae-subtitles/tests/segmentation.rs
+expression: "show(\"A gravação ficou ótima mas o áudio estava muito baixo então eu refiz tudo na semana seguinte com outro microfone\",\n& TRADITIONAL)"
+---
+     0-  6880 ms | A gravação ficou ótima mas o áudio estava / muito baixo então eu refiz tudo na semana
+  6960-  9100 ms | seguinte com outro microfone

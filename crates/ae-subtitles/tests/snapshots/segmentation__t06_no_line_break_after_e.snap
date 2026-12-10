@@ -1,0 +1,5 @@
+---
+source: crates/ae-subtitles/tests/segmentation.rs
+expression: "show(\"Primeiro você grava tudo com calma e depois corta as pausas mais longas\",\n& TRADITIONAL)"
+---
+     0-  5800 ms | Primeiro você grava tudo com calma / e depois corta as pausas mais longas

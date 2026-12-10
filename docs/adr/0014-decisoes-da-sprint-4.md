@@ -27,6 +27,14 @@ A Sprint 4 transforma o motor de legendas da prova P2 (ADR 0005) no módulo comp
 10. **Emojis: limitação registrada.** O usuário preferiu não trazer a Noto Color Emoji (25 MB). Sem uma fonte com o glifo, o emoji não é desenhado (o motor nunca usa as fontes do sistema). Volta a ser avaliado quando houver pedido.
 11. **Família ausente é erro, não substituição.** `Engine::has_family` permite à exportação recusar um template cuja fonte não foi carregada, em vez de desenhar com outra fonte em silêncio.
 
+### Segmentação PT-BR
+
+12. **O bloco termina em fim de frase (`.`, `!`, `?`, `…`), em pausa de 700 ms ou mais, num corte e quando um limite é atingido:** caracteres por linha e linhas (tradicional) ou palavras e uma linha (dinâmico), mais a duração máxima. O corte encerra o bloco porque ali a imagem salta.
+13. **Nenhuma linha nem bloco termina em artigo, preposição (com as contrações: do, da, no, na, ao, à, pelo, pela, num, numa…) ou conjunção.** Entre os blocos possíveis, o maior que respeita a regra; entre as quebras de linha, a que respeita a regra e deixa as linhas mais parecidas. Palavra seguida de pontuação ("de,") fecha a frase e pode terminar a linha.
+14. **Conflito com o limite de 42 caracteres: o limite vence.** Se nenhuma divisão respeita a regra (uma sequência de palavras funcionais maior que o bloco), o bloco fica com o máximo de palavras que cabe. Uma palavra maior que a linha fica sozinha no bloco, sem ser partida.
+15. **Duração:** o bloco fica no ar no mínimo a duração mínima e o tempo de leitura (caracteres ÷ cps), sem passar da duração máxima e sem invadir o bloco seguinte.
+16. **S4-A2 é medido por 30 casos de snapshot (`insta`)**, revistos um a um, em `crates/ae-subtitles/tests/segmentation.rs`.
+
 ## Alternativas consideradas
 
 - **Quebra de linha pelo motor (`cosmic-text` com `Wrap::Word`):** rejeitada. A quebra dependeria da largura em pixels e poderia divergir das linhas dos arquivos SRT, VTT e ASS e da regra de não quebrar depois de artigo ou preposição.

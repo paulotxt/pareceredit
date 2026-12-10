@@ -1,0 +1,5 @@
+---
+source: crates/ae-subtitles/tests/segmentation.rs
+expression: "show(\"Eu gosto muito de, sinceramente, editar vídeos curtos\", & TRADITIONAL)"
+---
+     0-  4120 ms | Eu gosto muito de, sinceramente, / editar vídeos curtos

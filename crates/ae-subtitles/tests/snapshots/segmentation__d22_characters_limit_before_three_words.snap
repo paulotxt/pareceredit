@@ -1,0 +1,7 @@
+---
+source: crates/ae-subtitles/tests/segmentation.rs
+expression: "show(\"Extraordinariamente impressionante resultado final\", & DYNAMIC)"
+---
+     0-  1240 ms | Extraordinariamente
+  1320-  2260 ms | impressionante
+  2340-  3460 ms | resultado final

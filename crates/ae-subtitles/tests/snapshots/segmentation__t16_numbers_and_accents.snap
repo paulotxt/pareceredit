@@ -1,0 +1,5 @@
+---
+source: crates/ae-subtitles/tests/segmentation.rs
+expression: "show(\"Em 2026 o vídeo vertical já é o padrão em quase tudo\", &\nTRADITIONAL)"
+---
+     0-  4540 ms | Em 2026 o vídeo vertical / já é o padrão em quase tudo

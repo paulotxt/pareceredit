@@ -1,0 +1,6 @@
+---
+source: crates/ae-subtitles/tests/segmentation.rs
+expression: "show(\"Eu estava numa reunião muito longa ontem\", & DYNAMIC_FOUR)"
+---
+     0-  1780 ms | Eu estava numa reunião
+  1860-  3220 ms | muito longa ontem
