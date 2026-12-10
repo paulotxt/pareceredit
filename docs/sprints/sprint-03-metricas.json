@@ -9,7 +9,7 @@
       "unit": "ratio",
       "target": "<= 0.10",
       "pass": true,
-      "note": "75 words heard, 75 in the answer key, model small-q5_1 on the CPU, 9.9 s for 44 s of speech"
+      "note": "75 words heard, 75 in the answer key, model small-q5_1 on the CPU, 9.2 s for 43 s of speech"
     },
     {
       "id": "S3-A2",
@@ -50,11 +50,11 @@
     {
       "id": "S3-A7",
       "description": "transcription of 10 min of speech, analyses included, from an empty cache",
-      "value": 122.4712766,
+      "value": 125.7210107,
       "unit": "s",
       "target": "<= 600 (CPU profile, model small)",
       "pass": true,
-      "note": "1014 words, 101 per minute; 4.90x real time on the CPU (12th Gen Intel(R) Core(TM) i5-12400F); the fixture repeated"
+      "note": "1014 words, 101 per minute; 4.77x real time on the CPU (12th Gen Intel(R) Core(TM) i5-12400F); the fixture repeated"
     },
     {
       "id": "S3-INFO-reais",
@@ -72,7 +72,7 @@
       "unit": "of 6",
       "target": "= 6",
       "pass": true,
-      "note": "import a model: small-q5_1 copied and checked in 430 ms, in use; transcribe: 75 words in 7955 ms with small-q5_1, as one undoable step; delete words: 10 words deleted in 2 cuts (9 of a phrase and 1 alone), exactly them removed, undone and redone; export without the words: 1656 ms; correct and replace: 1 word corrected, 2 replaced, the cuts untouched; both undone; fillers and takes: 2 fillers and 1 take suggested; accepting the take removed its 4 words; undone"
+      "note": "import a model: small-q5_1 copied and checked in 571 ms, in use; transcribe: 75 words in 8173 ms with small-q5_1, as one undoable step; delete words: 10 words deleted in 2 cuts (9 of a phrase and 1 alone), exactly them removed, undone and redone; export without the words: 1683 ms; correct and replace: 1 word corrected, 2 replaced, the cuts untouched; both undone; fillers and takes: 2 fillers and 1 take suggested; accepting the take removed its 4 words; undone"
     },
     {
       "id": "S3-A3",

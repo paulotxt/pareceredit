@@ -2,7 +2,7 @@
 
 - **Período:** 2026-12-10
 - **Branch:** `sprint/03-transcricao-edicao-texto`
-- **Resultado:** todos os critérios cumpridos; aguarda a auditoria.
+- **Resultado:** CONCLUÍDA; segunda auditoria APROVADA, sem ressalvas.
 
 ## O que foi feito
 
@@ -66,16 +66,18 @@ Principais arquivos alterados:
 - `apps/desktop/src/features/layout/AppShell.tsx`, `media/InfoPanel.tsx`, `cuts/CutsPanel.tsx`, `settings/SettingsView.tsx`, `i18n/locales/pt-BR.json`: painel lateral com abas, seletor de faixa de voz, modelos
 - `crates/ae-cli/src/main.rs`: `ae process --transcribe`, `ae models`, `ae transcript`
 - `xtask/src/{accept,main,sprint00,sprint02}.rs`: `accept --sprint 3` e ajustes das métricas anteriores
+- Outros alterados: `Cargo.lock`, `THIRD_PARTY.md`, `apps/desktop/e2e/{proxy-progress,timeline-edit,timeline-fps}.spec.ts`, `apps/desktop/src-tauri/Cargo.toml`, `apps/desktop/src/features/cuts/CutsPanel.test.tsx`, `apps/desktop/src/features/layout/AppShell.test.tsx`, `apps/desktop/src/features/probe/flowProbe.ts`, `apps/desktop/src/lib/types.ts`, `apps/desktop/src/store/app.test.ts`, `apps/desktop/src/test/fixtures.ts`, `crates/ae-cli/Cargo.toml`, `crates/ae-tasks/src/cancel.rs`, `crates/ae-transcribe/Cargo.toml`, `docs/DECISOES.md`, `docs/adr/0012-decisoes-da-sprint-2.md`, `docs/sprints/sprint-0{0,1,2}-metricas.json`
 
 ## Resultados
 
-Rodadas finais no segundo computador (i5-12400F, 32 GB, RTX 4060), commit 70d66ba (o `accept --sprint 3` repetido em 628986d, que só muda a nota do S3-A7; as métricas gravadas são dessa rodada):
+Rodadas finais no segundo computador (i5-12400F, 32 GB, RTX 4060), commit 70d66ba (o `accept --sprint 3` repetido em 628986d, que só muda a nota do S3-A7):
 
 - `cargo xtask verify`: exit code 0 (rustfmt, clippy, testes Rust, eslint, typecheck, prettier, Vitest, Playwright, licenças npm, `cargo deny`).
 - `cargo xtask accept --sprint 0`: exit code 0, 14 de 14 (S0-A4 1,0).
 - `cargo xtask accept --sprint 1`: exit code 0, 9 de 9.
 - `cargo xtask accept --sprint 2`: exit code 0, 19 de 19 (S2-previa-pulos 50 de 50; S2-A7-timeline 60,0 quadros por segundo).
 - `cargo xtask accept --sprint 3`: exit code 0, 10 de 10.
+- Segunda auditoria, no commit 51ac912: `verify` e `accept --sprint 3` com exit code 0, 10 de 10. As métricas de `sprint-03-metricas.json` e da tabela abaixo são dessa rodada.
 
 
 
@@ -83,12 +85,12 @@ Rodadas finais no segundo computador (i5-12400F, 32 GB, RTX 4060), commit 70d66b
 <!-- metricas:inicio -->
 | Métrica | Medido | Meta | Situação | Nota |
 |---|---|---|---|---|
-| S3-A1 | WER 0,0 | ≤ 0,10 | ok | 75 palavras ouvidas, 75 no gabarito; `small-q5_1` na CPU, 9,9 s para 44 s de fala |
+| S3-A1 | WER 0,0 | ≤ 0,10 | ok | 75 palavras ouvidas, 75 no gabarito; `small-q5_1` na CPU, 9,2 s para 43 s de fala |
 | S3-A2 | 34 ms | ≤ 80 ms | ok | 75 de 75 palavras pareadas; 90% dentro de 148 ms; pior 201 ms |
 | S3-A3 | WER 0,0 | ≤ 0,10, e os cortes são as palavras apagadas | ok | 65 palavras ouvidas na exportação; 10 palavras apagadas em 2 cortes, exatamente elas removidas, desfeito e refeito |
 | S3-A4 | 1,0 | precisão ≥ 0,9 e revocação ≥ 0,7 | ok | precisão 1,00 (2 de 2), revocação 1,00 (2 de 2); os cortes não tiram nada das palavras vizinhas; a fixture tem só 2 vícios |
 | S3-A5 | 1 de 1 | = 1, sem outra sugestão de take | ok | corte de 5,10 a 8,01 s sobre o take de 5,10 a 7,10 s; o take de 8,00 s fica |
-| S3-A7 | 122,5 s | ≤ 600 s (perfil CPU, modelo small) | ok | 1014 palavras, 101 por minuto; 4,90x o tempo real no i5-12400F |
+| S3-A7 | 125,7 s | ≤ 600 s (perfil CPU, modelo small) | ok | 1014 palavras, 101 por minuto; 4,77x o tempo real no i5-12400F |
 | S3-faixa-voz | faixa 2 | = 2 | ok | faixa 2 de 2 gravada como detectada; 5 cortes achados na fala dela (a outra faixa é um tom de 220 Hz) |
 | S3-app-fluxo | 6 de 6 | = 6 | ok | passos abaixo |
 | S3-INFO-reais | — | informativa | — | nenhuma amostra real listada em `config-local/amostras-reais.txt` neste computador |
@@ -100,10 +102,10 @@ Fixtures sem alteração (`fixtures_unchanged: true`).
 <!-- passos:inicio -->
 Passos de `S3-app-fluxo`, no app compilado:
 
-1. **Importar um modelo:** `small-q5_1` copiado e conferido em 430 ms, e passa a ser o modelo em uso.
-2. **Transcrever:** 75 palavras em 7955 ms, num passo que pode ser desfeito.
+1. **Importar um modelo:** `small-q5_1` copiado e conferido em 571 ms, e passa a ser o modelo em uso.
+2. **Transcrever:** 75 palavras em 8173 ms, num passo que pode ser desfeito.
 3. **Apagar palavras:** 10 palavras apagadas viram 2 cortes (9 de uma frase e 1 sozinha); desfeito e refeito.
-4. **Exportar sem as palavras:** 1656 ms.
+4. **Exportar sem as palavras:** 1683 ms.
 5. **Corrigir e substituir:** 1 palavra corrigida e 2 substituídas, sem mexer nos cortes; as duas ações desfeitas.
 6. **Vícios e takes:** 2 vícios e 1 take sugeridos; aceitar o take remove as 4 palavras dele; desfeito.
 <!-- passos:fim -->
@@ -123,7 +125,7 @@ Passos de `S3-app-fluxo`, no app compilado:
 | S3-A4 [M] | cumprido | métrica `S3-A4` |
 | S3-A5 [M] | cumprido | métrica `S3-A5` |
 | S3-A6 | cumprido | `crates/ae-transcribe/tests/models.rs`: `a_download_stopped_half_way_goes_on_from_where_it_was`, `a_connection_that_drops_is_picked_up_again_by_itself`, `a_file_with_the_wrong_sha256_is_refused_and_removed`, `a_model_is_imported_from_a_file_without_any_network` |
-| S3-A7 [M] | cumprido | métrica `S3-A7` (122,5 s para 600 s) |
+| S3-A7 [M] | cumprido | métrica `S3-A7` (125,7 s para 600 s) |
 
 ## Auditoria
 
@@ -134,6 +136,7 @@ Passos de `S3-app-fluxo`, no app compilado:
   4. O `accept` da auditoria regravou `sprint-03-metricas.json`: descartado; ficam as métricas da rodada de 628986d, as que este relatório mostra.
   5. Nota do S3-A1 com "44 s" fixo no código: agora usa o fim da última palavra do gabarito.
   6. `check_url` aceita http sem TLS para a própria máquina: registrado no ADR 0013, item 29 (os testes de integração não compilam com `cfg(test)`; o manifesto é embutido e o SHA-256 é sempre conferido).
+- **Segunda auditoria (51ac912): APROVADA**, sem ressalvas. `verify` e `accept --sprint 3` com exit code 0 na rodada do auditor; as seis correções conferidas. Apontamentos não bloqueantes: métricas e relatório ainda com a nota antiga do S3-A1 (resolvido gravando as métricas da rodada da auditoria, que já roda o código novo); arquivos alterados sem nome no relatório (linha "Outros alterados" acrescentada); o `as never` da fila de revisão (em Pendências); e duas observações anteriores à sprint (Templates e Receitas com estado vazio sem feature flag; o SQLite abre o projeto pelo caminho, exceção do ADR 0010, item 9).
 
 ## Problemas encontrados
 
@@ -150,3 +153,4 @@ Passos de `S3-app-fluxo`, no app compilado:
 - **Tempos das palavras calibrados em voz sintética:** em fala real o erro de início deve ser maior; não há gabarito de tempo para as amostras reais (ADR 0013, Consequências).
 - **Fixture de vícios com só 2 vícios:** precisão e revocação medidas sobre poucos casos.
 - **Metas de desempenho calibradas no i7-1165G7:** neste computador mais rápido elas passam com folga; a reprodução no primeiro computador, ocioso, não foi repetida.
+- **Motivo da fila de revisão sem checagem de tipo no i18n:** `ReviewQueue.tsx` usa `as never` na chave `review.kind.*`; um motivo novo sem tradução apareceria como a própria chave. Tipar o motivo como união (apontado pela segunda auditoria).
