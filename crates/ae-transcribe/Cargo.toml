@@ -13,8 +13,18 @@ vulkan = ["whisper-rs/vulkan"]
 
 [dependencies]
 ae-core = { path = "../ae-core" }
+ae-tasks = { path = "../ae-tasks" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
 thiserror = "2"
+# Model downloads, through the TLS of the system (schannel): no TLS stack of
+# its own to build, and the certificates the system trusts.
+ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default"] }
 whisper-rs = "0.16"
+
+[target."cfg(windows)".dependencies]
+windows = { version = "0.62", features = ["Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_System_SystemInformation"] }
 
 [lints]
 workspace = true
