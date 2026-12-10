@@ -15,7 +15,7 @@ export const SECTIONS = [
 export type Section = (typeof SECTIONS)[number];
 
 /** Tools of the panel on the right. */
-export const TOOLS = ["cuts", "text", "review"] as const;
+export const TOOLS = ["cuts", "text", "captions", "review"] as const;
 
 export type Tool = (typeof TOOLS)[number];
 

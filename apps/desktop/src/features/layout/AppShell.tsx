@@ -5,6 +5,8 @@ import { useTranslation } from "react-i18next";
 import { commands } from "@/bindings";
 import { Button } from "@/components/ui/button";
 import { CaptionLayer, type CaptionLayerHandle } from "@/features/captions/CaptionLayer";
+import { CaptionsPanel } from "@/features/captions/CaptionsPanel";
+import { TemplatesView } from "@/features/captions/TemplatesView";
 import { SafeAreas } from "@/features/captions/SafeAreas";
 import { CutsPanel } from "@/features/cuts/CutsPanel";
 import { HistoryView, useActionName } from "@/features/history/HistoryView";
@@ -165,6 +167,12 @@ export function AppShell() {
     ) : (
       <p className="text-sm text-muted">{t("sections.media.needsProject")}</p>
     );
+  } else if (section === "templates") {
+    content = hasProject ? (
+      <TemplatesView asset={selected} />
+    ) : (
+      <p className="text-sm text-muted">{t("sections.templates.empty")}</p>
+    );
   } else if (section === "history") {
     content = hasProject ? (
       <HistoryView />
@@ -306,6 +314,7 @@ export function AppShell() {
                 </div>
                 {tool === "cuts" && <CutsPanel asset={selected} onSeek={seek} />}
                 {tool === "text" && <TranscriptPanel asset={selected} onSeek={seek} />}
+                {tool === "captions" && <CaptionsPanel asset={selected} onSeek={seek} />}
                 {tool === "review" && <ReviewQueue asset={selected} onSeek={seek} />}
                 <InfoPanel asset={selected} />
               </>

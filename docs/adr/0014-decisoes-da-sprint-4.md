@@ -71,6 +71,18 @@ A Sprint 4 transforma o motor de legendas da prova P2 (ADR 0005) no módulo comp
 28. **Fonte ausente é erro antes de codificar** (`ExportError::MissingFont`), com a família no texto.
 29. **SRT, VTT e ASS ao lado do vídeo**, com as mesmas linhas da legenda gravada (caixa alta incluída) e tempos da saída: SRT e VTT em milissegundos, ASS em centésimos. O arredondamento nunca deixa um bloco vazio nem sobreposto ao anterior. O ASS leva um estilo com fonte, tamanho, cores, contorno, sombra ou caixa, alinhamento e margem; animações e destaque da palavra não vão para os arquivos. Chaves e barra invertida do texto são trocadas no ASS, onde abririam comandos.
 
+### Prévia e interface
+
+30. **A prévia roda o mesmo módulo WASM num Web Worker**, que desenha num `OffscreenCanvas` do tamanho da exportação; a página só escala o canvas sobre a imagem do player. Desenhar nunca segura a interface. `ae_render_at` diz se o quadro mudou (mesma chave de `Scene::frame_key` da exportação), e o worker só copia os pixels quando mudou.
+31. **O tempo da prévia é o da exportação.** O player informa o `mediaTime` de cada quadro apresentado (`requestVideoFrameCallback`, e também depois de cada busca). A camada o converte em quadro da fonte na taxa da exportação, acha o trecho mantido (`TimeMap::kept_frames`, enviado pelo shell) e calcula o início do quadro de saída com o mesmo arredondamento para cima de `FrameRate::frame_start`, em aritmética inteira. Quadro cortado: camada vazia.
+32. **Áreas seguras** de TikTok, Reels e Shorts são margens aproximadas, tiradas das orientações públicas das plataformas para vídeo 9:16. São uma guia visual ligada e desligada no painel; o motor não as aplica.
+33. **CSP:** `script-src 'self' 'wasm-unsafe-eval'` (compilar o módulo), `worker-src 'self'` e `connect-src` com o protocolo `stream` (as fontes importadas chegam ao worker por ele). O worker compila a partir dos bytes quando o servidor não manda `application/wasm`.
+34. **Fontes importadas ficam em `%APPDATA%\ParecerEdit\fonts`**, junto das configurações: são escolha do usuário e valem para todos os projetos, não são cache. A interface mostra licença, URL, copyright e os bits de incorporação (OS/2 `fsType`) de cada fonte, e avisa quando a fonte declara uso restrito.
+35. **Fonte ausente na exportação do app é erro do comando**, antes de criar a tarefa (código `missingFont`), para o usuário ver na hora e não como tarefa falha.
+36. **Tempo de um bloco segue suas palavras.** Editar o tempo é mover palavras entre blocos: dividir na palavra, juntar com o próximo, quebrar a linha. Não há arrastar livre de bordas: um bloco com tempo que não bate com a fala quebraria a regra de derivar tudo das palavras (invariante 2). O texto é corrigido na palavra (mesmo comando da transcrição), e o estilo pontual é a cor do bloco sobre o estilo do template.
+37. **Galeria de templates desenhada pelo motor**, num worker próprio, com uma frase de amostra no instante em que todas as palavras já entraram. A proporção da miniatura é a da exportação, limitada a 1:1: o tamanho da letra segue a altura do quadro, e uma miniatura 16:9 pequena a deixaria ilegível. A seção Templates da barra lateral mostra a mesma galeria e aplica no vídeo selecionado.
+38. **Mudanças de estilo chegam ao projeto depois de 350 ms parados**, para um controle deslizante não criar dezenas de passos de desfazer.
+
 ## Alternativas consideradas
 
 - **Quebra de linha pelo motor (`cosmic-text` com `Wrap::Word`):** rejeitada. A quebra dependeria da largura em pixels e poderia divergir das linhas dos arquivos SRT, VTT e ASS e da regra de não quebrar depois de artigo ou preposição.

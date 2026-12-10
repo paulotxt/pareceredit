@@ -1,5 +1,6 @@
-// Runs the subtitle engine (WebAssembly) off the main thread and draws its
-// frames on a canvas handed over by the page (OffscreenCanvas).
+// Runs the subtitle engine (WebAssembly) off the main thread. It draws the
+// frames of the preview on a canvas handed over by the page
+// (OffscreenCanvas), or answers single pictures (the template gallery).
 
 /** The exports of crates/ae-subtitles/src/wasm.rs used here. */
 interface EngineExports {
@@ -14,19 +15,22 @@ interface EngineExports {
 }
 
 export type EngineRequest =
-  | { type: "init"; canvas: OffscreenCanvas; wasmUrl: string; fontUrls: string[] }
+  | { type: "init"; canvas: OffscreenCanvas | null; wasmUrl: string; fontUrls: string[] }
   | { type: "scene"; json: string | null; width: number; height: number }
-  | { type: "frame"; atUs: number | null };
+  | { type: "frame"; atUs: number | null }
+  /** One picture of `json` at `atUs`, answered as a bitmap. */
+  | { type: "snapshot"; id: string; json: string; width: number; height: number; atUs: number };
 
 export type EngineReply =
   | { type: "ready" }
   | { type: "error"; message: string }
   /** A frame was handled: `changed` says whether the canvas was redrawn. */
-  | { type: "frame"; atUs: number | null; changed: boolean; visible: boolean };
+  | { type: "frame"; atUs: number | null; changed: boolean; visible: boolean }
+  | { type: "snapshot"; id: string; bitmap: ImageBitmap };
 
 interface WorkerScope {
   onmessage: ((event: MessageEvent<EngineRequest>) => void) | null;
-  postMessage: (message: EngineReply) => void;
+  postMessage: (message: EngineReply, transfer?: Transferable[]) => void;
 }
 
 const scope = self as unknown as WorkerScope;
@@ -68,11 +72,39 @@ async function start(request: Extract<EngineRequest, { type: "init" }>): Promise
   engine = instance.exports as unknown as EngineExports;
   engine.ae_new_engine();
   for (const font of fonts as Uint8Array[]) engine.ae_add_font(...give(font));
-  context = request.canvas.getContext("2d");
-  if (context === null) throw new Error("no 2d context on the subtitle canvas");
+  if (request.canvas !== null) {
+    context = request.canvas.getContext("2d");
+    if (context === null) throw new Error("no 2d context on the subtitle canvas");
+  }
+}
+
+/** Draws one picture apart from the preview, which then draws its next frame anew. */
+function snapshot(request: Extract<EngineRequest, { type: "snapshot" }>): void {
+  if (engine === null) return;
+  engine.ae_resize(request.width, request.height);
+  const status = engine.ae_set_scene(...give(new TextEncoder().encode(request.json)));
+  if (status !== 0) throw new Error(`the subtitle scene was refused (${status})`);
+  const picture = new OffscreenCanvas(request.width, request.height);
+  const paint = picture.getContext("2d");
+  if (paint === null) throw new Error("no 2d context for the snapshot");
+  if (engine.ae_render_at(BigInt(request.atUs)) === 1) {
+    const pixels = new Uint8ClampedArray(
+      engine.memory.buffer,
+      engine.ae_canvas_pixels(),
+      request.width * request.height * 4,
+    );
+    paint.putImageData(new ImageData(pixels, request.width, request.height), 0, 0);
+  }
+  const bitmap = picture.transferToImageBitmap();
+  scope.postMessage({ type: "snapshot", id: request.id, bitmap }, [bitmap]);
+  hasScene = false;
 }
 
 function handle(request: EngineRequest): void {
+  if (request.type === "snapshot") {
+    snapshot(request);
+    return;
+  }
   if (engine === null || context === null) return;
   if (request.type === "scene") {
     size = { width: request.width, height: request.height };
