@@ -12,10 +12,13 @@ import { fileStem } from "@/lib/format";
 import type {
   AppEvent,
   AssetView,
+  BlockEditView,
+  CaptionsView,
   CommandError,
   CutsRequest,
   EditView,
   ErrorCode,
+  FontView,
   HistoryEntryView,
   ModelsView,
   OperationStateView,
@@ -370,4 +373,65 @@ export function fetchWaveform(
     Math.ceil(endMs),
     Math.round(pixels),
   );
+}
+
+/** Runs a command that answers with the subtitles of an asset and shows them. */
+function captioning(assetId: number, call: () => Promise<CaptionsView>): Promise<void> {
+  return guarded(async () => {
+    useAppStore.getState().setCaptions(await call());
+    // The edit entered the history: undo and redo change.
+    useAppStore.getState().setEdits(await commands.editView(assetId));
+  });
+}
+
+export function loadCaptions(assetId: number): Promise<void> {
+  return guarded(async () => {
+    useAppStore.getState().setCaptions(await commands.captionsView(assetId));
+  });
+}
+
+/** Turns the subtitles on with `template` (JSON), or changes the template. */
+export function setCaptionTemplate(assetId: number, template: string): Promise<void> {
+  return captioning(assetId, () => commands.setCaptionTemplate(assetId, template));
+}
+
+export function disableCaptions(assetId: number): Promise<void> {
+  return captioning(assetId, () => commands.disableCaptions(assetId));
+}
+
+/** Pins the given blocks as the user arranged them: one undoable step. */
+export function editCaptionBlocks(assetId: number, blocks: BlockEditView[]): Promise<void> {
+  return captioning(assetId, () => commands.editCaptionBlocks(assetId, blocks));
+}
+
+export function unpinCaptionBlock(assetId: number, operationId: number): Promise<void> {
+  return captioning(assetId, () => commands.unpinCaptionBlock(assetId, operationId));
+}
+
+/** The templates that ship with the app, as JSON. Rejects when they cannot be read. */
+export function fetchCaptionTemplates(): Promise<string[]> {
+  return commands.captionTemplates();
+}
+
+export function loadFonts(): Promise<void> {
+  return guarded(async () => {
+    useAppStore.getState().setFonts(await commands.captionFonts());
+  });
+}
+
+/** Asks for a TTF or OTF file and imports it. Resolves to the font, or null. */
+export async function importFont(): Promise<FontView | null> {
+  try {
+    const path = await open({
+      multiple: false,
+      filters: [{ name: i18n.t("dialogs.font"), extensions: ["ttf", "otf"] }],
+    });
+    if (path === null) return null;
+    const font = await commands.importCaptionFont(path);
+    useAppStore.getState().setFonts(await commands.captionFonts());
+    return font;
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
 }

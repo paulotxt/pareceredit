@@ -1,5 +1,13 @@
 import { Pause, Play } from "lucide-react";
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import {
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
@@ -70,14 +78,25 @@ const isTyping = (target: EventTarget | null): boolean =>
 export function Player({
   asset,
   skips = [],
+  overlay,
+  onFrame,
   ref,
 }: {
   asset: Pick<AssetView, "proxyUrl" | "proxyFrameRate" | "durationMs">;
   skips?: readonly Skip[];
+  /** Drawn over the picture, at its size (subtitles, safe areas). */
+  overlay?: ReactNode;
+  /** Told the media time of every frame shown, playing, paused or seeking. */
+  onFrame?: (mediaTime: number) => void;
   ref?: Ref<PlayerHandle>;
 }) {
   const { t } = useTranslation();
   const video = useRef<HTMLVideoElement>(null);
+  const frameListener = useRef(onFrame);
+  useEffect(() => {
+    frameListener.current = onFrame;
+  }, [onFrame]);
+  const [pictureBox, setPictureBox] = useState<CSSProperties>({ display: "none" });
   const timecode = useRef<HTMLSpanElement>(null);
   const position = useRef<HTMLInputElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -118,23 +137,51 @@ export function Player({
     let handle = 0;
     const onFrame = (_now: number, metadata: VideoFrameCallbackMetadata): void => {
       // The time of the frame itself: `currentTime` has already moved on.
+      frameListener.current?.(metadata.mediaTime);
       jumpIfDue(metadata.mediaTime);
       show();
       handle = element.requestVideoFrameCallback(onFrame);
+    };
+    const onSeeked = (): void => {
+      frameListener.current?.(element.currentTime);
+      show();
     };
     // Started from a pause on the last frame before a cut, the next frame
     // presented would already be one of the cut.
     const onPlay = (): void => jumpIfDue(element.currentTime);
     handle = element.requestVideoFrameCallback(onFrame);
-    element.addEventListener("seeked", show);
+    element.addEventListener("seeked", onSeeked);
     element.addEventListener("play", onPlay);
     show();
     return () => {
       element.cancelVideoFrameCallback(handle);
-      element.removeEventListener("seeked", show);
+      element.removeEventListener("seeked", onSeeked);
       element.removeEventListener("play", onPlay);
     };
   }, [asset.proxyUrl, fps]);
+
+  // The overlay covers exactly the picture, whatever the size of the panel.
+  useEffect(() => {
+    const element = video.current;
+    if (element === null) return;
+    const measure = (): void => {
+      if (element.videoWidth === 0) return;
+      setPictureBox({
+        left: element.offsetLeft,
+        top: element.offsetTop,
+        width: element.offsetWidth,
+        height: element.offsetHeight,
+      });
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    element.addEventListener("loadedmetadata", measure);
+    measure();
+    return () => {
+      observer.disconnect();
+      element.removeEventListener("loadedmetadata", measure);
+    };
+  }, [asset.proxyUrl]);
 
   // Space, arrows and J/K/L, as in every editor.
   useEffect(() => {
@@ -193,7 +240,7 @@ export function Player({
       role="group"
       className="flex min-h-0 w-full flex-1 flex-col gap-2"
     >
-      <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-lg bg-black">
+      <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-lg bg-black">
         <video
           // A new element per source: no frame of the previous asset lingers.
           key={asset.proxyUrl}
@@ -210,6 +257,11 @@ export function Player({
               : event.currentTarget.pause())
           }
         />
+        {overlay !== undefined && (
+          <div className="pointer-events-none absolute" style={pictureBox}>
+            {overlay}
+          </div>
+        )}
       </div>
       <div className="flex shrink-0 items-center gap-3">
         <Button

@@ -73,8 +73,8 @@ pub struct CaptionBlockView {
 #[derive(Debug, Clone, Copy, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct FrameSpanView {
-    pub start: f64,
-    pub end: f64,
+    pub start: u32,
+    pub end: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Type)]
@@ -185,8 +185,8 @@ fn view(store: &ProjectStore, asset: &MediaAsset) -> Result<CaptionsView, Comman
             .kept_frames(rate)
             .into_iter()
             .map(|span| FrameSpanView {
-                start: span.start as f64,
-                end: span.end as f64,
+                start: u32::try_from(span.start).unwrap_or(u32::MAX),
+                end: u32::try_from(span.end).unwrap_or(u32::MAX),
             })
             .collect(),
     })

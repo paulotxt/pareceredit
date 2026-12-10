@@ -188,7 +188,8 @@
     "text": "Arquivo de texto",
     "diagnosticsFile": "pareceredit-diagnostico.txt",
     "exportFile": "{{name}} - ParecerEdit.mp4",
-    "model": "Modelo de transcrição"
+    "model": "Modelo de transcrição",
+    "font": "Fontes TTF ou OTF"
   },
   "errors": {
     "title": "Algo deu errado",
@@ -213,7 +214,8 @@
     "invalidText": "Escreva uma palavra, sem espaços.",
     "invalidTemplate": "Esse estilo de legenda não pode ser usado. Confira os valores e tente de novo.",
     "invalidFont": "Esse arquivo não é uma fonte TTF ou OTF.",
-    "missingFont": "A legenda usa uma fonte que não está disponível. Importe a fonte ou escolha outro template."
+    "missingFont": "A legenda usa uma fonte que não está disponível. Importe a fonte ou escolha outro template.",
+    "captionEngine": "A prévia da legenda não pôde ser desenhada. A exportação não é afetada; exporte o diagnóstico em Configurações."
   },
   "notices": {
     "label": "Avisos",
@@ -439,6 +441,14 @@
       "gpu": "Este computador: {{ram}} GB de memória, placa de vídeo com {{vram}} GB.",
       "onCpu": "A transcrição usa o processador.",
       "onGpu": "A transcrição usa a placa de vídeo."
+    }
+  },
+  "captions": {
+    "safeArea": {
+      "label": "Área segura do {{platform}}",
+      "tiktok": "TikTok",
+      "reels": "Reels",
+      "shorts": "Shorts"
     }
   }
 }

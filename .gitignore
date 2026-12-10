@@ -55,3 +55,6 @@ desktop.ini
 
 # The model manifest is source, not a downloaded model
 !crates/ae-transcribe/models.json
+
+# Built by apps/desktop/scripts/build-wasm.mjs
+apps/desktop/src/generated/

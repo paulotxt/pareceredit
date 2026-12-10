@@ -1,9 +1,11 @@
 import { Download, Redo2, Undo2, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { commands } from "@/bindings";
 import { Button } from "@/components/ui/button";
+import { CaptionLayer, type CaptionLayerHandle } from "@/features/captions/CaptionLayer";
+import { SafeAreas } from "@/features/captions/SafeAreas";
 import { CutsPanel } from "@/features/cuts/CutsPanel";
 import { HistoryView, useActionName } from "@/features/history/HistoryView";
 import { ReviewQueue } from "@/features/review/ReviewQueue";
@@ -21,7 +23,9 @@ import {
   adjustOperation,
   closeProject,
   exportAsset,
+  loadCaptions,
   loadEdits,
+  loadFonts,
   loadTranscript,
   redoEdit,
   undoEdit,
@@ -71,6 +75,13 @@ export function AppShell() {
   const edits = allEdits !== null && allEdits.assetId === selectedId ? allEdits : null;
   const selectedAssetId = selected?.id ?? null;
   const analysed = selected?.analysed ?? false;
+  const allCaptions = useAppStore((state) => state.captions);
+  const captions = allCaptions !== null && allCaptions.assetId === selectedId ? allCaptions : null;
+  const fonts = useAppStore((state) => state.fonts);
+  const fontUrls = useMemo(() => fonts.map((font) => font.url), [fonts]);
+  const safeArea = useUiStore((state) => state.safeArea);
+  const captionLayer = useRef<CaptionLayerHandle>(null);
+  const onFrame = useCallback((mediaTime: number) => captionLayer.current?.show(mediaTime), []);
 
   // The edits of the selection, asked again when its analyses finish.
   useEffect(() => {
@@ -82,6 +93,14 @@ export function AppShell() {
   useEffect(() => {
     if (selectedAssetId !== null && revision !== null) void loadTranscript(selectedAssetId);
   }, [selectedAssetId, revision]);
+  // Its subtitles too: a cut or a corrected word changes them.
+  useEffect(() => {
+    if (selectedAssetId !== null && revision !== null) void loadCaptions(selectedAssetId);
+  }, [selectedAssetId, revision]);
+  // The imported fonts, once per project.
+  useEffect(() => {
+    if (project !== null && project !== undefined) void loadFonts();
+  }, [project]);
 
   // Playback jumps over the accepted cuts.
   const skips = useMemo(
@@ -125,7 +144,21 @@ export function AppShell() {
     else if (selected === null)
       content = <p className="text-sm text-muted">{t("player.noSelection")}</p>;
     else if (selected.proxyUrl === null) content = <ProxyWaiting asset={selected} />;
-    else content = <Player ref={player} asset={selected} skips={skips} />;
+    else
+      content = (
+        <Player
+          ref={player}
+          asset={selected}
+          skips={skips}
+          onFrame={onFrame}
+          overlay={
+            <>
+              <CaptionLayer ref={captionLayer} captions={captions} fontUrls={fontUrls} />
+              {safeArea !== null && <SafeAreas platform={safeArea} />}
+            </>
+          }
+        />
+      );
   } else if (section === "media") {
     content = hasProject ? (
       <MediaList onOpen={() => setSection("home")} />

@@ -559,8 +559,8 @@ export type FontView_Serialize = {
  *  the export: how the preview turns the time of a frame into output time.
  */
 export type FrameSpanView = {
-	start: number | null,
-	end: number | null,
+	start: number,
+	end: number,
 };
 
 export type HdrView = "hlg" | "pq" | "dolbyVision";

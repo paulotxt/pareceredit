@@ -9,12 +9,15 @@
 
 use std::cell::RefCell;
 
-use crate::{Canvas, Engine, Scene};
+use crate::{Canvas, Engine, FrameKey, Scene};
 
 struct State {
     engine: Engine,
     canvas: Canvas,
     scene: Option<Scene>,
+    /// What the canvas shows now: `None` when unknown (just cleared or
+    /// resized), `Some(None)` when it is empty.
+    shown: Option<Option<FrameKey>>,
 }
 
 thread_local! {
@@ -44,6 +47,7 @@ pub unsafe extern "C" fn ae_init(font: *mut u8, font_len: usize, width: u32, hei
         engine: Engine::new([font]),
         canvas: Canvas::new(width, height),
         scene: None,
+        shown: None,
     };
     STATE.with_borrow_mut(|slot| *slot = Some(state));
 }
@@ -88,6 +92,7 @@ pub extern "C" fn ae_new_engine() {
         engine: Engine::new([]),
         canvas: Canvas::new(0, 0),
         scene: None,
+        shown: None,
     };
     STATE.with_borrow_mut(|slot| *slot = Some(state));
 }
@@ -113,6 +118,7 @@ pub extern "C" fn ae_resize(width: u32, height: u32) {
     STATE.with_borrow_mut(|slot| {
         if let Some(state) = slot {
             state.canvas = Canvas::new(width, height);
+            state.shown = None;
         }
     });
 }
@@ -133,14 +139,17 @@ pub unsafe extern "C" fn ae_set_scene(json: *mut u8, len: usize) -> u32 {
     STATE.with_borrow_mut(|slot| match slot {
         Some(state) => {
             state.scene = Some(scene);
+            state.shown = None;
             0
         }
         None => 2,
     })
 }
 
-/// Clears the canvas and draws the block on screen at `at_us` (output
-/// time). Returns 1 when something was drawn, 0 otherwise.
+/// Brings the canvas to the frame at `at_us` (output time). Returns 0 when
+/// it is now empty, 1 when it now shows a block, and 2 when it already
+/// showed that frame and was left as it was: the caller copies the pixels
+/// only when the answer is 0 or 1.
 #[unsafe(no_mangle)]
 pub extern "C" fn ae_render_at(at_us: i64) -> u32 {
     STATE.with_borrow_mut(|slot| {
@@ -148,11 +157,18 @@ pub extern "C" fn ae_render_at(at_us: i64) -> u32 {
             engine,
             canvas,
             scene: Some(scene),
+            shown,
         }) = slot
         else {
             return 0;
         };
+        let key = scene.frame_key(at_us);
+        if shown.as_ref() == Some(&key) {
+            return 2;
+        }
         canvas.clear();
-        u32::from(engine.render_scene(scene, at_us, canvas).is_some())
+        let drawn = key.is_some() && engine.render_scene(scene, at_us, canvas).is_some();
+        *shown = Some(key);
+        u32::from(drawn)
     })
 }
