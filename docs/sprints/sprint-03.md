@@ -20,17 +20,9 @@ Pela ordem das entregas de `docs/SPRINTS.md`:
 
 Antes das entregas, os oito apontamentos da auditoria da Sprint 2 (seção "Auditoria" de `docs/sprints/sprint-02.md`).
 
-## Resultados
+## Arquivos criados e alterados
 
-Rodadas finais no segundo computador (i5-12400F, 32 GB, RTX 4060), commit 70d66ba (o `accept --sprint 3` repetido em 628986d, que só muda a nota do S3-A7):
-
-- `cargo xtask verify`: exit code 0 (rustfmt, clippy, testes Rust, eslint, typecheck, prettier, Vitest, Playwright, licenças npm, `cargo deny`).
-- `cargo xtask accept --sprint 0`: exit code 0, 14 de 14 (S0-A4 1,0).
-- `cargo xtask accept --sprint 1`: exit code 0, 9 de 9.
-- `cargo xtask accept --sprint 2`: exit code 0, 19 de 19 (S2-previa-pulos 50 de 50; S2-A7-timeline 60,0 quadros por segundo).
-- `cargo xtask accept --sprint 3`: exit code 0, 10 de 10.
-
-Arquivos alterados em relação ao `main`:
+Lista completa: `git diff --name-status main...sprint/03-transcricao-edicao-texto`.
 
 <!-- arquivos:inicio -->
 | Área | Arquivos |
@@ -51,6 +43,42 @@ Arquivos alterados em relação ao `main`:
 
 94 arquivos em relação ao `main`.
 <!-- arquivos:fim -->
+
+Arquivos novos (30):
+
+- Núcleo: `crates/ae-core/src/words.rs`, `crates/ae-store/src/words.rs`, `crates/ae-cuts/src/{speech,text}.rs`, `crates/ae-analysis/src/voice.rs`
+- Transcrição: `crates/ae-transcribe/src/{models,transcript}.rs`, `crates/ae-transcribe/src/platform/{mod,windows}.rs`
+- Shell: `apps/desktop/src-tauri/src/{transcription,settings}.rs`
+- Interface: `apps/desktop/src/features/transcript/TranscriptPanel.tsx`, `review/ReviewQueue.tsx`, `settings/ModelsSettings.tsx`, `history/HistoryView.tsx`, `player/ProxyWaiting.tsx`, cada um com o seu `.test.tsx`
+- Testes: `crates/ae-transcribe/tests/models.rs`, `crates/ae-cuts/tests/{text,project}.rs`, `crates/ae-analysis/tests/voice.rs`
+- Verificação: `xtask/src/sprint03.rs`
+- Documentos: `docs/adr/0013-decisoes-da-sprint-3.md`, `docs/sprints/sprint-03.md`, `docs/sprints/sprint-03-metricas.json`, `docs/CONTINUAR-EM-OUTRO-PC.md`
+
+Principais arquivos alterados:
+
+- `crates/ae-core/src/{ops,project}.rs` e `crates/ae-store/src/{edits,project}.rs`: palavras e transcrição como comandos com inverso; escolha da faixa de voz (migração 3)
+- `crates/ae-cuts/src/{project,reprocess}.rs`: cortes ancorados em palavras; região rejeitada só para o próprio módulo
+- `crates/ae-analysis/src/run.rs`: análises sobre a faixa de voz; registros também quando a análise vem do cache
+- `crates/ae-transcribe/src/whisper.rs` e `models.json`: alinhamento DTW e callback de interrupção próprio
+- `crates/ae-media/src/{ffmpeg,decode,probe}.rs`: cache do driver da GPU dentro de `ParecerEdit`
+- `crates/ae-export/src/export.rs`: sinal do ganho abaixo de 1 dB
+- `apps/desktop/src-tauri/src/{commands,state,dto,edits,probe,lib}.rs` e `apps/desktop/src/{bindings.ts,lib/backend.ts,store/app.ts,store/ui.ts}`: comandos e tarefas novos
+- `apps/desktop/src/features/layout/AppShell.tsx`, `media/InfoPanel.tsx`, `cuts/CutsPanel.tsx`, `settings/SettingsView.tsx`, `i18n/locales/pt-BR.json`: painel lateral com abas, seletor de faixa de voz, modelos
+- `crates/ae-cli/src/main.rs`: `ae process --transcribe`, `ae models`, `ae transcript`
+- `xtask/src/{accept,main,sprint00,sprint02}.rs`: `accept --sprint 3` e ajustes das métricas anteriores
+
+## Resultados
+
+Rodadas finais no segundo computador (i5-12400F, 32 GB, RTX 4060), commit 70d66ba (o `accept --sprint 3` repetido em 628986d, que só muda a nota do S3-A7; as métricas gravadas são dessa rodada):
+
+- `cargo xtask verify`: exit code 0 (rustfmt, clippy, testes Rust, eslint, typecheck, prettier, Vitest, Playwright, licenças npm, `cargo deny`).
+- `cargo xtask accept --sprint 0`: exit code 0, 14 de 14 (S0-A4 1,0).
+- `cargo xtask accept --sprint 1`: exit code 0, 9 de 9.
+- `cargo xtask accept --sprint 2`: exit code 0, 19 de 19 (S2-previa-pulos 50 de 50; S2-A7-timeline 60,0 quadros por segundo).
+- `cargo xtask accept --sprint 3`: exit code 0, 10 de 10.
+
+
+
 
 <!-- metricas:inicio -->
 | Métrica | Medido | Meta | Situação | Nota |
@@ -91,7 +119,7 @@ Passos de `S3-app-fluxo`, no app compilado:
 | C5 | cumprido | textos novos em `pt-BR.json`; os testes de componente procuram os textos pelo catálogo |
 | S3-A1 [M] | cumprido | métrica `S3-A1` (WER 0); amostras reais sem gabarito, ver `S3-INFO-reais` e ADR 0013, item 26 |
 | S3-A2 [M] | cumprido | métrica `S3-A2` (34 ms) |
-| S3-A3 | cumprido | métrica `S3-A3` e passos 3 e 4 de `S3-app-fluxo` |
+| S3-A3 | cumprido | `crates/ae-cuts/tests/text.rs`: `deleting_words_cuts_exactly_them` e `restoring_words_shrinks_or_removes_the_cut_and_refuses_suggestions_over_them`; métrica `S3-A3` e passos 3 e 4 de `S3-app-fluxo` |
 | S3-A4 [M] | cumprido | métrica `S3-A4` |
 | S3-A5 [M] | cumprido | métrica `S3-A5` |
 | S3-A6 | cumprido | `crates/ae-transcribe/tests/models.rs`: `a_download_stopped_half_way_goes_on_from_where_it_was`, `a_connection_that_drops_is_picked_up_again_by_itself`, `a_file_with_the_wrong_sha256_is_refused_and_removed`, `a_model_is_imported_from_a_file_without_any_network` |
@@ -99,7 +127,13 @@ Passos de `S3-app-fluxo`, no app compilado:
 
 ## Auditoria
 
-Ainda não feita.
+- **Primeira auditoria (4ba13c8): REPROVADA**, só por C4. Os critérios técnicos passaram na máquina do auditor (`verify` e `accept --sprint 3` com exit code 0; S3-A7 em 124,2 s). Apontamentos e o que foi feito:
+  1. O relatório não listava os arquivos criados e alterados: seção "Arquivos criados e alterados" acrescentada.
+  2. `PROGRESSO.md` defasado (status da sprint, commits da90d96 e 628986d sem tarefa, última verificação): corrigido.
+  3. A linha do S3-A3 não citava o teste automatizado: cita `crates/ae-cuts/tests/text.rs`.
+  4. O `accept` da auditoria regravou `sprint-03-metricas.json`: descartado; ficam as métricas da rodada de 628986d, as que este relatório mostra.
+  5. Nota do S3-A1 com "44 s" fixo no código: agora usa o fim da última palavra do gabarito.
+  6. `check_url` aceita http sem TLS para a própria máquina: registrado no ADR 0013, item 29 (os testes de integração não compilam com `cfg(test)`; o manifesto é embutido e o SHA-256 é sempre conferido).
 
 ## Problemas encontrados
 

@@ -197,9 +197,10 @@ fn word_metrics(key: &Transcript, heard: &[HeardWord], seconds: f64) -> Vec<Metr
             pass: wer <= 0.10 && !heard.is_empty(),
             note: Some(format!(
                 "{} words heard, {} in the answer key, model {MODEL} on the CPU, {seconds:.1} s \
-                 for 44 s of speech",
+                 for {:.0} s of speech",
                 heard.len(),
-                key.words.len()
+                key.words.len(),
+                key.words.last().map_or(0, |word| word.end_us) as f64 / 1e6
             )),
         },
         Metric {

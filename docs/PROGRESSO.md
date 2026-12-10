@@ -6,7 +6,7 @@
 - **Escopo:** v1 + v2, Sprints 0 a 11
 - **Sprint atual:** 3
 - **Tarefa atual:** S3-T13 (relatório, auditoria, merge e tag)
-- **Última verificação completa:** 2026-12-10, `verify` e `accept --sprint 0`, `1`, `2` e `3` com exit code 0, no commit 70d66ba (segundo computador: i5-12400F, RTX 4060)
+- **Última verificação completa:** 2026-12-10, `verify` e `accept --sprint 0`, `1`, `2` e `3` com exit code 0, no commit 70d66ba, `accept --sprint 3` repetido em 628986d (segundo computador: i5-12400F, RTX 4060)
 
 ## Sprints
 
@@ -17,7 +17,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 0 | Fundação e provas técnicas | CONCLUÍDA | 2026-12-09 | 2026-12-09 | APROVADA (2ª auditoria) | [sprint-00.md](sprints/sprint-00.md) | sprint-00 |
 | 1 | Esqueleto ponta a ponta | CONCLUÍDA | 2026-12-09 | 2026-12-09 | APROVADA (3ª auditoria) | [sprint-01.md](sprints/sprint-01.md) | sprint-01 |
 | 2 | Análise, cortes e timeline básica | CONCLUÍDA COM RESSALVAS | 2026-12-09 | 2026-12-10 | APROVADA COM RESSALVAS (1ª auditoria concluída) | [sprint-02.md](sprints/sprint-02.md) | sprint-02 |
-| 3 | Transcrição e edição pelo texto | EM ANDAMENTO | 2026-12-10 | | | | |
+| 3 | Transcrição e edição pelo texto | EM AUDITORIA | 2026-12-10 | | | | |
 | 4 | Legendas | PENDENTE | | | | | |
 | 5 | Áudio essencial, receitas e lote | PENDENTE | | | | | |
 | 6 | Estabilidade e distribuição da v1 | PENDENTE | | | | | |
@@ -44,13 +44,14 @@ Sprint 3 (as tarefas das sprints anteriores estão nos relatórios em `docs/spri
 - [x] S3-T09 (0f8b536) — shell: comandos e tarefas de modelos, transcrição, palavras, vícios, takes e fila de revisão
 - [x] S3-T10 (0f8b536) — interface: painel de transcrição sincronizado com o player, edição pelo texto, buscar e substituir, fila de revisão, modelos nas Configurações
 - [x] S3-T11 (0f8b536) — CLI: `ae process --transcribe` e `ae models`
-- [x] S3-T12 (0f8b536, 70d66ba) — `accept --sprint 3` (S3-A1 a S3-A7, fluxo no app real, amostras reais) e fixture de vícios e takes
-- [ ] S3-T13 — relatório, auditoria, merge e tag
+- [x] S3-T12 (0f8b536, da90d96, 70d66ba, 628986d) — `accept --sprint 3` (S3-A1 a S3-A7, fluxo no app real, amostras reais) e fixture de vícios e takes
+- [ ] S3-T13 (4ba13c8) — relatório, auditoria, merge e tag
 
 ## Diário
 
 (Entradas curtas, a mais recente primeiro: data, sprint, o que foi feito, próximo passo.)
 
+- 2026-12-10 — Sprint 3: relatório escrito (4ba13c8). Primeira auditoria REPROVADA só por documentação: todos os critérios técnicos cumpridos na máquina do auditor (verify e `accept --sprint 3` com exit code 0, S3-A7 124,2 s), mas o relatório não listava os arquivos criados e alterados, o `PROGRESSO.md` estava defasado e a linha do S3-A3 não citava os testes. Também apontou a duração fixa na nota do S3-A1 e a exceção de http local no download de modelos (ADR 0013, item 29). Corrigidos. Próximo passo: segunda auditoria.
 - 2026-12-10 — Sprint 3: trabalho movido para um segundo computador (i5-12400F, 32 GB, RTX 4060; ambiente preparado com `scripts/preparar-ambiente.ps1`, FFmpeg e CMake pelo winget no escopo do usuário, fixtures geradas de novo, modelo `small-q5_1` baixado com SHA-256 conferido). Primeira rodada: medições de tempo todas aprovadas (S0-A4 1,0; S2-previa-pulos aprovado), mas os quatro `accept` reprovaram o `INV-dados` (o NVENC fazia o driver da NVIDIA criar `%APPDATA%\NVIDIA`) e o Playwright `timeline-edit:211` falhou sempre, também com a máquina ociosa (clique num pixel fixo que o painel lateral pôs na borda de um corte; não era carga do Lightroom). Corrigidos em 70d66ba (ADR 0013 itens 27 e 28). Segunda rodada: `accept` 1, 2 e 3 com exit code 0; `accept 0` saiu com exit 1 uma vez (o app fechou sem gravar o relatório da sonda) e passou 14 de 14 repetido; `verify` falhou uma vez no teste de 60 quadros por segundo (56,4, limiar 58) e passou repetido. A nota do S3-A7 trazia o processador do primeiro computador fixo no código; agora lê o nome do registro. Próximo passo: relatório, auditoria, merge e tag (T13).
 - 2026-12-10 — Sprint 3: primeiro `accept --sprint 3` com exit code 0 (9 de 9: WER 0, erro mediano de início 34 ms, vícios e take 1,0, 10 min transcritos em 389 s, fluxo no app 6 de 6, exportação depois de apagar palavras com WER 0); o `verify` completo da mesma rodada falhou no Playwright, porque os testes de navegador não simulavam o comando novo `transcript_view` (corrigido). T03 feita: a faixa de voz de uma mídia com várias faixas é a de mais fala, procurada numa tarefa antes do proxy e das análises; o usuário pode trocar nas Informações. Um teste do download de modelos falhou uma vez por corrida entre o servidor de teste e o cliente (o servidor registrava o pedido depois de responder); corrigido. Próximo passo: `verify` completo e `accept` 3, 2, 1 e 0.
 - 2026-12-10 — Sprint 3: T04 a T11 feitas (0f8b536): palavras e transcrições no projeto como comandos; transcrição por trechos de fala com o tempo das palavras pelo DTW (o token é alinhado no fim do som; erro mediano de 35 ms na fixture contra 272 ms lendo o DTW do primeiro token); callback de interrupção próprio, porque o do whisper-rs 0.16 interrompia toda chamada; vícios e takes; edição pelo texto; painel Texto, fila de revisão e modelos nas Configurações; CLI `--transcribe`, `models` e `transcript`; `accept --sprint 3` escrito. Na fixture, pela CLI: 75 de 75 palavras, o take e os dois vícios sugeridos. Próximo passo: `verify` completo e `accept --sprint 3`; depois a T03 (faixa de voz).
