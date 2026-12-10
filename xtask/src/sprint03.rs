@@ -471,7 +471,7 @@ fn voice_track_metric(ae: &Path, fixtures: &Path, work: &Path) -> Result<Metric>
         target: "= 2".into(),
         pass: track == Some(1) && choice == Some("detected") && cuts > 0,
         note: Some(format!(
-            "track {} of 2 recorded as {}; {cuts} cuts found in its speech (the other track              is a 220 Hz tone)",
+            "track {} of 2 recorded as {}; {cuts} cuts found in its speech (the other track is a 220 Hz tone)",
             track.map_or(0, |track| track + 1),
             choice.unwrap_or("nothing")
         )),
@@ -498,9 +498,8 @@ fn real_metric(ae: &Path, root: &Path, work: &Path, models: &Path) -> Result<Met
     let mut notes = Vec::new();
     let mut unsure_total = (0usize, 0usize);
     for (index, sample) in samples.iter().enumerate() {
-        let name = sample
-            .file_name()
-            .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+        // The user's file names stay out of the report: they may name people.
+        let name = format!("sample {}", index + 1);
         let probed: Value = match run_ae(ae, &[OsString::from("probe"), sample.into()]) {
             Ok(line) => serde_json::from_str(line.trim())?,
             Err(error) => {
