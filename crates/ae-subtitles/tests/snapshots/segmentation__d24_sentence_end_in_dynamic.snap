@@ -1,0 +1,7 @@
+---
+source: crates/ae-subtitles/tests/segmentation.rs
+expression: "show(\"Pronto. Agora sim ficou bom.\", & DYNAMIC)"
+---
+     0-   520 ms | Pronto.
+   600-  1840 ms | Agora sim ficou
+  1920-  2320 ms | bom.

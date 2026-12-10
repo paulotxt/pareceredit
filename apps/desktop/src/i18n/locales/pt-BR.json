@@ -43,7 +43,7 @@
     },
     "templates": {
       "title": "Templates",
-      "empty": "Nenhum template de legenda disponível."
+      "empty": "Abra um projeto para ver os templates de legenda."
     },
     "recipes": {
       "title": "Receitas",
@@ -188,7 +188,8 @@
     "text": "Arquivo de texto",
     "diagnosticsFile": "pareceredit-diagnostico.txt",
     "exportFile": "{{name}} - ParecerEdit.mp4",
-    "model": "Modelo de transcrição"
+    "model": "Modelo de transcrição",
+    "font": "Fontes TTF ou OTF"
   },
   "errors": {
     "title": "Algo deu errado",
@@ -210,7 +211,11 @@
     "modelMissing": "O modelo de transcrição escolhido não está neste computador. Baixe ou importe o modelo em Configurações.",
     "wrongModelFile": "Esse arquivo não é um dos modelos de transcrição aceitos, ou está incompleto.",
     "network": "Não foi possível baixar. Confira a conexão e tente de novo: o download continua de onde parou.",
-    "invalidText": "Escreva uma palavra, sem espaços."
+    "invalidText": "Escreva uma palavra, sem espaços.",
+    "invalidTemplate": "Esse estilo de legenda não pode ser usado. Confira os valores e tente de novo.",
+    "invalidFont": "Esse arquivo não é uma fonte TTF ou OTF.",
+    "missingFont": "A legenda usa uma fonte que não está disponível. Importe a fonte ou escolha outro template.",
+    "captionEngine": "A prévia da legenda não pôde ser desenhada. A exportação não é afetada; exporte o diagnóstico em Configurações."
   },
   "notices": {
     "label": "Avisos",
@@ -262,6 +267,12 @@
       },
       "speech": {
         "suggest": "sugerir vícios e takes"
+      },
+      "captions": {
+        "template": "mudar o estilo da legenda",
+        "off": "desligar legendas",
+        "edit": "editar bloco de legenda",
+        "unpin": "liberar bloco de legenda"
       }
     }
   },
@@ -341,7 +352,8 @@
     "label": "Ferramentas",
     "cuts": "Cortes",
     "text": "Texto",
-    "review": "Revisão"
+    "review": "Revisão",
+    "captions": "Legendas"
   },
   "transcript": {
     "title": "Transcrição",
@@ -436,6 +448,103 @@
       "gpu": "Este computador: {{ram}} GB de memória, placa de vídeo com {{vram}} GB.",
       "onCpu": "A transcrição usa o processador.",
       "onGpu": "A transcrição usa a placa de vídeo."
+    }
+  },
+  "captions": {
+    "safeArea": {
+      "label": "Área segura do {{platform}}",
+      "tiktok": "TikTok",
+      "reels": "Reels",
+      "shorts": "Shorts",
+      "title": "Área segura",
+      "none": "Nenhuma"
+    },
+    "title": "Legendas",
+    "state": {
+      "noAudio": "Sem áudio para legendar",
+      "notTranscribed": "Precisa da transcrição",
+      "transcribing": "Transcrevendo… {{percent}}%",
+      "ready": "Pronto para gerar",
+      "applied_one": "Aplicadas: {{count}} bloco",
+      "applied_other": "Aplicadas: {{count}} blocos"
+    },
+    "button": {
+      "label": "Legendas",
+      "transcribe": "Transcrever para legendar",
+      "on": "Gerar legendas",
+      "off": "Desligar legendas"
+    },
+    "gallery": {
+      "title": "Templates",
+      "label": "Templates de legenda",
+      "sample": "Seu texto aparece assim",
+      "needsVideo": "Selecione um vídeo transcrito para aplicar um template.",
+      "applyTo": "Aplicar em {{name}}"
+    },
+    "style": {
+      "title": "Estilo",
+      "font": "Fonte",
+      "weight": "Peso",
+      "size": "Tamanho",
+      "color": "Cor do texto",
+      "uppercase": "MAIÚSCULAS",
+      "background": "Fundo",
+      "backgroundColor": "Cor do fundo",
+      "none": "Nenhum",
+      "box": "Caixa",
+      "pill": "Pílula",
+      "highlight": "Destaque da palavra",
+      "highlightColor": "Cor",
+      "highlightScale": "Escala",
+      "highlightBackground": "Fundo",
+      "highlightTint": "Cor do destaque",
+      "align": "Alinhamento",
+      "left": "Esquerda",
+      "center": "Centro",
+      "right": "Direita",
+      "bottom": "Altura da base"
+    },
+    "animation": {
+      "enter": "Entrada",
+      "exit": "Saída"
+    },
+    "effect": {
+      "none": "Nenhuma",
+      "fade": "Fade",
+      "pop": "Pop",
+      "slide": "Deslizar",
+      "typewriter": "Máquina de escrever",
+      "word_by_word": "Palavra a palavra"
+    },
+    "blocks": {
+      "title": "Blocos",
+      "label": "Blocos de legenda",
+      "empty": "Nenhum bloco: não há palavras faladas no trecho mantido.",
+      "help": "Clique numa palavra para dividir o bloco ou quebrar a linha nela; clique duas vezes para corrigir o texto. Um bloco editado fica fixado e sobrevive a novos cortes.",
+      "range": "{{start}} – {{end}}",
+      "goTo": "Ir para o bloco",
+      "pinned": "Fixado",
+      "auto": "Automático",
+      "wordHint": "Clique para selecionar; clique duas vezes para corrigir",
+      "correct": "Corrigir a palavra {{word}}",
+      "split": "Dividir o bloco na palavra selecionada",
+      "lineBreak": "Quebrar ou juntar a linha na palavra selecionada",
+      "merge": "Juntar com o próximo bloco",
+      "pin": "Fixar o bloco como está",
+      "unpin": "Liberar o bloco para a segmentação automática",
+      "color": "Cor deste bloco",
+      "templateStyle": "Usar o estilo do template",
+      "more_one": "Mostrar mais {{count}}",
+      "more_other": "Mostrar mais {{count}}"
+    },
+    "fonts": {
+      "title": "Fontes",
+      "label": "Fontes importadas",
+      "empty": "Nenhuma fonte importada. As fontes do app são Poppins, Anton e DM Serif Display.",
+      "import": "Importar fonte TTF ou OTF",
+      "warning": "A legenda gravada no vídeo usa a fonte: confira se a licença permite esse uso antes de importar.",
+      "noLicense": "A fonte não informa a licença.",
+      "restricted": "A fonte declara uso restrito: incorporá-la pode violar a licença."
     }
   }
 }

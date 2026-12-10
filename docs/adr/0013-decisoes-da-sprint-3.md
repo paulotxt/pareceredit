@@ -1,6 +1,6 @@
 # ADR 0013 — Decisões da Sprint 3 (transcrição, edição pelo texto, vícios e takes)
 
-- **Status:** em elaboração (fecha com a sprint)
+- **Status:** aceito
 - **Data:** 2026-12-10
 - **Sprint:** 3
 

@@ -2,7 +2,9 @@ import { create } from "zustand";
 
 import type {
   AssetView,
+  CaptionsView,
   EditView,
+  FontView,
   ErrorCode,
   ImportOutcome,
   ProjectView,
@@ -13,7 +15,7 @@ import type {
 
 /** A message for the user. `key` and `params` go through i18n when shown. */
 export type Notice =
-  | { id: number; kind: "error"; code: ErrorCode | "unexpected"; detail: string }
+  | { id: number; kind: "error"; code: ErrorCode | "unexpected" | "captionEngine"; detail: string }
   | { id: number; kind: "import"; outcome: ImportOutcome };
 
 type NewNotice = Notice extends infer N ? (N extends Notice ? Omit<N, "id"> : never) : never;
@@ -32,6 +34,10 @@ interface AppState {
   edits: EditView | null;
   /** Words of the selected asset; `null` until they are loaded. */
   transcript: TranscriptView | null;
+  /** The subtitles of the selection. */
+  captions: CaptionsView | null;
+  /** Fonts the user imported for the subtitles. */
+  fonts: FontView[];
 
   setProject: (project: ProjectView | null) => void;
   upsertAsset: (asset: AssetView) => void;
@@ -43,6 +49,8 @@ interface AppState {
   setImporting: (importing: boolean) => void;
   setEdits: (edits: EditView | null) => void;
   setTranscript: (transcript: TranscriptView | null) => void;
+  setCaptions: (captions: CaptionsView | null) => void;
+  setFonts: (fonts: FontView[]) => void;
   notify: (notice: NewNotice) => void;
   dismissNotice: (id: number) => void;
 }
@@ -60,6 +68,8 @@ export const useAppStore = create<AppState>((set) => ({
   importing: false,
   edits: null,
   transcript: null,
+  captions: null,
+  fonts: [],
 
   setProject: (project) =>
     set(() => {
@@ -71,6 +81,7 @@ export const useAppStore = create<AppState>((set) => ({
           tasks: {},
           edits: null,
           transcript: null,
+          captions: null,
         };
       }
       const { assets, ...rest } = project;
@@ -81,6 +92,7 @@ export const useAppStore = create<AppState>((set) => ({
         tasks: {},
         edits: null,
         transcript: null,
+        captions: null,
       };
     }),
   upsertAsset: (asset) =>
@@ -97,7 +109,9 @@ export const useAppStore = create<AppState>((set) => ({
   // The edits shown belong to the selection: they go when it changes.
   selectAsset: (id) =>
     set((state) =>
-      state.selectedAssetId === id ? {} : { selectedAssetId: id, edits: null, transcript: null },
+      state.selectedAssetId === id
+        ? {}
+        : { selectedAssetId: id, edits: null, transcript: null, captions: null },
     ),
   upsertTask: (task) => set((state) => ({ tasks: { ...state.tasks, [task.id]: task } })),
   setTasks: (tasks) => set({ tasks: Object.fromEntries(tasks.map((task) => [task.id, task])) }),
@@ -114,6 +128,11 @@ export const useAppStore = create<AppState>((set) => ({
     set((state) =>
       transcript === null || transcript.assetId === state.selectedAssetId ? { transcript } : {},
     ),
+  setCaptions: (captions) =>
+    set((state) =>
+      captions === null || captions.assetId === state.selectedAssetId ? { captions } : {},
+    ),
+  setFonts: (fonts) => set({ fonts }),
   notify: (notice) =>
     set((state) => {
       const next = { ...notice, id: nextNoticeId++ } as Notice;

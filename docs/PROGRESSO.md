@@ -4,9 +4,9 @@
 
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
-- **Sprint atual:** 4
-- **Tarefa atual:** Sprint 4 a iniciar
-- **Última verificação completa:** 2026-12-10, `verify` e `accept --sprint 0`, `1`, `2` e `3` com exit code 0, no commit 70d66ba (segundo computador: i5-12400F, RTX 4060); `verify` e `accept --sprint 3` repetidos pela segunda auditoria no commit 51ac912, com exit code 0
+- **Sprint atual:** 5
+- **Tarefa atual:** S5-T01
+- **Última verificação completa:** 2026-12-10, `verify` e `accept --sprint 4` com exit code 0 no commit 816b298 (segundo computador: i5-12400F, RTX 4060)
 
 ## Sprints
 
@@ -18,7 +18,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 1 | Esqueleto ponta a ponta | CONCLUÍDA | 2026-12-09 | 2026-12-09 | APROVADA (3ª auditoria) | [sprint-01.md](sprints/sprint-01.md) | sprint-01 |
 | 2 | Análise, cortes e timeline básica | CONCLUÍDA COM RESSALVAS | 2026-12-09 | 2026-12-10 | APROVADA COM RESSALVAS (1ª auditoria concluída) | [sprint-02.md](sprints/sprint-02.md) | sprint-02 |
 | 3 | Transcrição e edição pelo texto | CONCLUÍDA | 2026-12-10 | 2026-12-10 | APROVADA (2ª auditoria) | [sprint-03.md](sprints/sprint-03.md) | sprint-03 |
-| 4 | Legendas | PENDENTE | | | | | |
+| 4 | Legendas | CONCLUÍDA | 2026-12-10 | 2026-12-10 | APROVADA (1ª auditoria) | [sprint-04.md](sprints/sprint-04.md) | sprint-04 |
 | 5 | Áudio essencial, receitas e lote | PENDENTE | | | | | |
 | 6 | Estabilidade e distribuição da v1 | PENDENTE | | | | | |
 | 7 | Sound effects (v2) | PENDENTE | | | | | |
@@ -31,26 +31,32 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 (O agente lista aqui as tarefas da sprint em andamento: `- [ ]` pendente, `- [x]` feita com o hash do commit.)
 
-Sprint 3 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
+Sprint 4 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- [x] S3-T01 (8676011) — apontamentos da auditoria da Sprint 2 no núcleo: registros de análise gravados também quando ela vem do cache; sinal do ganho abaixo de 1 dB; sugestão que contém uma região rejeitada; origem da imagem na chave de cache das cenas; testes da camada de projeto do `ae-cuts`; métrica de ruído com as três intensidades
-- [x] S3-T02 (8676011, no mesmo commit da T01) — apontamentos da auditoria na interface: botão [CORTES] e área do player com saída quando a análise ou o proxy falha ou é cancelado; análise de áudio sem depender do proxy; tela Histórico listando os comandos do projeto
-- [x] S3-T03 (f0ac46d) — faixa de voz: escolha pelo usuário e padrão pela faixa com mais fala (§8)
-- [x] S3-T04 (0f8b536) — `ae-core` e `ae-store`: palavras, transcrição no projeto, correção de texto como comando com inverso, cortes ancorados em palavras
-- [x] S3-T05 (ac92465, 0f8b536) — `ae-transcribe`: gerenciador de modelos (manifesto, download com retomada e SHA-256, importação offline, remoção, escolha por perfil de hardware) (S3-A6)
-- [x] S3-T06 (0f8b536) — `ae-transcribe`: transcrição por trechos de fala, glossário e hesitações no prompt, palavras com tempo refinado e confiança, cache (S3-A1, S3-A2, S3-A7)
-- [x] S3-T07 (0f8b536) — `ae-cuts`: vícios de linguagem e takes repetidos (S3-A4, S3-A5)
-- [x] S3-T08 (0f8b536) — edição pelo texto no núcleo: apagar palavras vira corte, restaurar, buscar e substituir, fila de revisão (S3-A3)
-- [x] S3-T09 (0f8b536) — shell: comandos e tarefas de modelos, transcrição, palavras, vícios, takes e fila de revisão
-- [x] S3-T10 (0f8b536) — interface: painel de transcrição sincronizado com o player, edição pelo texto, buscar e substituir, fila de revisão, modelos nas Configurações
-- [x] S3-T11 (0f8b536) — CLI: `ae process --transcribe` e `ae models`
-- [x] S3-T12 (0f8b536, da90d96, 70d66ba, 628986d) — `accept --sprint 3` (S3-A1 a S3-A7, fluxo no app real, amostras reais) e fixture de vícios e takes
-- [x] S3-T13 (4ba13c8, 51ac912) — relatório, auditoria, merge e tag
+- [x] S4-T01 (b9755fb) — `ae-subtitles`: template JSON versionado (schema), estilo completo (contorno, sombra, caixa ou pílula, caixa alta, destaque de palavra por cor, escala ou fundo, posição na área segura) e paridade nativo/WASM
+- [x] S4-T02 (b9755fb) — `ae-subtitles`: animações de entrada e saída (fade, pop, slide, typewriter, palavra a palavra) em função do tempo do bloco
+- [x] S4-T03 (002e9f6) — segmentação PT-BR (tradicional e dinâmica, caracteres por linha e por segundo, durações mínima e máxima, sem quebra depois de artigo, preposição ou conjunção) com snapshot de 30 casos (S4-A2)
+- [x] S4-T04 (4390309) — blocos de legenda como operações derivadas das palavras que sobrevivem aos cortes; recalculados quando os cortes mudam, fixados preservados (S4-A3); edição de texto, tempo e estilo pontual
+- [x] S4-T05 (b9755fb, 2c2cbf0) — os 6 templates da v1 e as fontes OFL (google/fonts, SHA-256 conferido); importação de TTF e OTF com aviso de licença; emojis sem fonte colorida (limitação registrada, ADR 0014 item 10)
+- [x] S4-T06 (b797a51) — exportação: legenda gravada na imagem pelo pipe RGBA e `overlay`; SRT, VTT e ASS nos tempos da timeline editada (S4-A5)
+- [x] S4-T07 (8c92371) — prévia: módulo WASM com a API real de blocos, camada no player sincronizada por `requestVideoFrameCallback`, áreas seguras de TikTok, Reels e Shorts
+- [x] S4-T08 (fc85926) — shell: comandos e tarefas de legendas, templates, fontes e exportação com legendas
+- [x] S4-T09 (65f8f89) — interface: botão [LEGENDAS] com estados, aba Legendas (blocos e estilo), galeria de templates renderizada pelo motor
+- [x] S4-T10 (1212d83) — CLI: `ae process --captions` e exportação com legendas e arquivos SRT, VTT e ASS
+- [x] S4-T11 (f4a014c, f3c37db, 816b298) — `accept --sprint 4` (S4-A1, S4-A4, S4-A5, S4-A6, fluxo no app real)
+- [x] S4-T12 (568e1d6) — relatório, auditoria, merge e tag
 
 ## Diário
 
+- 2026-12-10 — Sprint 4 CONCLUÍDA: auditoria APROVADA, sem ressalvas, no commit 568e1d6 (rodada do auditor: `verify` e `accept --sprint 4` com exit code 0, 9 de 9). Apontamentos não bloqueantes corrigidos (nota da execução de 94,4% no ADR 0014, índice de ADRs, status dos ADRs 0013 e 0014, erro no lugar de `unwrap_or(0)` na medição) ou levados às pendências do relatório (animação contínua no S4-A4, nomes dos templates sem i18n, Receitas sem feature flag). Merge em `main` e tag `sprint-04`. Próximo passo: Sprint 5.
+- 2026-12-10 — Sprint 4: T11 e T12 até a auditoria. `accept --sprint 4` escrito (sonda de legendas no app real, S4-A1 com controle de um quadro deslocado, S4-A4, S4-A5 pela CLI, S4-A6, fluxo no app, INV-dados). A primeira rodada parou num overflow da conferência do S4-A5 (corrigido); a segunda deu S4-A4 94,4% (25 quadros descartados em pares a cada ~35 quadros, longe das emendas) e a terceira 100%, sem mudança na camada: a sonda passou a tocar quatro passadas alternadas (camada e parada) e o valor é a pior passada com camada (ADR 0014, item 41); duas rodadas completas com a regra nova, oito passadas a 100%. `verify` completo reprovou no `cargo deny` por RUSTSEC-2026-0192 (`ttf-parser` sem manutenção, também exigido pelo `cosmic-text`): exceção por ID (ADR 0014, item 44). Rodada final no commit 816b298: `verify` e `accept --sprint 4` com exit code 0, 9 de 9.
+- 2026-12-10 — Sprint 4: T09 (interface: botão [LEGENDAS], aba Legendas com blocos e estilo, galeria desenhada pelo motor, fontes importadas) e T10 (CLI `process --captions`, 28 blocos e três arquivos de legenda em `fala-base`). `verify --quick` exit 0; Playwright `captions-panel` 1/1.
+- 2026-12-10 — Sprint 4: T01 a T06 (motor com templates versionados, estilo e animações, paridade nativo/WASM; segmentação PT-BR com 30 snapshots; blocos derivados das palavras, fixação; 6 templates e fontes OFL; exportação com legenda gravada pelo pipe RGBA e SRT, VTT e ASS). Emojis sem fonte colorida, por escolha do usuário (ADR 0014, item 10).
 (Entradas curtas, a mais recente primeiro: data, sprint, o que foi feito, próximo passo.)
 
+- 2026-12-10, Sprint 4: T08 (comandos de legenda no shell, fontes importadas em `%APPDATA%\ParecerEdit\fonts`, exportação do app com legenda e SRT/VTT/ASS) e T07 (prévia: worker com o módulo WASM em OffscreenCanvas no tamanho da exportação, tempo de saída calculado como na exportação, áreas seguras). `verify --quick` exit 0; e2e `caption-preview` 2/2. Próximo: T09, interface.
+
+- 2026-12-10 — Sprint 4 iniciada: branch `sprint/04-legendas`, 12 tarefas listadas. Próximo passo: S4-T01.
 - 2026-12-10 — Sprint 3 CONCLUÍDA: segunda auditoria APROVADA, sem ressalvas, no commit 51ac912 (`verify` e `accept --sprint 3` com exit code 0 na rodada do auditor; S3-A7 125,7 s). Métricas da Sprint 3 gravadas dessa rodada. Apontamentos não bloqueantes no relatório: `as never` na chave do i18n da fila de revisão (pendência); Templates e Receitas sem feature flag e SQLite aberto pelo caminho, anteriores à sprint. Merge em `main` e tag `sprint-03`. Próximo passo: Sprint 4 (legendas).
 - 2026-12-10 — Sprint 3: relatório escrito (4ba13c8). Primeira auditoria REPROVADA só por documentação: todos os critérios técnicos cumpridos na máquina do auditor (verify e `accept --sprint 3` com exit code 0, S3-A7 124,2 s), mas o relatório não listava os arquivos criados e alterados, o `PROGRESSO.md` estava defasado e a linha do S3-A3 não citava os testes. Também apontou a duração fixa na nota do S3-A1 e a exceção de http local no download de modelos (ADR 0013, item 29). Corrigidos. Próximo passo: segunda auditoria.
 - 2026-12-10 — Sprint 3: trabalho movido para um segundo computador (i5-12400F, 32 GB, RTX 4060; ambiente preparado com `scripts/preparar-ambiente.ps1`, FFmpeg e CMake pelo winget no escopo do usuário, fixtures geradas de novo, modelo `small-q5_1` baixado com SHA-256 conferido). Primeira rodada: medições de tempo todas aprovadas (S0-A4 1,0; S2-previa-pulos aprovado), mas os quatro `accept` reprovaram o `INV-dados` (o NVENC fazia o driver da NVIDIA criar `%APPDATA%\NVIDIA`) e o Playwright `timeline-edit:211` falhou sempre, também com a máquina ociosa (clique num pixel fixo que o painel lateral pôs na borda de um corte; não era carga do Lightroom). Corrigidos em 70d66ba (ADR 0013 itens 27 e 28). Segunda rodada: `accept` 1, 2 e 3 com exit code 0; `accept 0` saiu com exit 1 uma vez (o app fechou sem gravar o relatório da sonda) e passou 14 de 14 repetido; `verify` falhou uma vez no teste de 60 quadros por segundo (56,4, limiar 58) e passou repetido. A nota do S3-A7 trazia o processador do primeiro computador fixo no código; agora lê o nome do registro. Próximo passo: relatório, auditoria, merge e tag (T13).

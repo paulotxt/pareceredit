@@ -43,7 +43,9 @@ O produto será vendido, então só entram licenças compatíveis com distribui�
 
 | Asset | Origem | Licença |
 |---|---|---|
-| `assets/fonts/Poppins-Bold.ttf` | github.com/google/fonts, `ofl/poppins` | OFL-1.1 (texto em `assets/fonts/Poppins-OFL.txt`) |
+| `assets/fonts/Poppins-{Regular,SemiBold,Bold,ExtraBold}.ttf` | github.com/google/fonts, `ofl/poppins` | OFL-1.1 (texto em `assets/fonts/Poppins-OFL.txt`) |
+| `assets/fonts/Anton-Regular.ttf` | github.com/google/fonts, `ofl/anton` | OFL-1.1 (texto em `assets/fonts/Anton-OFL.txt`) |
+| `assets/fonts/DMSerifDisplay-Regular.ttf` | github.com/google/fonts, `ofl/dmserifdisplay` | OFL-1.1 (texto em `assets/fonts/DMSerifDisplay-OFL.txt`) |
 | Ícone do app (`apps/desktop/app-icon.png` e derivados) | gerado neste projeto | próprio |
 
 ## Modelos de IA

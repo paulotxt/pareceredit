@@ -1,0 +1,6 @@
+---
+source: crates/ae-subtitles/tests/segmentation.rs
+expression: "show(\"Muita gente me pergunta como eu organizo os arquivos depois da gravação e eu respondo sempre pelo mesmo caminho\",\n& TRADITIONAL)"
+---
+     0-  6220 ms | Muita gente me pergunta como eu organizo / os arquivos depois da gravação e eu
+  6300-  8920 ms | respondo sempre pelo mesmo caminho

@@ -1,0 +1,5 @@
+---
+source: crates/ae-subtitles/tests/segmentation.rs
+expression: "show(\"Olá, pessoal, tudo bem?\", & TRADITIONAL)"
+---
+     0-  1840 ms | Olá, pessoal, tudo bem?

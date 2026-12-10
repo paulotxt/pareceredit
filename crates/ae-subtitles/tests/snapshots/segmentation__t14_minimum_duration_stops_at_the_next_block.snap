@@ -1,0 +1,6 @@
+---
+source: crates/ae-subtitles/tests/segmentation.rs
+expression: "show(\"Sim. Com certeza, vamos nessa.\", & TRADITIONAL)"
+---
+     0-   420 ms | Sim.
+   420-  2380 ms | Com certeza, vamos nessa.

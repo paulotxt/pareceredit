@@ -1,0 +1,5 @@
+---
+source: crates/ae-subtitles/tests/segmentation.rs
+expression: "show(\"Esse é o melhor jeito de editar vídeos longos sem perder nada de importante\",\n& TRADITIONAL)"
+---
+     0-  6160 ms | Esse é o melhor jeito de editar vídeos / longos sem perder nada de importante

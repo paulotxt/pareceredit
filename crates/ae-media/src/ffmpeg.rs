@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 use std::ffi::OsStr;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::OnceLock;
 use std::thread::{self, JoinHandle};
@@ -75,12 +75,52 @@ impl RunningFfmpeg {
         I: IntoIterator<Item = S>,
         S: AsRef<OsStr>,
     {
+        Self::start(program, args, false).map(|(run, _)| run)
+    }
+
+    /// Like [`RunningFfmpeg::spawn`], with the standard input of FFmpeg
+    /// open for an input `pipe:0` (raw frames, for example). Dropping the
+    /// returned handle ends that input. When FFmpeg stops early (an error,
+    /// a cancellation), writes to it fail with a broken pipe.
+    pub fn spawn_with_input<I, S>(program: &Path, args: I) -> Result<(Self, ChildStdin), MediaError>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
+        let (mut run, stdin) = Self::start(program, args, true)?;
+        match stdin {
+            Some(stdin) => Ok((run, stdin)),
+            None => {
+                let _ = run.child.kill();
+                let _ = run.child.wait();
+                Err(MediaError::Io(std::io::Error::other(
+                    "ffmpeg stdin is missing",
+                )))
+            }
+        }
+    }
+
+    fn start<I, S>(
+        program: &Path,
+        args: I,
+        with_input: bool,
+    ) -> Result<(Self, Option<ChildStdin>), MediaError>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
         let mut command = Command::new(program);
+        // `-nostdin` only turns off the keyboard commands: a `pipe:0` input
+        // is still read.
         command
             .args(["-hide_banner", "-nostdin", "-nostats", "-loglevel", "error"])
             .args(["-progress", "pipe:1"])
             .args(args)
-            .stdin(Stdio::null())
+            .stdin(if with_input {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         prepare_child(&mut command);
@@ -119,12 +159,16 @@ impl RunningFfmpeg {
             }
         });
         let stderr = thread::spawn(move || read_tail(stderr));
+        let stdin = child.stdin.take();
 
-        Ok(Self {
-            child,
-            progress,
-            stderr,
-        })
+        Ok((
+            Self {
+                child,
+                progress,
+                stderr,
+            },
+            stdin,
+        ))
     }
 
     /// Operating-system id of the FFmpeg process.

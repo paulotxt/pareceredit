@@ -1,0 +1,6 @@
+---
+source: crates/ae-subtitles/tests/segmentation.rs
+expression: "show(\"Olha | só isso\", & DYNAMIC)"
+---
+     0-   400 ms | Olha
+  1320-  1960 ms | só isso

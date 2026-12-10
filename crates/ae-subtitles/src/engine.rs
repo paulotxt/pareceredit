@@ -65,10 +65,23 @@ impl Canvas {
 
     /// Source-over blend of a straight-alpha colour onto one pixel.
     fn blend(&mut self, x: i32, y: i32, color: Color) {
-        if x < 0 || y < 0 || x as u32 >= self.width || y as u32 >= self.height {
+        self.blend_rgba(
+            i64::from(x),
+            i64::from(y),
+            color.r(),
+            color.g(),
+            color.b(),
+            color.a(),
+        );
+    }
+
+    /// Source-over blend of a straight-alpha colour onto one pixel; pixels
+    /// outside the canvas are ignored.
+    pub(crate) fn blend_rgba(&mut self, x: i64, y: i64, r: u8, g: u8, b: u8, a: u8) {
+        if x < 0 || y < 0 || x >= i64::from(self.width) || y >= i64::from(self.height) {
             return;
         }
-        let source_alpha = u32::from(color.a());
+        let source_alpha = u32::from(a);
         if source_alpha == 0 {
             return;
         }
@@ -78,7 +91,7 @@ impl Canvas {
         // Integer arithmetic only: native and wasm must give the same bytes.
         let kept = target_alpha * (255 - source_alpha) / 255;
         let out_alpha = source_alpha + kept;
-        let source = [color.r(), color.g(), color.b()];
+        let source = [r, g, b];
         for channel in 0..3 {
             let mixed =
                 u32::from(source[channel]) * source_alpha + u32::from(pixel[channel]) * kept;
@@ -91,8 +104,8 @@ impl Canvas {
 /// Lays out and rasterizes subtitle blocks. Owns the fonts and a glyph cache,
 /// so keep one engine alive while rendering consecutive frames.
 pub struct Engine {
-    fonts: FontSystem,
-    glyphs: SwashCache,
+    pub(crate) fonts: FontSystem,
+    pub(crate) glyphs: SwashCache,
 }
 
 impl Engine {

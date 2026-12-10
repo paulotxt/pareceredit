@@ -10,7 +10,13 @@ export default defineConfig({
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
   clearScreen: false,
-  server: { port: 1420, strictPort: true, watch: { ignored: ["**/src-tauri/**"] } },
+  server: {
+    port: 1420,
+    strictPort: true,
+    watch: { ignored: ["**/src-tauri/**"] },
+    // The fonts that ship with the app live at the root of the repository.
+    fs: { allow: [".", fileURLToPath(new URL("../../assets/fonts", import.meta.url))] },
+  },
   build: { target: "chrome120", outDir: "dist" },
   test: {
     environment: "jsdom",

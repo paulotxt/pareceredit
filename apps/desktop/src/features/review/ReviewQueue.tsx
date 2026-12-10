@@ -12,7 +12,13 @@ import { useAppStore } from "@/store/app";
 /** A cut of silence under this confidence is on the edge: worth a look. */
 const EDGE_CONFIDENCE = 75;
 /** Reasons of the suggestions that come from the words. */
-const SPEECH_REASONS = ["filler", "hesitation", "repeated", "unheard", "take"];
+const SPEECH_REASONS = ["filler", "hesitation", "repeated", "unheard", "take"] as const;
+type Reason = "silence" | (typeof SPEECH_REASONS)[number];
+
+/** The label of a cut's reason; a reason not known here reads as a silence. */
+function reasonOf(reason: string | null): Reason {
+  return SPEECH_REASONS.find((known) => known === reason) ?? "silence";
+}
 
 export type ReviewItem =
   | { kind: "operation"; key: string; startMs: number; endMs: number; operation: OperationView }
@@ -29,7 +35,7 @@ export function reviewItems(
   const items: ReviewItem[] = [];
   for (const operation of operations) {
     if (operation.state !== "suggested" || operation.kind !== "cut") continue;
-    const speech = SPEECH_REASONS.includes(operation.reason ?? "");
+    const speech = reasonOf(operation.reason) !== "silence";
     const edge = operation.reason === "silence" && (operation.confidence ?? 100) < EDGE_CONFIDENCE;
     if (speech || edge) {
       items.push({
@@ -96,7 +102,7 @@ function ItemRow({
   const label =
     item.kind === "word"
       ? t("review.kind.word")
-      : t(`review.kind.${item.operation.reason ?? "silence"}` as never);
+      : t(`review.kind.${reasonOf(item.operation.reason)}`);
   const detail =
     item.kind === "word"
       ? t("review.wordDetail", { text: item.word.text, percent: item.word.confidence })

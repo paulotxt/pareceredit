@@ -1,0 +1,6 @@
+---
+source: crates/ae-subtitles/tests/segmentation.rs
+expression: "show(\"Você precisa ver isso agora mesmo comigo aqui\", & DYNAMIC_FOUR)"
+---
+     0-  1720 ms | Você precisa ver isso
+  1800-  3640 ms | agora mesmo comigo aqui

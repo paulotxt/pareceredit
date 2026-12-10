@@ -1,0 +1,7 @@
+---
+source: crates/ae-subtitles/tests/segmentation.rs
+expression: "show(\"Isso muda tudo para quem grava vídeo todo dia\", & DYNAMIC)"
+---
+     0-  1180 ms | Isso muda tudo
+  1260-  2500 ms | para quem grava
+  2580-  3760 ms | vídeo todo dia

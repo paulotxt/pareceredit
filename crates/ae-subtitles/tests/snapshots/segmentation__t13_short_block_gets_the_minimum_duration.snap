@@ -1,0 +1,5 @@
+---
+source: crates/ae-subtitles/tests/segmentation.rs
+expression: "show(\"Sim.\", & TRADITIONAL)"
+---
+     0-  1000 ms | Sim.

@@ -1,0 +1,7 @@
+---
+source: crates/ae-subtitles/tests/segmentation.rs
+expression: "show_words(&words_paced(\"Eu vou falar bem devagar para que todo mundo consiga entender cada palavra\",\n120, 400), &TRADITIONAL)"
+---
+     0-  4720 ms | Eu vou falar bem devagar
+  4800- 11320 ms | para que todo mundo consiga entender
+ 11400- 13600 ms | cada palavra

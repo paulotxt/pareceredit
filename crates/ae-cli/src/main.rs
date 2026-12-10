@@ -15,7 +15,9 @@ use ae_cuts::{
     accept_all, adopt_transcript, detected, edits, removed_words, subject, suggest_cuts,
     words_from, CutParams, Intensity,
 };
-use ae_export::{export_edited, export_unedited, Edits, ExportRequest};
+use ae_export::{
+    export_edited, export_unedited, write_subtitle_files, Edits, ExportRequest, Subtitles,
+};
 use ae_media::{
     available_h264_encoders, classify, expand_media_paths, generate_proxy, probe, H264Encoder,
     ProxyRequest,
@@ -40,11 +42,16 @@ commands:
   analyses <project>          analyses recorded for the media files of a project
   transcript <project>        words of each transcribed media file of a project
   process <project> [--cuts <soft|balanced|dynamic>] [--transcribe] [--model <id>]
+          [--captions <template>] [--fonts <folder>]
           [--models <folder>] [--export <folder>] [--cache <folder>]
                               analyse every media file of a project; with --transcribe,
                               write down its words and look for fillers and repeated
                               takes; with --cuts, cut its silences and accept every
-                              suggestion; with --export, write the result of each one
+                              suggestion; with --captions, turn its subtitles on with a
+                              template (minimalista, podcast, social-media, highlight,
+                              cinematografico, institucional); with --export, write the
+                              result of each one, with the subtitles burnt in and as
+                              SRT, VTT and ASS files
   models [--models <folder>]  transcription models: which exist, which are here and which
                               suits this machine
   models import <file> [--models <folder>]
@@ -209,6 +216,17 @@ fn default_cache() -> Result<PathBuf> {
         .filter(|value| !value.is_empty())
         .context("LOCALAPPDATA is not set: pass --cache <folder>")?;
     Ok(PathBuf::from(local).join("ParecerEdit").join("cache"))
+}
+
+/// The folder of the fonts imported in the desktop app.
+fn fonts_folder(args: &[String]) -> Result<PathBuf> {
+    if let Some(folder) = option(args, "--fonts")? {
+        return Ok(PathBuf::from(folder));
+    }
+    let roaming = std::env::var_os("APPDATA")
+        .filter(|value| !value.is_empty())
+        .context("APPDATA is not set: pass --fonts <folder>")?;
+    Ok(PathBuf::from(roaming).join("ParecerEdit").join("fonts"))
 }
 
 /// The models folder the desktop app uses.
@@ -417,7 +435,8 @@ fn analyse(store: &ProjectStore, asset: &MediaAsset, cache: &Path) -> Result<Vec
 
 fn process_command(args: &[String]) -> Result<()> {
     let usage = "usage: ae process <project> [--cuts <soft|balanced|dynamic>] [--transcribe] \
-                 [--model <id>] [--models <folder>] [--export <folder>] [--cache <folder>]";
+                 [--model <id>] [--captions <template>] [--fonts <folder>] [--models <folder>] \
+                 [--export <folder>] [--cache <folder>]";
     let Some(project) = args.first().filter(|arg| !arg.starts_with("--")) else {
         bail!("{usage}");
     };
@@ -429,9 +448,20 @@ fn process_command(args: &[String]) -> Result<()> {
         None => None,
     };
     let transcribe = args.iter().any(|arg| arg == "--transcribe");
-    if intensity.is_none() && !transcribe {
+    let template = match option(args, "--captions")? {
+        Some(id) => Some(
+            ae_subtitles::builtin_template(id)
+                .with_context(|| format!("unknown subtitle template `{id}`\n{usage}"))?,
+        ),
+        None => None,
+    };
+    if intensity.is_none() && !transcribe && template.is_none() {
         bail!("{usage}");
     }
+    let fonts = match &template {
+        Some(_) => ae_captions::all_fonts(&fonts_folder(args)?)?,
+        None => Vec::new(),
+    };
     let models = ModelStore::new(models_folder(args)?);
     let model_id = option(args, "--model")?;
     let cache = match option(args, "--cache")? {
@@ -462,6 +492,11 @@ fn process_command(args: &[String]) -> Result<()> {
             // accepted, those of the fillers and the takes included.
             accept_all(&mut store, &asset)?;
         }
+        if let Some(template) = &template {
+            ae_captions::set_template(&mut store, &asset, template.clone())?;
+        }
+        let captions = ae_captions::captions(&store, &asset)?;
+        let scene = captions.as_ref().map(ae_captions::Captions::scene);
         let (map, gains) = edits(&store, &asset)?;
         let (speech, breaths) = detected(&asset, &cache, &VadParams::default())?;
         let operations = store.operations(Some(asset.id))?;
@@ -490,14 +525,25 @@ fn process_command(args: &[String]) -> Result<()> {
             let edits = Edits {
                 cuts: &map,
                 gains: &gains,
+                subtitles: scene.as_ref().map(|scene| Subtitles {
+                    scene,
+                    fonts: &fonts,
+                }),
             };
             let report = export_edited(&request, &edits, &CancelToken::new(), |_| {})
                 .with_context(|| format!("cannot export `{}`", asset.original_path))?;
+            let subtitle_files = match &scene {
+                Some(scene) => {
+                    write_subtitle_files(input, &output, scene, report.width, report.height)?
+                }
+                None => Vec::new(),
+            };
             exported = Some(json!({
                 "output": output,
                 "validated": true,
                 "duration_us": report.duration,
                 "encoder": report.encoder.ffmpeg_name(),
+                "subtitle_files": subtitle_files,
             }));
         }
         println!(
@@ -515,6 +561,7 @@ fn process_command(args: &[String]) -> Result<()> {
                 "output_duration_us": map.output_duration(),
                 "exported": exported,
                 "words": words,
+                "caption_blocks": captions.as_ref().map(|captions| captions.blocks.len()),
             })
         );
     }

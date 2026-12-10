@@ -1,0 +1,6 @@
+---
+source: crates/ae-subtitles/tests/segmentation.rs
+expression: "show(\"Então | vamos lá\", & TRADITIONAL)"
+---
+     0-  1000 ms | Então
+  1380-  2380 ms | vamos lá

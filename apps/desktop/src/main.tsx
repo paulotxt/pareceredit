@@ -8,6 +8,7 @@ import { commands, type ProbeRequest } from "./bindings";
 import { AppShell } from "./features/layout/AppShell";
 import { runFlowProbe } from "./features/probe/flowProbe";
 import { reportLayout } from "./features/probe/layoutProbe";
+import { CaptionsProbe } from "./features/probe/CaptionsProbe";
 import { PreviewProbe } from "./features/probe/PreviewProbe";
 import { connect } from "./lib/backend";
 
@@ -23,6 +24,8 @@ const probe = await commands.probeRequest().catch(() => none);
 if (probe.kind === "preview") {
   // No StrictMode: its double-mounted effects would start the probe twice.
   root.render(<PreviewProbe config={probe} />);
+} else if (probe.kind === "captions") {
+  root.render(<CaptionsProbe config={probe} />);
 } else {
   root.render(
     <StrictMode>

@@ -11,7 +11,7 @@ use ae_core::time::{Micros, Rational};
 use ae_core::timemap::TimeMap;
 use ae_export::{
     export_edited, export_unedited, validate_export, Edits, ExpectedOutput, ExportError,
-    ExportRequest,
+    ExportRequest, Subtitles,
 };
 use ae_media::{
     available_h264_encoders, classify, decode_mono_f32, probe, H264Encoder, MediaError,
@@ -322,6 +322,7 @@ fn exports_with_cuts_and_gains() {
         &Edits {
             cuts: &cuts,
             gains: &gains,
+            subtitles: None,
         },
         &CancelToken::new(),
         |fraction| last = fraction,
@@ -395,6 +396,7 @@ fn edits_that_change_nothing_or_remove_everything() {
         &Edits {
             cuts: &whole,
             gains: &[],
+            subtitles: None,
         },
         &CancelToken::new(),
         |_| {},
@@ -414,6 +416,7 @@ fn edits_that_change_nothing_or_remove_everything() {
         &Edits {
             cuts: &nothing,
             gains: &[],
+            subtitles: None,
         },
         &CancelToken::new(),
         |_| {},
@@ -499,4 +502,282 @@ fn a_matroska_source_has_its_video_length_checked() {
     // Two seconds of picture in a file of three.
     assert_eq!(info.video.unwrap().duration, Some(Micros(2_000_000)));
     assert!((info.duration - Micros(3_000_000)).0.abs() < 50_000);
+}
+
+/// A scene with one block from 0.2 s to 1.2 s of output: a solid box with
+/// text, no animation, so every one of its frames is the same.
+fn boxed_scene(font_family: &str) -> ae_subtitles::Scene {
+    let mut template = ae_subtitles::builtin_template("institucional").unwrap();
+    template.style.font_family = font_family.into();
+    template.style.background = Some(ae_subtitles::template::Background {
+        shape: ae_subtitles::template::BackgroundShape::Box,
+        color: ae_subtitles::Rgba(20, 200, 40, 255),
+        padding: 0.4,
+    });
+    template.style.font_size = 0.06;
+    template.animation.enter = ae_subtitles::template::Effect::None;
+    template.animation.exit = ae_subtitles::template::Effect::None;
+    ae_subtitles::Scene {
+        template,
+        captions: vec![ae_subtitles::Caption {
+            start_us: 200_000,
+            end_us: 1_200_000,
+            lines: vec![vec![ae_subtitles::CaptionWord {
+                text: "Legenda".into(),
+                start_us: 200_000,
+                end_us: 1_200_000,
+            }]],
+            style: None,
+        }],
+    }
+}
+
+/// One frame of `file` at `at_ms`, as RGBA.
+fn frame_at(file: &Path, at_ms: i64, width: u32, height: u32) -> Vec<u8> {
+    let output = std::process::Command::new(ffmpeg())
+        .args(["-v", "error", "-nostdin", "-ss"])
+        .arg(format!("{}.{:03}", at_ms / 1000, at_ms % 1000))
+        .arg("-i")
+        .arg(file)
+        .args(["-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgba", "-"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(output.stdout.len(), (width * height * 4) as usize);
+    output.stdout
+}
+
+/// Of the pixels the native engine draws opaque, the fraction whose colour
+/// the decoded frame has (within the loss of H.264 and 4:2:0).
+fn matching(native: &ae_subtitles::Canvas, decoded: &[u8]) -> f64 {
+    let mut opaque = 0usize;
+    let mut close = 0usize;
+    for (drawn, seen) in native.pixels().chunks_exact(4).zip(decoded.chunks_exact(4)) {
+        if drawn[3] == 255 {
+            opaque += 1;
+            if (0..3).all(|c| drawn[c].abs_diff(seen[c]) <= 48) {
+                close += 1;
+            }
+        }
+    }
+    assert!(opaque > 1000, "only {opaque} opaque pixels");
+    close as f64 / opaque as f64
+}
+
+#[test]
+fn burns_the_subtitles_in_output_time_through_the_cuts() {
+    let Some(encoders) = encoders() else { return };
+    let input = source("fonte com legenda.mp4");
+    let info = probe(ffprobe(), &input).unwrap();
+    let flags = classify(&info, &input);
+    let output = scratch("exportado com legenda.mp4");
+    let _ = std::fs::remove_file(&output);
+    let request = ExportRequest {
+        ffmpeg: ffmpeg(),
+        ffprobe: ffprobe(),
+        input: &input,
+        output: &output,
+        info: &info,
+        flags: &flags,
+        voice_track: 0,
+        encoders: &encoders,
+    };
+    // 0.4-1.0 s of the source cut: 2.4 s of output.
+    let cuts = TimeMap::from_cuts(Micros::from_millis(3000), &[ms(400, 1000)]);
+    let scene = boxed_scene("Poppins");
+    let fonts = ae_subtitles::builtin_fonts();
+    let report = export_edited(
+        &request,
+        &Edits {
+            cuts: &cuts,
+            gains: &[],
+            subtitles: Some(Subtitles {
+                scene: &scene,
+                fonts: &fonts,
+            }),
+        },
+        &CancelToken::new(),
+        |_| {},
+    )
+    .unwrap();
+    assert_eq!(report.duration, Micros::from_millis(2400));
+    let (width, height) = (report.width, report.height);
+    assert!(!scratch("exportado com legenda.mp4.graph.txt").exists());
+
+    let mut engine = ae_subtitles::Engine::new(fonts.clone());
+    let mut native = ae_subtitles::Canvas::new(width, height);
+    engine.render_scene(&scene, 700_000, &mut native);
+    // Output 0.7 s (source 1.3 s, after the cut): the block is there.
+    let shown = matching(&native, &frame_at(&output, 700, width, height));
+    assert!(shown > 0.95, "{shown}");
+    // Output 1.6 s: the block ended at 1.2 s.
+    let gone = matching(&native, &frame_at(&output, 1600, width, height));
+    assert!(gone < 0.2, "{gone}");
+    assert_eq!(probe(ffprobe(), &input).unwrap(), info);
+}
+
+#[test]
+fn a_missing_subtitle_font_is_an_error_before_encoding() {
+    let Some(encoders) = encoders() else { return };
+    let input = source("fonte sem fonte.mp4");
+    let info = probe(ffprobe(), &input).unwrap();
+    let flags = classify(&info, &input);
+    let output = scratch("sem a fonte.mp4");
+    let _ = std::fs::remove_file(&output);
+    let request = ExportRequest {
+        ffmpeg: ffmpeg(),
+        ffprobe: ffprobe(),
+        input: &input,
+        output: &output,
+        info: &info,
+        flags: &flags,
+        voice_track: 0,
+        encoders: &encoders,
+    };
+    let scene = boxed_scene("Fonte Que Não Existe");
+    let fonts = ae_subtitles::builtin_fonts();
+    let whole = TimeMap::identity(info.duration);
+    let result = export_edited(
+        &request,
+        &Edits {
+            cuts: &whole,
+            gains: &[],
+            subtitles: Some(Subtitles {
+                scene: &scene,
+                fonts: &fonts,
+            }),
+        },
+        &CancelToken::new(),
+        |_| {},
+    );
+    assert!(
+        matches!(&result, Err(ExportError::MissingFont(family)) if family == "Fonte Que Não Existe"),
+        "{result:?}"
+    );
+    assert!(!output.exists());
+}
+
+#[test]
+fn cancelling_an_export_with_subtitles_stops_the_frame_writer() {
+    let Some(encoders) = encoders() else { return };
+    let input = source("fonte cancelada.mp4");
+    let info = probe(ffprobe(), &input).unwrap();
+    let flags = classify(&info, &input);
+    let output = scratch("cancelada.mp4");
+    let _ = std::fs::remove_file(&output);
+    let request = ExportRequest {
+        ffmpeg: ffmpeg(),
+        ffprobe: ffprobe(),
+        input: &input,
+        output: &output,
+        info: &info,
+        flags: &flags,
+        voice_track: 0,
+        encoders: &encoders,
+    };
+    let scene = boxed_scene("Poppins");
+    let fonts = ae_subtitles::builtin_fonts();
+    let whole = TimeMap::identity(info.duration);
+    let cancel = CancelToken::new();
+    cancel.cancel();
+    let started = std::time::Instant::now();
+    let result = export_edited(
+        &request,
+        &Edits {
+            cuts: &whole,
+            gains: &[],
+            subtitles: Some(Subtitles {
+                scene: &scene,
+                fonts: &fonts,
+            }),
+        },
+        &cancel,
+        |_| {},
+    );
+    assert!(
+        matches!(result, Err(ExportError::Media(MediaError::Cancelled))),
+        "{result:?}"
+    );
+    assert!(started.elapsed() < std::time::Duration::from_secs(10));
+    assert!(!output.exists());
+    assert!(!scratch("cancelada.mp4.part").exists());
+}
+
+/// Start and end, in milliseconds, of every subtitle packet of `file`, as
+/// FFmpeg's own demuxer for its format reads it.
+fn packets(file: &Path) -> Vec<(i64, i64)> {
+    let output = std::process::Command::new(ffprobe())
+        .args([
+            "-v",
+            "error",
+            "-show_entries",
+            "packet=pts_time,duration_time",
+        ])
+        .args(["-of", "csv=p=0"])
+        .arg(file)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| {
+            let mut parts = line
+                .split(',')
+                .map(|value| value.trim().parse::<f64>().unwrap());
+            let start = parts.next().unwrap();
+            let length = parts.next().unwrap();
+            (
+                (start * 1000.0).round() as i64,
+                ((start + length) * 1000.0).round() as i64,
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn subtitle_files_parse_and_keep_the_output_times() {
+    let scene = boxed_scene("Poppins");
+    let mut scene = scene;
+    scene.captions.push(ae_subtitles::Caption {
+        start_us: 1_500_000,
+        end_us: 2_345_000,
+        lines: vec![
+            vec![ae_subtitles::CaptionWord {
+                text: "Edição".into(),
+                start_us: 1_500_000,
+                end_us: 2_000_000,
+            }],
+            vec![ae_subtitles::CaptionWord {
+                text: "pronta.".into(),
+                start_us: 2_000_000,
+                end_us: 2_345_000,
+            }],
+        ],
+        style: None,
+    });
+    let input = scratch("fonte das legendas.mp4");
+    let output = scratch("legendas exportadas.mp4");
+    let files = ae_export::write_subtitle_files(&input, &output, &scene, 1080, 1920).unwrap();
+    assert_eq!(files.len(), 3);
+    // SRT and WebVTT keep milliseconds; ASS has centiseconds.
+    for (file, tolerance) in files.iter().zip([0, 0, 5]) {
+        let found = packets(file);
+        let expected = [(200, 1200), (1500, 2345)];
+        assert_eq!(found.len(), expected.len(), "{}", file.display());
+        for ((start, end), (want_start, want_end)) in found.into_iter().zip(expected) {
+            assert!(
+                (start - want_start).abs() <= tolerance && (end - want_end).abs() <= tolerance,
+                "{}: {start}-{end} against {want_start}-{want_end}",
+                file.display()
+            );
+        }
+    }
+    let srt = std::fs::read_to_string(&files[0]).unwrap();
+    assert!(srt.contains("Edição\r\npronta."));
 }

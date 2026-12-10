@@ -1,0 +1,6 @@
+---
+source: crates/ae-subtitles/tests/segmentation.rs
+expression: "show(\"Quando a gente começa a gravar vídeos para a internet quase sempre esquece de pensar na legenda e no tempo de leitura de quem assiste sem som\",\n& TRADITIONAL)"
+---
+     0-  5980 ms | Quando a gente começa a gravar vídeos / para a internet quase sempre esquece
+  6060- 11680 ms | de pensar na legenda e no tempo / de leitura de quem assiste sem som

@@ -1,0 +1,6 @@
+---
+source: crates/ae-subtitles/tests/segmentation.rs
+expression: "show(\"de do da de do da\", & DYNAMIC)"
+---
+     0-   820 ms | de do da
+   900-  1720 ms | de do da

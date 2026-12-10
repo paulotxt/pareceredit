@@ -1,0 +1,5 @@
+---
+source: crates/ae-subtitles/tests/segmentation.rs
+expression: "show(\"anticonstitucionalissimamente-falando-de-novo-aqui\", & TRADITIONAL)"
+---
+     0-  3100 ms | anticonstitucionalissimamente-falando-de-novo-aqui

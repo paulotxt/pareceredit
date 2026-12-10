@@ -6,7 +6,11 @@
 import type {
   AppEvent_Serialize,
   AssetView_Serialize,
+  BlockEditView_Deserialize,
+  CaptionBlockView_Serialize,
+  CaptionsView_Serialize,
   EditView_Serialize,
+  FontView_Serialize,
   ModelsView_Serialize,
   OperationView_Serialize,
   ProjectView_Serialize,
@@ -26,6 +30,11 @@ export type TranscriptView = TranscriptView_Serialize;
 export type WordView = WordView_Serialize;
 export type ModelsView = ModelsView_Serialize;
 export type ReplaceOutcome = ReplaceOutcome_Serialize;
+export type CaptionsView = CaptionsView_Serialize;
+export type CaptionBlockView = CaptionBlockView_Serialize;
+export type FontView = FontView_Serialize;
+/** Sent to Rust, so the "as received" shape. */
+export type BlockEditView = BlockEditView_Deserialize;
 export type {
   CommandError,
   CustomCutsView,

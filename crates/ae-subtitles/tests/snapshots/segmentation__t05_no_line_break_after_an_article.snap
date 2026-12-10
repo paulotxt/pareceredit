@@ -1,0 +1,5 @@
+---
+source: crates/ae-subtitles/tests/segmentation.rs
+expression: "show(\"Ontem a equipe inteira revisou o material e aprovou a versão final do roteiro\",\n& TRADITIONAL)"
+---
+     0-  6280 ms | Ontem a equipe inteira revisou o material / e aprovou a versão final do roteiro

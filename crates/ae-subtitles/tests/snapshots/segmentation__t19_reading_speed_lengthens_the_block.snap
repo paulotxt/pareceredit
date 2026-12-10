@@ -1,0 +1,5 @@
+---
+source: crates/ae-subtitles/tests/segmentation.rs
+expression: "show_words(&words_paced(\"Isso aqui ficou realmente muito bom demais\", 15, 10),\n&TRADITIONAL)"
+---
+     0-  2470 ms | Isso aqui ficou realmente muito bom demais
