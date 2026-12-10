@@ -409,13 +409,38 @@ fn long_metric(ae: &Path, fixtures: &Path, work: &Path, models: &Path) -> Result
         target: format!("<= {LONG_LIMIT_SECONDS} (CPU profile, model small)"),
         pass: seconds <= LONG_LIMIT_SECONDS && processed.words.len() > 1000,
         note: Some(format!(
-            "{} words, {:.0} per minute; {:.2}x real time on the CPU (i7-1165G7, 4 threads); \
+            "{} words, {:.0} per minute; {:.2}x real time on the CPU ({}); \
              the fixture repeated",
             processed.words.len(),
             processed.words.len() as f64 / minutes,
-            f64::from(LONG_SECONDS) / seconds
+            f64::from(LONG_SECONDS) / seconds,
+            processor_name()
         )),
     })
+}
+
+/// The name of the processor that ran the measurement, from the registry:
+/// the time of S3-A7 only means something next to it.
+fn processor_name() -> String {
+    std::process::Command::new("reg")
+        .args([
+            "query",
+            r"HKLM\HARDWARE\DESCRIPTION\System\CentralProcessor\0",
+            "/v",
+            "ProcessorNameString",
+        ])
+        .output()
+        .ok()
+        .and_then(|output| {
+            String::from_utf8_lossy(&output.stdout)
+                .lines()
+                .find_map(|line| {
+                    line.split_once("REG_SZ")
+                        .map(|(_, name)| name.trim().to_owned())
+                })
+        })
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "processor not identified".into())
 }
 
 /// The voice track found by listening: a copy of the fixture of two tracks

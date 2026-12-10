@@ -1,0 +1,96 @@
+{
+  "sprint": 3,
+  "fixtures_unchanged": true,
+  "metrics": [
+    {
+      "id": "S3-A1",
+      "description": "word error rate on the TTS fixture",
+      "value": 0.0,
+      "unit": "ratio",
+      "target": "<= 0.10",
+      "pass": true,
+      "note": "75 words heard, 75 in the answer key, model small-q5_1 on the CPU, 9.9 s for 44 s of speech"
+    },
+    {
+      "id": "S3-A2",
+      "description": "median error of the start of a word against the answer key",
+      "value": 34.0,
+      "unit": "ms",
+      "target": "<= 80",
+      "pass": true,
+      "note": "75 words matched of 75; 90% within 148 ms; worst 201 ms"
+    },
+    {
+      "id": "S3-A4",
+      "description": "fillers inserted in the fixture: precision and recall of the suggestions",
+      "value": 1.0,
+      "unit": "lower of the two",
+      "target": "precision >= 0.9 and recall >= 0.7",
+      "pass": true,
+      "note": "precision 1.00 (2 of 2 suggestions), recall 1.00 (2 of 2 fillers); the cuts take at most 0 ms of the words around; only 2 fillers in the fixture"
+    },
+    {
+      "id": "S3-A5",
+      "description": "repeated takes of the fixture where the last one is kept",
+      "value": 1.0,
+      "unit": "of 1",
+      "target": "= 1, and no other take suggested",
+      "pass": true,
+      "note": "cut 5.10-8.01 s over the take of 5.10-7.10 s, the take of 8.00 s kept; 0 other take suggestions"
+    },
+    {
+      "id": "S3-faixa-voz",
+      "description": "voice track chosen by the speech found, with the voice on the second track",
+      "value": 2.0,
+      "unit": "track",
+      "target": "= 2",
+      "pass": true,
+      "note": "track 2 of 2 recorded as detected; 5 cuts found in its speech (the other track is a 220 Hz tone)"
+    },
+    {
+      "id": "S3-A7",
+      "description": "transcription of 10 min of speech, analyses included, from an empty cache",
+      "value": 122.4712766,
+      "unit": "s",
+      "target": "<= 600 (CPU profile, model small)",
+      "pass": true,
+      "note": "1014 words, 101 per minute; 4.90x real time on the CPU (12th Gen Intel(R) Core(TM) i5-12400F); the fixture repeated"
+    },
+    {
+      "id": "S3-INFO-reais",
+      "description": "the user's own recordings: words the model was unsure of",
+      "value": 0.0,
+      "unit": "ratio",
+      "target": "informative: no answer key, so no error rate (docs/adr/0013)",
+      "pass": true,
+      "note": "no real recordings listed in config-local/amostras-reais.txt"
+    },
+    {
+      "id": "S3-app-fluxo",
+      "description": "steps of model import, transcription and editing by the text done by the built app",
+      "value": 6.0,
+      "unit": "of 6",
+      "target": "= 6",
+      "pass": true,
+      "note": "import a model: small-q5_1 copied and checked in 430 ms, in use; transcribe: 75 words in 7955 ms with small-q5_1, as one undoable step; delete words: 10 words deleted in 2 cuts (9 of a phrase and 1 alone), exactly them removed, undone and redone; export without the words: 1656 ms; correct and replace: 1 word corrected, 2 replaced, the cuts untouched; both undone; fillers and takes: 2 fillers and 1 take suggested; accepting the take removed its 4 words; undone"
+    },
+    {
+      "id": "S3-A3",
+      "description": "the export after deleting words, transcribed again, against the text that was left",
+      "value": 0.0,
+      "unit": "ratio",
+      "target": "<= 0.10, and the cuts are the deleted words",
+      "pass": true,
+      "note": "65 words heard in the export; 10 words deleted in 2 cuts (9 of a phrase and 1 alone), exactly them removed, undone and redone"
+    },
+    {
+      "id": "S3-INV-dados",
+      "description": "entries the app created in %LOCALAPPDATA% and %APPDATA% outside ParecerEdit",
+      "value": 0.0,
+      "unit": "entries",
+      "target": "= 0",
+      "pass": true,
+      "note": "166 files under ParecerEdit, WebView2 profile included; the folders started empty and the user's real folders were left untouched"
+    }
+  ]
+}

@@ -5,8 +5,8 @@
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
 - **Sprint atual:** 3
-- **Tarefa atual:** S3-T12 (`verify` completo e `accept` 3, 2, 1 e 0)
-- **Última verificação completa:** 2026-12-10, `verify` e `accept --sprint 2`, `--sprint 1` e `--sprint 0` com exit code 0, no commit ac92465
+- **Tarefa atual:** S3-T13 (relatório, auditoria, merge e tag)
+- **Última verificação completa:** 2026-12-10, `verify` e `accept --sprint 0`, `1`, `2` e `3` com exit code 0, no commit 70d66ba (segundo computador: i5-12400F, RTX 4060)
 
 ## Sprints
 
@@ -35,7 +35,7 @@ Sprint 3 (as tarefas das sprints anteriores estão nos relatórios em `docs/spri
 
 - [x] S3-T01 (8676011) — apontamentos da auditoria da Sprint 2 no núcleo: registros de análise gravados também quando ela vem do cache; sinal do ganho abaixo de 1 dB; sugestão que contém uma região rejeitada; origem da imagem na chave de cache das cenas; testes da camada de projeto do `ae-cuts`; métrica de ruído com as três intensidades
 - [x] S3-T02 (8676011, no mesmo commit da T01) — apontamentos da auditoria na interface: botão [CORTES] e área do player com saída quando a análise ou o proxy falha ou é cancelado; análise de áudio sem depender do proxy; tela Histórico listando os comandos do projeto
-- [x] S3-T03 (este commit) — faixa de voz: escolha pelo usuário e padrão pela faixa com mais fala (§8)
+- [x] S3-T03 (f0ac46d) — faixa de voz: escolha pelo usuário e padrão pela faixa com mais fala (§8)
 - [x] S3-T04 (0f8b536) — `ae-core` e `ae-store`: palavras, transcrição no projeto, correção de texto como comando com inverso, cortes ancorados em palavras
 - [x] S3-T05 (ac92465, 0f8b536) — `ae-transcribe`: gerenciador de modelos (manifesto, download com retomada e SHA-256, importação offline, remoção, escolha por perfil de hardware) (S3-A6)
 - [x] S3-T06 (0f8b536) — `ae-transcribe`: transcrição por trechos de fala, glossário e hesitações no prompt, palavras com tempo refinado e confiança, cache (S3-A1, S3-A2, S3-A7)
@@ -44,13 +44,14 @@ Sprint 3 (as tarefas das sprints anteriores estão nos relatórios em `docs/spri
 - [x] S3-T09 (0f8b536) — shell: comandos e tarefas de modelos, transcrição, palavras, vícios, takes e fila de revisão
 - [x] S3-T10 (0f8b536) — interface: painel de transcrição sincronizado com o player, edição pelo texto, buscar e substituir, fila de revisão, modelos nas Configurações
 - [x] S3-T11 (0f8b536) — CLI: `ae process --transcribe` e `ae models`
-- [ ] S3-T12 — `accept --sprint 3` (S3-A1 a S3-A7, fluxo no app real, amostras reais) e fixture de vícios e takes
+- [x] S3-T12 (0f8b536, 70d66ba) — `accept --sprint 3` (S3-A1 a S3-A7, fluxo no app real, amostras reais) e fixture de vícios e takes
 - [ ] S3-T13 — relatório, auditoria, merge e tag
 
 ## Diário
 
 (Entradas curtas, a mais recente primeiro: data, sprint, o que foi feito, próximo passo.)
 
+- 2026-12-10 — Sprint 3: trabalho movido para um segundo computador (i5-12400F, 32 GB, RTX 4060; ambiente preparado com `scripts/preparar-ambiente.ps1`, FFmpeg e CMake pelo winget no escopo do usuário, fixtures geradas de novo, modelo `small-q5_1` baixado com SHA-256 conferido). Primeira rodada: medições de tempo todas aprovadas (S0-A4 1,0; S2-previa-pulos aprovado), mas os quatro `accept` reprovaram o `INV-dados` (o NVENC fazia o driver da NVIDIA criar `%APPDATA%\NVIDIA`) e o Playwright `timeline-edit:211` falhou sempre, também com a máquina ociosa (clique num pixel fixo que o painel lateral pôs na borda de um corte; não era carga do Lightroom). Corrigidos em 70d66ba (ADR 0013 itens 27 e 28). Segunda rodada: `accept` 1, 2 e 3 com exit code 0; `accept 0` saiu com exit 1 uma vez (o app fechou sem gravar o relatório da sonda) e passou 14 de 14 repetido; `verify` falhou uma vez no teste de 60 quadros por segundo (56,4, limiar 58) e passou repetido. A nota do S3-A7 trazia o processador do primeiro computador fixo no código; agora lê o nome do registro. Próximo passo: relatório, auditoria, merge e tag (T13).
 - 2026-12-10 — Sprint 3: primeiro `accept --sprint 3` com exit code 0 (9 de 9: WER 0, erro mediano de início 34 ms, vícios e take 1,0, 10 min transcritos em 389 s, fluxo no app 6 de 6, exportação depois de apagar palavras com WER 0); o `verify` completo da mesma rodada falhou no Playwright, porque os testes de navegador não simulavam o comando novo `transcript_view` (corrigido). T03 feita: a faixa de voz de uma mídia com várias faixas é a de mais fala, procurada numa tarefa antes do proxy e das análises; o usuário pode trocar nas Informações. Um teste do download de modelos falhou uma vez por corrida entre o servidor de teste e o cliente (o servidor registrava o pedido depois de responder); corrigido. Próximo passo: `verify` completo e `accept` 3, 2, 1 e 0.
 - 2026-12-10 — Sprint 3: T04 a T11 feitas (0f8b536): palavras e transcrições no projeto como comandos; transcrição por trechos de fala com o tempo das palavras pelo DTW (o token é alinhado no fim do som; erro mediano de 35 ms na fixture contra 272 ms lendo o DTW do primeiro token); callback de interrupção próprio, porque o do whisper-rs 0.16 interrompia toda chamada; vícios e takes; edição pelo texto; painel Texto, fila de revisão e modelos nas Configurações; CLI `--transcribe`, `models` e `transcript`; `accept --sprint 3` escrito. Na fixture, pela CLI: 75 de 75 palavras, o take e os dois vícios sugeridos. Próximo passo: `verify` completo e `accept --sprint 3`; depois a T03 (faixa de voz).
 - 2026-12-10 — Sprint 3: T01 e T02 feitas (8676011): os oito apontamentos da auditoria da Sprint 2, cada um com teste; o defeito da região rejeitada foi reintroduzido para conferir que os testes o pegam. `verify` completo: tudo passou menos o Playwright, por um teste cuja simulação não punha o proxy na fila como o app faz; corrigido, e os 6 testes de navegador passaram. O teste de quadros por segundo da timeline deu 53,8 numa de três execuções, logo depois de compilações, e 60 nas outras: registrar no relatório. O primeiro `accept --sprint 2` depois da T01 saiu com exit code 1 (`S2-previa-pulos` 47 de 50, três pulos de 1 a 1,5 quadro atrasados no meio da lista), porque rodei `cargo tree`, `cargo search` e scripts durante a medição; a sonda da prévia não abre projeto, então a mudança na fila de análises não a afeta. Repetido sem nada em paralelo: `verify` e `accept` 2, 1 e 0 com exit code 0 (S2-previa-pulos 50 de 50). ADR 0013 aberto. Gerenciador de modelos (S3-T05, núcleo) em ac92465. Próximo passo: palavras no projeto e transcrição (S3-T04, T06).
