@@ -4,7 +4,7 @@ import { setCaptionTemplate } from "@/lib/backend";
 import type { AssetView } from "@/lib/types";
 import { useAppStore } from "@/store/app";
 
-import { useCaptionTemplates } from "./CaptionsPanel";
+import { useCaptionTemplatesState } from "./CaptionsPanel";
 import { TemplateGallery } from "./TemplateGallery";
 import { parseTemplate } from "./template";
 
@@ -14,7 +14,7 @@ import { parseTemplate } from "./template";
  */
 export function TemplatesView({ asset }: { asset: AssetView | null }) {
   const { t } = useTranslation();
-  const templates = useCaptionTemplates();
+  const { templates, failed } = useCaptionTemplatesState();
   const captions = useAppStore((state) =>
     asset !== null && state.captions?.assetId === asset.id ? state.captions : null,
   );
@@ -22,7 +22,13 @@ export function TemplatesView({ asset }: { asset: AssetView | null }) {
     (state) =>
       asset !== null && state.transcript?.assetId === asset.id && state.transcript.words.length > 0,
   );
-  if (templates === null) return <p className="text-sm text-muted">{t("start.loading")}</p>;
+  if (templates === null) {
+    return (
+      <p role="status" className="text-sm text-muted">
+        {failed ? t("captions.gallery.failed") : t("start.loading")}
+      </p>
+    );
+  }
   const usable = asset !== null && transcribed;
   return (
     <div className="flex w-full max-w-4xl flex-col gap-3 self-start">

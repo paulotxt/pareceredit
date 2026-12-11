@@ -1,6 +1,6 @@
 # Pendências da v1
 
-Classificação de toda pendência registrada nos relatórios das Sprints 0 a 5 e em `BLOQUEIOS.md`, para o critério S6-A5: a v1 não tem bloqueio técnico aberto, só bloqueios humanos. O `cargo xtask accept --sprint 6` lê a tabela abaixo. A regra está no ADR 0016, item 22.
+Classificação de toda pendência registrada nos relatórios das Sprints 0 a 5 e em `BLOQUEIOS.md`, e dos itens v1 da especificação (§5 e §11) que a primeira auditoria da Sprint 6 e a varredura seguinte acharam incompletos, para o critério S6-A5: a v1 não tem bloqueio técnico aberto, só bloqueios humanos. O `cargo xtask accept --sprint 6` lê a tabela abaixo. A regra está no ADR 0016, item 22.
 
 - **Tipo:**
   - `humano`: depende de uma pessoa (autorização, compra, decisão, arquivo ou computador que o agente não tem);
@@ -58,6 +58,22 @@ Uma linha `técnico` com situação `aberto` reprova o S6-A5.
 | P35 | Sprint 5 | Aceitar ou recusar o critério proposto para o S5-A2 | humano | aberto | ADR 0015, item 37 |
 | P36 | Sprint 5 | Tamanho do cache da voz | técnico | resolvido | ADR 0016, item 19 |
 | P37 | Sprint 5 | Voz tratada atravessando cortes sem teste de interface | técnico | resolvido | ADR 0016, item 20 |
-| P38 | Sprint 5 | Glossário ilegível ignorado | técnico | resolvido | ADR 0016, item 17 |
+| P38 | Sprint 5 | Glossário ilegível ignorado | técnico | resolvido | ADR 0016, item 17; testes no lote e no app (7ce745c) |
 | P39 | Sprint 5 | Erro do lote sem código, só em inglês | técnico | resolvido | ADR 0016, item 17 |
+| P40 | Auditoria S6 | Tela para reencontrar mídia ausente pelo nome e pelo `fast_hash` (§5) | técnico | resolvido | ADR 0016, item 24 (d682b80) |
+| P41 | Auditoria S6 | Atalhos I/O e Delete (§11) | técnico | resolvido | ADR 0016, item 24 (a551c09) |
+| P42 | Varredura S6 | J/K/L sem velocidade e sem tocar para trás (§11) | técnico | resolvido | ADR 0016, item 24 (a551c09) |
+| P43 | Auditoria S6 | Paleta de comandos Ctrl+K (§11) | técnico | resolvido | ADR 0016, item 24 (5ac34ba) |
+| P44 | Auditoria S6 | Configurações do projeto na barra superior (§11) | técnico | resolvido | ADR 0016, item 24 (f603b85, 10d98d4) |
+| P45 | Varredura S6 | Status de salvamento fixo na barra superior (§11) | técnico | resolvido | ADR 0016, item 24 (5ac34ba) |
+| P46 | Varredura S6 | Estado dos módulos só dentro dos painéis (§11) | técnico | resolvido | ADR 0016, item 24 (5ac34ba) |
+| P47 | Varredura S6 | Teclas A/R/↓ da revisão só com o item em foco (§11) | técnico | resolvido | ADR 0016, item 24 (5ac34ba) |
+| P48 | Varredura S6 | Ctrl+Z num campo de texto desfazia a edição do projeto | técnico | resolvido | ADR 0016, item 24 (5ac34ba) |
+| P49 | Auditoria S6 | ffprobe e checagens de versão fora do Job Object; falha do `TerminateJobObject` sem log | técnico | resolvido | ADR 0016, item 24 (1ae897a) |
+| P50 | Auditoria S6 | `settings.json` danificado trocado pelo padrão sem aviso | técnico | resolvido | ADR 0016, item 24 (1ae897a) |
+| P51 | Auditoria S6 | Caminho inexistente dado à importação descartado sem aviso | técnico | resolvido | ADR 0016, item 24 (7ce745c) |
+| P52 | Varredura S6 | Galeria de templates "carregando" para sempre quando a leitura falha | técnico | resolvido | ADR 0016, item 24 |
+| P53 | Varredura S6 | Informações do material no painel direito, não na área central (§11) | técnico | limite aceito | ADR 0016, item 25 |
+| P54 | Varredura S6 | "Referências visuais" do painel direito (§11) | técnico | resolvido | ADR 0016, item 25: as prévias da galeria de templates |
+| P55 | Varredura S6 | Miniaturas da timeline numa folha única, não por tile (§11) | técnico | limite aceito | ADR 0016, item 25 |
 <!-- pendencias:fim -->

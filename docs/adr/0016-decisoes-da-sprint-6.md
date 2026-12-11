@@ -190,6 +190,34 @@ A Sprint 6 fecha a v1: memória em arquivos de 2 h (S6-A1), recuperação depois
       - **Mais uma defesa:** `retry_while_busy` tenta de novo por até 2 s quando o Windows recusa um arquivo ocupado (erros 5, 32 e 33), para o `rename` final e para remoções. Um antivírus ou o indexador podem abrir por um instante um arquivo recém-escrito.
       - `remove_leftover` usa essa nova tentativa e registra no log a remoção que falha mesmo assim. Ele substitui todo `let _ = remove_file` do código de produção (saídas parciais, grafos de filtro, downloads de modelo).
 
+### Primeira auditoria: lacunas da especificação v1
+
+24. **A tabela do S6-A5 só cobria o que os relatórios tinham registrado.** A primeira auditoria achou itens da especificação v1 (§5 e §11) que nenhum relatório citava e que não estavam feitos. Uma varredura da §5 e da §11 inteiras, item por item contra o código, achou mais alguns. Todos foram implementados nesta sprint, e não adiados, e entraram na tabela (P40 a P55):
+    - **Reencontrar mídia ausente (§5):**
+      - pelo arquivo escolhido, ou por uma pasta onde todo arquivo ausente do projeto é procurado;
+      - a busca usa o nome e o `fast_hash`, e depois o tamanho e o `fast_hash`, para achar um arquivo renomeado;
+      - o store recusa um arquivo com outro `fast_hash`, então uma mídia nunca passa a apontar para outro conteúdo;
+      - a mídia mantém o id, as operações, o proxy e o cache.
+    - **Atalhos (§11):**
+      - I e O marcam um trecho, e Delete o corta como corte manual, fixado e aceito, que o motor não toca e o Ctrl+Z desfaz;
+      - J, K e L funcionam como em editores: L e J tocam para a frente e para trás, cada toque dobra a velocidade até 4×, e K para;
+      - Ctrl+K abre a paleta de comandos;
+      - A, R e as setas funcionam na fila de revisão sem foco;
+      - Ctrl+Z num campo de texto é do campo.
+    - **Barra superior (§11):** "configurações do projeto" (nome, termos da transcrição e arquivo) e o status de salvamento real ("Salvando…" enquanto uma escrita espera a resposta).
+    - **Botões de módulo (§11):** as abas de cortes, legendas e áudio mostram o estado. O áudio não faz sugestões, então os estados dele são desligado, processando e aplicado.
+    - **Erros da auditoria (invariante 9):**
+      - o ffprobe e as checagens de versão entraram no Job Object;
+      - a falha do `TerminateJobObject` vai para o log;
+      - um `settings.json` danificado é guardado como `.damaged` e a tela de configurações avisa;
+      - um caminho dado à importação que não existe é informado;
+      - a galeria de templates diz quando não consegue lê-los, em vez de carregar para sempre.
+
+25. **O que da §11 é interpretação, e não falta:**
+    - **Informações do material** ficam no painel direito, com a mídia selecionada, e não na área central. A área central fica com o player e a timeline, que precisam do espaço. A especificação lista o que cada área contém, não o tamanho delas, e a informação está a um olhar do player.
+    - **"Referências visuais" do painel direito** são as prévias da galeria de templates de legenda, desenhadas pelo mesmo motor da exportação. Nenhum outro módulo da v1 tem uma escolha visual a ilustrar.
+    - **Miniaturas da timeline** vêm de uma folha única por mídia (sprite), lida uma vez e recortada por quadro visível, e não de arquivos por tile. A folha é pequena (12 quadros por minuto em 160×90) e o S4-A4 mediu a timeline sem queda de quadros com ela.
+
 ## Consequências
 
 - O S6-A1 mede um caminho que inclui os processos filhos, mais exigente que só o processo principal.

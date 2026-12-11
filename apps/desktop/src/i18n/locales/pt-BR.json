@@ -618,7 +618,8 @@
       "label": "Templates de legenda",
       "sample": "Seu texto aparece assim",
       "needsVideo": "Selecione um vídeo transcrito para aplicar um template.",
-      "applyTo": "Aplicar em {{name}}"
+      "applyTo": "Aplicar em {{name}}",
+      "failed": "Não foi possível ler os templates de legenda."
     },
     "style": {
       "title": "Estilo",
