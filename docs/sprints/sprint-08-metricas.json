@@ -58,12 +58,12 @@
     },
     {
       "id": "S8-batida",
-      "description": "andamento e fase de faixas de clique com ruído (120 e 96 BPM, e sob ruído tão alto quanto os cliques); 60 ruídos de seed fixa sem batida",
-      "value": 3.0,
+      "description": "andamento e fase de faixas de clique com ruído (120 e 96 BPM, e sob ruído tão alto quanto os cliques); 60 ruídos de 30 s e 50 ruídos curtos de seed fixa sem batida",
+      "value": 4.0,
       "unit": "testes",
-      "target": ">= 3, 0 falhas",
+      "target": ">= 4, 0 falhas",
       "pass": true,
-      "note": "cargo test -p ae-tracks --test beats: 3 passaram, 0 falharam"
+      "note": "cargo test -p ae-tracks --test beats: 4 passaram, 0 falharam"
     },
     {
       "id": "S8-faixas-gestos",
@@ -77,11 +77,11 @@
     {
       "id": "S8-A3",
       "description": "quadros por segundo da timeline de 6 faixas num projeto de 2 h",
-      "value": 60.00160539412426,
+      "value": 60.00120002400048,
       "unit": "fps",
       "target": ">= 58 (tela de 60 Hz), no máximo 5% dos quadros acima de 25 ms",
       "pass": true,
-      "note": "299 quadros; 95% em até 16.8 ms, pior 17.0 ms, 0 acima de 25 ms; 3000 cortes, 30 músicas com batidas a 120 BPM, 900 regiões de ducking, 120 sobreposições em 2 camadas, 480 efeitos, 2400 blocos de legenda; canvas de 1872 pixels do dispositivo (janela de 1920x1080 a 150%); zoom e rolagem a cada quadro; Edge com IPC simulado"
+      "note": "300 quadros; 95% em até 16.8 ms, pior 16.9 ms, 0 acima de 25 ms; 3000 cortes, 30 músicas com batidas a 120 BPM, 900 regiões de ducking, 120 sobreposições em 2 camadas, 480 efeitos, 2400 blocos de legenda; canvas de 1872 pixels do dispositivo (janela de 1920x1080 a 150%); zoom e rolagem a cada quadro; Edge com IPC simulado"
     }
   ]
 }

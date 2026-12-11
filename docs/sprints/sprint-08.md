@@ -2,7 +2,7 @@
 
 - **Período:** 2026-12-11
 - **Branch:** `sprint/08-music-multitrack`
-- **Resultado:** `accept --sprint 8` com exit code 0 (9 de 9 métricas, `logs/accept08d.log`) e `verify` completo com exit code 0 (11 de 11 passos). Auditoria: abaixo.
+- **Resultado:** CONCLUÍDA. `accept --sprint 8` com exit code 0 (9 de 9 métricas, `logs/accept08e.log`) e `verify` completo com exit code 0 (11 de 11 passos, `logs/verify08b.log`), os dois sobre o commit final, 80a9566. Auditoria: APROVADA no 3º ciclo.
 
 ## O que foi feito
 
@@ -41,7 +41,7 @@ Pela ordem das tarefas de `docs/PROGRESSO.md`. As decisões estão no ADR 0019, 
 
 ## Resultados
 
-`cargo xtask accept --sprint 8`, rodada depois das correções do 2º ciclo de auditoria (log em `logs/accept08d.log`, métricas em `docs/sprints/sprint-08-metricas.json`):
+`cargo xtask accept --sprint 8`, rodada sobre o commit final, 80a9566, depois das correções do 3º ciclo de auditoria (log em `logs/accept08e.log`, métricas em `docs/sprints/sprint-08-metricas.json`):
 
 | Critério | Medição | Alvo | Resultado |
 |---|---|---|---|
@@ -51,15 +51,15 @@ Pela ordem das tarefas de `docs/PROGRESSO.md`. As decisões estão no ADR 0019, 
 | S8 (ordem de renderização) | 1 teste, 0 falhas | ≥ 1 | ok |
 | S8 (música e sobreposições no projeto) | 8 testes, 0 falhas | ≥ 8 | ok |
 | S8 (música no lote) | 4 testes, 0 falhas | ≥ 4 | ok |
-| S8 (batida) | 3 testes, 0 falhas: 120 BPM com erro máximo de 0,9 ms por batida, 96 BPM com 5,4 ms, 120 BPM sob ruído tão alto quanto os cliques; nenhuma batida em 60 ruídos de seed fixa | ≥ 3 | ok |
+| S8 (batida) | 4 testes, 0 falhas: 120 BPM com erro máximo de 0,9 ms por batida, 96 BPM com 5,4 ms, 120 BPM sob ruído tão alto quanto os cliques; nenhuma batida em 60 ruídos de 30 s e 50 ruídos de 4,5 a 12 s, de seed fixa | ≥ 4 | ok |
 | S8 (gestos nas faixas) | 7 testes Playwright, 0 falhas | ≥ 7 | ok |
-| S8-A3 | 60,0 fps; 299 quadros, 95% em até 16,8 ms, pior 17,0 ms, nenhum acima de 25 ms | ≥ 58 fps, ≤ 5% acima de 25 ms | ok |
+| S8-A3 | 60,0 fps; 300 quadros, 95% em até 16,8 ms, pior 16,9 ms, nenhum acima de 25 ms | ≥ 58 fps, ≤ 5% acima de 25 ms | ok |
 
 As fixtures não mudaram (hash BLAKE3 antes e depois). O S8-A1 roda com `AE_REQUIRE_FIXTURES=1`, e os testes de exportação com `AE_REQUIRE_H264=1`: sem a fixture ou sem encoder, eles falham, em vez de passar vazios.
 
 A primeira rodada do `accept` (`logs/accept08.log`) reprovou S8-A2 e as duas métricas de música. Nenhum teste falhou: os mínimos tinham sido contados com `grep -c '#[test]'`, que também pegava a linha de comentário sobre a isenção do clippy em cada arquivo de teste. Os mínimos passaram a ser o número real de funções de teste (1, 8 e 4), e a segunda rodada passou.
 
-`cargo xtask verify` completo (log em `logs/verify08.log`): rustfmt, clippy, cargo test, eslint, typecheck, prettier, Vitest, Playwright, licenças npm, cargo deny e lista de terceiros, todos ok. O log do `verify` não traz as contagens do frontend; a última rodada isolada do Vitest deu 194 testes em 35 arquivos.
+`cargo xtask verify` completo sobre o commit final, 80a9566 (log em `logs/verify08b.log`; a rodada anterior, `logs/verify08.log`, era de antes das correções da auditoria): rustfmt, clippy, cargo test, eslint, typecheck, prettier, Vitest, Playwright, licenças npm, cargo deny e lista de terceiros, todos ok. O log do `verify` não traz as contagens do frontend; a última rodada isolada do Vitest deu 194 testes em 35 arquivos.
 
 ## Critérios de aceite
 
@@ -140,3 +140,18 @@ As seis correções do ciclo 1 foram confirmadas, e os números do relatório ba
 Achados menores: o Vitest citado como 192 (são 194), o controle do S8-A1 descrito por lados diferentes da faixa no PROGRESSO e aqui, e 6 arquivos alterados fora da lista.
 
 Correção: limiares medidos numa sonda e teste com 60 ruídos de seed fixa, mais um caso de cliques sob ruído alto (ADR 0019, nota do item 17); o mínimo da métrica de batida passou a 3. Os achados menores foram corrigidos. `verify --quick` exit 0 (`logs/vq46.log`), `accept --sprint 8` 9 de 9, exit 0 (`logs/accept08d.log`).
+
+### Ciclo 3: APROVADA
+
+O auditor rodou o teste da batida 8 vezes (8 de 8), conferiu que a sonda reproduz a medição linha a linha e que os limiares ficam entre o ruído e os cliques. Ele também gerou 14 faixas sintéticas parecidas com música: todas as que têm batida ganharam grade, com folga sobre os limiares.
+
+Achados, nenhum bloqueante:
+
+1. (médio) Ruído curto ainda ganhava grade: 7,5% dos ruídos de 4,5 s, nenhum a partir de 8 s. A calibração tinha usado só 30 s.
+2. O teste usava as mesmas seeds da calibração; fora da amostra, em 30 s, a confiança chegou a 0,196 e o contraste a 2,44, ainda abaixo dos limiares.
+3. Erro de oitava conhecido: 170 BPM sai como 85.
+4. Risco de perder a grade em música real: avaliado e aceitável.
+5. O relatório citava um `verify` completo anterior às correções.
+6. Faltavam hashes no PROGRESSO e 2 arquivos na lista.
+
+Correções antes do merge (80a9566): a batida só é julgada em 10 s ou mais, e um teste confere ruídos de 4,5 a 12 s com seeds 101 a 110; os comentários citam os máximos fora da amostra; o guia do usuário diz o que a detecção não promete; o erro de oitava entrou nas pendências; o `verify` completo e o `accept` rodaram de novo sobre o commit final; o PROGRESSO e a lista de arquivos foram completados.
