@@ -6098,6 +6098,7 @@ dependencies = [
  "ae-cuts",
  "ae-export",
  "ae-media",
+ "ae-store",
  "ae-subtitles",
  "ae-tasks",
  "ae-transcribe",
@@ -6105,6 +6106,7 @@ dependencies = [
  "blake3",
  "serde",
  "serde_json",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]

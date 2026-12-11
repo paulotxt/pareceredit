@@ -82,6 +82,14 @@ fn steps(quick: bool) -> Vec<Step> {
             name: "cargo deny",
             command: cargo(&["deny", "check"]),
         });
+        // This same program, which is built: THIRD_PARTY.md lists every
+        // package that ships (S6-A4).
+        let mut licenses = Command::new(std::env::current_exe().unwrap_or_else(|_| "xtask".into()));
+        licenses.args(["licenses", "--check"]);
+        steps.push(Step {
+            name: "third-party list",
+            command: licenses,
+        });
     }
     steps
 }
