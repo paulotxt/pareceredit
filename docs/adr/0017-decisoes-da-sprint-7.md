@@ -102,7 +102,10 @@ A Sprint 7 traz os sound effects (§10): biblioteca procedural, importação do 
     - **Sugestões (padrão):** entram como `Suggested`, para aceitar ou recusar;
     - **Manual:** o motor não roda, e os efeitos são postos à mão. Passar para Manual tira só as sugestões pendentes. Os efeitos aceitos ficam, porque apagá-los perderia decisões do usuário (invariante 3).
 
-    Reprocessar substitui só operações `Auto` não fixadas. Uma recusada é lembrada pelo gatilho (a mesma palavra, ou o mesmo instante de cena), e o motor não a sugere de novo. Uma aceita volta aceita na rodada seguinte, pelo mesmo gatilho.
+    Reprocessar substitui só as sugestões `Auto` pendentes e não fixadas.
+    - Uma recusada é lembrada pelo gatilho (a mesma palavra, ou o mesmo instante de cena), e o motor não a sugere de novo.
+    - Uma aceita fica como está em qualquer modo e em qualquer intensidade, e conta como efeito fixo no orçamento, no intervalo e na repetição. Antes ela era substituída e só voltava aceita se o mesmo gatilho fosse posicionado de novo, então uma rodada com intensidade menor podia apagar uma decisão do usuário (auditoria da sprint, ciclo 1).
+    - Um efeito que fica e não pode ser lido (parâmetros corrompidos) interrompe a rodada com erro antes de gravar qualquer coisa.
 
     - **Âncoras:**
       - o efeito de palavra e o de entrada de bloco ficam ancorados na palavra (a primeira do bloco);

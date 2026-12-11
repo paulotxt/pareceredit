@@ -137,6 +137,11 @@ fn export(
 #[test]
 fn an_exported_project_carries_its_effects() {
     if available_h264_encoders(Path::new("ffmpeg")).is_empty() {
+        // The acceptance run sets it: there a skip would count as a pass.
+        assert!(
+            std::env::var_os("AE_REQUIRE_H264").is_none(),
+            "no H.264 encoder available, and AE_REQUIRE_H264 asks for a real export"
+        );
         eprintln!("skipped: no H.264 encoder available");
         return;
     }
@@ -157,6 +162,11 @@ fn an_exported_project_carries_its_effects() {
 #[test]
 fn an_effect_whose_sound_is_gone_stops_the_export_with_its_name() {
     if available_h264_encoders(Path::new("ffmpeg")).is_empty() {
+        // The acceptance run sets it: there a skip would count as a pass.
+        assert!(
+            std::env::var_os("AE_REQUIRE_H264").is_none(),
+            "no H.264 encoder available, and AE_REQUIRE_H264 asks for a real export"
+        );
         eprintln!("skipped: no H.264 encoder available");
         return;
     }

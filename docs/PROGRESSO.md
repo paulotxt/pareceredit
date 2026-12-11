@@ -40,7 +40,7 @@ Sprint 7 (as tarefas das sprints anteriores estão nos relatórios em `docs/spri
 - [x] S7-T05 — motor de sugestões (cenas, entradas de legenda, palavras destacadas) com orçamento, intervalo, sem repetição e fala; modos Automático, Sugestões e Manual (S7-A1) (8359fbf, 9828bd0)
 - [x] S7-T06 — bus de efeitos na exportação, antes do ganho final e do limitador, nas medições de loudness (S7-A4) (c98c3c0, 8e532af, 05314ce, 4505953: exportação do app, lote e CLI)
 - [x] S7-T07 — interface: botão [SOUND EFFECTS], navegador da biblioteca com player, faixa de efeitos na timeline, prévia sincronizada (6048e14, ef7a498)
-- [x] S7-T08 — integração legendas × efeitos (pop no destaque, whoosh na entrada, bass hit no impacto, click na animação) (marcação na transcrição em ef7a498; teste das quatro ligações neste commit)
+- [x] S7-T08 — integração legendas × efeitos (pop no destaque, whoosh na entrada, bass hit no impacto, click na animação) (marcação na transcrição em ef7a498; teste das quatro ligações em 6cb7b57)
 - [ ] S7-T09 — `accept --sprint 7`, documentação do usuário, relatório e auditoria
 
 ## Diário

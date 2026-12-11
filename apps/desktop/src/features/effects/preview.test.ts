@@ -11,6 +11,8 @@ import {
   type PreviewEffect,
 } from "./preview";
 
+vi.mock("@/lib/backend");
+
 function effect(overrides: Partial<EffectView>): EffectView {
   return {
     id: 1,
@@ -126,6 +128,56 @@ describe("EffectsPreview", () => {
     expect(started[0]?.length).toBeCloseTo(0.5, 6);
     preview.setPlaying(false);
     expect(stopped).toHaveBeenCalled();
+  });
+
+  it("shows a sound that cannot be read once, and tries it again on the next play", async () => {
+    const { out, started } = fakeOut();
+    const report = vi.fn();
+    let attempts = 0;
+    const load = (): Promise<ArrayBuffer> => {
+      attempts += 1;
+      return attempts <= 2
+        ? Promise.reject(new Error("HTTP 413"))
+        : Promise.resolve(new ArrayBuffer(8));
+    };
+    const preview = new EffectsPreview(() => out, load, report);
+    // The sound is fetched ahead, and fails.
+    preview.setEffects([at(1)]);
+    await vi.waitFor(() => expect(report).toHaveBeenCalledOnce());
+    expect(report.mock.calls[0]?.[0]).toContain("HTTP 413");
+    // Played: fetched again, fails again, not shown twice.
+    preview.setPlaying(true);
+    preview.frame(0.98);
+    preview.frame(1.0);
+    await vi.waitFor(() => expect(attempts).toBe(2));
+    // Let the second failure settle.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(report).toHaveBeenCalledOnce();
+    // The third time it can be read: it plays.
+    preview.setPlaying(false);
+    preview.setPlaying(true);
+    preview.frame(0.98);
+    preview.frame(1.0);
+    await vi.waitFor(() => expect(started).toHaveLength(1));
+  });
+
+  it("shows a sound that cannot start", async () => {
+    const { out } = fakeOut();
+    out.createBufferSource = () => {
+      throw new Error("no output");
+    };
+    const report = vi.fn();
+    const preview = new EffectsPreview(
+      () => out,
+      () => Promise.resolve(new ArrayBuffer(8)),
+      report,
+    );
+    preview.setEffects([at(1)]);
+    preview.setPlaying(true);
+    preview.frame(0.98);
+    preview.frame(1.0);
+    await vi.waitFor(() => expect(report).toHaveBeenCalledOnce());
+    expect(report.mock.calls[0]?.[0]).toContain("no output");
   });
 
   it("is silent where there is no Web Audio", () => {

@@ -7,6 +7,7 @@ import {
   fetchSoundLibrary,
   importSound,
   pickSoundFile,
+  playMedia,
   setEffectState,
   setEffectVolume,
   suggestEffects,
@@ -127,6 +128,14 @@ describe("EffectsPanel", () => {
     expect(setEffectVolume).toHaveBeenCalledWith(1, 7, -6);
     fireEvent.click(screen.getByRole("button", { name: /Excluir/ }));
     expect(deleteEffect).toHaveBeenCalledWith(1, 7);
+  });
+
+  it("plays a sound through the player that reports its failures", async () => {
+    useAppStore.getState().setEffects(view([]));
+    render(<EffectsPanel asset={asset} onSeek={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Ouvir Pop 1" }));
+    expect(playMedia).toHaveBeenCalledOnce();
+    expect(vi.mocked(playMedia).mock.calls[0]?.[0].src).toBe("http://sfx/pop-1");
   });
 
   it("places a library sound at the playhead", async () => {

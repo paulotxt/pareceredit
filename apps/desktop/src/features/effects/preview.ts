@@ -5,6 +5,7 @@
  * enabled, accepted effects whose sound is in the library. A suggestion is
  * heard from its own play button.
  */
+import { reportFailure } from "@/lib/backend";
 import type { EffectsView } from "@/lib/types";
 
 /** One effect as the preview plays it, in seconds of the source. */
@@ -117,11 +118,15 @@ export class EffectsPreview {
   private out: AudioOut | null = null;
   private readonly buffers = new Map<string, Promise<AudioBuffer | null>>();
   private readonly sounding = new Set<AudioBufferSourceNode>();
+  /** Sounds whose failure was already shown: one notice per sound, not per play. */
+  private readonly reported = new Set<string>();
 
   constructor(
     private readonly makeOut: () => AudioOut | null = () =>
       typeof AudioContext === "undefined" ? null : (new AudioContext() as unknown as AudioOut),
     private readonly load: (url: string) => Promise<ArrayBuffer> = (url) => fetchWhole(url),
+    private readonly report: (detail: string) => void = (detail) =>
+      reportFailure("playback", detail),
   ) {}
 
   setEffects(effects: PreviewEffect[]): void {
@@ -167,28 +172,43 @@ export class EffectsPreview {
           ? Promise.resolve(null)
           : this.load(url)
               .then((data) => out.decodeAudioData(data))
-              // A sound that cannot be read is not heard; the export says why.
-              .catch(() => null);
+              .catch((error: unknown) => {
+                // Shown and logged once; the next play of the sound tries again.
+                this.buffers.delete(url);
+                this.fail(url, error);
+                return null;
+              });
       this.buffers.set(url, buffer);
     }
     return buffer;
+  }
+
+  private fail(url: string, error: unknown): void {
+    if (this.reported.has(url)) return;
+    this.reported.add(url);
+    const reason = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+    this.report(`sound effect ${url}: ${reason}`);
   }
 
   private async play(effect: PreviewEffect, late: number): Promise<void> {
     const out = this.output();
     const buffer = await this.buffer(effect.url);
     if (out === null || buffer === null || !this.playing) return;
-    const source = out.createBufferSource();
-    const gain = out.createGain();
-    source.buffer = buffer;
-    gain.gain.value = effect.gain;
-    source.connect(gain);
-    gain.connect(out.destination);
     const length = effect.length - late;
     if (length <= 0) return;
-    source.onended = () => this.sounding.delete(source);
-    this.sounding.add(source);
-    source.start(out.currentTime, effect.offset + late, length);
+    try {
+      const source = out.createBufferSource();
+      const gain = out.createGain();
+      source.buffer = buffer;
+      gain.gain.value = effect.gain;
+      source.connect(gain);
+      gain.connect(out.destination);
+      source.onended = () => this.sounding.delete(source);
+      this.sounding.add(source);
+      source.start(out.currentTime, effect.offset + late, length);
+    } catch (error) {
+      this.fail(effect.url, error);
+    }
   }
 
   private stop(): void {

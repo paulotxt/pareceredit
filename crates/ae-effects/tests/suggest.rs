@@ -544,3 +544,76 @@ fn captions_and_marked_words_choose_the_sound_of_their_effect() {
         ]
     );
 }
+
+fn run_at(store: &mut ProjectStore, asset: &MediaAsset, scenes: &[Micros], intensity: Intensity) {
+    let (sounds, durations) = library();
+    let context = Context {
+        scenes,
+        speech: &[],
+        blocks: &[],
+        animated_entry: false,
+        library: &sounds,
+        durations: &durations,
+        intensity,
+        mode: Mode::Suggestions,
+    };
+    suggest_effects(store, asset, &context).unwrap();
+}
+
+/// Sprint 7 audit, cycle 1: accepting is a decision of the user. A run with
+/// a lower intensity, which has room for fewer effects, keeps every accepted
+/// effect as it is and counts it against its budget.
+#[test]
+fn accepted_effects_outlive_a_run_with_a_lower_intensity() {
+    let (mut store, asset) = project_with_words("aceitos-ficam");
+    let scenes: Vec<Micros> = (1..12).map(|n| s(f64::from(n) * 5.0)).collect();
+    run_at(&mut store, &asset, &scenes, Intensity::High);
+    let first = effects(&store, &asset);
+    assert!(first.len() >= 4, "high intensity placed {}", first.len());
+    let accepted: Vec<OpId> = first.iter().map(|(op, _)| op.id).collect();
+    for id in &accepted {
+        set_state(&mut store, &asset, *id, OpState::Accepted).unwrap();
+    }
+
+    run_at(&mut store, &asset, &scenes, Intensity::Low);
+    let after = effects(&store, &asset);
+    for id in &accepted {
+        let (op, _) = after.iter().find(|(op, _)| op.id == *id).unwrap();
+        assert_eq!(op.state, OpState::Accepted);
+    }
+    // Low intensity allows 2 a minute: the accepted ones already use it all.
+    assert!(after.iter().all(|(op, _)| op.state == OpState::Accepted));
+    assert_eq!(after.len(), accepted.len());
+}
+
+/// An effect that stays but cannot be read stops the run before anything is
+/// written: placing around a missing effect would break the rules.
+#[test]
+fn an_unreadable_effect_stops_the_run_and_writes_nothing() {
+    let (mut store, asset) = project_with_words("corrompido");
+    let words = store.words(asset.id).unwrap();
+    add_effect(&mut store, &asset, Place::Word(words[3].id.0), "pop-1", 0.0).unwrap();
+    let (before, _) = effects(&store, &asset).remove(0);
+    let mut after = before.clone();
+    after.params = serde_json::json!({ "sound": 7 });
+    store
+        .apply("test.corrupt", vec![Change::Update { before, after }])
+        .unwrap();
+    let revision = store.revision().unwrap();
+
+    let (sounds, durations) = library();
+    let scenes = [s(20.0)];
+    let context = Context {
+        scenes: &scenes,
+        speech: &[],
+        blocks: &[],
+        animated_entry: false,
+        library: &sounds,
+        durations: &durations,
+        intensity: Intensity::Medium,
+        mode: Mode::Suggestions,
+    };
+    let error = suggest_effects(&mut store, &asset, &context).unwrap_err();
+    assert!(error.to_string().contains("effect"), "{error}");
+    assert_eq!(store.revision().unwrap(), revision);
+}

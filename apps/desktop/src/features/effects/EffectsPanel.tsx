@@ -11,7 +11,9 @@ import {
   fetchSoundLibrary,
   importSound,
   pickSoundFile,
+  playMedia,
   replaceEffectSound,
+  reportMediaError,
   setEffectEnabled,
   setEffectState,
   setEffectVolume,
@@ -69,10 +71,9 @@ function useListen(): (url: string, offsetMs?: number) => void {
     if (typeof Audio === "undefined") return;
     const audio = new Audio(url);
     audio.currentTime = offsetMs / 1000;
+    audio.addEventListener("error", () => reportMediaError(audio));
     current.current = audio;
-    void audio.play().catch(() => {
-      // The player cannot start (no output device): nothing is heard.
-    });
+    playMedia(audio);
   };
 }
 

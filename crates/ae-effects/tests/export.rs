@@ -62,6 +62,11 @@ fn rms_db(file: &Path, start: f64, end: f64) -> f64 {
 fn a_disabled_a_replaced_and_a_deleted_effect_in_a_real_export() {
     let encoders = available_h264_encoders(Path::new("ffmpeg"));
     if encoders.is_empty() {
+        // The acceptance run sets it: there a skip would count as a pass.
+        assert!(
+            std::env::var_os("AE_REQUIRE_H264").is_none(),
+            "no H.264 encoder available, and AE_REQUIRE_H264 asks for a real export"
+        );
         eprintln!("skipped: no H.264 encoder available");
         return;
     }

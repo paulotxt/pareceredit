@@ -86,6 +86,11 @@ fn encoders() -> Option<Vec<H264Encoder>> {
     let encoders = available_h264_encoders(ffmpeg());
     if encoders.is_empty() {
         // Machines without any distributable H.264 encoder (some CI images).
+        // The acceptance run sets it: there a skip would count as a pass.
+        assert!(
+            std::env::var_os("AE_REQUIRE_H264").is_none(),
+            "no H.264 encoder available, and AE_REQUIRE_H264 asks for a real export"
+        );
         eprintln!("skipped: no H.264 encoder available");
         return None;
     }

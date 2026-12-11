@@ -206,6 +206,8 @@ fn tests_metric(
         .current_dir(root)
         .arg("test")
         .args(args)
+        // A test without an H.264 encoder fails instead of passing empty.
+        .env("AE_REQUIRE_H264", "1")
         .stdin(Stdio::null())
         .output()
         .context("failed to start cargo test")?;

@@ -214,43 +214,45 @@ fn triggers(video: &Video<'_>, context: &Context<'_>, map: &TimeMap) -> Vec<(Tri
 /// The engine over one video: which old results of the engine go, and which
 /// new effects come in.
 ///
-/// - Old results the user did not touch (automatic, not pinned, not refused)
-///   are replaced.
-/// - A refused effect is remembered by its trigger: that trigger is not
-///   suggested again. A pinned effect keeps its trigger too.
-/// - The effects that stay (placed by hand, pinned) are room the new ones
-///   must respect: budget, interval and repetition count them.
-/// - A new effect for a trigger whose old effect was accepted starts
-///   accepted.
-/// - In [`Mode::Manual`] the engine does not run: nothing is suggested,
-///   the pending suggestions are taken away and the accepted effects stay.
-pub fn suggestions(video: &Video<'_>, context: &Context<'_>, run_id: i64) -> Replacement {
+/// - Old suggestions the user did not answer (automatic, not pinned, still
+///   suggested) are replaced.
+/// - An accepted effect is a decision of the user and stays as it is, in
+///   every mode: a run with a lower intensity never takes it away
+///   (invariant 3). A refused effect is remembered by its trigger: that
+///   trigger is not suggested again. Accepted and pinned effects keep their
+///   triggers too.
+/// - The effects that stay (placed by hand, accepted, pinned) are room the
+///   new ones must respect: budget, interval and repetition count them.
+/// - In [`Mode::Manual`] the engine does not run: nothing is suggested and
+///   the pending suggestions are taken away.
+///
+/// Fails when an effect that stays cannot be read: placing around effects
+/// that were left out would break the rules the moment they are read again.
+pub fn suggestions(
+    video: &Video<'_>,
+    context: &Context<'_>,
+    run_id: i64,
+) -> Result<Replacement, EffectsError> {
     let input = video;
     let own: Vec<&Operation> = input
         .operations
         .iter()
         .filter(|operation| operation.kind == OpKind::Sfx)
         .collect();
-    let (replaceable, kept): (Vec<&Operation>, Vec<&Operation>) = own
-        .iter()
-        .partition(|operation| operation.is_replaceable_by(EFFECTS_MODULE));
-    if context.mode == Mode::Manual {
-        return Replacement {
-            delete: replaceable
-                .iter()
-                .filter(|operation| operation.state == OpState::Suggested)
-                .map(|operation| (*operation).clone())
-                .collect(),
-            insert: Vec::new(),
-        };
-    }
+    let pending = |operation: &Operation| {
+        operation.is_replaceable_by(EFFECTS_MODULE) && operation.state == OpState::Suggested
+    };
+    let (replaceable, kept): (Vec<&Operation>, Vec<&Operation>) =
+        own.iter().partition(|operation| pending(operation));
     let delete: Vec<Operation> = replaceable.iter().map(|op| (*op).clone()).collect();
-    let accepted_before: BTreeSet<String> = replaceable
-        .iter()
-        .filter(|operation| operation.state == OpState::Accepted)
-        .filter_map(|operation| trigger_key_of(operation))
-        .collect();
-    let refused: BTreeSet<String> = kept.iter().filter_map(|op| trigger_key_of(op)).collect();
+    if context.mode == Mode::Manual {
+        return Ok(Replacement {
+            delete,
+            insert: Vec::new(),
+        });
+    }
+    // Triggers the user already answered: refused, accepted or pinned.
+    let taken: BTreeSet<String> = kept.iter().filter_map(|op| trigger_key_of(op)).collect();
 
     let map = accepted_cuts(input.operations, input.duration);
     let speech = speech_in_output(&map, context.speech);
@@ -258,13 +260,10 @@ pub fn suggestions(video: &Video<'_>, context: &Context<'_>, run_id: i64) -> Rep
     let staying: Vec<Operation> = input
         .operations
         .iter()
-        .filter(|operation| {
-            !(operation.kind == OpKind::Sfx && operation.is_replaceable_by(EFFECTS_MODULE))
-        })
+        .filter(|operation| !(operation.kind == OpKind::Sfx && pending(operation)))
         .cloned()
         .collect();
-    let fixed: Vec<Fixed> = project(input.words, &staying, input.duration, context.durations)
-        .unwrap_or_default()
+    let fixed: Vec<Fixed> = project(input.words, &staying, input.duration, context.durations)?
         .into_iter()
         .filter(|effect| effect.enabled)
         .map(|effect| Fixed {
@@ -286,32 +285,20 @@ pub fn suggestions(video: &Video<'_>, context: &Context<'_>, run_id: i64) -> Rep
         context.library,
         &fixed,
         context.intensity,
-        &refused,
+        &taken,
     );
 
     let insert = placements
         .into_iter()
         .filter_map(|placement| {
             let origin = *origin_of.get(placement.key.as_str())?;
-            Some(operation_for(
-                &placement,
-                origin,
-                context.mode,
-                &accepted_before,
-                run_id,
-            ))
+            Some(operation_for(&placement, origin, context.mode, run_id))
         })
         .collect();
-    Replacement { delete, insert }
+    Ok(Replacement { delete, insert })
 }
 
-fn operation_for(
-    placement: &Placement,
-    origin: Anchored,
-    mode: Mode,
-    accepted_before: &BTreeSet<String>,
-    run_id: i64,
-) -> Operation {
+fn operation_for(placement: &Placement, origin: Anchored, mode: Mode, run_id: i64) -> Operation {
     let params = SfxParams {
         sound: placement.sound_id.clone(),
         volume_db: placement.volume_db,
@@ -321,7 +308,7 @@ fn operation_for(
         enabled: true,
         trigger: Some(placement.key.clone()),
     };
-    let state = if mode == Mode::Automatic || accepted_before.contains(&placement.key) {
+    let state = if mode == Mode::Automatic {
         OpState::Accepted
     } else {
         OpState::Suggested
@@ -360,7 +347,7 @@ pub fn suggest_effects(
         operations: &operations,
         duration: asset.probe.duration,
     };
-    let replacement = suggestions(&video, context, run_id);
+    let replacement = suggestions(&video, context, run_id)?;
     let changes = replacement
         .delete
         .into_iter()

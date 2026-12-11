@@ -241,11 +241,16 @@ fn view(
         .into_iter()
         .map(|effect| {
             let operation = by_id.get(&effect.op);
-            let trigger = operation
-                .and_then(|operation| {
-                    serde_json::from_value::<SfxParams>(operation.params.clone()).ok()
-                })
-                .and_then(|params| params.trigger);
+            let params = operation
+                .map(|operation| serde_json::from_value::<SfxParams>(operation.params.clone()))
+                .transpose()
+                .map_err(|error| {
+                    CommandError::new(
+                        ErrorCode::Corrupt,
+                        format!("effect {}: {error}", effect.op.0),
+                    )
+                })?;
+            let trigger = params.and_then(|params| params.trigger);
             let cause = trigger
                 .as_deref()
                 .and_then(|key| key.split(':').next())
@@ -257,7 +262,7 @@ fn view(
             let url = sounds
                 .get(&effect.sound)
                 .map(|entry| sound_url(app, &effect.sound, &entry.path));
-            EffectView {
+            Ok(EffectView {
                 id: small(effect.op.0),
                 state: name_of(&effect.state),
                 manual: effect.manual || operation.is_some_and(|operation| operation.pinned),
@@ -274,9 +279,9 @@ fn view(
                 cause,
                 word_id,
                 url,
-            }
+            })
         })
-        .collect();
+        .collect::<Result<Vec<_>, CommandError>>()?;
     let marks = effects::marks(&operations)
         .into_iter()
         .map(|(word_id, level)| MarkView {
