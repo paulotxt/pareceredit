@@ -85,8 +85,9 @@ fn cancel_stops_ffmpeg_within_a_second() {
         .expect("ffmpeg reported progress before the cancel")
         .elapsed();
     assert!(elapsed < Duration::from_secs(1), "cancel took {elapsed:?}");
-    // The process is gone, so nothing holds the partial file open any more.
-    std::fs::remove_file(&output).unwrap();
+    // The process is gone, so it no longer holds the partial file open. A
+    // scanner may still have it for a moment, as on the CI runner.
+    ae_media::retry_while_busy(|| std::fs::remove_file(&output)).unwrap();
 }
 
 #[test]

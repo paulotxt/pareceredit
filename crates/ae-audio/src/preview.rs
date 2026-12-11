@@ -180,7 +180,7 @@ pub fn render_preview(
         ),
     )?;
     let measured = measure_graph(ffmpeg, &[prepared], &graph_file, "m", cancel);
-    let _ = std::fs::remove_file(&graph_file);
+    ae_media::remove_leftover(&graph_file);
     let gain_db = normalization_gain(chain.target_lufs(), integrated_lufs(&measured?));
 
     // The render, mono, and its curve. One channel of the stereo export, not
@@ -217,7 +217,7 @@ pub fn render_preview(
         let output = capture_stdout(ffmpeg, args, cancel)?;
         Ok(String::from_utf8_lossy(&output).into_owned())
     });
-    let _ = std::fs::remove_file(&graph_file);
+    ae_media::remove_leftover(&graph_file);
     let after = parse_curve(&curve?);
     let preview = VoicePreview {
         audio,

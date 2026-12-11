@@ -165,6 +165,26 @@ A Sprint 6 fecha a v1: memória em arquivos de 2 h (S6-A1), recuperação depois
     - **Desfazer global (P22):** o projeto tem um histórico só (ADR 0012, itens 1 e 2), e a tela de Histórico diz qual ação cada passo desfaz.
     - **Fixture de vícios pequena (P27)** e **queda isolada do S4-A4 (P34):** os critérios dessas sprints passaram com elas. A observação fica registrada.
 
+### CI (P01)
+
+23. **O CI do GitHub Actions falhava desde a Sprint 2 e ninguém tinha visto.**
+    - **Por que ninguém viu:** o `gh` só foi autenticado nesta sprint.
+    - **Por que a falha não tinha causa visível:** a saída dos testes ia só para `logs/verify.log`, que o runner não mostra. Um passo novo no workflow para mostrar o log foi recusado no push (o token não tem o escopo `workflow`) e foi revertido.
+    - **Correção na ferramenta:** o `verify` passou a:
+      - imprimir as seções `failures:`;
+      - rodar o `cargo test` com `--no-fail-fast`, porque um binário que falhava escondia os seguintes.
+    - **Falha 1, teste da legenda gravada no vídeo.** O runner só tem o encoder de software do Media Foundation.
+      - Com ele, 0,9496 dos pixels opacos batiam (meta > 0,95); com o NVENC, 0,9549.
+      - O que errava eram as bordas entre texto e caixa, onde o 4:2:0 mistura o croma dos vizinhos.
+      - O teste passou a comparar só pixels com vizinhança 5×5 de uma cor só, e roda com cada encoder disponível.
+      - Resultado: 1,0 com o bloco na tela e 0,083 depois do fim dele (limite 0,2). A medida continua separando os dois casos.
+    - **Falha 2, cancelamento.** Depois de matar e esperar o FFmpeg, o arquivo parcial continuava ocupado por um instante (antivírus ou indexador do runner):
+      - a remoção do `.part` falhava, e o `let _ =` escondia a falha;
+      - o proxy cancelado deixava o `.part` para trás, ferindo os invariantes de "nenhum arquivo parcial" e de "nenhum erro engolido".
+    - **Correção da falha 2:**
+      - `retry_while_busy` tenta de novo por até 2 s quando o Windows recusa um arquivo ocupado (erros 5, 32 e 33). Vale para o `rename` final e para a remoção.
+      - `remove_leftover` usa essa nova tentativa e registra no log a remoção que falha mesmo assim. Ele substitui todo `let _ = remove_file` do código de produção (saídas parciais, grafos de filtro, downloads de modelo).
+
 ## Consequências
 
 - O S6-A1 mede um caminho que inclui os processos filhos, mais exigente que só o processo principal.

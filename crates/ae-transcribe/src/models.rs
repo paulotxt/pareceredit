@@ -318,7 +318,7 @@ impl ModelStore {
         })();
         // A cancelled check keeps the file: it may be a download to go on with.
         if matches!(outcome, Err(ModelError::WrongFile { .. })) {
-            let _ = fs::remove_file(checked);
+            ae_media::remove_leftover(checked);
         }
         outcome
     }
@@ -364,7 +364,7 @@ impl ModelStore {
         })();
         let installed = copied.and_then(|()| self.install(spec, &copy, cancel));
         if installed.is_err() {
-            let _ = fs::remove_file(&copy);
+            ae_media::remove_leftover(&copy);
         }
         installed
     }
@@ -408,7 +408,7 @@ impl ModelStore {
         // nothing it sends is kept.
         let announced = if status == 200 { length_header } else { total };
         if let Some(total) = announced.filter(|&total| total != spec.size_bytes) {
-            let _ = fs::remove_file(part);
+            ae_media::remove_leftover(part);
             return Err(wrong_size(total));
         }
         let mut file = match status {
@@ -423,7 +423,7 @@ impl ModelStore {
             }
             416 => {
                 // What is on disk is not a prefix of what the server has.
-                let _ = fs::remove_file(part);
+                ae_media::remove_leftover(part);
                 return Err(ModelError::Network(
                     "the server refused to continue the download".into(),
                 ));
@@ -446,7 +446,7 @@ impl ModelStore {
             done += read as u64;
             if done > spec.size_bytes {
                 drop(file);
-                let _ = fs::remove_file(part);
+                ae_media::remove_leftover(part);
                 return Err(wrong_size(done));
             }
             file.write_all(&buffer[..read])?;
