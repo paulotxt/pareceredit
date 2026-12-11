@@ -1,6 +1,6 @@
 # ParecerEdit — guia do usuário
 
-O ParecerEdit edita vídeos de fala no seu computador: corta silêncios e vícios, transcreve, gera legendas, trata a voz e exporta, sem mandar nada para a internet. O arquivo original nunca é alterado. Toda edição fica no projeto (`.autoedit`) e pode ser desfeita.
+O ParecerEdit edita vídeos de fala no seu computador: corta silêncios e vícios, transcreve, gera legendas, trata a voz, põe efeitos sonoros e exporta, sem mandar nada para a internet. O arquivo original nunca é alterado. Toda edição fica no projeto (`.autoedit`) e pode ser desfeita.
 
 ## Sumário
 
@@ -9,11 +9,12 @@ O ParecerEdit edita vídeos de fala no seu computador: corta silêncios e vício
 3. [Transcrição e edição pelo texto](transcricao.md).
 4. [Legendas](legendas.md).
 5. [Áudio](audio.md): tratamento da voz e loudness.
-6. [Exportação](exportacao.md).
-7. [Receitas e lote](receitas-e-lote.md).
-8. [Atalhos de teclado](atalhos.md).
-9. [Configurações](configuracoes.md): modelos, pastas, cache, FFmpeg e encoder.
-10. [Problemas comuns e onde ficam os dados](problemas.md).
+6. [Efeitos sonoros](efeitos.md): biblioteca, sugestões e prévia.
+7. [Exportação](exportacao.md).
+8. [Receitas e lote](receitas-e-lote.md).
+9. [Atalhos de teclado](atalhos.md).
+10. [Configurações](configuracoes.md): modelos, pastas, cache, FFmpeg e encoder.
+11. [Problemas comuns e onde ficam os dados](problemas.md).
 
 ## Requisitos
 

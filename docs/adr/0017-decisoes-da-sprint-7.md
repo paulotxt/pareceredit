@@ -1,6 +1,6 @@
 # ADR 0017 — Decisões da Sprint 7 (sound effects)
 
-- **Status:** em elaboração (fecha com a sprint)
+- **Status:** aceito
 - **Data:** 2026-12-11
 - **Sprint:** 7
 

@@ -110,6 +110,15 @@ test("the subtitles panel turns them on, styles and edits them", async ({ page }
           targetLufs: null,
           preview: null,
         }),
+        // No sound effects.
+        effects_view: () => ({
+          assetId: 1,
+          revision: 1,
+          effects: [],
+          marks: [],
+          mode: "suggestions",
+          intensity: "medium",
+        }),
         edit_view: () => ({
           assetId: 1,
           revision: state.revision,

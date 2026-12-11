@@ -6210,6 +6210,7 @@ dependencies = [
  "ae-audio",
  "ae-core",
  "ae-cuts",
+ "ae-effects",
  "ae-export",
  "ae-media",
  "ae-store",

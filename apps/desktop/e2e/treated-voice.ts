@@ -136,6 +136,15 @@ export async function openWithTreatedVoice(
         caption_fonts: () => [],
         recent_projects: () => [],
         "plugin:event|listen": () => 0,
+        // No sound effects.
+        effects_view: () => ({
+          assetId: 1,
+          revision: 1,
+          effects: [],
+          marks: [],
+          mode: "suggestions",
+          intensity: "medium",
+        }),
         edit_view: () => ({
           assetId: 1,
           revision: 1,
