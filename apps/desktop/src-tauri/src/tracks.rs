@@ -37,7 +37,7 @@ impl From<TracksError> for CommandError {
             TracksError::NotThisKind(_) => Self::new(ErrorCode::Conflict, detail),
             TracksError::Overlap => Self::new(ErrorCode::Overlap, detail),
             TracksError::Invalid(_) => Self::new(ErrorCode::InvalidValue, detail),
-            TracksError::Corrupt(..) | TracksError::Analysis(_) => {
+            TracksError::Corrupt(..) | TracksError::Analysis(_) | TracksError::Unstorable(..) => {
                 Self::new(ErrorCode::Corrupt, detail)
             }
             TracksError::NotAnalysed => Self::new(ErrorCode::NotAnalysed, detail),

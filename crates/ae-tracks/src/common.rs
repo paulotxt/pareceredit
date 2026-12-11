@@ -40,10 +40,18 @@ pub enum TracksError {
     NotAnalysed,
     #[error("the voice activity of this video cannot be read: {0}")]
     Analysis(String),
+    #[error("the {0} cannot be stored: {1}")]
+    Unstorable(&'static str, String),
 }
 
-pub(crate) fn json(value: &impl Serialize) -> serde_json::Value {
-    serde_json::to_value(value).unwrap_or(serde_json::Value::Null)
+/// The parameters of an operation as stored. Serialising these plain
+/// structs does not fail; if it ever did, the error says so instead of
+/// storing parameters that could not be read back.
+pub(crate) fn json(
+    value: &impl Serialize,
+    what: &'static str,
+) -> Result<serde_json::Value, TracksError> {
+    serde_json::to_value(value).map_err(|error| TracksError::Unstorable(what, error.to_string()))
 }
 
 /// The parameters of `op`, or an error that says what could not be read.

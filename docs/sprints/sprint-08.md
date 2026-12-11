@@ -2,7 +2,7 @@
 
 - **Período:** 2026-12-11
 - **Branch:** `sprint/08-music-multitrack`
-- **Resultado:** `accept --sprint 8` com exit code 0 (9 de 9 métricas) e `verify` completo com exit code 0 (11 de 11 passos). Auditoria: abaixo.
+- **Resultado:** `accept --sprint 8` com exit code 0 (9 de 9 métricas, `logs/accept08c.log`) e `verify` completo com exit code 0 (11 de 11 passos). Auditoria: abaixo.
 
 ## O que foi feito
 
@@ -41,7 +41,7 @@ Pela ordem das tarefas de `docs/PROGRESSO.md`. As decisões estão no ADR 0019, 
 
 ## Resultados
 
-`cargo xtask accept --sprint 8` (log em `logs/accept08b.log`, métricas em `docs/sprints/sprint-08-metricas.json`):
+`cargo xtask accept --sprint 8`, rodada depois das correções do 1º ciclo de auditoria (log em `logs/accept08c.log`, métricas em `docs/sprints/sprint-08-metricas.json`):
 
 | Critério | Medição | Alvo | Resultado |
 |---|---|---|---|
@@ -52,7 +52,7 @@ Pela ordem das tarefas de `docs/PROGRESSO.md`. As decisões estão no ADR 0019, 
 | S8 (música e sobreposições no projeto) | 8 testes, 0 falhas | ≥ 8 | ok |
 | S8 (música no lote) | 4 testes, 0 falhas | ≥ 4 | ok |
 | S8 (batida) | 2 testes, 0 falhas: 120 BPM com erro máximo de 0,9 ms por batida, 96 BPM com 5,4 ms, ruído sem batida | ≥ 2 | ok |
-| S8 (gestos nas faixas) | 6 testes Playwright, 0 falhas | ≥ 6 | ok |
+| S8 (gestos nas faixas) | 7 testes Playwright, 0 falhas | ≥ 7 | ok |
 | S8-A3 | 60,0 fps; 299 quadros, 95% em até 16,8 ms, pior 16,9 ms, nenhum acima de 25 ms | ≥ 58 fps, ≤ 5% acima de 25 ms | ok |
 
 As fixtures não mudaram (hash BLAKE3 antes e depois). O S8-A1 roda com `AE_REQUIRE_FIXTURES=1`, e os testes de exportação com `AE_REQUIRE_H264=1`: sem a fixture ou sem encoder, eles falham, em vez de passar vazios.
@@ -77,6 +77,8 @@ A primeira rodada do `accept` (`logs/accept08.log`) reprovou S8-A2 e as duas mé
 ## Pendências
 
 - **Alinhar cortes à batida:** não foi feito. Nenhum controle dele existe na interface (ADR 0019, nota do item 17).
+- **Trocar o caminho (relink) de uma música ou sobreposição:** não foi feito (ADR 0019, item 3). Por enquanto, o usuário exclui o item e adiciona o arquivo de novo. O item ausente aparece com o caminho esperado.
+- **Som do B-roll:** não entra na mixagem (ADR 0019, item 11). O B-roll cobre a imagem enquanto a fala do vídeo principal continua.
 - **Bloqueios B5 e B6** (`docs/BLOQUEIOS.md`): continuam abertos e não dependem desta sprint.
 
 ## Arquivos criados e alterados
@@ -102,8 +104,27 @@ A primeira rodada do `accept` (`logs/accept08.log`) reprovou S8-A2 e as duas mé
   - app: `dto`, `commands`, `captions`, `effects` (deslocamento na visão), `lib`;
   - frontend: `Timeline`, `AppShell`, `Player`, store, `backend`, i18n, blocos de legenda;
   - mocks dos seis arquivos do e2e;
+  - `ae-media`: `proxy.rs` e `transcode.rs` (o campo novo `picture_inputs: &[]` nas chamadas);
+  - `xtask`: `accept.rs` e `main.rs` (registro da Sprint 8), `sprint07.rs` (`tests_metric` passou a `pub(crate)`), `sprint02.rs`, `sprint03.rs` e `sprint04.rs` (o campo novo `overlays: &[]` em `Edits` e um auxiliar de teste do S3); nenhum limite de aceite mudou;
+  - `docs/DECISOES.md` (índice do ADR 0019);
   - documentação do usuário.
 
 ## Auditoria
 
-AUDITORIA_PENDENTE
+### Ciclo 1: REPROVADA, só por C4
+
+S8-A1, S8-A2, S8-A3, as entregas e os invariantes passaram. O auditor rodou de novo os testes Rust da sprint e as duas specs do Playwright (`logs/auditoria-08.log`), e confirmou que os mínimos de testes do `xtask` foram corrigidos na contagem, não afrouxados.
+
+Bloqueantes:
+
+1. `docs/PROGRESSO.md` desatualizado: o cabeçalho ainda citava a Sprint 7, as tarefas não tinham hash, e havia contagens erradas.
+2. Este relatório incompleto: faltavam as pendências do relink e do som do B-roll, e 11 arquivos alterados. A linha do S8-A3 trazia números de uma rodada anterior.
+
+Não bloqueantes:
+
+3. O ADR 0019, item 2, prometia um teste para todos os leitores de `range`, mas o teste cobre só cortes e ganhos.
+4. O e2e de gestos não cobria Delete na música e no efeito, nem o aparo de sobreposição e efeito.
+5. `common::json` trocava um erro de serialização por parâmetros nulos.
+6. A prévia indisponível da sobreposição não tinha teste.
+
+Correções: os dois arquivos; nota no ADR 0019, item 2; `common::json` devolve `TracksError::Unstorable`; um 7º teste no e2e de gestos (o mínimo do `xtask` passou a 7); `OverlayLayer.test.tsx`, com o aviso único por arquivo.

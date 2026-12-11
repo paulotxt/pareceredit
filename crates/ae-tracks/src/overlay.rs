@@ -129,7 +129,7 @@ pub fn add_overlay(
         OpKind::Overlay,
         at_us,
         at_us + length,
-        common::json(&params),
+        common::json(&params, WHAT)?,
     );
     Ok(store.apply("overlay.add", vec![Change::Insert { op }])?)
 }
@@ -148,7 +148,7 @@ pub fn set_overlay_span(
     let trim_us = if params.file.image { 0 } else { trim_us };
     common::check_span(start_us, end_us, trim_us, params.available_us())?;
     params.trim_us = trim_us;
-    let after = common::moved(&before, start_us, end_us, common::json(&params));
+    let after = common::moved(&before, start_us, end_us, common::json(&params, WHAT)?);
     common::update(store, "overlay.span", before, after)
 }
 
@@ -171,7 +171,7 @@ pub fn set_overlay_placement(
         &before,
         before.range.start.0,
         before.range.end.0,
-        common::json(&params),
+        common::json(&params, WHAT)?,
     );
     common::update(store, "overlay.placement", before, after)
 }

@@ -286,13 +286,19 @@ pub fn set_ducking(
     let change = match settings_op(store, asset)? {
         Some(before) => {
             let after = Operation {
-                params: common::json(&params),
+                params: common::json(&params, "ducking")?,
                 ..before.clone()
             };
             Change::Update { before, after }
         }
         None => Change::Insert {
-            op: common::manual_on_timeline(asset, OpKind::Ducking, 0, 1, common::json(&params)),
+            op: common::manual_on_timeline(
+                asset,
+                OpKind::Ducking,
+                0,
+                1,
+                common::json(&params, "ducking")?,
+            ),
         },
     };
     Ok(store.apply("ducking.settings", vec![change])?)
@@ -323,7 +329,7 @@ pub fn adjust_region(
         (Some(op), None) => Change::Delete { op },
         (Some(before), Some(choice)) => {
             let after = Operation {
-                params: common::json(&choice),
+                params: common::json(&choice, "ducking")?,
                 ..before.clone()
             };
             Change::Update { before, after }
@@ -337,7 +343,7 @@ pub fn adjust_region(
                     at: Micros(source_at),
                 },
                 range: SourceRange::new(Micros(source_at), Micros(source_at + 1)),
-                params: common::json(&choice),
+                params: common::json(&choice, "ducking")?,
                 origin: Origin::Manual,
                 state: OpState::Accepted,
                 pinned: true,

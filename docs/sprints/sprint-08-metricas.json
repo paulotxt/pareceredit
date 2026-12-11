@@ -68,20 +68,20 @@
     {
       "id": "S8-faixas-gestos",
       "description": "mover, aparar e excluir em todas as faixas, um comando por gesto; ímã da batida",
-      "value": 6.0,
+      "value": 7.0,
       "unit": "testes",
-      "target": ">= 6, 0 falhas",
+      "target": ">= 7, 0 falhas",
       "pass": true,
       "note": "Playwright e2e/timeline-tracks.spec.ts, Edge com IPC simulado"
     },
     {
       "id": "S8-A3",
       "description": "quadros por segundo da timeline de 6 faixas num projeto de 2 h",
-      "value": 60.0,
+      "value": 60.00040134047719,
       "unit": "fps",
       "target": ">= 58 (tela de 60 Hz), no máximo 5% dos quadros acima de 25 ms",
       "pass": true,
-      "note": "300 quadros; 95% em até 16.8 ms, pior 17.0 ms, 0 acima de 25 ms; 3000 cortes, 30 músicas com batidas a 120 BPM, 900 regiões de ducking, 120 sobreposições em 2 camadas, 480 efeitos, 2400 blocos de legenda; canvas de 1872 pixels do dispositivo (janela de 1920x1080 a 150%); zoom e rolagem a cada quadro; Edge com IPC simulado"
+      "note": "299 quadros; 95% em até 16.8 ms, pior 16.9 ms, 0 acima de 25 ms; 3000 cortes, 30 músicas com batidas a 120 BPM, 900 regiões de ducking, 120 sobreposições em 2 camadas, 480 efeitos, 2400 blocos de legenda; canvas de 1872 pixels do dispositivo (janela de 1920x1080 a 150%); zoom e rolagem a cada quadro; Edge com IPC simulado"
     }
   ]
 }

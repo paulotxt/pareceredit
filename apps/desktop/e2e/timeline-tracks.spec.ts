@@ -205,6 +205,8 @@ async function open(page: Page): Promise<void> {
         }),
         set_music_span: recorded(tracks),
         set_overlay_span: recorded(tracks),
+        delete_music: recorded(tracks),
+        delete_effect: recorded(effects),
         delete_overlay: recorded(tracks),
         adjust_duck_region: recorded(tracks),
         set_effect_timing: recorded(effects),
@@ -409,4 +411,41 @@ test("a dragged overlay lands on a beat of the music, unless Alt is held", async
   const loose = recorded[1]?.args as Record<string, number>;
   expect(Math.abs((loose.startMs ?? 0) - (30_000 + free))).toBeLessThanOrEqual(2);
   expect(loose.startMs).not.toBe(24_000);
+});
+
+test("Delete removes the selected music and effect; overlays and effects trim at their end", async ({
+  page,
+}) => {
+  await open(page);
+  const { lane, view, at } = await geometry(page);
+  const music = lane("music");
+  const clipY = ENVELOPE_HEIGHT + (music.height - ENVELOPE_HEIGHT) / 2;
+  const piece = at(15_000, music, clipY);
+  await page.mouse.click(piece.x, piece.y);
+  await page.keyboard.press("Delete");
+  const effect = at(45_500, lane("effects"));
+  await page.mouse.click(effect.x, effect.y);
+  await page.keyboard.press("Delete");
+  // The end of the logo (40 s), 40 pixels earlier: far from any beat.
+  await drag(page, at(40_000, lane("overlay", 1)), -40);
+  // The end of the effect (46 s), 8 pixels earlier: the sound is shorter.
+  await drag(page, at(46_000, lane("effects")), -8);
+  const recorded = await calls(page);
+  expect(recorded.map((call) => call.command)).toEqual([
+    "delete_music",
+    "delete_effect",
+    "set_overlay_span",
+    "set_effect_timing",
+  ]);
+  expect(recorded[0]?.args).toEqual({ assetId: 1, musicId: 21 });
+  expect(recorded[1]?.args).toEqual({ assetId: 1, effectId: 41 });
+  const logo = recorded[2]?.args as Record<string, number>;
+  expect(logo).toMatchObject({ assetId: 1, overlayId: 31, startMs: 30_000, trimMs: 0 });
+  const logoEnd = timeAt(view, xAt(view, 40_000) - 40);
+  expect(Math.abs((logo.endMs ?? 0) - logoEnd)).toBeLessThanOrEqual(2);
+  const timing = recorded[3]?.args as Record<string, number>;
+  expect(timing).toMatchObject({ assetId: 1, effectId: 41, offsetMs: 0, trimStartMs: 0 });
+  const length = timeAt(view, xAt(view, 46_000) - 8) - 45_000;
+  expect(Math.abs((timing.lengthMs ?? 0) - length)).toBeLessThanOrEqual(2);
+  expect(timing.lengthMs).toBeLessThan(1000);
 });

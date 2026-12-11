@@ -131,7 +131,13 @@ pub fn add_music(
         ducked: true,
         beats,
     };
-    let op = common::manual_on_timeline(asset, OpKind::Music, at_us, end_us, common::json(&params));
+    let op = common::manual_on_timeline(
+        asset,
+        OpKind::Music,
+        at_us,
+        end_us,
+        common::json(&params, WHAT)?,
+    );
     Ok(store.apply("music.add", vec![Change::Insert { op }])?)
 }
 
@@ -149,7 +155,7 @@ fn edit(
         &before,
         before.range.start.0,
         before.range.end.0,
-        common::json(&params),
+        common::json(&params, WHAT)?,
     );
     common::update(store, kind, before, after)
 }
@@ -169,7 +175,7 @@ pub fn set_music_span(
     common::check_span(start_us, end_us, trim_us, Some(params.file.duration_us))?;
     check_free(store, asset, Some(id), start_us, end_us)?;
     params.trim_us = trim_us;
-    let after = common::moved(&before, start_us, end_us, common::json(&params));
+    let after = common::moved(&before, start_us, end_us, common::json(&params, WHAT)?);
     common::update(store, "music.span", before, after)
 }
 

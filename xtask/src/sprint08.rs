@@ -217,8 +217,8 @@ fn gestures_metric(root: &Path) -> Result<Metric> {
             .into(),
         value: f64::from(count),
         unit: "testes".into(),
-        target: ">= 6, 0 falhas".into(),
-        pass: passed && count >= 6,
+        target: ">= 7, 0 falhas".into(),
+        pass: passed && count >= 7,
         note: Some("Playwright e2e/timeline-tracks.spec.ts, Edge com IPC simulado".into()),
     })
 }
