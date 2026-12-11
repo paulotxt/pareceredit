@@ -32,7 +32,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 Sprint 8 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- **Tarefa atual:** S8-T09 (métricas de aceite, documentação e fechamento)
+- **Tarefa atual:** S8-T09 — auditoria da Sprint 8
 - [x] S8-T01 — ADR 0019: âncora de timeline com `asset_id` e `range` em tempo de saída, referências de arquivo, música decodificada em fluxo, envelope de ducking derivado da fala, sobreposições, seis faixas, regras de medição do S8-A1, S8-A2 e S8-A3 fixadas antes de medir
 - [x] S8-T02 — operação `Music`: importar, aparar, volume, fades; referência ao arquivo com sondagem; leitura pelo FFmpeg em fluxo (caminhos com acento); crate `ae-tracks`, bus de música e efeitos, `read_edits` com música, ducking e sobreposições (commit desta tarefa)
 - [x] S8-T03 — ducking derivado da VAD e dos cortes atuais: regiões, rampas em cosseno, ajustes gerais e por região ancorados na fonte (S8-A1: queda de 14,6 dB, cliques em −69,5 dB, controle em −4,8 dB; nota de medição no ADR 0019, item 19)
@@ -45,6 +45,7 @@ Sprint 8 (as tarefas das sprints anteriores estão nos relatórios em `docs/spri
 
 ## Diário
 
+- 2026-12-11 — Sprint 8: S8-T01 a T09. ADR 0019 com as regras de medição antes de medir (8f5da81); música no bus de exportação (eea131e); ducking derivado da VAD, S8-A1 medido (f215c21); lote (b501607); sobreposições no passo 3 (09d5439); timeline multipista, comandos e prévia (cc1bd73); batida (7ea5c38); `accept --sprint 8` e guia do usuário. O primeiro `accept` reprovou 3 métricas por mínimos de testes contados errado (o `grep` pegava um comentário), sem teste falhando; com os mínimos reais, 9 de 9 e exit 0. `verify` completo 11 de 11. Próximo passo: auditoria.
 - 2026-12-11 — Sprint 7 encerrada: merge em `main` (0c1461e), tag `sprint-07` e push. Sprint 8 iniciada: branch `sprint/08-music-multitrack`, 9 tarefas listadas. Próximo passo: S8-T01.
 - 2026-12-11 — Sprint 7, 3º ciclo de auditoria: REPROVADA só por C4 (este arquivo desatualizado); critérios técnicos todos OK. Corrigido depois: este arquivo, o botão do modo Manual que contava sugestões fixadas (com teste), o item 11 do ADR 0017 e as contagens do relatório. Limite de 3 ciclos: CONCLUÍDA COM RESSALVAS (ADR 0018). Próximo passo: merge, tag `sprint-07`, push e Sprint 8.
 - 2026-12-11 — Sprint 7, 2º ciclo de auditoria: REPROVADA. A correção do ciclo 1 deixava permanente o que o modo Automático aceitava, contra a §5. Em 2cf713e, aceitar passou a fixar o efeito, o motor voltou a substituir os resultados automáticos não fixados, o botão Manter foi criado e marca ou recusa ilegível viraram erro. Uma rodada do `verify` falhou no S2-A7 com 56,5 fps (a página vazia no Edge dava 55, e o mesmo episódio do B7 da Sprint 6); a rodada seguinte passou sem mudança de critério. `verify` 11 de 11 e `accept --sprint 7` 7 de 7 (S7-A1 com 25 testes). Relatório em 501fa83.

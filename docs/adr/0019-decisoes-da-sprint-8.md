@@ -1,6 +1,6 @@
 # ADR 0019 — Decisões da Sprint 8 (música, ducking e timeline multipista)
 
-- **Status:** proposto
+- **Status:** aceito
 - **Data:** 2026-12-11
 - **Sprint:** 8
 

@@ -195,7 +195,7 @@ fn import_metric(root: &Path, work: &Path) -> Result<Metric> {
 
 /// Runs one test target and counts what passed; it passes when the target
 /// ran at least `minimum` tests and none failed.
-fn tests_metric(
+pub(crate) fn tests_metric(
     root: &Path,
     id: &str,
     description: &str,
