@@ -3,9 +3,12 @@
 | Tecla | Onde | O que faz |
 |---|---|---|
 | `Espaço` | player | toca ou pausa |
-| `K` | player | pausa |
-| `L` | player | toca |
-| `J` | player | volta 5 s |
+| `L` | player | toca; de novo, mais rápido (2× e 4×) |
+| `J` | player | toca para trás; de novo, mais rápido (2× e 4×) |
+| `K` | player | para e volta à velocidade normal |
+| `I` e `O` | player | marca a entrada e a saída de um trecho |
+| `Delete` | player | corta o trecho entre as marcas (`Ctrl+Z` desfaz) |
+| `Esc` | player | desmarca o trecho |
 | `←` e `→` | player | um quadro para trás ou para a frente |
 | `Shift+←` e `Shift+→` | player | 1 s para trás ou para a frente |
 | `+` e `-` | timeline | aproxima e afasta |

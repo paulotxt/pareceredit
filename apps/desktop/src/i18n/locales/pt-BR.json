@@ -108,7 +108,13 @@
     "noProxy": "O proxy deste vídeo não foi gerado.",
     "proxyFailed": "Não foi possível gerar o proxy deste vídeo.",
     "makeProxy": "Gerar o proxy",
-    "noSelection": "Selecione uma mídia para ver."
+    "noSelection": "Selecione uma mídia para ver.",
+    "marks": {
+      "range": "Entrada {{in}} · Saída {{out}}",
+      "ready": "Delete corta este trecho; Esc desmarca.",
+      "incomplete": "Marque a entrada (I) e a saída (O).",
+      "clear": "Desmarcar"
+    }
   },
   "info": {
     "title": "Informações do material",

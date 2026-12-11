@@ -93,6 +93,8 @@ export const commands = {
 	 * and never replaced by the engine.
 	 */
 	adjustOperation: (assetId: number, operationId: number, startMs: number, endMs: number, options?: InvokeOptions) => __TAURI_INVOKE<EditView_Serialize>("adjust_operation", { assetId, operationId, startMs, endMs }, options),
+	/** Cuts a stretch marked by hand in the player (I, O and Delete). */
+	cutRange: (assetId: number, startMs: number, endMs: number, options?: InvokeOptions) => __TAURI_INVOKE<EditView_Serialize>("cut_range", { assetId, startMs, endMs }, options),
 	undo: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<EditView_Serialize>("undo", { assetId }, options),
 	redo: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<EditView_Serialize>("redo", { assetId }, options),
 	/** The edits made to the open project, newest first. */

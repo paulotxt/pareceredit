@@ -83,6 +83,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         edits::set_operation_state,
         edits::accept_all_cuts,
         edits::adjust_operation,
+        edits::cut_range,
         edits::undo,
         edits::redo,
         edits::edit_history,

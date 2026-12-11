@@ -4,7 +4,7 @@ import type { Page } from "@playwright/test";
  * Simulates the Rust side with one asset of `seconds` whose proxy is a video
  * recorded here from a canvas, the cuts given (in milliseconds) accepted, and
  * the voice chain on with its treated voice ready: a tone made here as a WAV
- * file.
+ * file. Every command invoked is kept in `window.__calls`.
  */
 export async function openWithTreatedVoice(
   page: Page,
@@ -157,6 +157,11 @@ export async function openWithTreatedVoice(
         }),
         waveform_window: () => ({ peaksPerKilosecond: 1000, startMs: 0, peaks: [] }),
       };
+      // A range cut by hand answers with the edits, like the Rust side.
+      const editView = answers.edit_view;
+      if (editView !== undefined) answers.cut_range = editView;
+      const calls: { command: string; args: unknown }[] = [];
+      Object.assign(window, { __calls: calls });
       Object.assign(window, {
         __TAURI_INTERNALS__: {
           metadata: {
@@ -165,7 +170,8 @@ export async function openWithTreatedVoice(
           },
           transformCallback: () => nextCallback++,
           unregisterCallback: () => undefined,
-          invoke: (command: string) => {
+          invoke: (command: string, args: unknown) => {
+            calls.push({ command, args });
             const answer = answers[command];
             return answer === undefined
               ? Promise.reject(new Error(`command not simulated: ${command}`))

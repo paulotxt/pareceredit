@@ -346,6 +346,13 @@ export function adjustOperation(
   return editing(() => commands.adjustOperation(assetId, operationId, startMs, endMs));
 }
 
+/** Cuts the stretch from `start` to `end`, in seconds of the media, by hand. */
+export function cutRange(assetId: number, start: number, end: number): Promise<void> {
+  return editing(() =>
+    commands.cutRange(assetId, Math.round(start * 1000), Math.round(end * 1000)),
+  );
+}
+
 export function undoEdit(assetId: number): Promise<void> {
   return editing(() => commands.undo(assetId));
 }

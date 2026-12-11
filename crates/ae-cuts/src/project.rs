@@ -197,6 +197,39 @@ pub fn adjust_range(
     Ok(store.apply("cuts.adjust", vec![Change::Update { before, after }])?)
 }
 
+/// Why a cut marked by hand between two points of the player exists.
+pub const RANGE_REASON: &str = "range";
+
+/// Cuts `range` out by hand (the I/O marks of the player and Delete): a new
+/// manual, pinned and accepted cut, which the engine never touches and an
+/// undo takes away.
+pub fn cut_range(
+    store: &mut ProjectStore,
+    asset: &MediaAsset,
+    range: SourceRange,
+) -> Result<Applied, CutsError> {
+    let whole = SourceRange::new(Micros::ZERO, asset.probe.duration);
+    if range.is_empty() || range.intersection(whole) != Some(range) {
+        return Err(CutsError::InvalidRange);
+    }
+    let op = Operation {
+        id: OpId(0),
+        kind: OpKind::Cut,
+        anchor: Anchor::Source {
+            asset_id: asset.id,
+            at: range.start,
+        },
+        range,
+        params: serde_json::json!({ "reason": RANGE_REASON }),
+        origin: Origin::Manual,
+        state: OpState::Accepted,
+        pinned: true,
+        confidence: None,
+        revision: 0,
+    };
+    Ok(store.apply("cuts.range", vec![Change::Insert { op }])?)
+}
+
 /// What the exporter and the preview need: the time map of the accepted
 /// cuts, and the accepted gains as (stretch, hundredths of a dB).
 pub fn edits(

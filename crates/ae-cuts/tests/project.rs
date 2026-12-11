@@ -16,8 +16,8 @@ use ae_core::ops::{OpId, OpKind, OpState, Operation, Origin, SourceRange};
 use ae_core::project::MediaAsset;
 use ae_core::time::Micros;
 use ae_cuts::{
-    accept_all, adjust_range, edits, set_state, subject, suggest_cuts, BreathHandling, CutParams,
-    CutsError, Intensity,
+    accept_all, adjust_range, cut_range, edits, set_state, subject, suggest_cuts, BreathHandling,
+    CutParams, CutsError, Intensity,
 };
 use ae_media::{classify, probe};
 use ae_store::{fast_hash, NewAsset, ProjectStore};
@@ -354,4 +354,59 @@ fn cuts_cannot_be_suggested_before_the_analyses_or_without_sound() {
     ));
     assert!(store.operations(None).unwrap().is_empty());
     assert_eq!(store.revision().unwrap(), 0);
+}
+
+#[test]
+fn a_range_marked_by_hand_is_cut_kept_through_the_engine_and_undone() {
+    let Some((mut store, asset, cache)) = project("range", true) else {
+        return;
+    };
+    let duration = asset.probe.duration;
+    let range = SourceRange::new(Micros::from_millis(2_000), Micros::from_millis(3_500));
+    cut_range(&mut store, &asset, range).unwrap();
+    let marked = |store: &ProjectStore| {
+        cuts(store, &asset)
+            .into_iter()
+            .filter(|cut| cut.params["reason"] == "range")
+            .collect::<Vec<_>>()
+    };
+    let made = marked(&store);
+    assert_eq!(made.len(), 1);
+    assert_eq!(made[0].range, range);
+    assert_eq!(made[0].origin, Origin::Manual);
+    assert_eq!(made[0].state, OpState::Accepted);
+    assert!(made[0].pinned);
+    let (map, _) = edits(&store, &asset).unwrap();
+    assert_eq!(map.output_duration(), duration - Micros::from_millis(1_500));
+
+    // The engine leaves it alone.
+    suggest_cuts(
+        &mut store,
+        &asset,
+        &cache,
+        &CutParams::preset(Intensity::Dynamic),
+    )
+    .unwrap();
+    assert_eq!(marked(&store), made);
+
+    // Out of the media, or empty: refused, nothing written.
+    let past = SourceRange::new(
+        duration - Micros::from_millis(10),
+        duration + Micros::from_millis(10),
+    );
+    assert!(matches!(
+        cut_range(&mut store, &asset, past),
+        Err(CutsError::InvalidRange)
+    ));
+    let empty = SourceRange::new(Micros::from_millis(1_000), Micros::from_millis(1_000));
+    assert!(matches!(
+        cut_range(&mut store, &asset, empty),
+        Err(CutsError::InvalidRange)
+    ));
+
+    // Undo takes the suggestions back first, then the cut.
+    store.undo().unwrap();
+    assert_eq!(marked(&store), made);
+    store.undo().unwrap();
+    assert!(marked(&store).is_empty());
 }

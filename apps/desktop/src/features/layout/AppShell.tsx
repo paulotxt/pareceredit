@@ -27,6 +27,7 @@ import { Timeline } from "@/features/timeline/Timeline";
 import {
   adjustOperation,
   closeProject,
+  cutRange,
   exportAsset,
   loadAudio,
   loadCaptions,
@@ -88,6 +89,12 @@ export function AppShell() {
   const safeArea = useUiStore((state) => state.safeArea);
   const captionLayer = useRef<CaptionLayerHandle>(null);
   const onFrame = useCallback((mediaTime: number) => captionLayer.current?.show(mediaTime), []);
+  const onCutRange = useCallback(
+    (start: number, end: number) => {
+      if (selectedAssetId !== null) void cutRange(selectedAssetId, start, end);
+    },
+    [selectedAssetId],
+  );
   const allAudio = useAppStore((state) => state.audio);
   const audio = allAudio !== null && allAudio.assetId === selectedId ? allAudio : null;
   const bypass = useUiStore((state) => state.audioBypass);
@@ -168,11 +175,14 @@ export function AppShell() {
     else
       content = (
         <Player
+          // A new player per media: the I/O marks of another one do not carry over.
+          key={selected.id}
           ref={player}
           asset={selected}
           skips={skips}
           onFrame={onFrame}
           voice={voice}
+          onCutRange={onCutRange}
           overlay={
             <>
               <CaptionLayer ref={captionLayer} captions={captions} fontUrls={fontUrls} />
