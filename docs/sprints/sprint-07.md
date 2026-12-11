@@ -1,0 +1,108 @@
+# Sprint 7 — Efeitos sonoros (v2)
+
+- **Período:** 2026-12-11
+- **Branch:** `sprint/07-sound-effects`
+- **Resultado:** `accept --sprint 7` com exit code 0 (7 de 7 métricas) e `verify` completo com exit code 0 (11 de 11 passos). Auditoria: ver o fim deste relatório.
+
+## O que foi feito
+
+Pela ordem das tarefas de `docs/PROGRESSO.md`. As decisões estão no ADR 0017.
+
+1. **Biblioteca procedural (S7-T01, S7-T02).**
+   - Há 10 categorias com 4 variantes cada, num total de 40 sons, sintetizados em `crates/ae-effects/src/generate.rs`.
+   - Nenhuma amostra vem de terceiros, e a mesma semente produz as mesmas amostras em qualquer máquina.
+   - Cada som é normalizado em Rust (BS.1770-4) para −18 LUFS, com true peak de no máximo −1 dBTP.
+   - Os sons são gravados no primeiro uso em `%LOCALAPPDATA%\ParecerEdit\effects\builtin-v1` (1115158).
+2. **Importação de sons do usuário (S7-T03).**
+   - O FFmpeg decodifica o arquivo, e uma cópia normalizada vai para `%APPDATA%\ParecerEdit\effects`.
+   - A licença é obrigatória. O original nunca é escrito (7f64363).
+3. **Operações no projeto (S7-T04).**
+   - `Sfx` guarda âncora em palavra ou na mídia, volume, deslocamento, aparo e o estado ativo.
+   - `Emphasis` guarda as palavras marcadas como destaque ou impacto.
+   - O mapeamento passa pelo mapa de cortes, e um efeito some com a palavra cortada (27815af).
+4. **Motor de sugestões (S7-T05).**
+   - Gatilhos: cenas, entradas de bloco de legenda e palavras marcadas.
+   - Regras de orçamento por minuto, intervalo mínimo e nenhuma repetição consecutiva.
+   - Um efeito sobre a fala é deslocado para uma pausa ou tem o volume reduzido.
+   - Modos: Automático, Sugestões e Manual. As recusas são lembradas (8359fbf, 9828bd0, 05314ce).
+5. **Bus de efeitos na exportação (S7-T06).**
+   - O Rust mistura os efeitos num bus estéreo em tempo de saída e o codifica em FLAC.
+   - O bus é somado à voz modelada antes do ganho final e do limitador, e as duas medições de loudness o incluem.
+   - A exportação do app, o lote e a CLI levam os efeitos.
+   - Um som ausente para a exportação com o nome dele (c98c3c0, 8e532af, 4505953).
+6. **Comandos do app e interface (S7-T07).**
+   - A ferramenta [Efeitos] tem modo, intensidade e o botão de sugerir.
+   - Cada efeito da lista pode ser aceito, recusado, ativado, desativado, trocado, ajustado no volume, ouvido e excluído.
+   - A biblioteca é navegável por categoria, com player. Um som entra na posição do cursor, e a importação pede a licença.
+   - A timeline ganhou uma faixa de efeitos.
+   - Na prévia, a Web Audio toca o que a exportação toca: efeitos ativos e aceitos. O disparo usa o tempo de mídia de cada quadro apresentado, o mesmo relógio das legendas, a partir das posições calculadas pelo Rust (6048e14, ef7a498).
+7. **Integração legendas × efeitos (S7-T08).**
+   - A transcrição marca uma palavra como destaque ou impacto.
+   - Um teste confere as quatro ligações: pop no destaque, bass hit no impacto, whoosh na entrada do bloco e click quando o template anima a entrada (ef7a498, 6cb7b57).
+8. **Aceite, documentação e relatório (S7-T09).**
+   - `xtask/src/sprint07.rs` faz as medições.
+   - Página nova `docs/usuario/efeitos.md`, com o sumário e as páginas de primeiros passos e de dados atualizados.
+   - ADR 0017 aceito.
+
+## Resultados
+
+`cargo xtask accept --sprint 7` (log em `logs/accept07b.log`, métricas em `docs/sprints/sprint-07-metricas.json`):
+
+| Critério | Medição | Alvo | Resultado |
+|---|---|---|---|
+| S7-A3 (biblioteca) | pior arquivo a 0,010 LU de −18 LUFS (40 de 40 entre −18,0 e −18,0; true peak máximo −2,3 dBTP) | ±1 LU | ok |
+| S7-A3 (importados) | pior a 0,006 LU (trecho de fala sob caminho acentuado, tom a −40 dB e estalo saturado; true peak máximo −3,4 dBTP) | ±1 LU | ok |
+| S7-A1 | 21 testes, 0 falhas (proptest das regras e motor) | ≥ 10 | ok |
+| S7-A2 | 3 testes, 0 falhas | ≥ 1 | ok |
+| S7-A4 | 4 testes, 0 falhas (PCM do bus e exportação real com `astats` em janelas) | ≥ 4 | ok |
+| S7-A4 (exportação) | 2 testes, 0 falhas | ≥ 2 | ok |
+| S7-A4 (lote) | 2 testes, 0 falhas | ≥ 2 | ok |
+
+As fixtures não mudaram (hash BLAKE3 antes e depois). As fontes importadas no aceite são cópias geradas em `target/accept/sprint07`, e o teste confere que o arquivo escolhido não foi escrito.
+
+`cargo xtask verify` completo (log em `logs/verify07.log`): rustfmt, clippy, cargo test, eslint, typecheck, prettier, Vitest, Playwright (13 de 13), licenças npm, cargo deny e lista de terceiros, todos ok.
+
+Frontend: 29 arquivos e 162 testes do Vitest passaram depois da interface. Os testes novos cobrem o painel (5), a prévia e a leitura em faixas (9) e a marcação na transcrição (1).
+
+## Critérios de aceite
+
+- **S7-A1:** proptest em `place.rs` cobre orçamento por minuto, intervalo mínimo, nenhuma repetição consecutiva e nenhum efeito sobre fala acima do limiar. O motor (`tests/suggest.rs`, 8 testes) cobre modos, recusas, deslocamento pela fala e cortes posteriores.
+- **S7-A2:** `effects_on_words_follow_the_cuts_and_go_with_their_word` corta e desfaz o corte.
+- **S7-A3 [M]:** medido pelo `ebur128` do FFmpeg, independente do normalizador, pela regra fixada antes da medição (ADR 0017, item 4).
+- **S7-A4:** no PCM do bus e numa exportação real: ativo em −25 dB na janela dele, desativado e excluído em −inf.
+
+## Problemas encontrados
+
+- **Âncora dos blocos de legenda (corrigido em 05314ce).** O efeito de entrada de um bloco que aparece antes da palavra perdia o lugar. Agora a posição da palavra na saída é a âncora, e o deslocamento fica salvo.
+- **Modo Manual (05314ce).** O modo apagava efeitos já aceitos. Agora tira só as sugestões pendentes e substituíveis.
+- **Som ausente (05314ce, 4505953).** Um efeito cujo som sumiu era descartado em silêncio. Agora fica marcado no projeto, aparece na interface e impede a exportação com uma mensagem que traz o nome do som (invariante 9).
+- **Arquivo FLAC restante no lote (4505953).** Uma falha deixava o bus temporário. Um guarda de descarte o remove.
+- **Sons grandes na prévia (ef7a498).** O protocolo `stream` responde sem `Range` só a arquivos de até 4 MiB. Um som importado de 30 s em float tem cerca de 11 MiB. A prévia agora lê em faixas (ADR 0017, item 14).
+- **Mocks dos testes e2e (eac034a).** O primeiro `verify` completo falhou no Playwright: o teste de 60 fps exige nenhum alerta, e o comando novo `effects_view`, pedido a cada revisão, não tinha resposta simulada. Os seis mocks passaram a respondê-lo. O teste de 60 fps agora usa 480 efeitos na faixa da timeline (4 por minuto em 2 h) e continua passando.
+- **Duração de importação (7f64363).** Com `ceil` sobre `0.6f32`, o silêncio de enchimento ganhava uma amostra a mais. A conta passou a usar `round`.
+
+## Pendências
+
+- **Fora do escopo desta sprint:** a música (passo 6 da ordem fixa) entra na Sprint 8, entre a modelagem e o acabamento, que ficaram separados no grafo para isso.
+- **Bloqueios B5 e B6** (`docs/BLOQUEIOS.md`): continuam abertos e não dependem desta sprint.
+- **Sondagem `crates/ae-effects/tests/bus_probe.rs`:** fica no repositório, ignorada por padrão. Ela reproduz a medição do bus de 2 h citada no ADR 0017, item 12.
+
+## Arquivos criados e alterados
+
+- **Novos:**
+  - `crates/ae-effects/`: `generate`, `dsp`, `loudness`, `library`, `import`, `place`, `project`, `suggest`, `bus`, `catalog` e testes;
+  - `apps/desktop/src-tauri/src/effects.rs`;
+  - `apps/desktop/src/features/effects/` (`EffectsPanel`, `preview` e testes);
+  - `xtask/src/sprint07.rs`;
+  - `docs/adr/0017-decisoes-da-sprint-7.md`;
+  - `docs/usuario/efeitos.md`.
+- **Alterados:**
+  - `ae-core`: `OpKind::Emphasis` (o `OpKind::Sfx` já existia);
+  - `ae-export`: bus no grafo e nas medições;
+  - `ae-audio`: `finishing_filters_stereo`;
+  - `ae-media`: `EncodeSpec.audio_inputs`;
+  - `ae-batch`: catálogo e bus;
+  - CLI;
+  - app: `paths`, `dto`, `commands`, `batch`, `settings`, `lib`;
+  - frontend: store, `backend`, `types`, `AppShell`, `moduleState`, `Player`, `Timeline`, `TranscriptPanel`, i18n;
+  - documentação do usuário.

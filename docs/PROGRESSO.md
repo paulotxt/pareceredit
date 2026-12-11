@@ -32,7 +32,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 Sprint 7 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- **Tarefa atual:** S7-T09 (`accept --sprint 7`, documentação, relatório e auditoria)
+- **Tarefa atual:** S7-T09: `accept --sprint 7` (7/7) e `verify` completo ok, relatório escrito; falta a auditoria e o merge
 - [x] S7-T01 — ADR 0017: síntese, alvo de loudness, regras de posicionamento e mistura na exportação, com as medições de sondagem (bus em FLAC e o gerador de pico mais alto) (3b50707)
 - [x] S7-T02 — geradores procedurais das 10 categorias, com sementes fixas e versão, normalizados em loudness, gravados em `%LOCALAPPDATA%` (S7-A3) (1115158; gravação pelo app em 6048e14)
 - [x] S7-T03 — importação de efeitos do usuário, com licença registrada e cópia normalizada (7f64363; comando 6048e14, formulário ef7a498)
