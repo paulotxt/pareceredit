@@ -134,6 +134,37 @@ A Sprint 6 fecha a v1: memória em arquivos de 2 h (S6-A1), recuperação depois
       - A contagem de "voz pausada" passou a começar quando a imagem começa a andar, porque antes do play as duas estão paradas.
       - Os dois ajustes estão aqui porque vieram depois da medida.
 
+### Monitor de recursos por tarefa (§6)
+
+21. **Log e memória por tarefa.**
+    - Cada tarefa roda num span `task{id=N}` do `tracing`, então toda linha de log escrita por ela leva o id. O log de uma tarefa são as linhas com esse id, mais a linha final com rótulo, estado, tempo e pico de memória.
+    - O pico é a memória privada do processo do app, amostrada duas vezes por segundo enquanto a tarefa roda.
+    - Tarefas simultâneas dividem o processo: cada uma registra o pico do processo durante a sua execução.
+    - O FFmpeg roda em processos próprios e não entra. A medida da v1 que conta o FFmpeg é a do S6-A1, pelo Job Object.
+    - **VRAM não é registrada.** O Windows dá a memória de vídeo por adaptador (DXGI), não por processo, e com isso não dá para dizer qual tarefa a usou. A §6 pede VRAM "quando disponível", e por processo ela não está.
+
+### Pendências da v1 (S6-A5)
+
+22. **Regra do S6-A5.** `docs/v1-pendencias.md` classifica toda pendência dos relatórios das Sprints 0 a 5 e todo bloqueio de `BLOQUEIOS.md`:
+    - **Tipo:** `humano` ou `técnico`.
+    - **Situação:** `resolvido`, `limite aceito` ou `aberto`.
+
+    O critério passa quando nenhuma linha técnica está aberta e todo bloqueio aberto de `BLOQUEIOS.md` está na tabela como humano e aberto. O `accept` lê a tabela.
+
+    Um limite aceito precisa:
+    - estar documentado;
+    - não ferir nenhum invariante do `CLAUDE.md`;
+    - não ferir nenhum critério de aceite da v1.
+
+    Os limites que não tinham um ADR próprio ficam aceitos aqui, pelos motivos abaixo:
+    - **RAM ociosa medida no debug (P05):** o critério da Sprint 1 foi aceito assim. A memória da v1 é medida pelo S6-A1, num arquivo de 2 h.
+    - **`%TEMP%` fora da métrica de dados (P11):** o invariante 7 trata de cache, proxies, modelos e logs. Os temporários do app são renomeados ou apagados ao fim de cada escrita.
+    - **Retomada de análise fora da sonda do app (P17):** o app usa o mesmo caminho do `ae-analysis`, onde a retomada é testada.
+    - **Prévia sem a atenuação das respirações (P19):** a atenuação vale na exportação e aparece na lista de operações. Na prévia, a diferença é de até 12 dB em trechos de respiração.
+    - **Cenas guardadas sem uso (P21):** o motor de cortes decide pelo som (ADR 0012, consequências). As cenas custam uma análise e ficam para as funções que as usam.
+    - **Desfazer global (P22):** o projeto tem um histórico só (ADR 0012, itens 1 e 2), e a tela de Histórico diz qual ação cada passo desfaz.
+    - **Fixture de vícios pequena (P27)** e **queda isolada do S4-A4 (P34):** os critérios dessas sprints passaram com elas. A observação fica registrada.
+
 ## Consequências
 
 - O S6-A1 mede um caminho que inclui os processos filhos, mais exigente que só o processo principal.

@@ -165,13 +165,18 @@ impl AppState {
     ) -> Self {
         let sink = Arc::new(EventSink::default());
         let task_sink = Arc::clone(&sink);
+        let monitor = crate::monitor::TaskMonitor::start();
         let tasks = TaskManager::new(Limits::default(), move |event| {
+            let id = event.id.0;
             match &event.state {
-                TaskState::Failed(message) => {
-                    tracing::error!(task = %event.label, %message, "task failed");
-                }
+                TaskState::Running => monitor.started(id),
                 state if state.is_final() => {
-                    tracing::info!(task = %event.label, ?state, elapsed_ms = event.elapsed_ms, "task finished");
+                    let peak_mib = monitor.ended(id).map(|bytes| bytes >> 20);
+                    if let TaskState::Failed(message) = state {
+                        tracing::error!(id, task = %event.label, %message, elapsed_ms = event.elapsed_ms, ?peak_mib, "task failed");
+                    } else {
+                        tracing::info!(id, task = %event.label, ?state, elapsed_ms = event.elapsed_ms, ?peak_mib, "task finished");
+                    }
                 }
                 _ => {}
             }

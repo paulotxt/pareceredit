@@ -45,6 +45,10 @@ tracing-appender = "0.2.5"
 tracing-subscriber = "0.3.23"
 tauri-plugin-updater = { version = "2", default-features = false, features = ["native-tls"] }
 
+[target."cfg(windows)".dependencies]
+# Already in the tree (ae-media): the memory of the app per task (§6).
+windows-sys = { version = "0.101.0", features = ["Win32_System_ProcessStatus", "Win32_System_Threading"] }
+
 [features]
 # The probes of `cargo xtask accept` (docs/adr/0004). Off in the build that
 # is distributed.

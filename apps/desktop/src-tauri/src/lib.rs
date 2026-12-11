@@ -7,6 +7,7 @@ mod commands;
 mod diagnostics;
 mod dto;
 mod edits;
+mod monitor;
 mod paths;
 mod preferences;
 mod probe;

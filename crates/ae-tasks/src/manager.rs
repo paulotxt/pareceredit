@@ -374,8 +374,12 @@ fn dispatch(shared: &Arc<Shared>) {
                     cancel,
                     shared: Arc::clone(&worker),
                 };
+                // Every log line written while the task runs carries its id:
+                // the log of one task is the lines with `task{id=N}`.
+                let span = tracing::info_span!("task", id = id.0);
                 // A panicking task must still free its slot.
-                let outcome = catch_unwind(AssertUnwindSafe(|| (queued.job)(&context)));
+                let outcome =
+                    span.in_scope(|| catch_unwind(AssertUnwindSafe(|| (queued.job)(&context))));
                 let state = match outcome {
                     Ok(Ok(())) => TaskState::Succeeded,
                     Ok(Err(TaskError::Cancelled)) => TaskState::Cancelled,

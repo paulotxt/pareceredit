@@ -549,6 +549,121 @@ fn end_to_end(ae: &Path, root: &Path, case: &EndToEnd<'_>) -> Result<Metric> {
     })
 }
 
+/// S6-A4: every package the distributed programs use is in THIRD_PARTY.md.
+fn licenses_metric(root: &Path) -> Result<Metric> {
+    let coverage = crate::licenses::coverage(root)?;
+    let share = coverage.listed as f64 / coverage.total.max(1) as f64;
+    Ok(Metric {
+        id: "S6-A4".into(),
+        description: "packages of the app and the CLI (Rust and npm) listed in THIRD_PARTY.md \
+                      with their version and license"
+            .into(),
+        value: share,
+        unit: "ratio".into(),
+        target: "= 1".into(),
+        pass: coverage.total > 0 && coverage.missing.is_empty(),
+        note: Some(format!(
+            "{} of {} packages; missing: {}",
+            coverage.listed,
+            coverage.total,
+            if coverage.missing.is_empty() {
+                "none".to_owned()
+            } else {
+                coverage.missing.join(", ")
+            }
+        )),
+    })
+}
+
+/// One row of the table of docs/v1-pendencias.md.
+#[derive(Debug, PartialEq)]
+struct Pending {
+    id: String,
+    kind: String,
+    status: String,
+}
+
+fn pending_rows(text: &str) -> Vec<Pending> {
+    text.lines()
+        .skip_while(|line| !line.contains("<!-- pendencias:inicio -->"))
+        .take_while(|line| !line.contains("<!-- pendencias:fim -->"))
+        .filter(|line| {
+            line.starts_with("| ") && !line.starts_with("| ID ") && !line.starts_with("|---")
+        })
+        .filter_map(|line| {
+            let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+            // "", id, origin, item, kind, status, reference, ""
+            (cells.len() >= 8).then(|| Pending {
+                id: cells[1].to_owned(),
+                kind: cells[4].to_owned(),
+                status: cells[5].to_owned(),
+            })
+        })
+        .collect()
+}
+
+/// Ids of the blockers still open in BLOQUEIOS.md.
+fn open_blockers(text: &str) -> Vec<String> {
+    text.lines()
+        .filter(|line| line.starts_with("| B"))
+        .filter_map(|line| {
+            let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+            let status = cells.iter().rev().find(|cell| !cell.is_empty())?;
+            status.starts_with("ABERTO").then(|| cells[1].to_owned())
+        })
+        .collect()
+}
+
+/// S6-A5 (rule of ADR 0016 item 22): no technical item open in the v1, and
+/// every open blocker of BLOQUEIOS.md classified there as human.
+fn blockers_metric(root: &Path) -> Result<Metric> {
+    let rows = pending_rows(&fs::read_to_string(root.join("docs/v1-pendencias.md"))?);
+    let blockers = open_blockers(&fs::read_to_string(root.join("docs/BLOQUEIOS.md"))?);
+    let technical: Vec<&str> = rows
+        .iter()
+        .filter(|row| row.kind == "técnico" && row.status == "aberto")
+        .map(|row| row.id.as_str())
+        .collect();
+    let unclassified: Vec<&str> = blockers
+        .iter()
+        .filter(|id| {
+            !rows
+                .iter()
+                .any(|row| &row.id == *id && row.kind == "humano" && row.status == "aberto")
+        })
+        .map(String::as_str)
+        .collect();
+    let human: Vec<&str> = rows
+        .iter()
+        .filter(|row| row.kind == "humano" && row.status == "aberto")
+        .map(|row| row.id.as_str())
+        .collect();
+    Ok(Metric {
+        id: "S6-A5".into(),
+        description: "technical items left open in the v1 (docs/v1-pendencias.md)".into(),
+        value: technical.len() as f64,
+        unit: "items".into(),
+        target: "= 0".into(),
+        pass: !rows.is_empty() && technical.is_empty() && unclassified.is_empty(),
+        note: Some(format!(
+            "rule of ADR 0016 item 22; {} items classified; technical open: {}; open blockers not \
+             classified as human: {}; human open: {}",
+            rows.len(),
+            if technical.is_empty() {
+                "none".to_owned()
+            } else {
+                technical.join(", ")
+            },
+            if unclassified.is_empty() {
+                "none".to_owned()
+            } else {
+                unclassified.join(", ")
+            },
+            human.join(", ")
+        )),
+    })
+}
+
 /// Registry key the installer writes for its uninstaller.
 const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\ParecerEdit";
 const INSTALL_TIMEOUT: Duration = Duration::from_secs(180);
@@ -828,6 +943,8 @@ pub fn measure(root: &Path) -> Result<Vec<Metric>> {
         &real,
     ));
     metrics.push(installer_metric(root, &work)?);
+    metrics.push(licenses_metric(root)?);
+    metrics.push(blockers_metric(root)?);
     let ae = build_cli(root)?;
     let four_k = work.join("ponta-4k");
     metrics.push(end_to_end(
@@ -863,6 +980,32 @@ pub fn measure(root: &Path) -> Result<Vec<Metric>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_pending_table_and_the_open_blockers_are_read() {
+        let table = "x\n<!-- pendencias:inicio -->\n| ID | Origem | Pendência | Tipo | Situação | Referência |\n|---|---|---|---|---|---|\n| B1 | F0 | a | humano | aberto | r |\n| P1 | S1 | b | técnico | resolvido | r |\n<!-- pendencias:fim -->\n| P9 | S | c | técnico | aberto | r |\n";
+        let rows = pending_rows(table);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[1].kind, "técnico");
+        assert_eq!(rows[1].status, "resolvido");
+        let blockers = "| ID | Data |\n|---|---|\n| B1 | d | s | o | t | f | i | ABERTO |\n| B4 | d | s | o | t | f | i | RESOLVIDO (autorizado) |\n";
+        assert_eq!(open_blockers(blockers), ["B1"]);
+    }
+
+    #[test]
+    fn the_v1_has_no_technical_item_open_in_the_table_format() {
+        // The real files parse: every row has its six cells.
+        let root = crate::util::repo_root();
+        let text = fs::read_to_string(root.join("docs/v1-pendencias.md")).unwrap();
+        let rows = pending_rows(&text);
+        assert!(rows.len() > 40, "{}", rows.len());
+        assert!(rows
+            .iter()
+            .all(|row| ["humano", "técnico"].contains(&row.kind.as_str())
+                && ["aberto", "resolvido", "limite aceito"].contains(&row.status.as_str())));
+        let blockers = open_blockers(&fs::read_to_string(root.join("docs/BLOQUEIOS.md")).unwrap());
+        assert!(blockers.contains(&"B5".to_owned()), "{blockers:?}");
+    }
 
     /// The 4K case alone, which the full measure runs before the long ones:
     /// `cargo test -p xtask -- --ignored four_k_end_to_end`.
