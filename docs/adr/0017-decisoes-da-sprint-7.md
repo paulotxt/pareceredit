@@ -100,7 +100,10 @@ A Sprint 7 traz os sound effects (§10): biblioteca procedural, importação do 
 11. **Modos:**
     - **Automático:** as sugestões entram como `Accepted`;
     - **Sugestões (padrão):** entram como `Suggested`, para aceitar ou recusar;
-    - **Manual:** o motor não roda, e os efeitos são postos à mão. Passar para Manual tira só as sugestões pendentes. Os efeitos aceitos ficam, porque apagá-los perderia decisões do usuário (invariante 3).
+    - **Manual:** o motor não roda, e os efeitos são postos à mão. Passar para Manual tira só as sugestões pendentes que o usuário não alterou. Ficam:
+      - os efeitos aceitos pelo usuário, que estão fixados (invariante 3);
+      - os efeitos aceitos pelo modo Automático, porque o modo Manual existe para parar o motor, não para desfazer o que ele fez: uma nova rodada em outro modo os substitui;
+      - uma sugestão que o usuário alterou (som ou volume), que fica fixada e espera a resposta dele. O painel só oferece "tirar as sugestões pendentes" quando há alguma que ele possa tirar.
 
     Reprocessar segue a `ESPECIFICACAO.md` §5: substitui as operações `Auto` com `pinned = false`, tanto `Suggested` quanto `Accepted`. Assim, rodar o modo Automático de novo com outra intensidade muda de fato o resultado.
     - **Aceitar é uma decisão do usuário e fixa o efeito** (`pinned = true`). O efeito aceito fica como está nas rodadas seguintes e conta como espaço fixo no orçamento, no intervalo e na repetição. O que o modo Automático aceitou não é fixo e é substituído. O botão **Manter** do painel fixa um desses efeitos. Voltar um efeito a pendente desfaz a fixação.

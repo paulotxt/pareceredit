@@ -468,6 +468,9 @@ export function EffectsPanel({
   const chosenIntensity = intensity ?? effects?.intensity ?? "medium";
   const list = useMemo(() => effects?.effects ?? [], [effects]);
   const pending = list.filter((effect) => effect.state === "suggested").length;
+  // What the manual mode takes away: suggestions the user has not changed
+  // (a changed one is pinned and waits for an answer).
+  const removable = list.filter((effect) => effect.state === "suggested" && !effect.manual).length;
   const accepted = list.filter((effect) => effect.state === "accepted").length;
   const run = (): void => {
     setRunning(true);
@@ -518,7 +521,7 @@ export function EffectsPanel({
         </label>
       </div>
       <p className="text-xs text-muted">{t(`effects.mode.${chosenMode}Hint` as never)}</p>
-      {(chosenMode !== "manual" || pending > 0) && (
+      {(chosenMode !== "manual" || removable > 0) && (
         <Button
           variant={list.length === 0 ? "primary" : "ghost"}
           disabled={running || asset.missing}

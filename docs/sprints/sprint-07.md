@@ -2,7 +2,7 @@
 
 - **Período:** 2026-12-11
 - **Branch:** `sprint/07-sound-effects`
-- **Resultado:** `accept --sprint 7` com exit code 0 (7 de 7 métricas) e `verify` completo com exit code 0 (11 de 11 passos). Auditoria: ver o fim deste relatório.
+- **Resultado:** CONCLUÍDA COM RESSALVAS. `accept --sprint 7` com exit code 0 (7 de 7 métricas) e `verify` completo com exit code 0 (11 de 11 passos). Auditoria: três ciclos, o último reprovado só por documentação de processo, corrigida depois (ADR 0018).
 
 ## O que foi feito
 
@@ -62,7 +62,7 @@ As fixtures não mudaram (hash BLAKE3 antes e depois). Os testes de exportação
 
 `cargo xtask verify` completo (log em `logs/verify07.log`): rustfmt, clippy, cargo test, eslint, typecheck, prettier, Vitest, Playwright (13 de 13), licenças npm, cargo deny e lista de terceiros, todos ok.
 
-Frontend: os testes novos cobrem o painel (6), a prévia, a leitura em faixas e os avisos de falha (11) e a marcação na transcrição (1).
+Frontend: os testes novos cobrem o painel (10), a prévia, a leitura em faixas e os avisos de falha (11) e a marcação na transcrição (1).
 
 ## Critérios de aceite
 
@@ -152,3 +152,16 @@ Depois das correções, `cargo xtask verify` completo terminou com exit code 0 (
 Pouco depois, a página vazia voltou a 58,8 fps, e o `verify` completo passou com o mesmo código e o mesmo critério de 58 fps. O critério não foi alterado.
 
 Depois das correções do ciclo 2, `cargo xtask verify` completo terminou com exit code 0 (11 de 11) e `accept --sprint 7` com exit code 0 (7 de 7: S7-A1 com 25 testes e S7-A2 com 4).
+
+### Ciclo 3: REPROVADA, só pelo C4
+
+Todos os critérios técnicos ficaram OK: S7-A1 a S7-A4, C1, C2, C3 e C5. O motivo foi o `PROGRESSO.md` desatualizado: o cabeçalho de verificação ainda era o da Sprint 6, o status estava `EM ANDAMENTO` e o diário não tinha entradas da Sprint 7.
+
+Corrigido depois do ciclo, com os três achados não bloqueantes:
+
+- o `PROGRESSO.md` atualizado;
+- o painel só oferece "tirar as sugestões pendentes" no modo Manual quando há alguma que ele possa tirar, porque uma sugestão alterada pelo usuário fica fixada; há teste para isso;
+- a redação do item 11 do ADR 0017 sobre o modo Manual;
+- a contagem de testes deste relatório.
+
+Com o limite de três ciclos atingido, a sprint fecha como `CONCLUÍDA COM RESSALVAS` (ADR 0018).

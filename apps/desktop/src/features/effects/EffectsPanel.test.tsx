@@ -106,6 +106,21 @@ describe("EffectsPanel", () => {
     await waitFor(() => expect(screen.getByText("Minha porta")).toBeInTheDocument());
   });
 
+  it("in manual mode offers to clear only the suggestions it can clear", () => {
+    // A suggestion whose volume the user changed is pinned: it waits for an answer.
+    useAppStore.getState().setEffects(view([effect({ manual: true })]));
+    const { unmount } = render(<EffectsPanel asset={asset} onSeek={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Modo"), { target: { value: "manual" } });
+    expect(screen.queryByRole("button", { name: /Tirar as sugestões pendentes/ })).toBeNull();
+    unmount();
+    useAppStore.getState().setEffects(view([effect()]));
+    render(<EffectsPanel asset={asset} onSeek={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Modo"), { target: { value: "manual" } });
+    expect(
+      screen.getByRole("button", { name: /Tirar as sugestões pendentes/ }),
+    ).toBeInTheDocument();
+  });
+
   it("accepts or refuses a suggestion, and seeks to it", () => {
     const onSeek = vi.fn();
     useAppStore.getState().setEffects(view([effect()]));
