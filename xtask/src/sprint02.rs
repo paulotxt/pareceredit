@@ -699,6 +699,7 @@ fn joins_metric(fixtures: &Path, work: &Path, known: &Known) -> Result<Metric> {
         gains: &[],
         subtitles: None,
         voice: None,
+        effects: None,
     };
     export_edited(&request, &edits, &CancelToken::new(), |_| {})?;
 
@@ -719,6 +720,7 @@ fn joins_metric(fixtures: &Path, work: &Path, known: &Known) -> Result<Metric> {
         audio_pad: Some("0:a"),
         audio_filters: "",
         audio_post_filters: "",
+        audio_mix: None,
     };
     let joins = build_cut_graph_from(&keep, rate, SAMPLE_RATE, EXPORT_FADE, &sources)?.joins;
 

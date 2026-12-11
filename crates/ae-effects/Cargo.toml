@@ -21,4 +21,5 @@ thiserror = "2"
 tracing = "0.1.44"
 
 [dev-dependencies]
+ae-export = { path = "../ae-export" }
 proptest = "1"

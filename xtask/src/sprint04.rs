@@ -518,6 +518,7 @@ pub(crate) fn preview_metrics(
             fonts: &fonts,
         }),
         voice: None,
+        effects: None,
     };
     export_edited(&request, &edits, &CancelToken::new(), |_| {})?;
 
@@ -848,6 +849,7 @@ fn long_export_metric(root: &Path, work: &Path) -> Result<Metric> {
             fonts: &fonts,
         }),
         voice: None,
+        effects: None,
     };
     let started = Instant::now();
     let report = export_edited(&request, &edits, &CancelToken::new(), |_| {})?;

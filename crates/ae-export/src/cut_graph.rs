@@ -71,6 +71,18 @@ pub struct GraphSources<'a> {
     /// Filters applied to the sound after the cuts, in output time (the
     /// voice chain, the normalisation); may be empty.
     pub audio_post_filters: &'a str,
+    /// A second sound in output time added after `audio_post_filters` (the
+    /// effects bus), and the filters applied to the sum.
+    pub audio_mix: Option<AudioMix<'a>>,
+}
+
+/// A sound added to the cut sound, already in output time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AudioMix<'a> {
+    /// Input pad, without brackets: `3:a`.
+    pub pad: &'a str,
+    /// Filters applied to the sum; may be empty.
+    pub after: &'a str,
 }
 
 impl Default for GraphSources<'_> {
@@ -81,6 +93,7 @@ impl Default for GraphSources<'_> {
             audio_pad: Some("0:a"),
             audio_filters: "",
             audio_post_filters: "",
+            audio_mix: None,
         }
     }
 }
@@ -236,11 +249,30 @@ pub fn build_cut_graph_from(
         } else {
             format!(",{}", sources.audio_post_filters)
         };
-        let _ = writeln!(
-            filter,
-            "concat=n={}:v=0:a=1{post}[{AUDIO_LABEL}]",
-            keep.len()
-        );
+        match sources.audio_mix {
+            None => {
+                let _ = writeln!(
+                    filter,
+                    "concat=n={}:v=0:a=1{post}[{AUDIO_LABEL}]",
+                    keep.len()
+                );
+            }
+            Some(mix) => {
+                let after = if mix.after.is_empty() {
+                    String::new()
+                } else {
+                    format!(",{}", mix.after)
+                };
+                // `normalize=0`: the sum, not an average; `duration=first`:
+                // as long as the cut sound.
+                let _ = writeln!(
+                    filter,
+                    "concat=n={}:v=0:a=1{post}[amain];\n[amain][{}]amix=inputs=2:duration=first:normalize=0{after}[{AUDIO_LABEL}]",
+                    keep.len(),
+                    mix.pad
+                );
+            }
+        }
     }
 
     let total_samples = frame_to_sample(out_frame, rate, sample_rate)?;

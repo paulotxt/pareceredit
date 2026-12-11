@@ -329,6 +329,7 @@ fn exports_with_cuts_and_gains() {
             gains: &gains,
             subtitles: None,
             voice: None,
+            effects: None,
         },
         &CancelToken::new(),
         |fraction| last = fraction,
@@ -405,6 +406,7 @@ fn edits_that_change_nothing_or_remove_everything() {
             gains: &[],
             subtitles: None,
             voice: None,
+            effects: None,
         },
         &CancelToken::new(),
         |_| {},
@@ -426,6 +428,7 @@ fn edits_that_change_nothing_or_remove_everything() {
             gains: &[],
             subtitles: None,
             voice: None,
+            effects: None,
         },
         &CancelToken::new(),
         |_| {},
@@ -640,6 +643,7 @@ fn burn_with(encoder: H264Encoder) {
                 fonts: &fonts,
             }),
             voice: None,
+            effects: None,
         },
         &CancelToken::new(),
         |_| {},
@@ -704,6 +708,7 @@ fn a_missing_subtitle_font_is_an_error_before_encoding() {
                 fonts: &fonts,
             }),
             voice: None,
+            effects: None,
         },
         &CancelToken::new(),
         |_| {},
@@ -750,6 +755,7 @@ fn cancelling_an_export_with_subtitles_stops_the_frame_writer() {
                 fonts: &fonts,
             }),
             voice: None,
+            effects: None,
         },
         &cancel,
         |_| {},
@@ -962,6 +968,7 @@ fn the_voice_chain_normalises_and_keeps_the_sound_on_the_picture() {
             gains: &[],
             subtitles: None,
             voice,
+            effects: None,
         };
         export_edited(&request, &edits, &CancelToken::new(), |_| {}).unwrap();
         assert!(!scratch(&format!("{name}.audio.txt")).exists());
@@ -1032,6 +1039,7 @@ fn the_vertical_preset_fills_1080_by_1920_at_the_chosen_rate() {
             gains: &[],
             subtitles: None,
             voice: None,
+            effects: None,
         },
         &CancelToken::new(),
         |_| {},
@@ -1042,4 +1050,118 @@ fn the_vertical_preset_fills_1080_by_1920_at_the_chosen_rate() {
     let video = probe(ffprobe(), &output).unwrap().video.unwrap();
     assert_eq!((video.width, video.height), (1080, 1920));
     assert_eq!(video.frame_rate, Some(Rational::new(30, 1).unwrap()));
+}
+
+/// The effects are added after the shaping of the voice and before its
+/// finishing: the export still meets the loudness of the chain, measured
+/// with the effects in (the validation inside the export checks it too).
+#[test]
+fn effects_added_to_a_treated_voice_keep_its_loudness() {
+    use ae_audio::chain::{AudioPreset, VoiceChain};
+    use ae_audio::{prepare_voice, PrepareRequest};
+    use ae_export::Voice;
+
+    let Some(encoders) = encoders() else { return };
+    let input = late_voice_source("voz com efeitos.mp4");
+    let info = probe(ffprobe(), &input).unwrap();
+    let flags = classify(&info, &input);
+    let cache = scratch("cache da voz com efeitos");
+    let _ = std::fs::remove_dir_all(&cache);
+    let prepared = prepare_voice(
+        &PrepareRequest {
+            ffmpeg: ffmpeg(),
+            input: &input,
+            audio_stream: 0,
+            fast_hash: "voz-com-efeitos",
+            cache_root: &cache,
+            denoise_db: 0,
+            duration: info.duration,
+        },
+        &CancelToken::new(),
+        |_| {},
+    )
+    .unwrap();
+    // An effects bus in output time: a loud 3 kHz tone over the whole
+    // 2.6 s of the output.
+    let bus = scratch("bus de efeitos.flac");
+    let bus_args: Vec<&OsStr> = [
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=frequency=3000:sample_rate=48000,volume=0.5",
+        "-t",
+        "2.6",
+        "-ac",
+        "2",
+        "-c:a",
+        "flac",
+    ]
+    .iter()
+    .map(OsStr::new)
+    .chain(std::iter::once(bus.as_os_str()))
+    .collect();
+    run(&bus_args);
+
+    let output = scratch("voz tratada com efeitos.mp4");
+    let _ = std::fs::remove_file(&output);
+    let request = ExportRequest {
+        ffmpeg: ffmpeg(),
+        ffprobe: ffprobe(),
+        input: &input,
+        output: &output,
+        info: &info,
+        flags: &flags,
+        voice_track: 0,
+        encoders: &encoders,
+        settings: ae_export::ExportSettings::default(),
+    };
+    let chain = VoiceChain {
+        preset: AudioPreset::Podcast,
+        denoise_db: 0,
+        target_lufs: None,
+    };
+    let cuts = TimeMap::from_cuts(Micros::from_millis(3000), &[ms(1000, 1400)]);
+    let edits = Edits {
+        cuts: &cuts,
+        gains: &[],
+        subtitles: None,
+        voice: Some(Voice {
+            chain: &chain,
+            prepared: &prepared,
+        }),
+        effects: Some(&bus),
+    };
+    export_edited(&request, &edits, &CancelToken::new(), |_| {}).unwrap();
+    assert!(!scratch("voz tratada com efeitos.mp4.audio.txt").exists());
+
+    let loudness =
+        ae_analysis::measure_loudness(ffmpeg(), &output, 0, &CancelToken::new()).unwrap();
+    let integrated = loudness.integrated_mlufs.unwrap();
+    assert!((integrated + 16_000).abs() <= 500, "{integrated} mLUFS");
+    assert!(loudness.true_peak_mdbtp.unwrap() <= -1000);
+    // The effects are heard in the export: the tone, above the band of the
+    // voice of the fixture, in the right channel.
+    let measured = std::process::Command::new(ffmpeg())
+        .args(["-hide_banner", "-nostats", "-i"])
+        .arg(&output)
+        .args([
+            "-vn",
+            "-af",
+            "pan=mono|c0=c1,highpass=f=2000,astats=measure_perchannel=none",
+            "-f",
+            "null",
+            "-",
+        ])
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&measured.stderr);
+    let rms: f64 = text
+        .lines()
+        .find(|line| line.contains("RMS level dB:"))
+        .and_then(|line| line.rsplit(':').next())
+        .and_then(|value| value.trim().parse().ok())
+        .unwrap_or(f64::NEG_INFINITY);
+    // The voice of the fixture is far below 2 kHz; the tone is not.
+    assert!(rms > -40.0, "right channel above 2 kHz: {rms} dB");
 }

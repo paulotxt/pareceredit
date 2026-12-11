@@ -222,9 +222,10 @@ pub struct EncodeSpec<'a> {
     pub graph: Option<GraphArgs<'a>>,
     /// Raw frames for the graph to lay over the picture (input `1:v`).
     pub overlay: Option<OverlayInput<'a>>,
-    /// A file the graph takes the sound from, read after the source and the
-    /// overlay: input 1, or 2 when there is an overlay (the prepared voice).
-    pub audio_input: Option<&'a Path>,
+    /// Files the graph takes sound from, read in order after the source and
+    /// the overlay: from input 1, or 2 when there is an overlay (the
+    /// prepared voice, the effects bus).
+    pub audio_inputs: &'a [&'a Path],
 }
 
 /// Writes every frame of an overlay, in order, as raw RGBA. Called once per
@@ -281,7 +282,7 @@ fn encode_args(spec: &EncodeSpec<'_>, encoder: H264Encoder, output: &Path) -> Ve
         push(&["-framerate", &format!("{}/{}", rate.num(), rate.den())]);
         push(&["-i", "pipe:0"]);
     }
-    if let Some(audio_input) = spec.audio_input {
+    for audio_input in spec.audio_inputs {
         args.push("-i".into());
         args.push(audio_input.into());
     }

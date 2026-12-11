@@ -391,6 +391,7 @@ pub fn export_edits(
             .as_ref()
             .zip(prepared.as_deref())
             .map(|(chain, prepared)| Voice { chain, prepared }),
+        effects: None,
     };
     let report = export_edited(&request, &export, cancel, |done| {
         on_progress(prepare_share + done * (1.0 - prepare_share));
