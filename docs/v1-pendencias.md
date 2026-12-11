@@ -21,7 +21,7 @@ Uma linha `técnico` com situação `aberto` reprova o S6-A5.
 | B4 | Sprint 5 | Download do modelo DeepFilterNet | humano | resolvido | BLOQUEIOS.md, ADR 0015 |
 | B5 | Sprint 6 | Download do FFmpeg LGPL para o instalador | humano | aberto | BLOQUEIOS.md |
 | B6 | Sprint 6 | Chave de assinatura do atualizador | humano | aberto | BLOQUEIOS.md, docs/distribuicao.md |
-| B7 | Sprint 6 | Teto de quadros da máquina abaixo de 60 por segundo no teste da timeline | humano | aberto | BLOQUEIOS.md; relatório da Sprint 6, Problemas |
+| B7 | Sprint 6 | Teto de quadros da máquina abaixo de 60 por segundo no teste da timeline | humano | resolvido | BLOQUEIOS.md; relatório da Sprint 6, Problemas |
 | P01 | Sprints 0 a 5 | CI do GitHub Actions nunca conferido; falha no `cargo test` desde a Sprint 2 | técnico | resolvido | ADR 0016, item 23; CI verde na execução 48738287402 (c26b913) |
 | P02 | Sprint 0 | Medições adiadas (prévia com trechos curtos, grafo de cortes em 2 h, WER real, legendas em 4K) | técnico | resolvido | Sprints 2, 3 e 4 |
 | P03 | Sprints 0 e 1 | Restos no primeiro computador: `C:\dev\pvk` e dados de execuções do accept anteriores ao isolamento | humano | aberto | Relatórios das Sprints 0 e 1 (fora da pasta do projeto) |

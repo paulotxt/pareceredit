@@ -102,7 +102,7 @@ O CI no GitHub (windows-latest, FFmpeg do Chocolatey, só o encoder Media Founda
 
 | Critério | Situação | Evidência |
 |---|---|---|
-| C1 | pendente | `cargo xtask verify` sobre `378aaec`: todas as etapas ok menos `timeline-fps.spec.ts` (56,9 quadros por segundo, meta ≥ 58), pelo teto de quadros da máquina (ver Problemas); repetido quando o teto voltar a 60 |
+| C1 | cumprido | `cargo xtask verify` completo com exit code 0 sobre `60d3ffc` (código igual ao de `378aaec`; depois dele só mudaram documentos): 385 testes Rust, Vitest com 149 testes em 27 arquivos e 13 testes do Playwright, com a timeline a 60,0 quadros por segundo |
 | C2 | cumprido | busca por `todo!(`, `unimplemented!(`, `TODO` e `FIXME` no código de produção sem resultado |
 | C3 | cumprido | `fixtures_unchanged: true` no `accept --sprint 6` |
 | C4 | cumprido | este relatório (com "Arquivos criados e alterados"), `docs/PROGRESSO.md`, `docs/v1-pendencias.md` e `docs/usuario/` |
@@ -135,7 +135,7 @@ O CI no GitHub (windows-latest, FFmpeg do Chocolatey, só o encoder Media Founda
   - Três execuções isoladas deram 56,6, 56,7 e 56,6.
   - O mesmo teste sobre o frontend de `7ce745c`, `a551c09` e `5ac34ba` deu 56,8, 56,7 e 56,7. `7ce745c` tem o mesmo frontend de `13b3572`, cujo verify completo tinha passado mais cedo no mesmo dia. Não é uma regressão do código.
   - Os quadros eram regulares: mediana de 17,6 ms, p95 de 18,1 ms, pior de 18,6 ms, nenhum acima de 25 ms. Uma página vazia no mesmo Edge 158 deu 55,0 quadros por segundo sem janela e 55,4 com janela, com o monitor em 60 Hz. O ritmo de quadros do sistema caiu, e a timeline acompanha esse teto.
-  - A meta não foi mudada. O verify completo é repetido quando o teto voltar a 60.
+  - A meta não foi mudada. Registrado como B7. Com o Lightroom, o CapCut e o Brave fechados, a página vazia voltou a 58,3 quadros por segundo (mediana 16,7 ms), o teste da timeline deu 60,0 (p95 16,8 ms) e o `verify` completo terminou com exit code 0.
 - **Commit depois de uma verificação que falhou:** f603b85 foi feito com o `verify --quick` reprovado no clippy, porque os comandos estavam encadeados com `;`. A correção veio no commit seguinte (10d98d4). Os commits seguintes só são feitos quando a verificação passa.
 - **Lacunas da especificação fora da tabela de pendências:** a tabela do S6-A5 só cobria o que os relatórios tinham registrado. A primeira auditoria achou itens da §5 e da §11 sem linha e sem implementação. A varredura completa e a implementação estão no item 10 acima.
 - **Strings com continuação de linha** foram colapsadas por um script de edição em `sprint06.rs`. Foi corrigido. Dois arquivos alterados por engano foram restaurados com `git restore` antes de qualquer commit.
@@ -300,7 +300,6 @@ Todas estão em `docs/v1-pendencias.md`. As humanas abertas são:
 - B3 (certificado de assinatura de código);
 - B5 (FFmpeg LGPL no instalador);
 - B6 (chave do atualizador);
-- B7 (teto de quadros da máquina no teste da timeline; registrado depois da medição do accept, que por isso não o lista);
 - uso manual do app;
 - medidas no outro computador;
 - decisão do critério do S5-A2;
