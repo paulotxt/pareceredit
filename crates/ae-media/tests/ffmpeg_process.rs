@@ -129,9 +129,10 @@ fn cancel_stops_ffmpeg_behind_a_launcher() {
         .unwrap()
         .wait(&cancel, |_| cancel.cancel());
     assert!(matches!(result, Err(MediaError::Cancelled)), "{result:?}");
-    // No retry: the tree is gone when the cancel returns. Removed twice, a
-    // second later, in case a surviving FFmpeg wrote it again.
-    std::fs::remove_file(&output).unwrap();
+    // The tree is gone when the cancel returns; a scanner may still hold the
+    // file for a moment (the CI runner), hence the retry. A surviving FFmpeg
+    // would hold it for the whole 600 s and write it again after removal.
+    ae_media::retry_while_busy(|| std::fs::remove_file(&output)).unwrap();
     std::thread::sleep(Duration::from_secs(1));
     assert!(!output.exists(), "FFmpeg kept running after the cancel");
 }
