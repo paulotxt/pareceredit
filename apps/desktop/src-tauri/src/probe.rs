@@ -277,9 +277,16 @@ fn long_segments() -> Vec<ProbeSegment> {
 }
 
 /// Reads the environment. Must run before the webview can call the commands.
+/// Only a build with the `probes` feature reads it: in the build that is
+/// distributed, every probe command stays inert (docs/adr/0004).
 pub fn setup(app: &AppHandle) {
+    let report = if cfg!(feature = "probes") {
+        std::env::var_os(REPORT_VAR).map(PathBuf::from)
+    } else {
+        None
+    };
     let mut target = ProbeTarget {
-        report: std::env::var_os(REPORT_VAR).map(PathBuf::from),
+        report,
         preview: false,
         flow: None,
         captions: None,

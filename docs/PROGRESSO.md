@@ -32,12 +32,12 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 Sprint 6 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- **Tarefa atual:** S6-T05
+- **Tarefa atual:** S6-T07
 - [x] S6-T01 — perfil de memória: importar, analisar e transcrever um arquivo sintético de 2 h (gerado em `target/`), medindo o pico de RAM sem o modelo; corrigir o que o perfil apontar (S6-A1) (e92c8a4)
 - [ ] S6-T02 — ponta a ponta com 4K e com 2 h: proxy, cortes, legendas, cadeia da voz e exportação; cache da voz (11,5 MB/min) revisto
 - [x] S6-T03 — recuperação após travamento: processo morto em pontos aleatórios da edição, 20 reaberturas íntegras sem perder comando confirmado (S6-A2) (890f32f, e92c8a4)
 - [ ] S6-T04 — revisão de todos os estados de erro (backend e interface); pendências: erro do lote por código, glossário ilegível no log e no relatório
-- [ ] S6-T05 — configurações completas: modelos, cache (tamanho e limpeza), pastas, encoder e "usar meu FFmpeg"
+- [x] S6-T05 — configurações completas: modelos, cache (tamanho e limpeza), pastas, encoder e "usar meu FFmpeg" (5041232)
 - [x] S6-T06 — `THIRD_PARTY.md` completo e script que confere 100% das dependências (S6-A4) (e92c8a4)
 - [ ] S6-T07 — instalador NSIS e atualizador configurado (assinatura pendente, em BLOQUEIOS); smoke test pela CLI instalada (S6-A3)
 - [x] S6-T08 — documentação do usuário em PT-BR em `docs/usuario/` (5f42d9b)

@@ -865,6 +865,8 @@ pub(crate) fn build_app(root: &Path) -> Result<()> {
             "build",
             "--debug",
             "--no-bundle",
+            "--features",
+            "probes",
         ])
         .current_dir(root)
         .stdin(Stdio::null())

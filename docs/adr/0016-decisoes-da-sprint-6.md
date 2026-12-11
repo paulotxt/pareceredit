@@ -50,6 +50,13 @@ A Sprint 6 fecha a v1: memória em arquivos de 2 h (S6-A1), recuperação depois
     - "Limpar cache" é recusado com projeto aberto ou tarefa rodando, porque o player e as tarefas leem esses arquivos.
 13. **Encoder preferido:** escolhido entre os que funcionam aqui e tentado primeiro na prévia e na exportação. Se ele sumir (troca de placa ou de driver), volta a ordem automática.
 
+### Sondas fora do build distribuído
+
+14. **As sondas só leem o ambiente num build com a feature `probes` do Cargo.** É o que o ADR 0004 pediu antes do primeiro instalador.
+    - O `cargo xtask accept` compila o app com `--features probes`.
+    - O build do instalador usa as features padrão. Nele, os comandos das sondas continuam nos bindings, mas não fazem nada, porque o alvo da sonda fica vazio mesmo com as variáveis de ambiente definidas.
+    - Conferido com `cargo xtask accept --sprint 0` depois da mudança: as sondas de layout e de prévia continuam respondendo (exit 0).
+
 ## Consequências
 
 - O S6-A1 mede um caminho que inclui os processos filhos, mais exigente que só o processo principal.
