@@ -56,6 +56,21 @@ export function skipTarget(skips: readonly Skip[], mediaTime: number, fps: numbe
   return null;
 }
 
+/**
+ * How far the treated voice may drift from the picture before it is put
+ * back, in seconds: about two frames, below what lips show, and above the
+ * jitter of `currentTime` between two elements.
+ */
+export const VOICE_DRIFT_SECONDS = 0.08;
+
+/** The treated voice played beside the picture of the proxy. */
+export interface Voice {
+  /** The voice after the chain, on the source timeline. */
+  url: string;
+  /** Plays the sound of the proxy instead, without stopping anything. */
+  bypass: boolean;
+}
+
 const isTyping = (target: EventTarget | null): boolean =>
   target instanceof HTMLInputElement ||
   target instanceof HTMLTextAreaElement ||
@@ -74,12 +89,18 @@ const isTyping = (target: EventTarget | null): boolean =>
  * made without pausing it: the seek starts as the last frame before the cut
  * goes to the screen and the next frame shown is the first after the cut
  * (docs/adr/0012 has the measurements and what else was tried).
+ *
+ * With a `voice`, a second element plays the treated voice and follows the
+ * video: it starts, stops and seeks with it (so the jumps over cuts too) and
+ * is put back when it drifts. Both always play: the bypass only swaps which
+ * one is muted, so comparing before and after never interrupts playback.
  */
 export function Player({
   asset,
   skips = [],
   overlay,
   onFrame,
+  voice = null,
   ref,
 }: {
   asset: Pick<AssetView, "proxyUrl" | "proxyFrameRate" | "durationMs">;
@@ -88,10 +109,14 @@ export function Player({
   overlay?: ReactNode;
   /** Told the media time of every frame shown, playing, paused or seeking. */
   onFrame?: (mediaTime: number) => void;
+  voice?: Voice | null;
   ref?: Ref<PlayerHandle>;
 }) {
   const { t } = useTranslation();
   const video = useRef<HTMLVideoElement>(null);
+  const voiceElement = useRef<HTMLAudioElement>(null);
+  const voiceUrl = voice?.url ?? null;
+  const bypass = voice?.bypass ?? false;
   const frameListener = useRef(onFrame);
   useEffect(() => {
     frameListener.current = onFrame;
@@ -159,6 +184,55 @@ export function Player({
       element.removeEventListener("play", onPlay);
     };
   }, [asset.proxyUrl, fps]);
+
+  // The treated voice follows the picture.
+  useEffect(() => {
+    const picture = video.current;
+    const sound = voiceElement.current;
+    if (picture === null || sound === null || voiceUrl === null) return;
+    const align = (): void => {
+      sound.currentTime = picture.currentTime;
+    };
+    const start = (): void => {
+      align();
+      void sound.play().catch(() => {
+        // Refused (no gesture yet): the next play of the video retries.
+      });
+    };
+    const stop = (): void => {
+      sound.pause();
+      align();
+    };
+    let handle = 0;
+    const check = (_now: number, metadata: VideoFrameCallbackMetadata): void => {
+      if (!picture.paused && !picture.seeking && !sound.seeking) {
+        if (Math.abs(sound.currentTime - metadata.mediaTime) > VOICE_DRIFT_SECONDS) align();
+        if (sound.paused) start();
+      }
+      handle = picture.requestVideoFrameCallback(check);
+    };
+    picture.addEventListener("play", start);
+    picture.addEventListener("pause", stop);
+    picture.addEventListener("seeking", align);
+    handle = picture.requestVideoFrameCallback(check);
+    // A voice that arrives while playing joins in.
+    if (picture.paused) align();
+    else start();
+    return () => {
+      picture.cancelVideoFrameCallback(handle);
+      picture.removeEventListener("play", start);
+      picture.removeEventListener("pause", stop);
+      picture.removeEventListener("seeking", align);
+      sound.pause();
+    };
+  }, [asset.proxyUrl, voiceUrl]);
+
+  // Before and after: only which element is heard changes.
+  useEffect(() => {
+    const picture = video.current;
+    if (picture !== null) picture.muted = voiceUrl !== null && !bypass;
+    if (voiceElement.current !== null) voiceElement.current.muted = bypass;
+  }, [asset.proxyUrl, voiceUrl, bypass]);
 
   // The overlay covers exactly the picture, whatever the size of the panel.
   useEffect(() => {
@@ -257,6 +331,15 @@ export function Player({
               : event.currentTarget.pause())
           }
         />
+        {voiceUrl !== null && (
+          <audio
+            key={voiceUrl}
+            ref={voiceElement}
+            src={voiceUrl}
+            preload="auto"
+            data-testid="voice"
+          />
+        )}
         {overlay !== undefined && (
           <div className="pointer-events-none absolute" style={pictureBox}>
             {overlay}

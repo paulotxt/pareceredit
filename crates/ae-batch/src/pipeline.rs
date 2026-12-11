@@ -7,7 +7,9 @@ use ae_analysis::{jobs, AnalysisError, Job, Sources, VadParams, Versions};
 use ae_audio::{prepare_voice, ChainError, PrepareError, PrepareRequest, VoiceChain};
 use ae_captions::CaptionsError;
 use ae_core::analysis::AnalysisStatus;
+use ae_core::ops::SourceRange;
 use ae_core::project::{MediaAsset, VoiceChoice};
+use ae_core::timemap::TimeMap;
 use ae_cuts::{
     accept_all, adopt_transcript, detected, edits, subject, suggest_cuts, words_from, CutParams,
     CutsError, Intensity,
@@ -18,7 +20,7 @@ use ae_export::{
 };
 use ae_media::{H264Encoder, MediaError};
 use ae_store::{ProjectStore, StoreError, TranscriptInfo};
-use ae_subtitles::Template;
+use ae_subtitles::{Scene, Template};
 use ae_tasks::CancelToken;
 use ae_transcribe::{
     detect_hardware, model, recommended, Audio, HeardWord, ModelError, ModelStore, TranscribeError,
@@ -256,6 +258,31 @@ pub fn transcribe_asset(
     Ok(words)
 }
 
+/// Every accepted edit of an asset, read from the project at one moment.
+#[derive(Debug, Clone)]
+pub struct AssetEdits {
+    pub cuts: TimeMap,
+    pub gains: Vec<(SourceRange, i32)>,
+    /// The subtitles, when they are on.
+    pub scene: Option<Scene>,
+    /// The voice chain, when it is on.
+    pub chain: Option<VoiceChain>,
+}
+
+/// Reads the edits of `asset`: what an export started now will apply,
+/// whatever is edited while it runs.
+pub fn read_edits(store: &ProjectStore, asset: &MediaAsset) -> Result<AssetEdits, BatchError> {
+    let (cuts, gains) = edits(store, asset)?;
+    let scene = ae_captions::captions(store, asset)?.map(|captions| captions.scene());
+    let chain = ae_audio::chain_of(store, asset)?;
+    Ok(AssetEdits {
+        cuts,
+        gains,
+        scene,
+        chain,
+    })
+}
+
 /// Exports `asset` with every accepted edit of the project to `output`:
 /// cuts, gains, subtitles and voice chain. The subtitles also go next to it
 /// as SRT, VTT and ASS files.
@@ -266,17 +293,28 @@ pub fn export_asset(
     settings: ExportSettings,
     env: &Environment<'_>,
     cancel: &CancelToken,
+    on_progress: impl FnMut(f32),
+) -> Result<Exported, BatchError> {
+    let edits = read_edits(store, asset)?;
+    export_edits(asset, &edits, output, settings, env, cancel, on_progress)
+}
+
+/// Exports `asset` with `edits` to `output`; see [`export_asset`].
+/// `on_progress` gets the fraction done, from 0 to 1.
+pub fn export_edits(
+    asset: &MediaAsset,
+    edits: &AssetEdits,
+    output: &Path,
+    settings: ExportSettings,
+    env: &Environment<'_>,
+    cancel: &CancelToken,
     mut on_progress: impl FnMut(f32),
 ) -> Result<Exported, BatchError> {
     let input = Path::new(&asset.original_path);
-    let captions = ae_captions::captions(store, asset)?;
-    let scene = captions.as_ref().map(ae_captions::Captions::scene);
-    let (map, gains) = edits(store, asset)?;
-    let chain = ae_audio::chain_of(store, asset)?;
     // The voice chain starts from the voice after the high-pass filter and
     // DeepFilterNet, kept in the cache: a fifth of the work at most.
-    let prepare_share = if chain.is_some() { 0.2 } else { 0.0 };
-    let prepared = match &chain {
+    let prepare_share = if edits.chain.is_some() { 0.2 } else { 0.0 };
+    let prepared = match &edits.chain {
         Some(chain) if !asset.probe.audio.is_empty() => {
             let request = PrepareRequest {
                 ffmpeg: env.ffmpeg,
@@ -305,22 +343,23 @@ pub fn export_asset(
         encoders: env.encoders,
         settings,
     };
-    let edits = Edits {
-        cuts: &map,
-        gains: &gains,
-        subtitles: scene.as_ref().map(|scene| Subtitles {
+    let export = Edits {
+        cuts: &edits.cuts,
+        gains: &edits.gains,
+        subtitles: edits.scene.as_ref().map(|scene| Subtitles {
             scene,
             fonts: env.fonts,
         }),
-        voice: chain
+        voice: edits
+            .chain
             .as_ref()
             .zip(prepared.as_deref())
             .map(|(chain, prepared)| Voice { chain, prepared }),
     };
-    let report = export_edited(&request, &edits, cancel, |done| {
+    let report = export_edited(&request, &export, cancel, |done| {
         on_progress(prepare_share + done * (1.0 - prepare_share));
     })?;
-    let subtitle_files = match &scene {
+    let subtitle_files = match &edits.scene {
         Some(scene) => write_subtitle_files(input, output, scene, report.width, report.height)?,
         None => Vec::new(),
     };

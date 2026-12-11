@@ -1,5 +1,7 @@
 //! ParecerEdit desktop shell: Tauri commands, events, media protocol and window.
 
+mod audio;
+mod batch;
 mod captions;
 mod commands;
 mod diagnostics;
@@ -62,6 +64,15 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::cancel_task,
         commands::export_asset,
         commands::export_diagnostics,
+        audio::audio_view,
+        audio::set_audio_chain,
+        audio::disable_audio_chain,
+        audio::render_voice_preview,
+        batch::recipes,
+        batch::save_recipe,
+        batch::delete_recipe,
+        batch::start_batch,
+        batch::default_batch_folder,
         edits::edit_view,
         edits::suggest_cuts,
         edits::set_operation_state,

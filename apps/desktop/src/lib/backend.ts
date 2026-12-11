@@ -12,6 +12,11 @@ import { fileStem } from "@/lib/format";
 import type {
   AppEvent,
   AssetView,
+  AudioChainInput,
+  AudioView,
+  ExportOptions,
+  RecipeInput,
+  RecipesView,
   BlockEditView,
   CaptionsView,
   CommandError,
@@ -59,6 +64,11 @@ export function applyEvent(event: AppEvent): void {
   const store = useAppStore.getState();
   if (event.type === "task") store.upsertTask(event.payload);
   else if (event.type === "asset") store.upsertAsset(event.payload);
+  else if (event.type === "batchFile") store.addBatchFile(event.payload);
+  // The treated voice is ready: the player gets it.
+  else if (event.type === "audioPreview") {
+    if (event.payload === store.selectedAssetId) void loadAudio(event.payload);
+  }
   // A transcription entered the project: what is shown of it is read again.
   else if (event.payload === store.selectedAssetId) {
     void loadEdits(event.payload);
@@ -165,13 +175,14 @@ export function pickFolderToImport(): Promise<void> {
   });
 }
 
-export function exportAsset(asset: AssetView): Promise<void> {
+/** Asks where to export `asset` and starts the export with `options`. */
+export function exportAsset(asset: AssetView, options: ExportOptions): Promise<void> {
   return guarded(async () => {
     const path = await save({
       filters: [{ name: "MP4", extensions: ["mp4"] }],
       defaultPath: i18n.t("dialogs.exportFile", { name: fileStem(asset.originalPath) }),
     });
-    if (path !== null) await commands.exportAsset(asset.id, path);
+    if (path !== null) await commands.exportAsset(asset.id, path, options);
   });
 }
 
@@ -430,6 +441,115 @@ export async function importFont(): Promise<FontView | null> {
     const font = await commands.importCaptionFont(path);
     useAppStore.getState().setFonts(await commands.captionFonts());
     return font;
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
+}
+
+function audioChanging(assetId: number, call: () => Promise<AudioView>): Promise<void> {
+  return guarded(async () => {
+    const audio = await call();
+    useAppStore.getState().setAudio(audio);
+    // The change entered the history: undo and redo change.
+    useAppStore.getState().setEdits(await commands.editView(assetId));
+    // The treated voice of the new chain, unless it is in the cache.
+    if (audio.chain !== null && audio.preview === null) await commands.renderVoicePreview(assetId);
+  });
+}
+
+export function loadAudio(assetId: number): Promise<void> {
+  return guarded(async () => {
+    useAppStore.getState().setAudio(await commands.audioView(assetId));
+  });
+}
+
+/** Turns the voice chain on with `chain`, or changes it: one undoable step. */
+export function setAudioChain(assetId: number, chain: AudioChainInput): Promise<void> {
+  return audioChanging(assetId, () => commands.setAudioChain(assetId, chain));
+}
+
+export function disableAudioChain(assetId: number): Promise<void> {
+  return audioChanging(assetId, () => commands.disableAudioChain(assetId));
+}
+
+/** Renders the treated voice again, after a failed or cancelled attempt. */
+export function renderVoicePreview(assetId: number): Promise<void> {
+  return guarded(async () => {
+    await commands.renderVoicePreview(assetId);
+  });
+}
+
+/** The saved recipes; `null` when they could not be read (already reported). */
+export async function loadRecipes(): Promise<RecipesView | null> {
+  try {
+    return await commands.recipes();
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
+}
+
+/** Saves a recipe and returns the new list, or `null` when it failed (reported). */
+export async function saveRecipe(
+  recipe: RecipeInput,
+  replace: boolean,
+): Promise<RecipesView | null> {
+  try {
+    return await commands.saveRecipe(recipe, replace);
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
+}
+
+export async function deleteRecipe(name: string): Promise<RecipesView | null> {
+  try {
+    return await commands.deleteRecipe(name);
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
+}
+
+/** Media files or a folder for a batch; `null` when the user gave up. */
+export async function pickBatchInputs(folder: boolean): Promise<string[] | null> {
+  try {
+    if (folder) {
+      const picked = await open({ directory: true, multiple: false });
+      return picked === null ? null : [picked];
+    }
+    return await open({
+      multiple: true,
+      filters: [{ name: i18n.t("dialogs.video"), extensions: MEDIA_EXTENSIONS }],
+    });
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
+}
+
+export async function pickFolder(): Promise<string | null> {
+  try {
+    return await open({ directory: true, multiple: false });
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
+}
+
+export async function defaultBatchFolder(firstInput: string): Promise<string> {
+  return commands.defaultBatchFolder(firstInput);
+}
+
+/** Starts a batch; returns its task id, or `null` when it could not start (reported). */
+export async function startBatch(
+  inputs: string[],
+  recipe: string,
+  outputFolder: string,
+): Promise<number | null> {
+  try {
+    return await commands.startBatch(inputs, recipe, outputFolder);
   } catch (error) {
     reportError(error);
     return null;

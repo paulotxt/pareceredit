@@ -3079,6 +3079,8 @@ name = "pareceredit-desktop"
 version = "0.1.0"
 dependencies = [
  "ae-analysis",
+ "ae-audio",
+ "ae-batch",
  "ae-captions",
  "ae-core",
  "ae-cuts",

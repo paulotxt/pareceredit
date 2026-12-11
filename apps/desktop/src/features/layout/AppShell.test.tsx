@@ -13,7 +13,7 @@ import {
   undoEdit,
 } from "@/lib/backend";
 import { useAppStore } from "@/store/app";
-import { useUiStore } from "@/store/ui";
+import { DEFAULT_EXPORT_OPTIONS, useUiStore } from "@/store/ui";
 import { makeAsset, makeProject, makeTask } from "@/test/fixtures";
 
 import { AppShell } from "./AppShell";
@@ -25,7 +25,7 @@ const app = () => useAppStore.getState();
 describe("AppShell", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    useUiStore.setState({ section: "home" });
+    useUiStore.setState({ section: "home", exportOptions: DEFAULT_EXPORT_OPTIONS });
     useAppStore.setState(useAppStore.getInitialState(), true);
   });
 
@@ -96,10 +96,20 @@ describe("AppShell", () => {
     expect(within(info).getByText("1280 × 720")).toBeVisible();
     expect(within(info).queryByText(ptBR.info.warnings)).not.toBeInTheDocument();
 
+    // The button and Ctrl+E ask how to export; the choice is kept.
     fireEvent.click(screen.getByRole("button", { name: ptBR.topbar.export }));
-    expect(exportAsset).toHaveBeenCalledExactlyOnceWith(asset);
+    const dialog = screen.getByRole("dialog", { name: ptBR.export.title });
+    fireEvent.change(within(dialog).getByLabelText(ptBR.export.preset), {
+      target: { value: "vertical" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: ptBR.export.confirm }));
+    const chosen = { preset: "vertical", frameRate: null, quality: null, bitrateKbps: null };
+    expect(exportAsset).toHaveBeenCalledExactlyOnceWith(asset, chosen);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     fireEvent.keyDown(window, { key: "e", ctrlKey: true });
-    expect(exportAsset).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole("button", { name: ptBR.export.confirm }));
+    expect(exportAsset).toHaveBeenLastCalledWith(asset, chosen);
+    expect(useUiStore.getState().exportOptions).toEqual(chosen);
   });
 
   it("warns about what is unusual in the selected asset", () => {

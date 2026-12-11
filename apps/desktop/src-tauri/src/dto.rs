@@ -184,6 +184,10 @@ pub enum TaskKind {
     /// A transcription model downloaded or imported; the subject is its id.
     Model,
     Transcription,
+    /// The treated voice of the preview.
+    VoicePreview,
+    /// A recipe applied to many files; the subject is the recipe's name.
+    Batch,
 }
 
 impl TaskKind {
@@ -194,6 +198,8 @@ impl TaskKind {
             Self::Export => "export",
             Self::Model => "model",
             Self::Transcription => "transcription",
+            Self::VoicePreview => "voice",
+            Self::Batch => "batch",
         }
     }
 
@@ -210,6 +216,8 @@ impl TaskKind {
             Self::Export,
             Self::Model,
             Self::Transcription,
+            Self::VoicePreview,
+            Self::Batch,
         ]
         .into_iter()
         .find(|kind| kind.tag() == tag)
@@ -281,6 +289,10 @@ pub enum AppEvent {
     /// The edits of an asset changed outside a command of the interface:
     /// a transcription that finished. Carries the asset id.
     Edited(u32),
+    /// The treated voice of an asset is ready to play. Carries the asset id.
+    AudioPreview(u32),
+    /// One file of a batch ended.
+    BatchFile(crate::batch::BatchFileView),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
@@ -349,6 +361,13 @@ pub enum ErrorCode {
     InvalidFont,
     /// The subtitles use a font that is not available.
     MissingFont,
+    /// Voice chain settings out of range.
+    InvalidAudio,
+    /// A recipe that cannot be saved or run as it is.
+    InvalidRecipe,
+    UnknownRecipe,
+    /// Export settings that cannot be used.
+    InvalidExportSettings,
     Io,
     Internal,
 }

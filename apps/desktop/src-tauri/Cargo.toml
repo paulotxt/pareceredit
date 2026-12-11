@@ -20,6 +20,8 @@ workspace = true
 
 [dependencies]
 ae-analysis = { version = "0.1.0", path = "../../../crates/ae-analysis" }
+ae-audio = { version = "0.1.0", path = "../../../crates/ae-audio" }
+ae-batch = { version = "0.1.0", path = "../../../crates/ae-batch" }
 ae-captions = { version = "0.1.0", path = "../../../crates/ae-captions" }
 ae-core = { version = "0.1.0", path = "../../../crates/ae-core" }
 ae-cuts = { version = "0.1.0", path = "../../../crates/ae-cuts" }

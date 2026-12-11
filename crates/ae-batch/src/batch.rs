@@ -113,7 +113,7 @@ fn check_complete(env: &Environment<'_>, path: &Path, info: &MediaInfo) -> Resul
 }
 
 /// The text of `error` and of every error behind it.
-fn describe(error: &BatchError) -> String {
+pub fn describe(error: &BatchError) -> String {
     let mut text = error.to_string();
     let mut source = std::error::Error::source(error);
     while let Some(cause) = source {

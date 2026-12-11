@@ -5,6 +5,15 @@
  */
 import type {
   AppEvent_Serialize,
+  AudioChainView_Deserialize,
+  AudioChainView_Serialize,
+  AudioView_Serialize,
+  BatchFileView_Serialize,
+  ExportOptionsView_Deserialize,
+  RecipeView_Deserialize,
+  RecipeView_Serialize,
+  RecipesView_Serialize,
+  VoicePreviewView_Serialize,
   AssetView_Serialize,
   BlockEditView_Deserialize,
   CaptionBlockView_Serialize,
@@ -35,6 +44,16 @@ export type CaptionBlockView = CaptionBlockView_Serialize;
 export type FontView = FontView_Serialize;
 /** Sent to Rust, so the "as received" shape. */
 export type BlockEditView = BlockEditView_Deserialize;
+export type AudioView = AudioView_Serialize;
+export type AudioChainView = AudioChainView_Serialize;
+export type VoicePreviewView = VoicePreviewView_Serialize;
+export type RecipeView = RecipeView_Serialize;
+export type RecipesView = RecipesView_Serialize;
+export type BatchFileView = BatchFileView_Serialize;
+/** Sent to Rust. */
+export type AudioChainInput = AudioChainView_Deserialize;
+export type ExportOptions = ExportOptionsView_Deserialize;
+export type RecipeInput = RecipeView_Deserialize;
 export type {
   CommandError,
   CustomCutsView,

@@ -36,10 +36,41 @@ export const commands = {
 	setVoiceTrack: (assetId: number, track: number, options?: InvokeOptions) => __TAURI_INVOKE<AssetView_Serialize>("set_voice_track", { assetId, track }, options),
 	tasksSnapshot: (options?: InvokeOptions) => __TAURI_INVOKE<TaskView_Serialize[]>("tasks_snapshot", undefined, options),
 	cancelTask: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("cancel_task", { id }, options),
-	/** Starts the export of one asset to `output_path` and returns the task id. */
-	exportAsset: (assetId: number, outputPath: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("export_asset", { assetId, outputPath }, options),
+	/**
+	 * Starts the export of one asset to `output_path` with `options` and
+	 * returns the task id: cuts, gains, subtitles and voice chain.
+	 */
+	exportAsset: (assetId: number, outputPath: string, options: ExportOptionsView_Deserialize, _options?: InvokeOptions) => __TAURI_INVOKE<number>("export_asset", { assetId, outputPath, options }, _options),
 	/** Writes the diagnostics report to `output_path`. */
 	exportDiagnostics: (outputPath: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("export_diagnostics", { outputPath }, options),
+	/** The voice chain of one asset and its preview. */
+	audioView: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<AudioView_Serialize>("audio_view", { assetId }, options),
+	/** Turns the voice chain on with `chain`, or changes it. One undoable step. */
+	setAudioChain: (assetId: number, chain: AudioChainView_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<AudioView_Serialize>("set_audio_chain", { assetId, chain }, options),
+	/** Turns the voice chain off: the sound is exported as recorded. */
+	disableAudioChain: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<AudioView_Serialize>("disable_audio_chain", { assetId }, options),
+	/**
+	 * Renders the treated voice of the chain in effect, unless it is in the
+	 * cache. Returns the task id, or nothing when there was nothing to do.
+	 * `AppEvent::AudioPreview` tells when it is ready.
+	 */
+	renderVoicePreview: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<number | null>("render_voice_preview", { assetId }, options),
+	/** The saved recipes. */
+	recipes: (options?: InvokeOptions) => __TAURI_INVOKE<RecipesView_Serialize>("recipes", undefined, options),
+	/** Saves `recipe`; `replace` allows writing over one with the same name. */
+	saveRecipe: (recipe: RecipeView_Deserialize, replace: boolean, options?: InvokeOptions) => __TAURI_INVOKE<RecipesView_Serialize>("save_recipe", { recipe, replace }, options),
+	deleteRecipe: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<RecipesView_Serialize>("delete_recipe", { name }, options),
+	/**
+	 * Applies the recipe called `recipe` to `inputs` (files or folders) and
+	 * exports every file to `output_folder`. Returns the task id; each file
+	 * that ends is told by `AppEvent::BatchFile`.
+	 */
+	startBatch: (inputs: string[], recipe: string, outputFolder: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("start_batch", { inputs, recipe, outputFolder }, options),
+	/**
+	 * The folder a batch writes to when the user picks none: `editados`
+	 * beside the first input.
+	 */
+	defaultBatchFolder: (firstInput: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("default_batch_folder", { firstInput }, options),
 	/** The edits of one asset. */
 	editView: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<EditView_Serialize>("edit_view", { assetId }, options),
 	/**
@@ -187,7 +218,11 @@ export type AppEvent_Deserialize = { type: "task"; payload: TaskView_Deserialize
  *  The edits of an asset changed outside a command of the interface:
  *  a transcription that finished. Carries the asset id.
  */
-{ type: "edited"; payload: number };
+{ type: "edited"; payload: number } | 
+/**  The treated voice of an asset is ready to play. Carries the asset id. */
+{ type: "audioPreview"; payload: number } | 
+/**  One file of a batch ended. */
+{ type: "batchFile"; payload: BatchFileView_Deserialize };
 
 /**  Everything the Rust side pushes to the webview, through one channel. */
 export type AppEvent_Serialize = { type: "task"; payload: TaskView_Serialize } | 
@@ -197,7 +232,11 @@ export type AppEvent_Serialize = { type: "task"; payload: TaskView_Serialize } |
  *  The edits of an asset changed outside a command of the interface:
  *  a transcription that finished. Carries the asset id.
  */
-{ type: "edited"; payload: number };
+{ type: "edited"; payload: number } | 
+/**  The treated voice of an asset is ready to play. Carries the asset id. */
+{ type: "audioPreview"; payload: number } | 
+/**  One file of a batch ended. */
+{ type: "batchFile"; payload: BatchFileView_Serialize };
 
 /**  Product name and version shown in the interface. */
 export type AppInfo = {
@@ -275,6 +314,29 @@ export type AssetView_Serialize = {
 	analysed: boolean,
 };
 
+/**  The voice chain as the interface shows and sends it. */
+export type AudioChainView = AudioChainView_Serialize | AudioChainView_Deserialize;
+
+/**  The voice chain as the interface shows and sends it. */
+export type AudioChainView_Deserialize = {
+	/**  `natural_voice`, `podcast`, `interview`, `corporate` or `cinematic`. */
+	preset: string,
+	/**  DeepFilterNet attenuation limit, in dB; zero turns it off. */
+	denoiseDb: number,
+	/**  Loudness target chosen by the user; absent for the preset's own. */
+	targetLufs?: number | null,
+};
+
+/**  The voice chain as the interface shows and sends it. */
+export type AudioChainView_Serialize = {
+	/**  `natural_voice`, `podcast`, `interview`, `corporate` or `cinematic`. */
+	preset: string,
+	/**  DeepFilterNet attenuation limit, in dB; zero turns it off. */
+	denoiseDb: number,
+	/**  Loudness target chosen by the user; absent for the preset's own. */
+	targetLufs: number | null,
+};
+
 export type AudioTrackView = AudioTrackView_Serialize | AudioTrackView_Deserialize;
 
 export type AudioTrackView_Deserialize = {
@@ -289,6 +351,61 @@ export type AudioTrackView_Serialize = {
 	sampleRate: number,
 	channels: number,
 	language: string | null,
+};
+
+export type AudioView = AudioView_Serialize | AudioView_Deserialize;
+
+export type AudioView_Deserialize = {
+	assetId: number,
+	/**  False when the media has no sound to treat. */
+	hasAudio: boolean,
+	chain?: AudioChainView_Deserialize | null,
+	/**  The loudness target in effect, in LUFS, when the chain is on. */
+	targetLufs?: number | null,
+	/**  The treated voice of the chain in effect, once it has been rendered. */
+	preview?: VoicePreviewView_Deserialize | null,
+};
+
+export type AudioView_Serialize = {
+	assetId: number,
+	/**  False when the media has no sound to treat. */
+	hasAudio: boolean,
+	chain: AudioChainView_Serialize | null,
+	/**  The loudness target in effect, in LUFS, when the chain is on. */
+	targetLufs: number | null,
+	/**  The treated voice of the chain in effect, once it has been rendered. */
+	preview: VoicePreviewView_Serialize | null,
+};
+
+/**  How one file of a batch ended. */
+export type BatchFileView = BatchFileView_Serialize | BatchFileView_Deserialize;
+
+/**  How one file of a batch ended. */
+export type BatchFileView_Deserialize = {
+	/**  The batch task. */
+	task: number,
+	/**  Position of the file, from 1, and how many there are. */
+	index: number,
+	total: number,
+	input: string,
+	/**  `done`, `failed` or `cancelled`. */
+	status: string,
+	output?: string | null,
+	error?: string | null,
+};
+
+/**  How one file of a batch ended. */
+export type BatchFileView_Serialize = {
+	/**  The batch task. */
+	task: number,
+	/**  Position of the file, from 1, and how many there are. */
+	index: number,
+	total: number,
+	input: string,
+	/**  `done`, `failed` or `cancelled`. */
+	status: string,
+	output: string | null,
+	error: string | null,
 };
 
 /**  A block as the user wants it. */
@@ -520,7 +637,46 @@ export type ErrorCode = "noProject" | "alreadyExists" | "notAProject" | "newerVe
 /**  A file that is not a TTF or OTF font. */
 "invalidFont" | 
 /**  The subtitles use a font that is not available. */
-"missingFont" | "io" | "internal";
+"missingFont" | 
+/**  Voice chain settings out of range. */
+"invalidAudio" | 
+/**  A recipe that cannot be saved or run as it is. */
+"invalidRecipe" | "unknownRecipe" | 
+/**  Export settings that cannot be used. */
+"invalidExportSettings" | "io" | "internal";
+
+/**  How to export, as the interface sends it. */
+export type ExportOptionsView = ExportOptionsView_Serialize | ExportOptionsView_Deserialize;
+
+/**  How to export, as the interface sends it. */
+export type ExportOptionsView_Deserialize = {
+	/**  `original`, `1080p`, `4k`, `vertical` or `quick_test`. */
+	preset: string,
+	/**
+	 *  Frames per second as numerator and denominator; absent keeps the
+	 *  rate of the source.
+	 */
+	frameRate?: [number, number] | null,
+	/**  Constant quality, 0 (best) to 51; absent uses the preset's. */
+	quality?: number | null,
+	/**  Average bitrate in kbit/s, instead of a constant quality. */
+	bitrateKbps?: number | null,
+};
+
+/**  How to export, as the interface sends it. */
+export type ExportOptionsView_Serialize = {
+	/**  `original`, `1080p`, `4k`, `vertical` or `quick_test`. */
+	preset: string,
+	/**
+	 *  Frames per second as numerator and denominator; absent keeps the
+	 *  rate of the source.
+	 */
+	frameRate: [number, number] | null,
+	/**  Constant quality, 0 (best) to 51; absent uses the preset's. */
+	quality: number | null,
+	/**  Average bitrate in kbit/s, instead of a constant quality. */
+	bitrateKbps: number | null,
+};
 
 /**
  *  Files of the flow probe. Everything but the media file is created by the
@@ -870,6 +1026,47 @@ export type RecentProject = {
 	openedAt: number,
 };
 
+/**  A recipe as the interface shows and sends it. */
+export type RecipeView = RecipeView_Serialize | RecipeView_Deserialize;
+
+/**  A recipe as the interface shows and sends it. */
+export type RecipeView_Deserialize = {
+	name: string,
+	/**  `soft`, `balanced` or `dynamic`; absent leaves the cuts out. */
+	cuts?: string | null,
+	transcribe: boolean,
+	/**  The subtitle template, as JSON; absent leaves the subtitles out. */
+	captions?: string | null,
+	audio?: AudioChainView_Deserialize | null,
+	export: ExportOptionsView_Deserialize,
+};
+
+/**  A recipe as the interface shows and sends it. */
+export type RecipeView_Serialize = {
+	name: string,
+	/**  `soft`, `balanced` or `dynamic`; absent leaves the cuts out. */
+	cuts: string | null,
+	transcribe: boolean,
+	/**  The subtitle template, as JSON; absent leaves the subtitles out. */
+	captions: string | null,
+	audio: AudioChainView_Serialize | null,
+	export: ExportOptionsView_Serialize,
+};
+
+export type RecipesView = RecipesView_Serialize | RecipesView_Deserialize;
+
+export type RecipesView_Deserialize = {
+	recipes: RecipeView_Deserialize[],
+	/**  Recipe files that cannot be read, with the reason. */
+	broken: string[],
+};
+
+export type RecipesView_Serialize = {
+	recipes: RecipeView_Serialize[],
+	/**  Recipe files that cannot be read, with the reason. */
+	broken: string[],
+};
+
 export type ReplaceOutcome = ReplaceOutcome_Serialize | ReplaceOutcome_Deserialize;
 
 export type ReplaceOutcome_Deserialize = {
@@ -897,7 +1094,11 @@ export type SpriteView = {
 /**  What a background task is doing; the webview turns it into a sentence. */
 export type TaskKind = "proxy" | "analysis" | "export" | 
 /**  A transcription model downloaded or imported; the subject is its id. */
-"model" | "transcription";
+"model" | "transcription" | 
+/**  The treated voice of the preview. */
+"voicePreview" | 
+/**  A recipe applied to many files; the subject is the recipe's name. */
+"batch";
 
 export type TaskStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled";
 
@@ -953,6 +1154,32 @@ export type TranscriptView_Serialize = {
 export type VoiceChoiceView = 
 /**  The app is still looking for the track with the most speech. */
 "pending" | "detected" | "user";
+
+export type VoicePreviewView = VoicePreviewView_Serialize | VoicePreviewView_Deserialize;
+
+export type VoicePreviewView_Deserialize = {
+	/**  The treated voice, on the source timeline. */
+	url: string,
+	gainDb: number | null,
+	beforeLufs?: number | null,
+	afterLufs?: number | null,
+	/**  Momentary loudness every `step_ms` from the start of the source. */
+	before: (number | null)[],
+	after: (number | null)[],
+	stepMs: number,
+};
+
+export type VoicePreviewView_Serialize = {
+	/**  The treated voice, on the source timeline. */
+	url: string,
+	gainDb: number | null,
+	beforeLufs: number | null,
+	afterLufs: number | null,
+	/**  Momentary loudness every `step_ms` from the start of the source. */
+	before: (number | null)[],
+	after: (number | null)[],
+	stepMs: number,
+};
 
 /**
  *  A stretch of the waveform for the timeline, already reduced to about one

@@ -1,0 +1,168 @@
+import { Download } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { Button } from "@/components/ui/button";
+import type { ExportOptions } from "@/lib/types";
+
+export const EXPORT_PRESETS = ["original", "1080p", "4k", "vertical", "quick_test"] as const;
+
+/** Frame rates offered, as numerator and denominator. */
+export const FRAME_RATES: readonly (readonly [number, number])[] = [
+  [24_000, 1_001],
+  [24, 1],
+  [25, 1],
+  [30_000, 1_001],
+  [30, 1],
+  [50, 1],
+  [60_000, 1_001],
+  [60, 1],
+];
+
+type QualityMode = "preset" | "quality" | "bitrate";
+
+const FIELD = "h-8 w-full rounded-sm border border-border bg-background px-2 text-sm";
+
+export function formatRate([num, den]: readonly [number, number]): string {
+  const rate = num / den;
+  return Number.isInteger(rate) ? String(rate) : rate.toFixed(3).replace(".", ",");
+}
+
+/** The options as the form edits them, back to what the Rust side takes. */
+export function readOptions(
+  preset: string,
+  rate: string,
+  mode: QualityMode,
+  amount: number,
+): ExportOptions {
+  const pair = rate === "source" ? null : (FRAME_RATES[Number(rate)] ?? null);
+  return {
+    preset,
+    frameRate: pair === null ? null : [pair[0], pair[1]],
+    quality: mode === "quality" ? Math.min(51, Math.max(0, Math.round(amount))) : null,
+    bitrateKbps: mode === "bitrate" ? Math.max(100, Math.round(amount)) : null,
+  };
+}
+
+/** Asks how to export: preset, frame rate and quality or bitrate. */
+export function ExportDialog({
+  options,
+  onExport,
+  onClose,
+}: {
+  options: ExportOptions;
+  onExport: (options: ExportOptions) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const [preset, setPreset] = useState(options.preset);
+  const [rate, setRate] = useState(() => {
+    const index = FRAME_RATES.findIndex(
+      ([num, den]) => options.frameRate?.[0] === num && options.frameRate[1] === den,
+    );
+    return index < 0 ? "source" : String(index);
+  });
+  const [mode, setMode] = useState<QualityMode>(
+    options.quality !== null ? "quality" : options.bitrateKbps !== null ? "bitrate" : "preset",
+  );
+  const [quality, setQuality] = useState(options.quality ?? 20);
+  const [bitrate, setBitrate] = useState(options.bitrateKbps ?? 8_000);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
+      <form
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("export.title")}
+        className="flex w-96 flex-col gap-4 rounded-lg border border-border bg-surface p-5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onExport(readOptions(preset, rate, mode, mode === "bitrate" ? bitrate : quality));
+        }}
+      >
+        <h2 className="text-base font-semibold">{t("export.title")}</h2>
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="text-muted">{t("export.preset")}</span>
+          <select
+            className={FIELD}
+            value={preset}
+            onChange={(event) => setPreset(event.target.value)}
+          >
+            {EXPORT_PRESETS.map((name) => (
+              <option key={name} value={name}>
+                {t(`export.presets.${name}`)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="text-muted">{t("export.frameRate")}</span>
+          <select className={FIELD} value={rate} onChange={(event) => setRate(event.target.value)}>
+            <option value="source">{t("export.sourceRate")}</option>
+            {FRAME_RATES.map((pair, index) => (
+              <option key={formatRate(pair)} value={String(index)}>
+                {t("export.fps", { value: formatRate(pair) })}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="text-muted">{t("export.quality")}</span>
+          <select
+            className={FIELD}
+            value={mode}
+            onChange={(event) => setMode(event.target.value as QualityMode)}
+          >
+            <option value="preset">{t("export.qualityPreset")}</option>
+            <option value="quality">{t("export.qualityConstant")}</option>
+            <option value="bitrate">{t("export.qualityBitrate")}</option>
+          </select>
+        </label>
+        {mode === "quality" && (
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="text-muted">{t("export.qualityValue")}</span>
+            <input
+              type="number"
+              min={0}
+              max={51}
+              className={FIELD}
+              value={quality}
+              onChange={(event) => setQuality(Number(event.target.value))}
+            />
+          </label>
+        )}
+        {mode === "bitrate" && (
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="text-muted">{t("export.bitrateValue")}</span>
+            <input
+              type="number"
+              min={100}
+              max={200_000}
+              step={100}
+              className={FIELD}
+              value={bitrate}
+              onChange={(event) => setBitrate(Number(event.target.value))}
+            />
+          </label>
+        )}
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+            {t("export.cancel")}
+          </Button>
+          <Button type="submit" variant="primary" size="sm">
+            <Download aria-hidden />
+            {t("export.confirm")}
+          </Button>
+        </div>
+      </form>
+    </div>
+  );
+}
