@@ -1,1 +1,13 @@
-//! Sound effects library and placement rules (v2).
+//! Sound effects (v2): the procedural library, its loudness, and the rules
+//! that place effects on an edit (docs/ESPECIFICACAO.md §10, ADR 0017).
+
+pub mod dsp;
+pub mod generate;
+pub mod library;
+pub mod loudness;
+
+pub use generate::{render, Category, Stereo, MIN_SECONDS};
+pub use library::{
+    builtin_dir, ensure_builtin, sound_id, BuiltinSound, LibraryError, GENERATOR_VERSION,
+    MAX_TRUE_PEAK_DBTP, TARGET_LUFS, VARIANTS,
+};
