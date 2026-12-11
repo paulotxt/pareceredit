@@ -23,11 +23,11 @@
     {
       "id": "S7-A1",
       "description": "proptest das regras (orçamento, intervalo, sem repetição, fala) e motor de sugestões",
-      "value": 21.0,
+      "value": 23.0,
       "unit": "testes",
       "target": ">= 10, 0 falhas",
       "pass": true,
-      "note": "cargo test -p ae-effects --lib --test suggest: 21 passaram, 0 falharam"
+      "note": "cargo test -p ae-effects --lib --test suggest: 23 passaram, 0 falharam"
     },
     {
       "id": "S7-A2",

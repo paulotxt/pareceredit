@@ -52,21 +52,21 @@ Pela ordem das tarefas de `docs/PROGRESSO.md`. As decisões estão no ADR 0017.
 |---|---|---|---|
 | S7-A3 (biblioteca) | pior arquivo a 0,010 LU de −18 LUFS (40 de 40 entre −18,0 e −18,0; true peak máximo −2,3 dBTP) | ±1 LU | ok |
 | S7-A3 (importados) | pior a 0,006 LU (trecho de fala sob caminho acentuado, tom a −40 dB e estalo saturado; true peak máximo −3,4 dBTP) | ±1 LU | ok |
-| S7-A1 | 21 testes, 0 falhas (proptest das regras e motor) | ≥ 10 | ok |
+| S7-A1 | 23 testes, 0 falhas (proptest das regras e motor) | ≥ 10 | ok |
 | S7-A2 | 3 testes, 0 falhas | ≥ 1 | ok |
 | S7-A4 | 4 testes, 0 falhas (PCM do bus e exportação real com `astats` em janelas) | ≥ 4 | ok |
 | S7-A4 (exportação) | 2 testes, 0 falhas | ≥ 2 | ok |
 | S7-A4 (lote) | 2 testes, 0 falhas | ≥ 2 | ok |
 
-As fixtures não mudaram (hash BLAKE3 antes e depois). As fontes importadas no aceite são cópias geradas em `target/accept/sprint07`, e o teste confere que o arquivo escolhido não foi escrito.
+As fixtures não mudaram (hash BLAKE3 antes e depois). Os testes de exportação rodam com `AE_REQUIRE_H264=1` no aceite: sem encoder H.264 eles falham, em vez de passar vazios. As fontes importadas no aceite são cópias geradas em `target/accept/sprint07`, e o teste confere que o arquivo escolhido não foi escrito.
 
 `cargo xtask verify` completo (log em `logs/verify07.log`): rustfmt, clippy, cargo test, eslint, typecheck, prettier, Vitest, Playwright (13 de 13), licenças npm, cargo deny e lista de terceiros, todos ok.
 
-Frontend: 29 arquivos e 162 testes do Vitest passaram depois da interface. Os testes novos cobrem o painel (5), a prévia e a leitura em faixas (9) e a marcação na transcrição (1).
+Frontend: os testes novos cobrem o painel (6), a prévia, a leitura em faixas e os avisos de falha (11) e a marcação na transcrição (1).
 
 ## Critérios de aceite
 
-- **S7-A1:** proptest em `place.rs` cobre orçamento por minuto, intervalo mínimo, nenhuma repetição consecutiva e nenhum efeito sobre fala acima do limiar. O motor (`tests/suggest.rs`, 8 testes) cobre modos, recusas, deslocamento pela fala e cortes posteriores.
+- **S7-A1:** proptest em `place.rs` cobre orçamento por minuto, intervalo mínimo, nenhuma repetição consecutiva e nenhum efeito sobre fala acima do limiar. O motor (`tests/suggest.rs`, 10 testes) cobre modos, recusas, deslocamento pela fala e cortes posteriores.
 - **S7-A2:** `effects_on_words_follow_the_cuts_and_go_with_their_word` corta e desfaz o corte.
 - **S7-A3 [M]:** medido pelo `ebur128` do FFmpeg, independente do normalizador, pela regra fixada antes da medição (ADR 0017, item 4).
 - **S7-A4:** no PCM do bus e numa exportação real: ativo em −25 dB na janela dele, desativado e excluído em −inf.
@@ -106,3 +106,24 @@ Frontend: 29 arquivos e 162 testes do Vitest passaram depois da interface. Os te
   - app: `paths`, `dto`, `commands`, `batch`, `settings`, `lib`;
   - frontend: store, `backend`, `types`, `AppShell`, `moduleState`, `Player`, `Timeline`, `TranscriptPanel`, i18n;
   - documentação do usuário.
+
+## Auditoria
+
+### Ciclo 1: REPROVADA
+
+O motivo foi o invariante 9. Todos os critérios S7-A1 a S7-A4 e C1 a C5 tinham evidência medida. Os achados e as correções, todos em 8dd6a76:
+
+1. **Bloqueante.** A prévia descartava em silêncio a falha ao ler ou decodificar um som, e o som ficava mudo até o fim da sessão.
+   - Agora a falha vira um aviso e vai para o log, uma vez por som. A próxima reprodução tenta de novo.
+   - Uma falha ao iniciar o som também é reportada.
+   - Há testes para os dois casos.
+2. **Bloqueante.** O botão de ouvir engolia a falha de reprodução. Agora ele usa `playMedia`, e o evento de erro do elemento chama `reportMediaError`.
+3. **Não bloqueante.** O motor ignorava (`unwrap_or_default`) um efeito fixo que não podia ser lido. Agora `suggestions` devolve `Result`, e a rodada para antes de gravar qualquer coisa. Há um teste para isso.
+4. **Não bloqueante.** Sem encoder H.264, os testes de exportação passavam vazios. Agora o aceite define `AE_REQUIRE_H264`, e com ela a falta de encoder é falha.
+5. **Não bloqueante.** Uma rodada com intensidade menor podia apagar efeitos aceitos.
+   - Agora um efeito aceito fica como está em qualquer modo e intensidade, e conta como espaço fixo.
+   - O ADR 0017, item 11, foi atualizado, e há um teste para isso.
+6. **Não bloqueante.** A visão dos efeitos descartava (`.ok()`) parâmetros ilegíveis. Agora devolve erro `Corrupt`.
+7. **Não bloqueante.** A documentação foi corrigida: o `PROGRESSO.md` passou a citar 6cb7b57, e esta seção foi criada.
+
+Depois das correções, `cargo xtask verify` completo terminou com exit code 0 (11 de 11) e `accept --sprint 7` com exit code 0 (7 de 7).
