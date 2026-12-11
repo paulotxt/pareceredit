@@ -24,10 +24,16 @@ pub const ANALYSED_SECONDS: u32 = 120;
 pub const MIN_BPM: f64 = 60.0;
 pub const MAX_BPM: f64 = 180.0;
 /// Below this normalised autocorrelation there is no steady beat to show.
-const MIN_CONFIDENCE: f64 = 0.1;
+/// Measured (ADR 0019, note of item 17): noise of three colours, two
+/// levels and 20 seeds reaches 0.139 at most; clicks under noise as loud
+/// as them stay at 0.86 or more.
+const MIN_CONFIDENCE: f64 = 0.3;
 /// Mean rise of the log energy on the beats, below which they are not
 /// heard: the ripple of a held tone or a hum also repeats, but faintly.
 const MIN_STRENGTH: f64 = 0.1;
+/// The beats must stand this many times above the mean onset strength.
+/// The same noise reaches 2.09 at most; the clicks 11.8 or more.
+const MIN_CONTRAST: f64 = 3.0;
 /// Centres of the four bands, in Hz: kick, low, mid and the clicks of hats.
 const BANDS: [f64; 4] = [100.0, 400.0, 1600.0, 4000.0];
 
@@ -219,9 +225,36 @@ fn best_phase(onsets: &[f32], period: f64) -> (f64, f64) {
     best
 }
 
+/// What the analysis of the onsets found, before it is judged: the best
+/// grid and how much it stands out.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Analysis {
+    pub grid: BeatGrid,
+    /// Autocorrelation at the period, over the energy of the onsets.
+    pub confidence: f64,
+    /// Mean onset strength on the beats of the grid.
+    pub strength: f64,
+    /// `strength` over the mean onset strength of all the frames: about 1
+    /// when the beats are no stronger than anything else.
+    pub contrast: f64,
+}
+
 /// The steady beat of `onsets` (frames of [`HOP`] samples at [`RATE`]),
 /// or `None` when there is none to speak of.
 pub fn estimate(onsets: &[f32]) -> Option<BeatGrid> {
+    let analysis = analyse(onsets)?;
+    let bpm = f64::from(analysis.grid.bpm);
+    (analysis.confidence >= MIN_CONFIDENCE
+        && analysis.strength >= MIN_STRENGTH
+        && analysis.contrast >= MIN_CONTRAST
+        && (MIN_BPM..=MAX_BPM).contains(&bpm))
+    .then_some(analysis.grid)
+}
+
+/// The best grid of `onsets` and how much it stands out, whether or not it
+/// is a beat: [`estimate`] judges it. `None` when the stretch is too short
+/// or silent.
+pub fn analyse(onsets: &[f32]) -> Option<Analysis> {
     let fps = frame_rate();
     let shortest = (fps * 60.0 / MAX_BPM).floor() as usize;
     let longest = (fps * 60.0 / MIN_BPM).ceil() as usize;
@@ -274,9 +307,6 @@ pub fn estimate(onsets: &[f32]) -> Option<BeatGrid> {
         .iter()
         .copied()
         .max_by(|a, b| (a.1 * weight(a.0 as f64)).total_cmp(&(b.1 * weight(b.0 as f64))))?;
-    if value / energy < MIN_CONFIDENCE {
-        return None;
-    }
     // Parabolic refinement between the neighbours.
     let around = |lag: usize| scores.iter().find(|(l, _)| *l == lag).map(|(_, v)| *v);
     let coarse = match (around(lag.wrapping_sub(1)), around(lag + 1)) {
@@ -301,22 +331,29 @@ pub fn estimate(onsets: &[f32]) -> Option<BeatGrid> {
         }
     }
     let (period, phase, strength) = best;
-    if strength < MIN_STRENGTH {
-        return None;
-    }
+    let mean_onset =
+        onsets.iter().map(|&value| f64::from(value)).sum::<f64>() / onsets.len() as f64;
     // A frame's flux is the rise into it: the beat is at its middle.
     let first = (phase + 0.5) / fps;
     let period_s = period / fps;
-    Some(BeatGrid {
-        bpm: (60.0 / period_s) as f32,
-        first_us: (first * 1e6).round() as i64,
-        period_us: (period_s * 1e6).round() as i64,
+    Some(Analysis {
+        grid: BeatGrid {
+            bpm: (60.0 / period_s) as f32,
+            first_us: (first * 1e6).round() as i64,
+            period_us: (period_s * 1e6).round() as i64,
+        },
+        confidence: value / energy,
+        strength,
+        contrast: if mean_onset > 0.0 {
+            strength / mean_onset
+        } else {
+            0.0
+        },
     })
 }
 
-/// The beat of the music in `path`, from its first [`ANALYSED_SECONDS`]:
-/// `None` when it has no steady beat.
-pub fn detect(ffmpeg: &Path, path: &Path) -> Result<Option<BeatGrid>, TracksError> {
+/// The onset strength of the first [`ANALYSED_SECONDS`] of `path`.
+pub fn onsets_of(ffmpeg: &Path, path: &Path) -> Result<Vec<f32>, TracksError> {
     let mut flux = Flux::new();
     ae_media::decode_mono_f32_filtered(
         ffmpeg,
@@ -327,7 +364,13 @@ pub fn detect(ffmpeg: &Path, path: &Path) -> Result<Option<BeatGrid>, TracksErro
         &CancelToken::new(),
         |samples| flux.push(samples),
     )?;
-    Ok(estimate(&flux.finish()))
+    Ok(flux.finish())
+}
+
+/// The beat of the music in `path`, from its first [`ANALYSED_SECONDS`]:
+/// `None` when it has no steady beat.
+pub fn detect(ffmpeg: &Path, path: &Path) -> Result<Option<BeatGrid>, TracksError> {
+    Ok(estimate(&onsets_of(ffmpeg, path)?))
 }
 
 #[cfg(test)]

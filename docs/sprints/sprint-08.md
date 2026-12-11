@@ -2,7 +2,7 @@
 
 - **Período:** 2026-12-11
 - **Branch:** `sprint/08-music-multitrack`
-- **Resultado:** `accept --sprint 8` com exit code 0 (9 de 9 métricas, `logs/accept08c.log`) e `verify` completo com exit code 0 (11 de 11 passos). Auditoria: abaixo.
+- **Resultado:** `accept --sprint 8` com exit code 0 (9 de 9 métricas, `logs/accept08d.log`) e `verify` completo com exit code 0 (11 de 11 passos). Auditoria: abaixo.
 
 ## O que foi feito
 
@@ -41,7 +41,7 @@ Pela ordem das tarefas de `docs/PROGRESSO.md`. As decisões estão no ADR 0019, 
 
 ## Resultados
 
-`cargo xtask accept --sprint 8`, rodada depois das correções do 1º ciclo de auditoria (log em `logs/accept08c.log`, métricas em `docs/sprints/sprint-08-metricas.json`):
+`cargo xtask accept --sprint 8`, rodada depois das correções do 2º ciclo de auditoria (log em `logs/accept08d.log`, métricas em `docs/sprints/sprint-08-metricas.json`):
 
 | Critério | Medição | Alvo | Resultado |
 |---|---|---|---|
@@ -51,15 +51,15 @@ Pela ordem das tarefas de `docs/PROGRESSO.md`. As decisões estão no ADR 0019, 
 | S8 (ordem de renderização) | 1 teste, 0 falhas | ≥ 1 | ok |
 | S8 (música e sobreposições no projeto) | 8 testes, 0 falhas | ≥ 8 | ok |
 | S8 (música no lote) | 4 testes, 0 falhas | ≥ 4 | ok |
-| S8 (batida) | 2 testes, 0 falhas: 120 BPM com erro máximo de 0,9 ms por batida, 96 BPM com 5,4 ms, ruído sem batida | ≥ 2 | ok |
+| S8 (batida) | 3 testes, 0 falhas: 120 BPM com erro máximo de 0,9 ms por batida, 96 BPM com 5,4 ms, 120 BPM sob ruído tão alto quanto os cliques; nenhuma batida em 60 ruídos de seed fixa | ≥ 3 | ok |
 | S8 (gestos nas faixas) | 7 testes Playwright, 0 falhas | ≥ 7 | ok |
-| S8-A3 | 60,0 fps; 299 quadros, 95% em até 16,8 ms, pior 16,9 ms, nenhum acima de 25 ms | ≥ 58 fps, ≤ 5% acima de 25 ms | ok |
+| S8-A3 | 60,0 fps; 299 quadros, 95% em até 16,8 ms, pior 17,0 ms, nenhum acima de 25 ms | ≥ 58 fps, ≤ 5% acima de 25 ms | ok |
 
 As fixtures não mudaram (hash BLAKE3 antes e depois). O S8-A1 roda com `AE_REQUIRE_FIXTURES=1`, e os testes de exportação com `AE_REQUIRE_H264=1`: sem a fixture ou sem encoder, eles falham, em vez de passar vazios.
 
 A primeira rodada do `accept` (`logs/accept08.log`) reprovou S8-A2 e as duas métricas de música. Nenhum teste falhou: os mínimos tinham sido contados com `grep -c '#[test]'`, que também pegava a linha de comentário sobre a isenção do clippy em cada arquivo de teste. Os mínimos passaram a ser o número real de funções de teste (1, 8 e 4), e a segunda rodada passou.
 
-`cargo xtask verify` completo (log em `logs/verify08.log`): rustfmt, clippy, cargo test, eslint, typecheck, prettier, Vitest, Playwright, licenças npm, cargo deny e lista de terceiros, todos ok. O log do `verify` não traz as contagens do frontend; a última rodada isolada do Vitest deu 192 testes em 34 arquivos.
+`cargo xtask verify` completo (log em `logs/verify08.log`): rustfmt, clippy, cargo test, eslint, typecheck, prettier, Vitest, Playwright, licenças npm, cargo deny e lista de terceiros, todos ok. O log do `verify` não traz as contagens do frontend; a última rodada isolada do Vitest deu 194 testes em 35 arquivos.
 
 ## Critérios de aceite
 
@@ -72,6 +72,7 @@ A primeira rodada do `accept` (`logs/accept08.log`) reprovou S8-A2 e as duas mé
 - **Sobreposição em vídeo vertical (09d5439).** O teste procurava o B-roll no canto, mas a saída é vertical, e um B-roll 16:9 vira uma faixa no meio. A conferência passou a olhar a faixa, a meia altura.
 - **Tipos dos floats nos bindings (cc1bd73).** O specta tipa `f32` e `f64` como `number | null`. A conversão `tracksFrom()` troca um null pelo valor neutro num ponto só.
 - **Tempo da timeline (cc1bd73).** A timeline já estava no tempo da fonte, como o player e os cortes. Em vez de mudá-la, os itens em tempo de saída são desenhados pelo mapa dos cortes, e os arrastes calculam em tempo de saída (ADR 0019, nota do item 16).
+- **Batida em ruído (2º ciclo de auditoria).** O detector às vezes achava uma grade em ruído rosa puro, e o teste, sem seed, falhava em cerca de 1 rodada em 4. Limiares medidos numa sonda (ADR 0019, nota do item 17) e teste com 60 ruídos de seed fixa.
 - **Andamento dobrado na batida (7ea5c38).** Em 120 BPM, o período cai em 21,5 quadros, entre dois atrasos inteiros, e a autocorrelação escolhia 60 BPM. Suavizar o fluxo em 5 quadros antes da autocorrelação resolveu. Um tom contínuo também dava uma grade falsa, e uma força mínima nas batidas a recusa.
 
 ## Pendências
@@ -107,6 +108,8 @@ A primeira rodada do `accept` (`logs/accept08.log`) reprovou S8-A2 e as duas mé
   - `ae-media`: `proxy.rs` e `transcode.rs` (o campo novo `picture_inputs: &[]` nas chamadas);
   - `xtask`: `accept.rs` e `main.rs` (registro da Sprint 8), `sprint07.rs` (`tests_metric` passou a `pub(crate)`), `sprint02.rs`, `sprint03.rs` e `sprint04.rs` (o campo novo `overlays: &[]` em `Edits` e um auxiliar de teste do S3); nenhum limite de aceite mudou;
   - `docs/DECISOES.md` (índice do ADR 0019);
+  - testes de outros crates: `crates/ae-captions/tests/blocks.rs` (flag `hidden`), `crates/ae-export/tests/export.rs` (sobreposições), `crates/ae-effects/tests/export.rs` (campo novo de `Edits`);
+  - `apps/desktop/src-tauri/Cargo.toml` (dependência `ae-tracks`), `apps/desktop/src/bindings.ts` (gerado) e `Cargo.lock`;
   - documentação do usuário.
 
 ## Auditoria
@@ -128,3 +131,11 @@ Não bloqueantes:
 6. A prévia indisponível da sobreposição não tinha teste.
 
 Correções: os dois arquivos; nota no ADR 0019, item 2; `common::json` devolve `TracksError::Unstorable`; um 7º teste no e2e de gestos (o mínimo do `xtask` passou a 7); `OverlayLayer.test.tsx`, com o aviso único por arquivo.
+
+### Ciclo 2: REPROVADA, por um defeito da batida
+
+As seis correções do ciclo 1 foram confirmadas, e os números do relatório batiam com o JSON. O auditor rodou o `cargo test -p ae-tracks` 28 vezes sobre 5b92a6f: `noise_alone_has_no_beat` falhou 7 vezes. O ruído rosa, gerado sem seed, ganhava uma grade de 58,9 a 137,5 BPM. O defeito vinha de 7ea5c38, e o ciclo 1 não o pegou.
+
+Achados menores: o Vitest citado como 192 (são 194), o controle do S8-A1 descrito por lados diferentes da faixa no PROGRESSO e aqui, e 6 arquivos alterados fora da lista.
+
+Correção: limiares medidos numa sonda e teste com 60 ruídos de seed fixa, mais um caso de cliques sob ruído alto (ADR 0019, nota do item 17); o mínimo da métrica de batida passou a 3. Os achados menores foram corrigidos. `verify --quick` exit 0 (`logs/vq46.log`), `accept --sprint 8` 9 de 9, exit 0 (`logs/accept08d.log`).
