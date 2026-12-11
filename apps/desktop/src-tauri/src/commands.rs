@@ -553,7 +553,8 @@ pub async fn export_asset(
                 .into_iter()
                 .find(|asset| asset.id.0 == i64::from(asset_id))
                 .ok_or_else(|| CommandError::new(ErrorCode::UnknownAsset, asset_id.to_string()))?;
-            let edits = read_edits(&open.store, &asset, &sounds).map_err(batch_command_error)?;
+            let edits = read_edits(&open.store, &asset, &sounds, &state.paths.cache)
+                .map_err(batch_command_error)?;
             Ok((asset, edits))
         })?;
         // Said now, before a task starts: an effect that should be heard

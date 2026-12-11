@@ -54,6 +54,7 @@ dependencies = [
  "ae-store",
  "ae-subtitles",
  "ae-tasks",
+ "ae-tracks",
  "ae-transcribe",
  "serde",
  "serde_json",
@@ -196,6 +197,21 @@ version = "1.0.0"
 dependencies = [
  "serde",
  "tracing",
+]
+
+[[package]]
+name = "ae-tracks"
+version = "1.0.0"
+dependencies = [
+ "ae-analysis",
+ "ae-core",
+ "ae-cuts",
+ "ae-effects",
+ "ae-media",
+ "ae-store",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

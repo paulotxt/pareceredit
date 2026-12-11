@@ -841,7 +841,10 @@ mod tests {
         Operation {
             id: ae_core::ops::OpId(1),
             kind: ae_core::ops::OpKind::Cut,
-            anchor: ae_core::ops::Anchor::Timeline { at: Micros::ZERO },
+            anchor: ae_core::ops::Anchor::Source {
+                asset_id: ae_core::project::AssetId(1),
+                at: Micros(start * 1000),
+            },
             range: SourceRange::new(Micros(start * 1000), Micros(end * 1000)),
             params: Value::Null,
             origin: Origin::Auto {

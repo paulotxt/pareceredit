@@ -24,6 +24,9 @@ pub enum BusError {
     NotALibrarySound(String),
     #[error("the sound {0} of an effect is missing: import it again or replace it")]
     MissingSound(String),
+    /// What was added to the effects (the music) could not be mixed.
+    #[error("{0}")]
+    Bed(String),
 }
 
 /// Reads a WAV of the library: stereo IEEE float at 48 kHz, as
@@ -207,6 +210,30 @@ pub fn encode_flac(
     output: &Path,
     cancel: &CancelToken,
 ) -> Result<(), BusError> {
+    encode_bus(
+        ffmpeg,
+        effects,
+        bank,
+        duration_us,
+        output,
+        cancel,
+        |_, _| Ok(()),
+    )
+}
+
+/// Like [`encode_flac`], with `bed` adding more sound to each block before
+/// it is encoded: the music, which comes before the effects in the order of
+/// the export (ADR 0019, item 6). `bed` gets the output frame of the first
+/// frame of the block and the block, interleaved stereo.
+pub fn encode_bus(
+    ffmpeg: &Path,
+    effects: &[Projected],
+    bank: &Bank,
+    duration_us: i64,
+    output: &Path,
+    cancel: &CancelToken,
+    mut bed: impl FnMut(i64, &mut [f32]) -> Result<(), BusError> + Send,
+) -> Result<(), BusError> {
     // An effect that should be heard and cannot be is an error, never a
     // silence.
     if let Some(effect) = audible(effects)
@@ -239,28 +266,34 @@ pub fn encode_flac(
     .collect();
     let (running, stdin) = RunningFfmpeg::spawn_with_input(ffmpeg, args)?;
     let written = std::thread::scope(|scope| {
-        let writer = scope.spawn(move || -> std::io::Result<()> {
+        let writer = scope.spawn(move || -> Result<(), BusError> {
             let mut stdin = std::io::BufWriter::with_capacity(1 << 20, stdin);
             let mut bytes = Vec::with_capacity(48_000 * 8);
+            let mut mixed: Vec<f32> = Vec::with_capacity(48_000 * 2);
+            let mut position = 0i64;
             render_chunks(effects, bank, total, 48_000, |chunk| {
                 if cancel.is_cancelled() {
-                    return Err(std::io::Error::new(
+                    return Err(BusError::Io(std::io::Error::new(
                         std::io::ErrorKind::Interrupted,
                         "cancelled",
-                    ));
+                    )));
                 }
+                mixed.clear();
+                mixed.extend_from_slice(chunk);
+                bed(position, &mut mixed)?;
+                position += (chunk.len() / 2) as i64;
                 bytes.clear();
-                for value in chunk {
+                for value in &mixed {
                     bytes.extend_from_slice(&value.to_le_bytes());
                 }
-                stdin.write_all(&bytes)
+                Ok(stdin.write_all(&bytes)?)
             })?;
-            stdin.flush()
+            Ok(stdin.flush()?)
         });
         let waited = running.wait(cancel, |_| {});
-        let written = writer
-            .join()
-            .unwrap_or_else(|_| Err(std::io::Error::other("the effects bus writer stopped")));
+        let written = writer.join().unwrap_or_else(|_| {
+            Err(std::io::Error::other("the effects bus writer stopped").into())
+        });
         waited.map(|()| written)
     });
     match written {
@@ -268,7 +301,7 @@ pub fn encode_flac(
         // FFmpeg finished well but the samples did not all go: an error.
         Ok(Err(error)) => {
             ae_media::remove_leftover(output);
-            Err(error.into())
+            Err(error)
         }
         Err(error) => {
             ae_media::remove_leftover(output);

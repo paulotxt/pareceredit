@@ -32,9 +32,9 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 Sprint 8 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- **Tarefa atual:** S8-T02 (operação `Music`)
+- **Tarefa atual:** S8-T03 (ducking, medição do S8-A1)
 - [x] S8-T01 — ADR 0019: âncora de timeline com `asset_id` e `range` em tempo de saída, referências de arquivo, música decodificada em fluxo, envelope de ducking derivado da fala, sobreposições, seis faixas, regras de medição do S8-A1, S8-A2 e S8-A3 fixadas antes de medir
-- [ ] S8-T02 — operação `Music`: importar, aparar, volume, fades; referência ao arquivo com sondagem; leitura pelo FFmpeg em fluxo (caminhos com acento)
+- [x] S8-T02 — operação `Music`: importar, aparar, volume, fades; referência ao arquivo com sondagem; leitura pelo FFmpeg em fluxo (caminhos com acento); crate `ae-tracks`, bus de música e efeitos, `read_edits` com música, ducking e sobreposições (commit desta tarefa)
 - [ ] S8-T03 — ducking derivado da VAD e dos cortes atuais: regiões, rampas em cosseno, ajustes gerais e por região ancorados na fonte (S8-A1)
 - [ ] S8-T04 — detecção de batida (opcional): batidas da música e alinhamento de cortes à batida mais próxima
 - [ ] S8-T05 — exportação: música e ducking no passo 6 (entre a modelagem da voz e os efeitos), nas medições de loudness

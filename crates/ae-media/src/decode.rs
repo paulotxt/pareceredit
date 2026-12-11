@@ -153,6 +153,143 @@ pub fn decode_mono_f32_filtered(
     Ok(())
 }
 
+/// A stretch of the first audio stream of a file, decoded by FFmpeg to
+/// interleaved stereo `f32` at 48 kHz and read as it is needed: the music of
+/// an export (ADR 0019, item 5). Only the bytes of one read are in memory.
+///
+/// The file goes to FFmpeg as an argument, never to a C library. Dropping
+/// the stream kills FFmpeg; [`StereoStream::finish`] waits for it and
+/// reports its errors.
+pub struct StereoStream {
+    child: std::process::Child,
+    tree: platform::ProcessTree,
+    stdout: std::process::ChildStdout,
+    errors: Option<thread::JoinHandle<String>>,
+    /// Bytes of a frame split between two reads.
+    pending: Vec<u8>,
+    done: bool,
+}
+
+/// Sample rate of [`StereoStream`].
+pub const STREAM_RATE: u32 = 48_000;
+
+impl StereoStream {
+    /// Starts decoding `input` from `start_us` for `length_us`.
+    pub fn open(
+        ffmpeg: &Path,
+        input: &Path,
+        start_us: i64,
+        length_us: i64,
+    ) -> Result<Self, MediaError> {
+        let seconds = |us: i64| format!("{:.6}", us.max(0) as f64 / 1e6);
+        let mut command = Command::new(ffmpeg);
+        command
+            .args(["-hide_banner", "-nostdin", "-nostats", "-loglevel", "error"])
+            .args(["-ss", &seconds(start_us), "-t", &seconds(length_us), "-i"])
+            .arg(input)
+            .args(["-map", "0:a:0", "-vn", "-ac", "2"])
+            .args([
+                "-af",
+                &format!("aresample={STREAM_RATE}:async=1:first_pts=0"),
+            ])
+            .args(["-ar", &STREAM_RATE.to_string(), "-f", "f32le", "pipe:1"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        crate::ffmpeg::prepare_child(&mut command);
+        let mut child = command.spawn().map_err(|source| MediaError::Spawn {
+            program: ffmpeg.display().to_string(),
+            source,
+        })?;
+        let tree = match platform::kill_with_parent(&child) {
+            Ok(tree) => tree,
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(MediaError::Job(error));
+            }
+        };
+        let (Some(stdout), Some(mut stderr)) = (child.stdout.take(), child.stderr.take()) else {
+            tree.kill(&mut child);
+            return Err(MediaError::Io(std::io::Error::other(
+                "ffmpeg pipes are missing",
+            )));
+        };
+        let errors = thread::spawn(move || {
+            let mut text = String::new();
+            let _ = stderr.read_to_string(&mut text);
+            text
+        });
+        Ok(Self {
+            child,
+            tree,
+            stdout,
+            errors: Some(errors),
+            pending: Vec::with_capacity(8),
+            done: false,
+        })
+    }
+
+    /// Fills `out` (interleaved left and right) from the start with the next
+    /// frames and returns how many frames it wrote: fewer than fit only at
+    /// the end of the stream.
+    pub fn read_frames(&mut self, out: &mut [f32]) -> Result<usize, MediaError> {
+        let wanted = out.len() / 2;
+        let mut bytes = vec![0u8; wanted * 8];
+        let mut filled = self.pending.len();
+        bytes[..filled].copy_from_slice(&self.pending);
+        self.pending.clear();
+        while filled < bytes.len() && !self.done {
+            match self.stdout.read(&mut bytes[filled..]) {
+                Ok(0) => self.done = true,
+                Ok(count) => filled += count,
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+        let frames = filled / 8;
+        self.pending.extend_from_slice(&bytes[frames * 8..filled]);
+        for (slot, sample) in out.iter_mut().zip(bytes[..frames * 8].chunks_exact(4)) {
+            *slot = f32::from_le_bytes([sample[0], sample[1], sample[2], sample[3]]);
+        }
+        Ok(frames)
+    }
+
+    /// Waits for FFmpeg to end and reports a failure. Reading stops here:
+    /// what was not read is thrown away.
+    pub fn finish(mut self) -> Result<(), MediaError> {
+        if !self.done {
+            // The caller had enough: nothing is wrong with the file.
+            self.tree.kill(&mut self.child);
+            return Ok(());
+        }
+        let status = self.child.wait()?;
+        let text = self
+            .errors
+            .take()
+            .and_then(|errors| errors.join().ok())
+            .unwrap_or_default();
+        if status.success() {
+            Ok(())
+        } else {
+            Err(MediaError::Ffmpeg {
+                kind: classify_stderr(&text),
+                code: status.code(),
+                stderr_tail: text,
+            })
+        }
+    }
+}
+
+impl Drop for StereoStream {
+    fn drop(&mut self) {
+        // Already reaped after `finish`: this only ends one still running.
+        if self.child.try_wait().ok().flatten().is_none() {
+            self.tree.kill(&mut self.child);
+        }
+    }
+}
+
 /// Decodes one audio stream of `input` to mono `f32` samples at `sample_rate`,
 /// all in memory: about 230 MB per hour at 16 kHz. Prefer
 /// [`decode_mono_f32_stream`] when the samples can be used as they come.

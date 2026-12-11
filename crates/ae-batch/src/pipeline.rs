@@ -14,7 +14,7 @@ use ae_cuts::{
     accept_all, adopt_transcript, detected, edits, subject, suggest_cuts, words_from, CutParams,
     CutsError, Intensity,
 };
-use ae_effects::bus::{audible, encode_flac, Bank, BusError};
+use ae_effects::bus::{audible, encode_bus, Bank, BusError};
 use ae_effects::project::{project, EffectsError, Projected};
 use ae_effects::Catalog;
 use ae_export::{
@@ -25,6 +25,11 @@ use ae_media::{H264Encoder, MediaError};
 use ae_store::{ProjectStore, StoreError, TranscriptInfo};
 use ae_subtitles::{Scene, Template};
 use ae_tasks::CancelToken;
+use ae_tracks::ducking::DuckRegion;
+use ae_tracks::mix::MusicBed;
+use ae_tracks::music::MusicClip;
+use ae_tracks::overlay::OverlayClip;
+use ae_tracks::TracksError;
 use ae_transcribe::{
     detect_hardware, model, recommended, Audio, HeardWord, ModelError, ModelStore, TranscribeError,
     TranscribeOptions,
@@ -60,6 +65,8 @@ pub enum BatchError {
     Effects(#[from] EffectsError),
     #[error("sound effects: {0}")]
     Bus(#[from] BusError),
+    #[error("music and overlays: {0}")]
+    Tracks(#[from] TracksError),
     #[error("i/o error: {0}")]
     Io(#[from] std::io::Error),
     #[error(
@@ -102,7 +109,7 @@ impl BatchError {
             Self::Media(_) => Failure::Unreadable,
             Self::MissingModel(_) | Self::Model(_) => Failure::Model,
             Self::Glossary(_) => Failure::Glossary,
-            Self::Export(_) | Self::Bus(_) => Failure::Export,
+            Self::Export(_) | Self::Bus(_) | Self::Tracks(_) => Failure::Export,
             Self::Io(_) => Failure::Disk,
             _ => Failure::Other,
         }
@@ -314,15 +321,23 @@ pub struct AssetEdits {
     pub chain: Option<VoiceChain>,
     /// The sound effects, in output time.
     pub effects: Vec<Projected>,
+    /// The music on the timeline, in output time.
+    pub music: Vec<MusicClip>,
+    /// Where the music goes down under the speech, for these cuts.
+    pub ducking: Vec<DuckRegion>,
+    /// The video overlays on the timeline, from the lowest layer up.
+    pub overlays: Vec<OverlayClip>,
 }
 
 /// Reads the edits of `asset`: what an export started now will apply,
 /// whatever is edited while it runs. `sounds` gives the length of the
-/// sounds the effects name.
+/// sounds the effects name; the voice activity in `cache` places the
+/// ducking of the music.
 pub fn read_edits(
     store: &ProjectStore,
     asset: &MediaAsset,
     sounds: &Catalog,
+    cache: &Path,
 ) -> Result<AssetEdits, BatchError> {
     let (cuts, gains) = edits(store, asset)?;
     let scene = ae_captions::captions(store, asset)?.map(|captions| captions.scene());
@@ -335,12 +350,18 @@ pub fn read_edits(
         asset.probe.duration,
         &sounds.durations(),
     )?;
+    let music = ae_tracks::music::clips(&operations)?;
+    let ducking = ae_tracks::ducking::for_asset(&operations, asset, &cuts, cache)?;
+    let overlays = ae_tracks::overlay::overlays(&operations)?;
     Ok(AssetEdits {
         cuts,
         gains,
         scene,
         chain,
         effects,
+        music,
+        ducking,
+        overlays,
     })
 }
 
@@ -354,8 +375,8 @@ impl Drop for Leftover {
     }
 }
 
-/// The effects bus of `edits` encoded next to `output`, when any effect is
-/// heard.
+/// The bus of `edits`, music and effects, encoded next to `output`, when
+/// anything is heard on it (ADR 0019, item 6).
 fn effects_bus(
     edits: &AssetEdits,
     output: &Path,
@@ -363,9 +384,10 @@ fn effects_bus(
     cancel: &CancelToken,
 ) -> Result<Option<Leftover>, BatchError> {
     let heard = audible(&edits.effects);
-    if heard.is_empty() {
+    if heard.is_empty() && edits.music.is_empty() {
         return Ok(None);
     }
+    let mut music = MusicBed::new(env.ffmpeg, &edits.music, &edits.ducking)?;
     let bank = Bank::load(
         &env.sounds
             .files(heard.iter().map(|effect| effect.sound.as_str())),
@@ -373,13 +395,18 @@ fn effects_bus(
     let mut name = output.as_os_str().to_os_string();
     name.push(".sfx.flac");
     let bus = Leftover(PathBuf::from(name));
-    encode_flac(
+    encode_bus(
         env.ffmpeg,
         &edits.effects,
         &bank,
         edits.cuts.output_duration().0,
         &bus.0,
         cancel,
+        |first, window| {
+            music
+                .add(first, window)
+                .map_err(|error| BusError::Bed(error.to_string()))
+        },
     )?;
     Ok(Some(bus))
 }
@@ -396,7 +423,7 @@ pub fn export_asset(
     cancel: &CancelToken,
     on_progress: impl FnMut(f32),
 ) -> Result<Exported, BatchError> {
-    let edits = read_edits(store, asset, env.sounds)?;
+    let edits = read_edits(store, asset, env.sounds, env.cache)?;
     export_edits(asset, &edits, output, settings, env, cancel, on_progress)
 }
 

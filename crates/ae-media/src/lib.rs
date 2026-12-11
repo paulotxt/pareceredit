@@ -14,7 +14,9 @@ mod tools;
 mod transcode;
 
 pub use atomic::{remove_leftover, retry_while_busy, write_atomically};
-pub use decode::{decode_mono_f32, decode_mono_f32_filtered, decode_mono_f32_stream};
+pub use decode::{
+    decode_mono_f32, decode_mono_f32_filtered, decode_mono_f32_stream, StereoStream, STREAM_RATE,
+};
 pub use discover::{expand_media_paths, is_media_file, MediaPaths, UnreadFolder, MEDIA_EXTENSIONS};
 pub use encoder::{available_h264_encoders, H264Encoder};
 pub use error::{classify_stderr, FfmpegErrorKind, MediaError};
