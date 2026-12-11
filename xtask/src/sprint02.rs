@@ -700,6 +700,7 @@ fn joins_metric(fixtures: &Path, work: &Path, known: &Known) -> Result<Metric> {
         subtitles: None,
         voice: None,
         effects: None,
+        overlays: &[],
     };
     export_edited(&request, &edits, &CancelToken::new(), |_| {})?;
 

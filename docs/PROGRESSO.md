@@ -32,13 +32,13 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 Sprint 8 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- **Tarefa atual:** S8-T06 (sobreposições na exportação, S8-A2)
+- **Tarefa atual:** S8-T07/T08 (comandos do app, prévia e timeline multipista)
 - [x] S8-T01 — ADR 0019: âncora de timeline com `asset_id` e `range` em tempo de saída, referências de arquivo, música decodificada em fluxo, envelope de ducking derivado da fala, sobreposições, seis faixas, regras de medição do S8-A1, S8-A2 e S8-A3 fixadas antes de medir
 - [x] S8-T02 — operação `Music`: importar, aparar, volume, fades; referência ao arquivo com sondagem; leitura pelo FFmpeg em fluxo (caminhos com acento); crate `ae-tracks`, bus de música e efeitos, `read_edits` com música, ducking e sobreposições (commit desta tarefa)
 - [x] S8-T03 — ducking derivado da VAD e dos cortes atuais: regiões, rampas em cosseno, ajustes gerais e por região ancorados na fonte (S8-A1: queda de 14,6 dB, cliques em −69,5 dB, controle em −4,8 dB; nota de medição no ADR 0019, item 19)
 - [ ] S8-T04 — detecção de batida (opcional): batidas da música e alinhamento de cortes à batida mais próxima
 - [x] S8-T05 — exportação: música e ducking no passo 6 (entre a modelagem da voz e os efeitos), nas medições de loudness; trava contra gravar por cima de música ou sobreposição; testes do lote (`ae-batch --test music`, 4)
-- [ ] S8-T06 — operação `Overlay` (B-roll, logo) ancorada na timeline: posição, escala, aparo; passo 3 do grafo (S8-A2)
+- [x] S8-T06 — operação `Overlay` (B-roll, logo) ancorada na timeline: posição, escala, aparo; passo 3 do grafo, sob as legendas; S8-A2 no modelo e numa exportação real (`ae-batch --test anchors`)
 - [ ] S8-T07 — timeline multipista: vídeo, sobreposições, música com envelope, efeitos e legendas; mover, aparar e excluir em todas as faixas (S8-A3)
 - [ ] S8-T08 — comandos do app e prévia: música e ducking pela Web Audio no relógio dos quadros, sobreposições sobre o player
 - [ ] S8-T09 — `accept --sprint 8`, documentação do usuário, relatório e auditoria

@@ -27,5 +27,5 @@ pub use thumbnails::{generate_sprite, plan_sprite, SpriteLayout, THUMBNAILS_VERS
 pub use tools::{check_tool_folder, locate_tools, ToolFolderError, ToolOrigin, ToolPaths};
 pub use transcode::{
     encode_h264_mp4, plan_frame, plan_transcode, EncodeSpec, Frame, GraphArgs, OverlayInput,
-    TranscodePlan, WriteFrames,
+    PictureInput, TranscodePlan, WriteFrames,
 };

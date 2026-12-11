@@ -19,7 +19,7 @@ use ae_effects::project::{project, EffectsError, Projected};
 use ae_effects::Catalog;
 use ae_export::{
     export_edited, write_subtitle_files, Edits, ExportError, ExportReport, ExportRequest,
-    ExportSettings, Subtitles, Voice,
+    ExportSettings, Overlay, Subtitles, Voice,
 };
 use ae_media::{H264Encoder, MediaError};
 use ae_store::{ProjectStore, StoreError, TranscriptInfo};
@@ -484,6 +484,25 @@ pub fn export_edits(
         encoders: env.encoders,
         settings,
     };
+    // A missing or changed picture stops the export with its name.
+    for clip in &edits.overlays {
+        ae_tracks::check(&clip.params.file)?;
+    }
+    let overlays: Vec<Overlay<'_>> = edits
+        .overlays
+        .iter()
+        .map(|clip| Overlay {
+            path: Path::new(&clip.params.file.path),
+            image: clip.params.file.image,
+            trim_us: clip.params.trim_us,
+            start_us: clip.start_us,
+            end_us: clip.end_us,
+            x: clip.params.x,
+            y: clip.params.y,
+            width: clip.params.width,
+            opacity: clip.params.opacity,
+        })
+        .collect();
     let export = Edits {
         cuts: &edits.cuts,
         gains: &edits.gains,
@@ -497,6 +516,7 @@ pub fn export_edits(
             .zip(prepared.as_deref())
             .map(|(chain, prepared)| Voice { chain, prepared }),
         effects: bus.as_ref().map(|bus| bus.0.as_path()),
+        overlays: &overlays,
     };
     let report = export_edited(&request, &export, cancel, |done| {
         on_progress(prepare_share + done * (1.0 - prepare_share));
