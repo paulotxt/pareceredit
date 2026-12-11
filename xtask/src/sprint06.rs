@@ -404,6 +404,151 @@ fn crash_metric(root: &Path, work: &Path, data: &Path) -> Result<Metric> {
     })
 }
 
+/// Size in bytes of every file under `dir`, searched recursively.
+fn folder_bytes(dir: &Path) -> u64 {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return 0;
+    };
+    entries
+        .filter_map(Result::ok)
+        .map(|entry| {
+            let path = entry.path();
+            if path.is_dir() {
+                folder_bytes(&path)
+            } else {
+                entry.metadata().map_or(0, |metadata| metadata.len())
+            }
+        })
+        .sum()
+}
+
+/// End to end through the CLI (S6-T02, rule of ADR 0016 item 18): the
+/// editing proxy, then cuts, transcription, subtitles, the voice chain and a
+/// validated export with subtitle files. `imported` says the project already
+/// holds the media (the 2 h one, after S6-A1), which is then not transcribed
+/// again.
+/// One file taken end to end.
+struct EndToEnd<'a> {
+    id: &'a str,
+    media: &'a Path,
+    dir: &'a Path,
+    project: &'a Path,
+    cache: &'a Path,
+    imported: bool,
+}
+
+fn end_to_end(ae: &Path, root: &Path, case: &EndToEnd<'_>) -> Result<Metric> {
+    let EndToEnd {
+        id,
+        media,
+        dir,
+        project,
+        cache,
+        imported,
+    } = *case;
+    fs::create_dir_all(dir)?;
+    let job = MeasuredJob::new()?;
+    let source_seconds = duration_seconds(media)?;
+    let mut checks = Vec::new();
+    let mut pass = true;
+
+    let proxy = dir.join("proxy.mp4");
+    let (output, proxy_peaks, proxy_seconds) = step(
+        &job,
+        ae,
+        dir,
+        "proxy",
+        &["proxy".into(), media.into(), proxy.clone().into()],
+    )?;
+    let plan: serde_json::Value = serde_json::from_str(output.trim())?;
+    let height = plan["height"].as_u64().unwrap_or(0);
+    let proxy_duration = duration_seconds(&proxy)?;
+    let proxy_ok = height > 0 && height <= 720 && (proxy_duration - source_seconds).abs() < 1.0;
+    pass &= proxy_ok;
+    checks.push(format!(
+        "proxy {height} lines, {proxy_duration:.1} of {source_seconds:.1} s in {proxy_seconds:.0} s, job peak {:.0} MiB",
+        mib(proxy_peaks.job_committed)
+    ));
+
+    if !imported {
+        step(
+            &job,
+            ae,
+            dir,
+            "import",
+            &["import".into(), project.into(), media.into()],
+        )?;
+    }
+    let exports = dir.join("editados");
+    let mut args: Vec<OsString> = vec![
+        "process".into(),
+        project.into(),
+        "--cuts".into(),
+        "balanced".into(),
+    ];
+    if !imported {
+        args.push("--transcribe".into());
+    }
+    args.extend([
+        "--model".into(),
+        MODEL.into(),
+        "--models".into(),
+        root.join("models").into(),
+        "--captions".into(),
+        "minimalista".into(),
+        "--audio".into(),
+        "podcast".into(),
+        "--export".into(),
+        exports.clone().into(),
+        "--cache".into(),
+        cache.into(),
+    ]);
+    let (output, peaks, seconds) = step(&job, ae, dir, "process-export", &args)?;
+    let line = output
+        .lines()
+        .find(|line| line.starts_with('{'))
+        .context("`ae process` printed nothing")?;
+    let report: serde_json::Value = serde_json::from_str(line)?;
+    let exported = &report["exported"];
+    let output_us = report["output_duration_us"].as_i64().unwrap_or(0);
+    let exported_us = exported["duration_us"].as_i64().unwrap_or(0);
+    let blocks = report["caption_blocks"].as_u64().unwrap_or(0);
+    let subtitles = exported["subtitle_files"].as_array().map_or(0, Vec::len);
+    let output_file = exported["output"].as_str().map(PathBuf::from);
+    let file_seconds = match &output_file {
+        Some(path) => duration_seconds(path)?,
+        None => 0.0,
+    };
+    let export_ok = exported["validated"].as_bool() == Some(true)
+        && output_us > 0
+        && (exported_us - output_us).abs() <= 500_000
+        && (file_seconds - output_us as f64 / 1e6).abs() <= 0.5
+        && blocks > 0
+        && subtitles == 3
+        && !report["audio"].is_null();
+    pass &= export_ok;
+    let voice_mib = mib(folder_bytes(&cache.join("voice")));
+    checks.push(format!(
+        "edit and export {:.1} s of {:.1} s with {} ({blocks} subtitle blocks, {subtitles} subtitle files, voice chain podcast) in {seconds:.0} s, job peak {:.0} MiB; voice cache {voice_mib:.0} MiB ({:.1} MiB per minute of source)",
+        output_us as f64 / 1e6,
+        source_seconds,
+        exported["encoder"].as_str().unwrap_or("?"),
+        mib(peaks.job_committed),
+        voice_mib / (source_seconds / 60.0),
+    ));
+
+    Ok(Metric {
+        id: id.into(),
+        description: "proxy, cuts, transcription, subtitles, voice chain and a validated export with subtitle files, through the CLI"
+            .into(),
+        value: if pass { 1.0 } else { 0.0 },
+        unit: "pass".into(),
+        target: "= 1".into(),
+        pass,
+        note: Some(format!("rule of ADR 0016 item 18; {}", checks.join("; "))),
+    })
+}
+
 /// Registry key the installer writes for its uninstaller.
 const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\ParecerEdit";
 const INSTALL_TIMEOUT: Duration = Duration::from_secs(180);
@@ -628,7 +773,7 @@ fn installer_metric(root: &Path, work: &Path) -> Result<Metric> {
 
     Ok(Metric {
         id: "S6-A3".into(),
-        description: "the installer installs, the installed app opens, and the installed CLI                       imports and exports a fixture"
+        description: "the installer installs, the installed app opens, and the installed CLI imports and exports a fixture"
             .into(),
         value: if pass { 1.0 } else { 0.0 },
         unit: "pass".into(),
@@ -684,6 +829,64 @@ pub fn measure(root: &Path) -> Result<Vec<Metric>> {
     ));
     metrics.push(installer_metric(root, &work)?);
     let ae = build_cli(root)?;
+    let four_k = work.join("ponta-4k");
+    metrics.push(end_to_end(
+        &ae,
+        root,
+        &EndToEnd {
+            id: "S6-E2E-4k",
+            media: &root.join("tests/fixtures/fala-4k.mp4"),
+            dir: &four_k,
+            project: &four_k.join("quatro-k.autoedit"),
+            cache: &four_k.join("cache"),
+            imported: false,
+        },
+    )?);
     metrics.push(memory_metric(&ae, root, &work)?);
+    // The 2 h file again, in the project and cache S6-A1 left.
+    let memory = work.join("memoria");
+    metrics.push(end_to_end(
+        &ae,
+        root,
+        &EndToEnd {
+            id: "S6-E2E-2h",
+            media: &root.join("target/accept/sprint06-cache/fala-duas-horas.mp4"),
+            dir: &work.join("ponta-2h"),
+            project: &memory.join("duas-horas.autoedit"),
+            cache: &memory.join("cache"),
+            imported: true,
+        },
+    )?);
     Ok(metrics)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The 4K case alone, which the full measure runs before the long ones:
+    /// `cargo test -p xtask -- --ignored four_k_end_to_end`.
+    #[test]
+    #[ignore = "builds the CLI and runs the whole pipeline on a 4K file"]
+    fn four_k_end_to_end() {
+        let root = crate::util::repo_root();
+        let ae = build_cli(&root).unwrap();
+        let dir = root.join("target/accept/sprint06-4k");
+        let _ = fs::remove_dir_all(&dir);
+        let metric = end_to_end(
+            &ae,
+            &root,
+            &EndToEnd {
+                id: "S6-E2E-4k",
+                media: &root.join("tests/fixtures/fala-4k.mp4"),
+                dir: &dir,
+                project: &dir.join("quatro-k.autoedit"),
+                cache: &dir.join("cache"),
+                imported: false,
+            },
+        )
+        .unwrap();
+        println!("{:?}", metric.note);
+        assert!(metric.pass);
+    }
 }

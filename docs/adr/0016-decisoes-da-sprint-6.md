@@ -19,7 +19,7 @@ A Sprint 6 fecha a v1: memória em arquivos de 2 h (S6-A1), recuperação depois
 5. **Passos medidos, no mesmo job:**
    1. `ae import`;
    2. `ae process --cuts balanced --transcribe --model small-q5_1`, que roda as análises, a transcrição e as sugestões de cortes.
-   Esse é o caminho da CLI no CPU, que roda o mesmo pipeline do app (`ae-batch`). O proxy de prévia, que o app gera na importação, é um FFmpeg à parte, e a CLI não tem comando para ele. Ele não entra nesta medida. O FFmpeg trabalha em fluxo, e a memória dele não cresce com a duração.
+   Esse é o caminho da CLI no CPU, que roda o mesmo pipeline do app (`ae-batch`). O proxy de prévia, que o app gera na importação, é um FFmpeg à parte. A CLI tem o comando `ae proxy`, mas o `ae import` não o chama, então ele não entra nesta medida. (Correção: a primeira versão deste item dizia que a CLI não tinha comando para o proxy. A regra não mudou. A medida ponta a ponta, item 18, mede o proxy dos 2 h à parte.) O FFmpeg trabalha em fluxo, e a memória dele não cresce com a duração.
 6. **Meta:** valor ≤ 1,5 GB, ou seja, 1536 MiB, com o pico do job menos o tamanho do modelo.
 
 ### Regra de medição do S6-A2 (fixada antes de medir)
@@ -97,6 +97,29 @@ A Sprint 6 fecha a v1: memória em arquivos de 2 h (S6-A1), recuperação depois
     - **Erros que nascem na interface** (diálogos, motor de legendas, worker que não carrega, erro ao desenhar, promessa rejeitada sem tratamento) são mostrados e gravados no log do app pelo comando `log_webview_error`. Erros de comando já eram gravados pelo Rust. Um `ErrorBoundary` evita a janela em branco.
     - **Falhas do lote têm tipo:** incompleto, ilegível, modelo, glossário, exportação, disco, pasta ou outro. A tela mostra a frase em português e o detalhe técnico abaixo. O relatório JSON leva o tipo no campo `failure`.
     - **Ficam só no log, de propósito:** gravar no projeto as análises e o proxy que já estavam no cache, ao abrir o projeto. O arquivo continua no cache, o registro é refeito na próxima abertura, e uma falha do banco do projeto aparece no próximo comando do usuário. Também ficam só no log as limpezas de arquivos temporários e a marcação de uso do cache.
+
+### Ponta a ponta com 4K e 2 h (S6-T02)
+
+18. **Regra, fixada antes de medir.** Cada arquivo passa pela CLI:
+    1. `ae proxy` (altura de até 720 linhas e a mesma duração da fonte, com tolerância de 1 s);
+    2. `ae process` com cortes `balanced`, transcrição (`small-q5_1`), legendas `minimalista`, cadeia de voz `podcast` e exportação.
+
+    A exportação precisa:
+    - sair validada;
+    - ter a duração da timeline editada, com tolerância de 0,5 s, tanto no relatório quanto no arquivo;
+    - ter blocos de legenda;
+    - vir com os três arquivos de legenda (SRT, VTT e ASS);
+    - ter a cadeia de voz ligada.
+
+    Arquivos medidos:
+    - o 4K é a fixture `fala-4k.mp4`;
+    - o de 2 h é o arquivo da S6-A1, no projeto e no cache que ela deixou, sem transcrever de novo.
+
+    Picos de memória e tempos entram na nota, como informação, sem meta.
+19. **Cache da voz tratada continua em float de 32 bits.** O valor medido foi 11,0 MiB por minuto de fonte, cerca de 1,3 GB para 2 h.
+    - A voz guardada é a saída do passa-alta e do DeepFilterNet, antes do ganho de loudness, do compressor e do limitador.
+    - Em 16 bits, ela cortaria os picos acima da escala cheia, que o ganho depois traria de volta.
+    - O tamanho cabe no limite padrão de 20 GB, e o arquivo sai do cache pela regra de LRU (item 12).
 
 ## Consequências
 
