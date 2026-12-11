@@ -21,6 +21,7 @@
     "export": "Exportar",
     "exportHint": "Exportar o vídeo selecionado (Ctrl+E)",
     "close": "Fechar projeto",
+    "projectSettings": "Configurações do projeto",
     "undo": "Desfazer",
     "redo": "Refazer",
     "undoHint": "Desfazer: {{action}} (Ctrl+Z)",
@@ -42,7 +43,20 @@
     "close": "Fechar o projeto",
     "newProject": "Novo projeto…",
     "openProject": "Abrir um projeto…",
-    "section": "Ir para: {{section}}"
+    "section": "Ir para: {{section}}",
+    "projectSettings": "Configurações do projeto…"
+  },
+  "projectSettings": {
+    "title": "Configurações do projeto",
+    "loading": "Carregando…",
+    "failed": "Não foi possível ler as configurações do projeto.",
+    "name": "Nome do projeto",
+    "rename": "Renomear",
+    "nameHint": "O nome aparece no programa e na lista de projetos recentes. O arquivo do projeto continua com o nome dele.",
+    "file": "Arquivo do projeto",
+    "created": "Criado",
+    "createdValue": "{{date}}, com a versão {{version}}",
+    "close": "Fechar"
   },
   "sections": {
     "home": {
@@ -330,7 +344,8 @@
     "playback": "Não foi possível reproduzir a prévia. Se continuar, exporte o diagnóstico em Configurações.",
     "render": "Uma parte da tela falhou ao ser desenhada. Os projetos estão salvos. Tente de novo; se continuar, reabra o ParecerEdit e exporte o diagnóstico em Configurações.",
     "retry": "Tentar de novo",
-    "differentFile": "Esse arquivo não é o mesmo vídeo que foi importado. Escolha o arquivo original (ele pode ter outro nome)."
+    "differentFile": "Esse arquivo não é o mesmo vídeo que foi importado. Escolha o arquivo original (ele pode ter outro nome).",
+    "invalidName": "O nome do projeto precisa ter de 1 a 120 caracteres."
   },
   "notices": {
     "label": "Avisos",

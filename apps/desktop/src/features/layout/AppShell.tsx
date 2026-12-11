@@ -1,4 +1,4 @@
-import { Download, Redo2, Undo2, X } from "lucide-react";
+import { Download, Redo2, Settings2, Undo2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -20,6 +20,7 @@ import { InfoPanel } from "@/features/media/InfoPanel";
 import { MediaList } from "@/features/media/MediaList";
 import { Player, type PlayerHandle } from "@/features/player/Player";
 import { ProxyWaiting } from "@/features/player/ProxyWaiting";
+import { ProjectSettings } from "@/features/project/ProjectSettings";
 import { ProjectStart } from "@/features/project/ProjectStart";
 import { SettingsView } from "@/features/settings/SettingsView";
 import { TaskList } from "@/features/tasks/TaskList";
@@ -160,6 +161,7 @@ export function AppShell() {
   const setExportOptions = useUiStore((state) => state.setExportOptions);
   const [exporting, setExporting] = useState(false);
   const [palette, setPalette] = useState(false);
+  const [projectSettings, setProjectSettings] = useState(false);
   const voiceUrl = audio?.chain !== null ? (audio?.preview?.url ?? null) : null;
   const voice = useMemo(
     () => (voiceUrl === null ? null : { url: voiceUrl, bypass }),
@@ -245,6 +247,7 @@ export function AppShell() {
       }
     }
     if (hasProject) {
+      add("project-settings", t("palette.projectSettings"), () => setProjectSettings(true));
       add("import-files", t("palette.importFiles"), () => void pickFilesToImport());
       add("import-folder", t("palette.importFolder"), () => void pickFolderToImport());
       add("close", t("palette.close"), () => void closeProject());
@@ -377,6 +380,16 @@ export function AppShell() {
             {hasProject && (
               <>
                 <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-8"
+                  aria-label={t("topbar.projectSettings")}
+                  title={t("topbar.projectSettings")}
+                  onClick={() => setProjectSettings(true)}
+                >
+                  <Settings2 aria-hidden />
+                </Button>
+                <Button
                   variant="primary"
                   size="sm"
                   disabled={selected === null}
@@ -447,6 +460,9 @@ export function AppShell() {
         </div>
       </div>
       <Notices />
+      {projectSettings && hasProject && (
+        <ProjectSettings onClose={() => setProjectSettings(false)} />
+      )}
       {palette && <CommandPalette commands={paletteCommands} onClose={() => setPalette(false)} />}
       {exporting && selected !== null && (
         <ExportDialog

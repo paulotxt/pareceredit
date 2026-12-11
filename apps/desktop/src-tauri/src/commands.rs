@@ -19,7 +19,7 @@ use crate::batch::{settings_from, ExportOptionsView};
 use crate::diagnostics::{build_report, ReportHeader};
 use crate::dto::{
     AppEvent, AssetView, CommandError, ErrorCode, ImportIssue, ImportIssueKind, ImportOutcome,
-    ProjectView, RecentProject, RelinkOutcome, TaskKind, TaskView,
+    ProjectSettingsView, ProjectView, RecentProject, RelinkOutcome, TaskKind, TaskView,
 };
 use crate::recent;
 use crate::state::{asset_view, prepare, AppState, OpenProject};
@@ -156,6 +156,64 @@ pub async fn current_project(app: AppHandle) -> Result<Option<ProjectView>, Comm
             .collect();
         let path = open.path.to_string_lossy().into_owned();
         Ok(Some(ProjectView::new(open.store.project()?, path, views)))
+    })
+    .await
+}
+
+/// The longest name a project may have, in characters.
+const MAX_PROJECT_NAME: usize = 120;
+
+fn project_settings_view(open: &OpenProject) -> Result<ProjectSettingsView, CommandError> {
+    let project = open.store.project()?;
+    Ok(ProjectSettingsView {
+        name: project.name,
+        path: open.path.to_string_lossy().into_owned(),
+        created_at: u32::try_from(project.created_at_ms / 1000).unwrap_or(0),
+        app_version: project.app_version,
+        schema_version: project.schema_version,
+    })
+}
+
+/// What the project settings show about the open project.
+#[tauri::command]
+pub async fn project_settings(app: AppHandle) -> Result<ProjectSettingsView, CommandError> {
+    blocking(move || {
+        app.state::<AppState>()
+            .with_project(|open| project_settings_view(open))
+    })
+    .await
+}
+
+/// Gives the open project another name; its file keeps its own. The recent
+/// projects list follows.
+#[tauri::command]
+pub async fn rename_project(
+    app: AppHandle,
+    name: String,
+) -> Result<ProjectSettingsView, CommandError> {
+    blocking(move || {
+        let name = name.trim().to_owned();
+        if name.is_empty() || name.chars().count() > MAX_PROJECT_NAME {
+            return Err(CommandError::new(
+                ErrorCode::InvalidName,
+                format!("a project name has 1 to {MAX_PROJECT_NAME} characters"),
+            ));
+        }
+        let state = app.state::<AppState>();
+        let view = state.with_project(|open| {
+            open.store.rename(&name)?;
+            project_settings_view(open)
+        })?;
+        let entry = RecentProject {
+            path: view.path.clone(),
+            name: view.name.clone(),
+            opened_at: u32::try_from(now_ms() / 1000).unwrap_or(0),
+        };
+        if let Err(error) = recent::remember(&recent_file(&state), entry) {
+            tracing::warn!(%error, "could not update the recent projects list");
+        }
+        tracing::info!(project = %view.path, "project renamed");
+        Ok(view)
     })
     .await
 }

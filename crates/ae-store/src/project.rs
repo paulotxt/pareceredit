@@ -327,6 +327,17 @@ impl ProjectStore {
         project.ok_or_else(|| StoreError::Corrupt("the project record is missing".into()))
     }
 
+    /// Gives the project another name. The file keeps its own name.
+    pub fn rename(&self, name: &str) -> Result<(), StoreError> {
+        let changed = self
+            .conn
+            .execute("UPDATE project SET name = ?1", params![name])?;
+        if changed != 1 {
+            return Err(StoreError::Corrupt("the project record is missing".into()));
+        }
+        Ok(())
+    }
+
     /// Adds a media file to the project and returns it with its new id.
     pub fn add_asset(&self, new: NewAsset<'_>) -> Result<MediaAsset, StoreError> {
         let offset = new.probe.start_time;

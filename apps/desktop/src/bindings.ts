@@ -18,6 +18,13 @@ export const commands = {
 	/** The open project, if any: what the webview shows after a reload. */
 	currentProject: (options?: InvokeOptions) => __TAURI_INVOKE<ProjectView_Serialize | null>("current_project", undefined, options),
 	closeProject: (options?: InvokeOptions) => __TAURI_INVOKE<void>("close_project", undefined, options),
+	/** What the project settings show about the open project. */
+	projectSettings: (options?: InvokeOptions) => __TAURI_INVOKE<ProjectSettingsView>("project_settings", undefined, options),
+	/**
+	 * Gives the open project another name; its file keeps its own. The recent
+	 * projects list follows.
+	 */
+	renameProject: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<ProjectSettingsView>("rename_project", { name }, options),
 	/**
 	 * Imports files and folders (searched recursively) into the open project.
 	 * Each imported asset is announced through the event channel as it is added.
@@ -701,7 +708,9 @@ export type EncoderView = {
 
 export type ErrorCode = "noProject" | "alreadyExists" | "notAProject" | "newerVersion" | "corrupt" | "unknownAsset" | 
 /**  The file chosen for a missing asset has other content. */
-"differentFile" | "wouldOverwriteSource" | 
+"differentFile" | 
+/**  A project name that is empty or too long. */
+"invalidName" | "wouldOverwriteSource" | 
 /**  The project changed while the edit was being prepared. */
 "conflict" | 
 /**  The analyses of the media have not finished yet. */
@@ -1174,6 +1183,17 @@ export type ProbeRequest_Serialize =
 export type ProbeSegment = {
 	startUs: number,
 	endUs: number,
+};
+
+/**  The open project, as its settings show it. */
+export type ProjectSettingsView = {
+	name: string,
+	path: string,
+	/**  Seconds since the Unix epoch. */
+	createdAt: number,
+	/**  Version of the app that created the project. */
+	appVersion: string,
+	schemaVersion: number,
 };
 
 export type ProjectView = ProjectView_Serialize | ProjectView_Deserialize;

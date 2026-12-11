@@ -60,6 +60,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::open_project,
         commands::current_project,
         commands::close_project,
+        commands::project_settings,
+        commands::rename_project,
         commands::import_paths,
         commands::prepare_asset,
         commands::set_voice_track,

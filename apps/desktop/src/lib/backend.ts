@@ -6,7 +6,13 @@ import { Channel } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
 
-import { commands, type FolderKind, type RelinkOutcome, type UpdaterView } from "@/bindings";
+import {
+  commands,
+  type FolderKind,
+  type ProjectSettingsView,
+  type RelinkOutcome,
+  type UpdaterView,
+} from "@/bindings";
 import i18n from "@/i18n";
 import { fileStem } from "@/lib/format";
 import type {
@@ -183,6 +189,28 @@ export function openProject(path?: string): Promise<void> {
     if (chosen === null) return;
     await showProject(await commands.openProject(chosen));
   });
+}
+
+/** What the project settings show; `null` when it could not be read (reported). */
+export async function fetchProjectSettings(): Promise<ProjectSettingsView | null> {
+  try {
+    return await commands.projectSettings();
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
+}
+
+/** Renames the open project; `null` when refused (reported). */
+export async function renameProject(name: string): Promise<ProjectSettingsView | null> {
+  try {
+    const view = await writing(() => commands.renameProject(name));
+    useAppStore.getState().setProjectName(view.name);
+    return view;
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
 }
 
 export function closeProject(): Promise<void> {

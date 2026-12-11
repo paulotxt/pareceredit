@@ -328,6 +328,19 @@ pub struct ImportOutcome {
     pub issues: Vec<ImportIssue>,
 }
 
+/// The open project, as its settings show it.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectSettingsView {
+    pub name: String,
+    pub path: String,
+    /// Seconds since the Unix epoch.
+    pub created_at: u32,
+    /// Version of the app that created the project.
+    pub app_version: String,
+    pub schema_version: u32,
+}
+
 /// What the search for missing media in a folder did.
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -360,6 +373,8 @@ pub enum ErrorCode {
     UnknownAsset,
     /// The file chosen for a missing asset has other content.
     DifferentFile,
+    /// A project name that is empty or too long.
+    InvalidName,
     WouldOverwriteSource,
     /// The project changed while the edit was being prepared.
     Conflict,

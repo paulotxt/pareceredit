@@ -51,6 +51,7 @@ interface AppState {
   batchFiles: BatchFileView[];
 
   setProject: (project: ProjectView | null) => void;
+  setProjectName: (name: string) => void;
   upsertAsset: (asset: AssetView) => void;
   selectAsset: (id: number | null) => void;
   upsertTask: (task: TaskView) => void;
@@ -115,6 +116,8 @@ export const useAppStore = create<AppState>((set) => ({
         audio: null,
       };
     }),
+  setProjectName: (name) =>
+    set((state) => (state.project ? { project: { ...state.project, name } } : {})),
   upsertAsset: (asset) =>
     set((state) => {
       const known = state.assets.some((other) => other.id === asset.id);

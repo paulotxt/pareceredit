@@ -83,7 +83,8 @@ function selectedRange(selection: Selection | null): [number, number] | null {
   return [Math.min(selection.anchor, selection.focus), Math.max(selection.anchor, selection.focus)];
 }
 
-function Glossary() {
+/** The terms of the project, given to the transcription. */
+export function Glossary() {
   const { t } = useTranslation();
   const [text, setText] = useState("");
   const [saved, setSaved] = useState("");
