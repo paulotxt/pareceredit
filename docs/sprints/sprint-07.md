@@ -52,8 +52,8 @@ Pela ordem das tarefas de `docs/PROGRESSO.md`. As decisões estão no ADR 0017.
 |---|---|---|---|
 | S7-A3 (biblioteca) | pior arquivo a 0,010 LU de −18 LUFS (40 de 40 entre −18,0 e −18,0; true peak máximo −2,3 dBTP) | ±1 LU | ok |
 | S7-A3 (importados) | pior a 0,006 LU (trecho de fala sob caminho acentuado, tom a −40 dB e estalo saturado; true peak máximo −3,4 dBTP) | ±1 LU | ok |
-| S7-A1 | 23 testes, 0 falhas (proptest das regras e motor) | ≥ 10 | ok |
-| S7-A2 | 3 testes, 0 falhas | ≥ 1 | ok |
+| S7-A1 | 25 testes, 0 falhas (proptest das regras e motor) | ≥ 10 | ok |
+| S7-A2 | 4 testes, 0 falhas | ≥ 1 | ok |
 | S7-A4 | 4 testes, 0 falhas (PCM do bus e exportação real com `astats` em janelas) | ≥ 4 | ok |
 | S7-A4 (exportação) | 2 testes, 0 falhas | ≥ 2 | ok |
 | S7-A4 (lote) | 2 testes, 0 falhas | ≥ 2 | ok |
@@ -66,7 +66,7 @@ Frontend: os testes novos cobrem o painel (6), a prévia, a leitura em faixas e 
 
 ## Critérios de aceite
 
-- **S7-A1:** proptest em `place.rs` cobre orçamento por minuto, intervalo mínimo, nenhuma repetição consecutiva e nenhum efeito sobre fala acima do limiar. O motor (`tests/suggest.rs`, 10 testes) cobre modos, recusas, deslocamento pela fala e cortes posteriores.
+- **S7-A1:** proptest em `place.rs` cobre orçamento por minuto, intervalo mínimo, nenhuma repetição consecutiva e nenhum efeito sobre fala acima do limiar. O motor (`tests/suggest.rs`, 12 testes) cobre modos, recusas, deslocamento pela fala e cortes posteriores.
 - **S7-A2:** `effects_on_words_follow_the_cuts_and_go_with_their_word` corta e desfaz o corte.
 - **S7-A3 [M]:** medido pelo `ebur128` do FFmpeg, independente do normalizador, pela regra fixada antes da medição (ADR 0017, item 4).
 - **S7-A4:** no PCM do bus e numa exportação real: ativo em −25 dB na janela dele, desativado e excluído em −inf.
@@ -127,3 +127,28 @@ O motivo foi o invariante 9. Todos os critérios S7-A1 a S7-A4 e C1 a C5 tinham 
 7. **Não bloqueante.** A documentação foi corrigida: o `PROGRESSO.md` passou a citar 6cb7b57, e esta seção foi criada.
 
 Depois das correções, `cargo xtask verify` completo terminou com exit code 0 (11 de 11) e `accept --sprint 7` com exit code 0 (7 de 7).
+
+### Ciclo 2: REPROVADA
+
+1. **Bloqueante (regressão da correção 5 do ciclo 1).** Manter todo efeito aceito tornou permanente o que o modo Automático aceitara, contra a regra de reprocessamento da `ESPECIFICACAO.md` §5. Rodar o Automático de novo com outra intensidade não mudava nada. Correção em 2cf713e:
+   - aceitar passou a ser o que fixa um efeito (`pinned = true`);
+   - o motor voltou a substituir todo resultado automático não fixado;
+   - o botão novo **Manter** fixa um efeito que o modo Automático aceitou;
+   - aceitar um efeito já aceito pelo modo Automático também o fixa: antes o comando não fazia nada, porque o estado não mudava;
+   - o ADR 0017, item 11, registra a regra e o histórico;
+   - testes novos: Automático em Alta seguido de Baixa diminui o conjunto, e o efeito aceito pelo usuário sobrevive.
+2. **Médio.** Uma marca de destaque ou impacto ilegível sumia em silêncio. Agora `marks()` devolve `Result`, e há teste.
+3. **Médio.** Uma recusa com parâmetros ilegíveis perdia o gatilho. Agora a rodada para sem gravar, e há teste.
+4. **Baixo.** Um modo ou intensidade ilegível nas preferências caía no padrão sem aviso. Agora fica registrado no log, e há teste.
+5. **Baixo.** O caminho `Corrupt` da visão dos efeitos não tinha teste. Ele foi extraído para `cause_of` e testado.
+6. **Cosmético.** Uma falha do botão de ouvir gerava dois avisos. Agora gera um só, e há teste.
+
+**Teto de quadros do ambiente.** O primeiro `verify` completo depois de 2cf713e falhou no S2-A7, o teste de 60 fps da timeline, com 56,5 fps contra o mínimo de 58. Reproduzi três vezes, entre 56,5 e 56,7 fps.
+- Uma rodada sem nenhum efeito na faixa deu 56,66 fps. A faixa de efeitos não é a causa.
+- Uma página vazia no mesmo Edge deu 54,9 e 55,0 fps.
+- O código da timeline não mudou desde o `verify` aprovado de 8dd6a76.
+- O Edge não foi atualizado (pasta 158.0.4370.61, de 07/12), a sessão é local e a máquina estava sem carga.
+
+Pouco depois, a página vazia voltou a 58,8 fps, e o `verify` completo passou com o mesmo código e o mesmo critério de 58 fps. O critério não foi alterado.
+
+Depois das correções do ciclo 2, `cargo xtask verify` completo terminou com exit code 0 (11 de 11) e `accept --sprint 7` com exit code 0 (7 de 7: S7-A1 com 25 testes e S7-A2 com 4).
