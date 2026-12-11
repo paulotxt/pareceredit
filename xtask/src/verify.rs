@@ -46,7 +46,7 @@ fn steps(quick: bool) -> Vec<Step> {
         },
         Step {
             name: "cargo test",
-            command: cargo(&["test", "--workspace"]),
+            command: cargo(&["test", "--workspace", "--no-fail-fast"]),
         },
     ];
     if root.join("apps/desktop/package.json").is_file() {
@@ -94,15 +94,25 @@ fn steps(quick: bool) -> Vec<Step> {
     steps
 }
 
-/// The first `failures:` section of a `cargo test` output (the panics of the
-/// failed tests), at most 120 lines.
+/// The `failures:` sections of a `cargo test` output (the panics of the
+/// failed tests, one section per failed test binary), at most 200 lines.
 fn failure_section(stdout: &str) -> Vec<&str> {
-    stdout
-        .lines()
-        .skip_while(|line| line.trim() != "failures:")
-        .take_while(|line| !line.starts_with("test result:"))
-        .take(120)
-        .collect()
+    let mut lines = Vec::new();
+    let mut inside = false;
+    for line in stdout.lines() {
+        if line.trim() == "failures:" && !inside {
+            inside = true;
+        }
+        if inside {
+            if line.starts_with("test result:") {
+                inside = false;
+            } else {
+                lines.push(line);
+            }
+        }
+    }
+    lines.truncate(200);
+    lines
 }
 
 /// Runs every step even after a failure so one run reports all problems.
@@ -172,5 +182,8 @@ mod tests {
         assert!(section.contains(&"no encoder"));
         assert!(!section.iter().any(|line| line.starts_with("test result")));
         assert!(failure_section("test a ... ok\n").is_empty());
+        let two = format!("{stdout}running 1 test\n\nfailures:\n\n---- c stdout ----\nslow cancel\n\ntest result: FAILED. 0 passed; 1 failed\n");
+        let both = failure_section(&two);
+        assert!(both.contains(&"no encoder") && both.contains(&"slow cancel"));
     }
 }
