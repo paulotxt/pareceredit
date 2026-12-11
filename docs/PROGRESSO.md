@@ -4,9 +4,8 @@
 
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
-- **Sprint atual:** 5
-- **Tarefa atual:** Sprint 5 concluída; próxima: Sprint 6
-- **Última verificação completa:** 2026-12-10, `verify` e `accept --sprint 4` com exit code 0 no commit 816b298 (segundo computador: i5-12400F, RTX 4060)
+- **Sprint atual:** 6
+- **Última verificação completa:** 2026-12-10, `verify` com exit code 0 e `accept --sprint 5` com exit code 1 (só `S5-A2-speech`, ressalva aceita na auditoria) no commit da46600 (segundo computador: i5-12400F, RTX 4060)
 
 ## Sprints
 
@@ -20,7 +19,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 3 | Transcrição e edição pelo texto | CONCLUÍDA | 2026-12-10 | 2026-12-10 | APROVADA (2ª auditoria) | [sprint-03.md](sprints/sprint-03.md) | sprint-03 |
 | 4 | Legendas | CONCLUÍDA | 2026-12-10 | 2026-12-10 | APROVADA (1ª auditoria) | [sprint-04.md](sprints/sprint-04.md) | sprint-04 |
 | 5 | Áudio essencial, receitas e lote | CONCLUÍDA COM RESSALVAS | 2026-12-10 | 2026-12-10 | APROVADA COM RESSALVAS (1ª auditoria) | [sprint-05.md](sprints/sprint-05.md) | sprint-05 |
-| 6 | Estabilidade e distribuição da v1 | PENDENTE | | | | | |
+| 6 | Estabilidade e distribuição da v1 | EM ANDAMENTO | 2026-12-10 | | | | |
 | 7 | Sound effects (v2) | PENDENTE | | | | | |
 | 8 | Música, ducking e timeline multipista (v2) | PENDENTE | | | | | |
 | 9 | Reenquadramento, zoom e cor (v2) | PENDENTE | | | | | |
@@ -31,22 +30,20 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 (O agente lista aqui as tarefas da sprint em andamento: `- [ ]` pendente, `- [x]` feita com o hash do commit.)
 
-Sprint 5 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
+Sprint 6 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- [x] S5-T01 — apontamentos da auditoria da Sprint 4: nomes dos templates pelo i18n; passada com animação contínua (fade ou pop) na sonda do S4-A4
-- [x] S5-T02 — `ae-audio`: medição de loudness (integrado, true peak, LRA) e cadeia da voz (passa-altas 80 Hz, EQ do preset, compressor, normalização em duas passagens, limitador a −1 dBTP)
-- [x] S5-T03 — DeepFilterNet no `ae-audio`: modelo DFN3 embutido, inferência portada para o tract 0.23 (o `deep_filter` fixa o tract 0.19, com RUSTSEC-2026-0217), PCM na entrada, limite de atenuação; cache fica com a cadeia (T02)
-- [x] S5-T04 — presets de áudio (Voz natural, Podcast −16 LUFS, Entrevista, Institucional, Cinematográfico; redes sociais −14 LUFS) como operação do projeto, aplicados na exportação; validação do loudness a ±0,5 LU (S5-A1)
-- [x] S5-T05 — presets de exportação (Original, 1080p, 4K, Vertical 1080×1920, Teste rápido 540p; FPS, qualidade ou bitrate, pasta de destino)
-- [x] S5-T06 — interface: botão [ÁUDIO], painel com preset e intensidade, medidor de LUFS, antes/depois sem interromper a reprodução (S5-A4)
-  - T06a (backend): export do app via `ae_batch` (cadeia, presets de exportação); comandos da cadeia (get/set/off); tarefa de prévia da voz tratada (voz preparada → EQ, compressor, ganho, limitador → arquivo no cache, na timeline da fonte, mais curvas de loudness momentânea antes/depois a cada 100 ms); receitas (CRUD) e tarefa de lote com evento por arquivo; bindings.
-  - T06b (frontend): botão [ÁUDIO] → painel (preset, intensidade, alvo, bypass antes/depois, medidor LUFS lendo a curva no playhead); `<audio>` da voz tratada que segue o vídeo (play, pause, seek, pulos de corte, ressincronia de deriva > 40 ms); bypass só alterna `muted`; opções de exportação (preset, FPS, qualidade/bitrate); telas de receitas e lote.
-  - T06c (testes): Vitest dos componentes; Playwright S5-A4 (alternar bypass durante a reprodução não pausa nem move o tempo).
-- [x] S5-T07 — receitas: modelo versionado, salvar, editar, aplicar a um arquivo
-- [x] S5-T08 — lote: pasta inteira em fila, sem interação, relatório por arquivo, falha isolada, cancelável (S5-A3)
-- [x] S5-T09 — CLI: `ae batch <pasta> --recipe <nome>` e áudio no `ae process`
-- [x] S5-T10 — `accept --sprint 5` (S5-A1 a S5-A4, fluxo no app real)
-- [x] S5-T11 — relatório, auditoria, merge e tag
+- **Tarefa atual:** S6-T01
+- [ ] S6-T01 — perfil de memória: importar, analisar e transcrever um arquivo sintético de 2 h (gerado em `target/`), medindo o pico de RAM sem o modelo; corrigir o que o perfil apontar (S6-A1)
+- [ ] S6-T02 — ponta a ponta com 4K e com 2 h: proxy, cortes, legendas, cadeia da voz e exportação; cache da voz (11,5 MB/min) revisto
+- [ ] S6-T03 — recuperação após travamento: processo morto em pontos aleatórios da edição, 20 reaberturas íntegras sem perder comando confirmado (S6-A2)
+- [ ] S6-T04 — revisão de todos os estados de erro (backend e interface); pendências: erro do lote por código, glossário ilegível no log e no relatório
+- [ ] S6-T05 — configurações completas: modelos, cache (tamanho e limpeza), pastas, encoder e "usar meu FFmpeg"
+- [ ] S6-T06 — `THIRD_PARTY.md` completo e script que confere 100% das dependências (S6-A4)
+- [ ] S6-T07 — instalador NSIS e atualizador configurado (assinatura pendente, em BLOQUEIOS); smoke test pela CLI instalada (S6-A3)
+- [ ] S6-T08 — documentação do usuário em PT-BR em `docs/usuario/`
+- [ ] S6-T09 — pendências das sprints anteriores (voz tratada por cortes no Playwright) e revisão de bloqueios: nenhum bloqueio técnico aberto na v1 (S6-A5)
+- [ ] S6-T10 — `accept --sprint 6`
+- [ ] S6-T11 — relatório, auditoria, merge, tags `sprint-06` e `v1.0.0`
 
 ## Diário
 
