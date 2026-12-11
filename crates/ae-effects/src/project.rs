@@ -242,6 +242,27 @@ pub fn set_timing(
     })
 }
 
+/// Accepts a suggested effect, refuses it, or puts it back to undecided. It
+/// is not pinned: the next run of the engine replaces it, and keeps the
+/// decision for the same trigger (an accepted one comes back accepted, a
+/// refused one does not come back).
+pub fn set_state(
+    store: &mut ProjectStore,
+    asset: &MediaAsset,
+    id: OpId,
+    state: OpState,
+) -> Result<Applied, EffectsError> {
+    let before = effect(store, asset, id)?;
+    if before.state == state {
+        return Ok(store.apply("effects.state", Vec::new())?);
+    }
+    let after = Operation {
+        state,
+        ..before.clone()
+    };
+    Ok(store.apply("effects.state", vec![Change::Update { before, after }])?)
+}
+
 /// Deletes an effect the user placed. A suggestion is refused instead, so
 /// the engine remembers it.
 pub fn delete_effect(

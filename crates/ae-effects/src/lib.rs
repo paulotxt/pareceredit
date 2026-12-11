@@ -8,6 +8,7 @@ pub mod library;
 pub mod loudness;
 pub mod place;
 pub mod project;
+pub mod suggest;
 
 pub use generate::{render, Category, Stereo, MIN_SECONDS};
 pub use library::{
