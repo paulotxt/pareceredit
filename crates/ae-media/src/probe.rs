@@ -242,9 +242,12 @@ pub fn probe(ffprobe: &Path, input: &Path) -> Result<MediaInfo, MediaError> {
         program: ffprobe.display().to_string(),
         source,
     })?;
-    // Best effort: ffprobe ends by itself in well under a second.
-    let _ = platform::kill_with_parent(&child);
-    let output = child.wait_with_output()?;
+    // Best effort: ffprobe ends by itself in well under a second. The tree
+    // is held until it has: dropping it ends whatever is left in it.
+    let tree = platform::kill_with_parent(&child);
+    let output = child.wait_with_output();
+    drop(tree);
+    let output = output?;
     if !output.status.success() {
         let stderr_tail = String::from_utf8_lossy(&output.stderr).trim().to_owned();
         return Err(MediaError::Ffmpeg {

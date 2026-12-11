@@ -90,14 +90,16 @@ pub fn decode_mono_f32_filtered(
         program: ffmpeg.display().to_string(),
         source,
     })?;
-    if let Err(error) = platform::kill_with_parent(&child) {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Err(MediaError::Job(error));
-    }
+    let tree = match platform::kill_with_parent(&child) {
+        Ok(tree) => tree,
+        Err(error) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(MediaError::Job(error));
+        }
+    };
     let (Some(mut stdout), Some(mut stderr)) = (child.stdout.take(), child.stderr.take()) else {
-        let _ = child.kill();
-        let _ = child.wait();
+        tree.kill(&mut child);
         return Err(MediaError::Io(std::io::Error::other(
             "ffmpeg pipes are missing",
         )));
@@ -116,8 +118,7 @@ pub fn decode_mono_f32_filtered(
     let mut pending = 0;
     let read = loop {
         if cancel.is_cancelled() {
-            let _ = child.kill();
-            let _ = child.wait();
+            tree.kill(&mut child);
             let _ = errors.join();
             return Err(MediaError::Cancelled);
         }

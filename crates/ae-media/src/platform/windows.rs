@@ -5,39 +5,105 @@ use std::os::windows::io::AsRawHandle;
 use std::path::Path;
 use std::process::Child;
 use std::ptr::null;
-use std::sync::OnceLock;
 
-use windows_sys::Win32::Foundation::HANDLE;
+use std::time::{Duration, Instant};
+
+use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
 use windows_sys::Win32::System::JobObjects::{
-    AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
-    SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    AssignProcessToJobObject, CreateJobObjectW, JobObjectBasicAccountingInformation,
+    JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject,
+    TerminateJobObject, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
 
-/// Handle of the process-wide job. It is never closed on purpose: Windows
-/// closes it when this process ends (cleanly, by a crash or by being killed),
-/// and that is what terminates every process assigned to the job.
-struct Job(HANDLE);
+/// The job of one child process and of everything it starts.
+///
+/// One job per child, not one for the whole app: killing the child alone
+/// leaves its own children running, and a launcher such as the Chocolatey
+/// shim of `ffmpeg.exe` starts the real FFmpeg as its child. Terminating the
+/// job ends the whole tree. The job kills on close, and Windows closes the
+/// handle when this process ends (cleanly, by a crash or by being killed),
+/// so the tree still dies with the app.
+pub struct TreeJob(HANDLE);
 
 // SAFETY: a job object handle may be used from any thread; the API is thread-safe.
-unsafe impl Send for Job {}
+unsafe impl Send for TreeJob {}
 // SAFETY: same as above; the handle is only read after creation.
-unsafe impl Sync for Job {}
+unsafe impl Sync for TreeJob {}
 
-fn create_job() -> io::Result<Job> {
+impl Drop for TreeJob {
+    fn drop(&mut self) {
+        // SAFETY: the handle was opened by `create_job` and is closed once.
+        // Closing it kills whatever is left in the job.
+        unsafe { CloseHandle(self.0) };
+    }
+}
+
+/// How long a terminated tree may take to be gone.
+const TERMINATE_WAIT: Duration = Duration::from_secs(2);
+
+impl TreeJob {
+    /// Puts `child` (and what it starts from now on) in a new job.
+    ///
+    /// A process the child starts before this call would stay out of the
+    /// job; the call runs right after the spawn, before a launcher has had
+    /// the time to start anything.
+    pub fn assign(child: &Child) -> io::Result<Self> {
+        let job = create_job()?;
+        // SAFETY: both handles are valid: `job` was just created and `child`
+        // is borrowed, so its process handle is open during the call.
+        let ok = unsafe { AssignProcessToJobObject(job.0, child.as_raw_handle()) };
+        if ok == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(job)
+    }
+
+    /// Terminates every process of the job and waits, for up to 2 s, until
+    /// none is left, so the files they wrote are closed.
+    pub fn terminate(&self) {
+        // SAFETY: `self.0` is a valid job handle.
+        unsafe { TerminateJobObject(self.0, 1) };
+        let deadline = Instant::now() + TERMINATE_WAIT;
+        while self.active_processes().is_some_and(|count| count > 0) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn active_processes(&self) -> Option<u32> {
+        // SAFETY: plain data, all-zero bytes is a valid value.
+        let mut info: JOBOBJECT_BASIC_ACCOUNTING_INFORMATION = unsafe { zeroed() };
+        // SAFETY: `self.0` is a valid job handle and `info` matches the
+        // information class, with its exact size passed alongside.
+        let ok = unsafe {
+            QueryInformationJobObject(
+                self.0,
+                JobObjectBasicAccountingInformation,
+                (&raw mut info).cast(),
+                size_of::<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION>() as u32,
+                std::ptr::null_mut(),
+            )
+        };
+        (ok != 0).then_some(info.ActiveProcesses)
+    }
+}
+
+fn create_job() -> io::Result<TreeJob> {
     // SAFETY: null security attributes and a null name are valid arguments.
     let handle = unsafe { CreateJobObjectW(null(), null()) };
     if handle.is_null() {
         return Err(io::Error::last_os_error());
     }
+    // Owned from here: an error below closes it.
+    let job = TreeJob(handle);
     // SAFETY: the struct is plain data for which all-zero bytes is a valid value.
     let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { zeroed() };
     info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-    // SAFETY: `handle` is a valid job handle and `info` matches the information
+    // SAFETY: `job.0` is a valid job handle and `info` matches the information
     // class, with its exact size passed alongside.
     let ok = unsafe {
         SetInformationJobObject(
-            handle,
+            job.0,
             JobObjectExtendedLimitInformation,
             (&raw const info).cast(),
             size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
@@ -46,22 +112,7 @@ fn create_job() -> io::Result<Job> {
     if ok == 0 {
         return Err(io::Error::last_os_error());
     }
-    Ok(Job(handle))
-}
-
-pub fn assign_to_kill_on_close_job(child: &Child) -> io::Result<()> {
-    static JOB: OnceLock<Result<Job, i32>> = OnceLock::new();
-    let job = JOB
-        .get_or_init(|| create_job().map_err(|error| error.raw_os_error().unwrap_or(0)))
-        .as_ref()
-        .map_err(|&code| io::Error::from_raw_os_error(code))?;
-    // SAFETY: both handles are valid: the job lives for the whole process and
-    // `child` is borrowed, so its process handle is open during the call.
-    let ok = unsafe { AssignProcessToJobObject(job.0, child.as_raw_handle()) };
-    if ok == 0 {
-        return Err(io::Error::last_os_error());
-    }
-    Ok(())
+    Ok(job)
 }
 
 /// Set on files whose content is not fully on the local disk.

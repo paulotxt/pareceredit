@@ -178,11 +178,16 @@ A Sprint 6 fecha a v1: memória em arquivos de 2 h (S6-A1), recuperação depois
       - O que errava eram as bordas entre texto e caixa, onde o 4:2:0 mistura o croma dos vizinhos.
       - O teste passou a comparar só pixels com vizinhança 5×5 de uma cor só, e roda com cada encoder disponível.
       - Resultado: 1,0 com o bloco na tela e 0,083 depois do fim dele (limite 0,2). A medida continua separando os dois casos.
-    - **Falha 2, cancelamento.** Depois de matar e esperar o FFmpeg, o arquivo parcial continuava ocupado por um instante (antivírus ou indexador do runner):
-      - a remoção do `.part` falhava, e o `let _ =` escondia a falha;
-      - o proxy cancelado deixava o `.part` para trás, ferindo os invariantes de "nenhum arquivo parcial" e de "nenhum erro engolido".
+    - **Falha 2, cancelamento.** O `ffmpeg.exe` do Chocolatey (o do runner) é um *shim*: um lançador que roda o FFmpeg real como processo filho.
+      - O cancelamento matava só o processo direto (o shim). O FFmpeg real continuava gravando, e o arquivo seguia ocupado.
+      - A remoção do `.part` falhava, e o `let _ =` escondia a falha. O proxy cancelado deixava o `.part` para trás, ferindo os invariantes de "nenhum arquivo parcial" e de "nenhum erro engolido".
+      - O mesmo acontece no produto se o FFmpeg do PATH, ou da pasta escolhida, for um lançador desses.
     - **Correção da falha 2:**
-      - `retry_while_busy` tenta de novo por até 2 s quando o Windows recusa um arquivo ocupado (erros 5, 32 e 33). Vale para o `rename` final e para a remoção.
+      - **Um Job Object por processo filho**, no lugar de um job único para o app (`ProcessTree`). O cancelamento termina o job, ou seja, a árvore inteira, e espera até 2 s que nenhum processo dele reste, para os arquivos estarem fechados quando o cancelamento retorna.
+      - O job mata ao ser fechado. O Windows fecha o handle quando o app termina de qualquer jeito, então a árvore continua morrendo com o app (conferido matando o `xtask __ffmpeg-host` à força: o FFmpeg dele morreu).
+      - Limite: um processo que o filho abra antes de entrar no job fica fora dele. A entrada acontece logo depois da criação, antes de um lançador ter tempo de abrir alguma coisa.
+      - **Teste:** `cancel_stops_ffmpeg_behind_a_launcher` roda o FFmpeg por um `.cmd`, que fica como pai. Sem a correção, ele falha aqui com o mesmo erro 32 do CI; com ela, passa, e o arquivo some sem nova tentativa.
+      - **Mais uma defesa:** `retry_while_busy` tenta de novo por até 2 s quando o Windows recusa um arquivo ocupado (erros 5, 32 e 33), para o `rename` final e para remoções. Um antivírus ou o indexador podem abrir por um instante um arquivo recém-escrito.
       - `remove_leftover` usa essa nova tentativa e registra no log a remoção que falha mesmo assim. Ele substitui todo `let _ = remove_file` do código de produção (saídas parciais, grafos de filtro, downloads de modelo).
 
 ## Consequências

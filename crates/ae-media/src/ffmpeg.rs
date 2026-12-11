@@ -60,6 +60,8 @@ impl ProgressParser {
 /// An FFmpeg process that has been started and not yet waited for.
 pub struct RunningFfmpeg {
     child: Child,
+    /// FFmpeg and anything it started (FFmpeg behind a launcher).
+    tree: platform::ProcessTree,
     progress: mpsc::Receiver<Progress>,
     stderr: JoinHandle<String>,
 }
@@ -91,8 +93,7 @@ impl RunningFfmpeg {
         match stdin {
             Some(stdin) => Ok((run, stdin)),
             None => {
-                let _ = run.child.kill();
-                let _ = run.child.wait();
+                run.tree.kill(&mut run.child);
                 Err(MediaError::Io(std::io::Error::other(
                     "ffmpeg stdin is missing",
                 )))
@@ -129,18 +130,20 @@ impl RunningFfmpeg {
             program: program.display().to_string(),
             source,
         })?;
-        if let Err(error) = platform::kill_with_parent(&child) {
-            // An unsupervised child could outlive the app: do not let it run.
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(MediaError::Job(error));
-        }
+        let tree = match platform::kill_with_parent(&child) {
+            Ok(tree) => tree,
+            Err(error) => {
+                // An unsupervised child could outlive the app: do not let it run.
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(MediaError::Job(error));
+            }
+        };
 
         let (stdout, stderr) = match (child.stdout.take(), child.stderr.take()) {
             (Some(stdout), Some(stderr)) => (stdout, stderr),
             _ => {
-                let _ = child.kill();
-                let _ = child.wait();
+                tree.kill(&mut child);
                 return Err(MediaError::Io(std::io::Error::other(
                     "ffmpeg pipes are missing",
                 )));
@@ -164,6 +167,7 @@ impl RunningFfmpeg {
         Ok((
             Self {
                 child,
+                tree,
                 progress,
                 stderr,
             },
@@ -188,8 +192,7 @@ impl RunningFfmpeg {
     ) -> Result<(), MediaError> {
         loop {
             if cancel.is_cancelled() {
-                let _ = self.child.kill();
-                let _ = self.child.wait();
+                self.tree.kill(&mut self.child);
                 return Err(MediaError::Cancelled);
             }
             match self.progress.recv_timeout(CANCEL_POLL) {
@@ -241,14 +244,16 @@ where
         program: program.display().to_string(),
         source,
     })?;
-    if let Err(error) = platform::kill_with_parent(&child) {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Err(MediaError::Job(error));
-    }
+    let tree = match platform::kill_with_parent(&child) {
+        Ok(tree) => tree,
+        Err(error) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(MediaError::Job(error));
+        }
+    };
     let (Some(mut stdout), Some(stderr)) = (child.stdout.take(), child.stderr.take()) else {
-        let _ = child.kill();
-        let _ = child.wait();
+        tree.kill(&mut child);
         return Err(MediaError::Io(std::io::Error::other(
             "ffmpeg pipes are missing",
         )));
@@ -261,8 +266,7 @@ where
 
     let status = loop {
         if cancel.is_cancelled() {
-            let _ = child.kill();
-            let _ = child.wait();
+            tree.kill(&mut child);
             return Err(MediaError::Cancelled);
         }
         match child.try_wait()? {
