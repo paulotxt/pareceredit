@@ -6093,6 +6093,7 @@ name = "xtask"
 version = "0.1.0"
 dependencies = [
  "ae-analysis",
+ "ae-audio",
  "ae-core",
  "ae-cuts",
  "ae-export",

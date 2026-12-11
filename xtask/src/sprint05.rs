@@ -277,6 +277,9 @@ fn speech_and_pauses(root: &Path) -> Result<(Vec<(usize, usize)>, Vec<(usize, us
 struct StageChange {
     floor_db: f64,
     speech_lu: f64,
+    /// K-weighted level of the words at the stage input and output, in dB.
+    input_speech_db: f64,
+    output_speech_db: f64,
     pauses: usize,
     pause_seconds: f64,
     words: usize,
@@ -323,10 +326,13 @@ fn stage_change(root: &Path, work: &Path, fixture: &str) -> Result<StageChange> 
             .map(|&value| f64::from(value))
             .collect::<Vec<_>>()
     };
+    let input_speech_db = level_db(&k_weighted(&reference), &speech);
+    let output_speech_db = level_db(&k_weighted(&treated), &speech);
     Ok(StageChange {
         floor_db: level_db(&to_f64(&treated), &pauses) - level_db(&to_f64(&reference), &pauses),
-        speech_lu: level_db(&k_weighted(&treated), &speech)
-            - level_db(&k_weighted(&reference), &speech),
+        speech_lu: output_speech_db - input_speech_db,
+        input_speech_db,
+        output_speech_db,
         pauses: pauses.len(),
         pause_seconds: pauses
             .iter()
@@ -337,13 +343,17 @@ fn stage_change(root: &Path, work: &Path, fixture: &str) -> Result<StageChange> 
 }
 
 /// S5-A2 with the rule fixed before any parameter was chosen (ADR 0015,
-/// item 7), and the same rule on the clean fixture: the loss the model
-/// causes without noise, behind the criterion proposed in item 37.
+/// item 7), and the measure proposed in item 37: the treated words of the
+/// noisy fixture against the clean words it was made from (`fala-base.mp4`
+/// plus white noise, sample for sample), so that the noise the model takes
+/// out of the words is not counted as a change of the speech.
 fn noise_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
     let noisy = stage_change(root, work, "fala-ruido-snr10.mp4")?;
     let clean = stage_change(root, work, "fala-base.mp4")?;
     let rule = "rule of ADR 0015 item 7: after the 80 Hz high-pass and DeepFilterNet at the default limit of 20 dB, against the stage input";
-    let beyond_clean = noisy.speech_lu - clean.speech_lu;
+    // The words of the noisy fixture carry the noise too: this much louder.
+    let noise_share = noisy.input_speech_db - clean.input_speech_db;
+    let against_clean = noisy.output_speech_db - clean.input_speech_db;
     Ok(vec![
         Metric {
             id: "S5-A2-noise".into(),
@@ -359,26 +369,26 @@ fn noise_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
         },
         Metric {
             id: "S5-A2-speech".into(),
-            description: "change of the loudness of the words, before normalisation".into(),
+            description: "change of the loudness of the words, before normalisation, against the noisy stage input".into(),
             value: noisy.speech_lu,
             unit: "LU".into(),
             target: "within +/-1.0".into(),
             pass: noisy.speech_lu.abs() <= 1.0,
             note: Some(format!(
-                "K-weighted (BS.1770, no gating) over the {} words; {rule}; fala-ruido-snr10.mp4; the same stage on the clean fixture: {:+.3} LU (ADR 0015 items 8, 9 and 37)",
-                noisy.words, clean.speech_lu
+                "K-weighted (BS.1770, no gating) over the {} words; {rule}; fala-ruido-snr10.mp4. The reference holds the noise as well: the words of the noisy input are {noise_share:+.3} LU louder than the clean words they were made from, noise the model takes out (ADR 0015 item 37)",
+                noisy.words
             )),
         },
         Metric {
-            id: "S5-A2-speech-beyond-clean".into(),
-            description: "proposed criterion: speech change on the noisy fixture beyond the change on the clean one".into(),
-            value: beyond_clean,
+            id: "S5-A2-speech-vs-clean".into(),
+            description: "proposed measure: the treated words of the noisy fixture against the clean words they were made from".into(),
+            value: against_clean,
             unit: "LU".into(),
             target: "within +/-1.0 (proposed in ADR 0015 item 37)".into(),
-            pass: beyond_clean.abs() <= 1.0,
+            pass: against_clean.abs() <= 1.0,
             note: Some(format!(
-                "noisy {:+.3} LU minus clean {:+.3} LU, same rule and stage; would fail if the model damaged speech in noise, not only lowered it evenly",
-                noisy.speech_lu, clean.speech_lu
+                "same stage and words; clean words through the high-pass {:.3} dB, noisy words {:.3} dB, treated noisy words {:.3} dB; on the clean fixture the stage changes the words by {:+.3} LU; fails if the model lowers or damages the speech itself",
+                clean.input_speech_db, noisy.input_speech_db, noisy.output_speech_db, clean.speech_lu
             )),
         },
     ])
@@ -563,9 +573,14 @@ pub fn measure(root: &Path) -> Result<Vec<Metric>> {
     let real = crate::sprint00::RealData::snapshot();
     let pop = work.join("pop");
     fs::create_dir_all(&pop)?;
+    // Only the measures of playback: the parity control of S4-A1 needs a
+    // scene that changes on every sampled frame, which the highlight gives
+    // and a pop (still between its transitions) does not.
     for mut metric in crate::sprint04::preview_metrics(&ae, root, &data, &pop, "social-media")? {
-        metric.id = format!("S5-T01-pop-{}", metric.id);
-        metrics.push(metric);
+        if metric.id == "S4-A4" || metric.id == "S4-previa-sincronia" {
+            metric.id = format!("S5-T01-pop-{}", metric.id);
+            metrics.push(metric);
+        }
     }
     metrics.push(crate::sprint00::data_folder_metric(
         "S5-INV-dados",

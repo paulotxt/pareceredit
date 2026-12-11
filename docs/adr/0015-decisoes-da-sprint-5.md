@@ -26,7 +26,7 @@ A Sprint 5 traz a cadeia de áudio da voz (§9.5), com redução de ruído pelo 
    - **fixture:** `fala-ruido-snr10.mp4`, com o gabarito de palavras do `manifest.json`;
    - **piso de ruído:** RMS dos trechos sem fala, entre as palavras, com 150 ms de margem de cada lado, pausas de pelo menos 400 ms;
    - **loudness da fala:** loudness K-weighted (BS.1770, sem gating) só dos trechos das palavras;
-   - **referência:** a entrada do estágio (o sinal só com o passa-altas). A fonte limpa daria uma perda maior, porque a referência com ruído também carrega o ruído que o modelo tira;
+   - **referência:** a entrada do estágio (o sinal só com o passa-altas). A fonte limpa daria uma perda maior, porque a referência com ruído também carrega o ruído que o modelo tira (frase invertida: corrigida no item 37);
    - **intensidade:** a padrão do produto.
 8. **Medições do DeepFilterNet3 com essa regra:**
 
@@ -39,7 +39,7 @@ A Sprint 5 traz a cadeia de áudio da voz (§9.5), com redução de ruído pelo 
    | sem limite | −34,5 dB | −1,06 LU |
 
    Nenhum limite cumpre as duas metades do critério (piso ≥ 15 dB e fala ≤ 1 dB).
-9. **Causa:** o modelo abaixa a fala de forma uniforme, mesmo sem ruído. Na fixture limpa (`fala-base.mp4`), a saída perde de 1,0 a 1,7 dB em todas as bandas de 80 Hz a 8 kHz; por quadro de fala, a mediana é −0,98 dB e o percentil 25 é −1,35 dB. A máscara de ganhos ERB do modelo não chega a 1 nessa voz sintética, e os limiares de SNR local não mudam isso. É uma característica do modelo, não do porte (o original dá os mesmos números).
+9. **Causa (errada no agregado; corrigida no item 37):** o modelo abaixa a fala de forma uniforme, mesmo sem ruído. Na fixture limpa (`fala-base.mp4`), a saída perde de 1,0 a 1,7 dB em todas as bandas de 80 Hz a 8 kHz; por quadro de fala, a mediana é −0,98 dB e o percentil 25 é −1,35 dB. A máscara de ganhos ERB do modelo não chega a 1 nessa voz sintética, e os limiares de SNR local não mudam isso. É uma característica do modelo, não do porte (o original dá os mesmos números).
 10. **Sem compensação de ganho no estágio.** Um ganho de reposição medido logo depois da redução de ruído faria a metade da fala passar sempre, até com fala destruída. A normalização em duas passagens da cadeia já devolve o nível ao alvo do preset (S5-A1).
 
 ### Cadeia da voz
@@ -90,6 +90,21 @@ A Sprint 5 traz a cadeia de áudio da voz (§9.5), com redução de ruído pelo 
 35. **A exportação do app usa `ae_batch::export_edits`**, a mesma função da CLI e do lote, e por isso agora aplica a cadeia de voz. As edições são lidas no momento do pedido. Exportar abre um diálogo com formato, taxa de quadros e qualidade constante ou bitrate. A última escolha fica no `localStorage` da interface, porque é preferência de interface e não do projeto.
 36. **As receitas do app ficam na mesma pasta da CLI.** O lote roda como uma tarefa, com um evento por arquivo terminado. A transcrição usa o modelo escolhido nas configurações, como no editor. Excluir uma receita pede um segundo clique.
 
+### Correção da medição do S5-A2
+
+37. **Os −1,03 LU do S5-A2 são quase todos o ruído removido, não perda de fala; critério proposto.** A medição do aceite (`cargo xtask accept --sprint 5`) aplicou a mesma regra do item 7 às duas fixtures. A ruidosa é a `fala-base.mp4` mais ruído branco, amostra a amostra (`with_noise` em `xtask/src/fixtures.rs`). Loudness K-weighted das 75 palavras:
+
+    | Sinal | Loudness das palavras |
+    |---|---|
+    | Fala limpa depois do passa-altas | −22,544 dB |
+    | Fala ruidosa depois do passa-altas (entrada do estágio) | −21,742 dB |
+    | Fala ruidosa depois do DeepFilterNet (saída do estágio) | −22,772 dB |
+
+    - **Decomposição:** os −1,03 LU da regra do item 7 somam dois efeitos. O primeiro, +0,80 LU, é o ruído que estava dentro das palavras e que o modelo tira. O segundo, −0,23 LU, é a mudança da própria fala. Na fixture limpa, o estágio muda as palavras em −0,25 LU.
+    - **O que estava errado:** a frase do item 7 sobre a fonte limpa está invertida. O item 9 também está errado no agregado: a perda de cerca de 1 dB, medida por banda e pela mediana por quadro, não aparece no loudness K-weighted das palavras, que é o que o critério mede. A regra do item 7 conta a remoção do ruído como mudança da fala, e o critério fala da fala.
+    - **Alternativa adotada:** nada muda no produto. A métrica com a regra do item 7 continua no relatório como foi medida: −1,03 LU, reprovada. O critério não é afrouxado.
+    - **Critério proposto:** medir a mudança da fala contra a fala limpa de que a fixture ruidosa foi feita, com o mesmo estágio, as mesmas palavras e o limite de ±1 dB (métrica `S5-A2-speech-vs-clean`). Medido: −0,23 LU. A métrica reprova se o modelo abaixar ou danificar a fala. Ela só existe porque a fixture é sintética. Com gravação real não há fala limpa de referência, e vale o piso de ruído mais a audição.
+
 ## Alternativas consideradas
 
 - **Dependência `deep_filter` com a feature `tract` (tract 0.19):** funciona e foi a prova inicial, mas traz a RUSTSEC-2026-0217 e uma segunda linha do tract, congelada desde 2023. Exigiria uma exceção de vulnerabilidade no `cargo deny`.
@@ -103,5 +118,5 @@ A Sprint 5 traz a cadeia de áudio da voz (§9.5), com redução de ruído pelo 
 
 - O binário cresce cerca de 8,6 MB com os pesos do modelo.
 - A redução de ruído custa cerca de 0,1 s por segundo de áudio no perfil de desenvolvimento, numa thread.
-- O S5-A2 não fecha na metade da fala por 0,03 LU; tratamento na seção de critérios do relatório da sprint.
+- O S5-A2, pela regra do item 7, não fecha na metade da fala por 0,03 LU. Os 0,80 LU de ruído removido entram como perda (item 37). Pelo critério proposto, contra a fala limpa, a mudança é de −0,23 LU. Ressalva no relatório da sprint.
 - Cada exportação com a cadeia faz de duas a cinco passagens só de áudio antes de codificar: segundos para minutos de áudio.

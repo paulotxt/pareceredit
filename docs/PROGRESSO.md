@@ -5,7 +5,7 @@
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
 - **Sprint atual:** 5
-- **Tarefa atual:** S5-T10
+- **Tarefa atual:** S5-T11
 - **Última verificação completa:** 2026-12-10, `verify` e `accept --sprint 4` com exit code 0 no commit 816b298 (segundo computador: i5-12400F, RTX 4060)
 
 ## Sprints
@@ -45,11 +45,12 @@ Sprint 5 (as tarefas das sprints anteriores estão nos relatórios em `docs/spri
 - [x] S5-T07 — receitas: modelo versionado, salvar, editar, aplicar a um arquivo
 - [x] S5-T08 — lote: pasta inteira em fila, sem interação, relatório por arquivo, falha isolada, cancelável (S5-A3)
 - [x] S5-T09 — CLI: `ae batch <pasta> --recipe <nome>` e áudio no `ae process`
-- [ ] S5-T10 — `accept --sprint 5` (S5-A1 a S5-A4, fluxo no app real)
+- [x] S5-T10 — `accept --sprint 5` (S5-A1 a S5-A4, fluxo no app real)
 - [ ] S5-T11 — relatório, auditoria, merge e tag
 
 ## Diário
 
+- 2026-12-10 — S5-T10 e S5-T01. `accept --sprint 5`: 10 de 11. S5-A1 0,072 LU / −1,483 dBTP; S5-A2 piso −19,8 dB; fala −1,03 LU pela regra do item 7 (FALHA, mantida); contra a fala limpa −0,23 LU (critério proposto, ADR 0015 item 37: os 0,80 LU são ruído removido das palavras); S5-A3 3 de 3 com a cópia truncada falhando sozinha; S5-A4 0 interrupções. T01: nomes dos templates pelo i18n; S4-A4 com pop do Social Media 100%. Voz tratada passou a corrigir deriva pela velocidade (±5%), sem seek. `verify` completo exit 0; `accept --sprint 4` 9 de 9.
 - 2026-12-10 — S5-T06. Prévia da voz tratada (`ae_audio::preview`): voz preparada, EQ, compressor, ganho e limitador, com saída mono de um canal e curvas antes e depois a cada 100 ms. Medido −16 ±1 LUFS e duração igual. App: comandos da cadeia, tarefa de prévia, exportação via `ae_batch::export_edits` com diálogo de opções, receitas e lote com evento por arquivo. Interface: aba Áudio (perfil, redução, alvo, antes e depois, medidor), `<audio>` sincronizado no player, telas de receitas e lote. Testes: 117 no Vitest. No Playwright S5-A4, duas trocas durante a reprodução deram 0 pausas e 0 eventos, deriva de 67 ms. ADR 0015, itens 31–36.
 - 2026-12-10 — S5-T07, T08 e T09: crate `ae-batch`, com o pipeline sem interação tirado da CLI (o JSON do `process` continua igual), receitas em JSON em `%APPDATA%\ParecerEdit\recipes` (versão, nome seguro, arquivo quebrado reportado) e `run_batch` (projeto do lote na pasta de destino, relatório JSON, falha isolada, cancelamento). Arquivo truncado detectado decodificando o áudio até o fim. CLI: `ae recipes list|show|save|delete`, `ae batch <pasta> --recipe <nome>`. Medido: 3 fixtures + 1 truncada dão 3 validadas e 1 falha ("only 0.6 s of its 44.3 s can be read"), em 16,5 s. ADR 0015, itens 25–30.
 - 2026-12-10 — S5-T05: presets de exportação (Original, 1080p, 4K e 540p pelo lado menor; Vertical 1080×1920 com o centro da imagem), FPS escolhido (até 120), qualidade constante ou bitrate (picos de 1,5×). CLI `--export-preset`, `--fps`, `--quality`, `--bitrate`. Testado: vertical de 1920×1080 dá 1080×1920; 4K com `1080p --fps 25` dá 1920×1080 a 25; rot90 em quick_test dá 540×960; `--bitrate 2000` dá 2041 kbit/s. ADR 0015, itens 21–24. T06 (UI) fica para depois de receitas e lote (T07–T09), que só dependem da biblioteca.
