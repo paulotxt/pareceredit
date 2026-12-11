@@ -40,6 +40,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "ae-batch"
+version = "0.1.0"
+dependencies = [
+ "ae-analysis",
+ "ae-audio",
+ "ae-captions",
+ "ae-core",
+ "ae-cuts",
+ "ae-export",
+ "ae-media",
+ "ae-store",
+ "ae-subtitles",
+ "ae-tasks",
+ "ae-transcribe",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "ae-captions"
 version = "0.1.0"
 dependencies = [
@@ -59,6 +79,7 @@ version = "0.1.0"
 dependencies = [
  "ae-analysis",
  "ae-audio",
+ "ae-batch",
  "ae-captions",
  "ae-core",
  "ae-cuts",

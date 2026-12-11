@@ -5,7 +5,7 @@
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
 - **Sprint atual:** 5
-- **Tarefa atual:** S5-T07
+- **Tarefa atual:** S5-T06
 - **Última verificação completa:** 2026-12-10, `verify` e `accept --sprint 4` com exit code 0 no commit 816b298 (segundo computador: i5-12400F, RTX 4060)
 
 ## Sprints
@@ -39,14 +39,15 @@ Sprint 5 (as tarefas das sprints anteriores estão nos relatórios em `docs/spri
 - [x] S5-T04 — presets de áudio (Voz natural, Podcast −16 LUFS, Entrevista, Institucional, Cinematográfico; redes sociais −14 LUFS) como operação do projeto, aplicados na exportação; validação do loudness a ±0,5 LU (S5-A1)
 - [x] S5-T05 — presets de exportação (Original, 1080p, 4K, Vertical 1080×1920, Teste rápido 540p; FPS, qualidade ou bitrate, pasta de destino)
 - [ ] S5-T06 — interface: botão [ÁUDIO], painel com preset e intensidade, medidor de LUFS, antes/depois sem interromper a reprodução (S5-A4)
-- [ ] S5-T07 — receitas: modelo versionado, salvar, editar, aplicar a um arquivo
-- [ ] S5-T08 — lote: pasta inteira em fila, sem interação, relatório por arquivo, falha isolada, cancelável (S5-A3)
-- [ ] S5-T09 — CLI: `ae batch <pasta> --recipe <nome>` e áudio no `ae process`
+- [x] S5-T07 — receitas: modelo versionado, salvar, editar, aplicar a um arquivo
+- [x] S5-T08 — lote: pasta inteira em fila, sem interação, relatório por arquivo, falha isolada, cancelável (S5-A3)
+- [x] S5-T09 — CLI: `ae batch <pasta> --recipe <nome>` e áudio no `ae process`
 - [ ] S5-T10 — `accept --sprint 5` (S5-A1 a S5-A4, fluxo no app real)
 - [ ] S5-T11 — relatório, auditoria, merge e tag
 
 ## Diário
 
+- 2026-12-10 — S5-T07, T08 e T09: crate `ae-batch`, com o pipeline sem interação tirado da CLI (o JSON do `process` continua igual), receitas em JSON em `%APPDATA%\ParecerEdit\recipes` (versão, nome seguro, arquivo quebrado reportado) e `run_batch` (projeto do lote na pasta de destino, relatório JSON, falha isolada, cancelamento). Arquivo truncado detectado decodificando o áudio até o fim. CLI: `ae recipes list|show|save|delete`, `ae batch <pasta> --recipe <nome>`. Medido: 3 fixtures + 1 truncada dão 3 validadas e 1 falha ("only 0.6 s of its 44.3 s can be read"), em 16,5 s. ADR 0015, itens 25–30.
 - 2026-12-10 — S5-T05: presets de exportação (Original, 1080p, 4K e 540p pelo lado menor; Vertical 1080×1920 com o centro da imagem), FPS escolhido (até 120), qualidade constante ou bitrate (picos de 1,5×). CLI `--export-preset`, `--fps`, `--quality`, `--bitrate`. Testado: vertical de 1920×1080 dá 1080×1920; 4K com `1080p --fps 25` dá 1920×1080 a 25; rot90 em quick_test dá 540×960; `--bitrate 2000` dá 2041 kbit/s. ADR 0015, itens 21–24. T06 (UI) fica para depois de receitas e lote (T07–T09), que só dependem da biblioteca.
 - 2026-12-10 — S5-T02 e S5-T04: cadeia da voz. HPF 80 Hz + DFN na timeline da fonte, em cache (WAV f32 mono). EQ, compressor (limiar relativo à voz), ganho linear de duas passagens (até 3 correções) e limitador true peak (alimiter a 192 kHz, teto −1,5, `level=false`, `latency=true`), tudo depois dos cortes; mono → estéreo explícito. Op `AudioChain` manual e desfazível. Export valida loudness ±0,5 LU e TP ≤ −1. CLI `process --audio <preset> [--denoise] [--loudness]`. Medido nas 3 fixtures de fala, preset Podcast: −16,0 LUFS, −1,5 dBTP. Teste de alinhamento com áudio que começa em 0,2 s: lag ≤ 2 amostras (atraso de grupo). ADR 0015, itens 11–20.
 - 2026-12-10 — Sprint 5: usuário autorizou o DeepFilterNet3 (B4 resolvido). Prova com o `deep_filter` 0.5.6: compila, 14,5× o tempo real em release, piso de ruído −19,8 dB com limite de 20 dB, mas a fala perde 1,03 LU (meta 1): o modelo abaixa a fala uniformemente até na fixture limpa (mediana −0,98 dB por quadro). Regra de medição do S5-A2 fixada antes de ajustar (ADR 0015, item 7); sem compensação de ganho; ressalva provável. O `deep_filter` traz o tract 0.19 com RUSTSEC-2026-0217: inferência portada para o tract 0.23 (diferença máxima 1,2e-7 contra o original; 9,4× o tempo real em dev); atalho de silêncio do original removido (deslocava o tempo). T03 feita.

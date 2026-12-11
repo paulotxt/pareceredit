@@ -6,31 +6,21 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use ae_analysis::{jobs, Job, Sources, VadParams, Versions};
+use ae_analysis::VadParams;
 use ae_audio::chain::{AudioPreset, VoiceChain, DEFAULT_DENOISE_DB};
-use ae_audio::{prepare_voice, PrepareRequest};
-use ae_core::analysis::AnalysisStatus;
+use ae_batch::{process_asset, run_batch, Environment, Recipe, RecipeStore, Steps};
 use ae_core::media::{MediaFlags, MediaInfo};
 use ae_core::ops::{OpKind, OpState};
-use ae_core::project::{MediaAsset, VoiceChoice};
 use ae_core::time::Rational;
-use ae_cuts::{
-    accept_all, adopt_transcript, detected, edits, removed_words, subject, suggest_cuts,
-    words_from, CutParams, Intensity,
-};
-use ae_export::{
-    export_edited, export_unedited, write_subtitle_files, Edits, ExportPreset, ExportRequest,
-    ExportSettings, Quality, Subtitles, Voice,
-};
+use ae_cuts::{detected, edits, removed_words, Intensity};
+use ae_export::{export_unedited, ExportPreset, ExportRequest, ExportSettings, Quality};
 use ae_media::{
     available_h264_encoders, classify, expand_media_paths, generate_proxy, probe, H264Encoder,
     ProxyRequest,
 };
-use ae_store::{fast_hash, NewAsset, ProjectStore, TranscriptInfo};
+use ae_store::{fast_hash, NewAsset, ProjectStore};
 use ae_tasks::CancelToken;
-use ae_transcribe::{
-    detect_hardware, identify, manifest, model, recommended, Audio, ModelStore, TranscribeOptions,
-};
+use ae_transcribe::{detect_hardware, identify, manifest, recommended, ModelStore};
 use anyhow::{bail, Context, Result};
 use serde_json::json;
 
@@ -62,6 +52,16 @@ commands:
                               preset's loudness or --loudness; with --export, write the
                               result of each one, with the subtitles burnt in and as
                               SRT, VTT and ASS files
+  recipes [list]              saved recipes (steps and export settings), shared with the app
+  recipes show <name>
+  recipes save <name> [process options] [export options] [--replace]
+  recipes delete <name>       (all with [--recipes <folder>])
+  batch <file or folder>... --recipe <name> [--output <folder>]
+                              apply a recipe to every media file, without interaction:
+                              each one is edited, exported to the output folder (by
+                              default editados/ beside the first input) and validated;
+                              a file that fails does not stop the others, and a JSON
+                              report is written next to the exports
   models [--models <folder>]  transcription models: which exist, which are here and which
                               suits this machine
   models import <file> [--models <folder>]
@@ -325,157 +325,30 @@ fn transcript_command(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// Transcribes `asset` (or finds its transcript in the cache) and puts the
-/// words in the project, with the fillers and takes as suggestions. Returns
-/// the words.
-fn transcribe_asset(
-    store: &mut ProjectStore,
-    asset: &MediaAsset,
-    cache: &Path,
-    models: &ModelStore,
-    model_id: Option<&str>,
-) -> Result<Vec<ae_transcribe::HeardWord>> {
-    let spec = match model_id {
-        Some(id) => model(id)?,
-        None => recommended(&detect_hardware())?.model,
-    };
-    if !models.is_installed(spec) {
-        bail!(
-            "the model {} is not in the models folder: run `ae models import <file>`",
-            spec.id
-        );
-    }
-    let (speech, _) = detected(asset, cache, &VadParams::default())?;
-    let glossary: Vec<String> = store
-        .setting("glossary")?
-        .and_then(|value| serde_json::from_value(value).ok())
-        .unwrap_or_default();
-    let threads = std::thread::available_parallelism()
-        .map_or(4, |count| count.get() / 2)
-        .max(1);
-    let options = TranscribeOptions {
-        language: "pt".into(),
-        glossary,
-        threads: u16::try_from(threads).unwrap_or(4),
-    };
-    let job = ae_transcribe::Job {
-        audio: Audio {
-            ffmpeg: ffmpeg(),
-            media: Path::new(&asset.original_path),
-            track: asset.voice_track,
-            duration: asset.probe.duration,
-        },
-        fast_hash: &asset.fast_hash,
-        cache_root: cache,
-        model: spec,
-        models,
-        // The CLI runs on the CPU: a GPU build is the app's (docs/adr/0013).
-        use_gpu: false,
-        options: &options,
-    };
-    let done = job
-        .run(&speech, &CancelToken::new(), |_, _| {})
-        .with_context(|| format!("cannot transcribe `{}`", asset.original_path))?;
-    let words = done.transcript.words;
-    let info = TranscriptInfo {
-        model: spec.id.clone(),
-        language: options.language.clone(),
-        cache_key: done.cache_key,
-    };
-    let stored = words_from(
-        asset,
-        words
-            .iter()
-            .map(|word| (word.text.clone(), word.start, word.end, word.confidence)),
-    );
-    adopt_transcript(store, asset, info, stored, &speech)?;
-    Ok(words)
-}
+/// Options shared by the commands that edit: `process` and `recipes save`.
+const STEP_OPTIONS: &str = "[--cuts <soft|balanced|dynamic>] [--transcribe] [--model <id>] \
+     [--captions <template>] [--audio <preset> [--denoise <dB>] [--loudness <LUFS>]]";
 
-/// With several audio tracks and no choice made yet, takes as the voice the
-/// track with the most speech and records it in the project.
-fn find_voice(store: &ProjectStore, asset: MediaAsset, cache: &Path) -> Result<MediaAsset> {
-    let tracks = u32::try_from(asset.probe.audio.len()).unwrap_or(u32::MAX);
-    if asset.voice_choice != VoiceChoice::Pending || tracks < 2 {
-        return Ok(asset);
-    }
-    let original = Path::new(&asset.original_path);
-    let sources = Sources {
-        ffmpeg: ffmpeg(),
-        original,
-        picture: original,
-        duration: asset.probe.duration,
-    };
-    let totals = ae_analysis::speech_per_track(
-        cache,
-        &asset.fast_hash,
-        tracks,
-        &sources,
-        &CancelToken::new(),
-        |_| {},
-    )
-    .with_context(|| format!("cannot listen to the tracks of `{}`", asset.original_path))?;
-    let track = ae_analysis::most_speech(&totals).unwrap_or(0);
-    store.set_voice_track(asset.id, track, VoiceChoice::Detected)?;
-    Ok(MediaAsset {
-        voice_track: track,
-        voice_choice: VoiceChoice::Detected,
-        ..asset
-    })
-}
-
-/// Runs the analyses of `asset` that are not in the cache and records all of
-/// them in the project. Returns the names of the ones that had to run.
-fn analyse(store: &ProjectStore, asset: &MediaAsset, cache: &Path) -> Result<Vec<&'static str>> {
-    let subject = subject(asset);
-    let all = jobs(cache, &subject, &Versions::default());
-    let pending: Vec<Job> = all.iter().filter(|job| !job.is_cached()).cloned().collect();
-    if !pending.is_empty() {
-        let original = Path::new(&asset.original_path);
-        let sources = Sources {
-            ffmpeg: ffmpeg(),
-            original,
-            picture: original,
-            duration: asset.probe.duration,
-        };
-        ae_analysis::run(&pending, &subject, &sources, &CancelToken::new(), |_, _| {})
-            .with_context(|| format!("cannot analyse `{}`", asset.original_path))?;
-    }
-    for job in &all {
-        store.set_analysis(&job.record(asset.id, AnalysisStatus::Done))?;
-    }
-    Ok(pending.iter().map(|job| job.kind.as_str()).collect())
-}
-
-fn process_command(args: &[String]) -> Result<()> {
-    let usage = format!(
-        "usage: ae process <project> [--cuts <soft|balanced|dynamic>] [--transcribe] \
-         [--model <id>] [--captions <template>] [--fonts <folder>] [--models <folder>] \
-         [--audio <preset> [--denoise <dB>] [--loudness <LUFS>]] \
-         [--export <folder> {EXPORT_OPTIONS}] [--cache <folder>]"
-    );
-    let Some(project) = args.first().filter(|arg| !arg.starts_with("--")) else {
-        bail!("{usage}");
-    };
-    let intensity = match option(args, "--cuts")? {
+/// Reads the editing steps from the options.
+fn steps_from_args(args: &[String]) -> Result<Steps> {
+    let cuts = match option(args, "--cuts")? {
         Some("soft") => Some(Intensity::Soft),
         Some("balanced") => Some(Intensity::Balanced),
         Some("dynamic") => Some(Intensity::Dynamic),
-        Some(_) => bail!("{usage}"),
+        Some(other) => bail!("unknown cut intensity `{other}`\n{STEP_OPTIONS}"),
         None => None,
     };
-    let transcribe = args.iter().any(|arg| arg == "--transcribe");
-    let template = match option(args, "--captions")? {
+    let captions = match option(args, "--captions")? {
         Some(id) => Some(
             ae_subtitles::builtin_template(id)
-                .with_context(|| format!("unknown subtitle template `{id}`\n{usage}"))?,
+                .with_context(|| format!("unknown subtitle template `{id}`\n{STEP_OPTIONS}"))?,
         ),
         None => None,
     };
-    let chain = match option(args, "--audio")? {
+    let audio = match option(args, "--audio")? {
         Some(name) => {
             let preset = AudioPreset::parse(name)
-                .with_context(|| format!("unknown audio preset `{name}`\n{usage}"))?;
+                .with_context(|| format!("unknown audio preset `{name}`\n{STEP_OPTIONS}"))?;
             let denoise_db = match option(args, "--denoise")? {
                 Some(value) => value
                     .parse()
@@ -497,23 +370,56 @@ fn process_command(args: &[String]) -> Result<()> {
             })
         }
         None if option(args, "--denoise")?.is_some() || option(args, "--loudness")?.is_some() => {
-            bail!("--denoise and --loudness go with --audio\n{usage}")
+            bail!("--denoise and --loudness go with --audio\n{STEP_OPTIONS}")
         }
         None => None,
     };
-    if intensity.is_none() && !transcribe && template.is_none() && chain.is_none() {
-        bail!("{usage}");
-    }
-    let fonts = match &template {
-        Some(_) => ae_captions::all_fonts(&fonts_folder(args)?)?,
-        None => Vec::new(),
-    };
-    let models = ModelStore::new(models_folder(args)?);
-    let model_id = option(args, "--model")?;
+    Ok(Steps {
+        cuts,
+        transcribe: args.iter().any(|arg| arg == "--transcribe"),
+        model: option(args, "--model")?.map(str::to_owned),
+        captions,
+        audio,
+    })
+}
+
+/// The cache, models and fonts folders, from the options or the defaults.
+struct Folders {
+    cache: PathBuf,
+    models: ModelStore,
+    fonts: Vec<Vec<u8>>,
+}
+
+fn folders(args: &[String], need_fonts: bool) -> Result<Folders> {
     let cache = match option(args, "--cache")? {
         Some(folder) => PathBuf::from(folder),
         None => default_cache()?,
     };
+    let fonts = if need_fonts {
+        ae_captions::all_fonts(&fonts_folder(args)?)?
+    } else {
+        Vec::new()
+    };
+    Ok(Folders {
+        cache,
+        models: ModelStore::new(models_folder(args)?),
+        fonts,
+    })
+}
+
+fn process_command(args: &[String]) -> Result<()> {
+    let usage = format!(
+        "usage: ae process <project> {STEP_OPTIONS} [--fonts <folder>] [--models <folder>] \
+         [--export <folder> {EXPORT_OPTIONS}] [--cache <folder>]"
+    );
+    let Some(project) = args.first().filter(|arg| !arg.starts_with("--")) else {
+        bail!("{usage}");
+    };
+    let steps = steps_from_args(args).with_context(|| usage.clone())?;
+    if steps.is_empty() {
+        bail!("{usage}");
+    }
+    let folders = folders(args, steps.captions.is_some())?;
     let export_to = option(args, "--export")?.map(PathBuf::from);
     let export = export_settings(args)?;
 
@@ -523,33 +429,40 @@ fn process_command(args: &[String]) -> Result<()> {
         Some(_) => working_encoders()?,
         None => Vec::new(),
     };
+    let env = Environment {
+        ffmpeg: ffmpeg(),
+        ffprobe: ffprobe(),
+        cache: &folders.cache,
+        models: &folders.models,
+        fonts: &folders.fonts,
+        encoders: &encoders,
+        // The CLI runs on the CPU: a GPU build is the app's (docs/adr/0013).
+        use_gpu: false,
+    };
     for asset in store.assets()? {
-        let asset = find_voice(&store, asset, &cache)?;
-        let computed = analyse(&store, &asset, &cache)?;
-        let words = if transcribe {
-            Some(transcribe_asset(
-                &mut store, &asset, &cache, &models, model_id,
-            )?)
-        } else {
-            None
-        };
-        if let Some(intensity) = intensity {
-            suggest_cuts(&mut store, &asset, &cache, &CutParams::preset(intensity))?;
-            // Headless: there is nobody to review, so every suggestion is
-            // accepted, those of the fillers and the takes included.
-            accept_all(&mut store, &asset)?;
-        }
-        if let Some(template) = &template {
-            ae_captions::set_template(&mut store, &asset, template.clone())?;
-        }
-        if let Some(chain) = &chain {
-            ae_audio::set_chain(&mut store, &asset, chain)?;
-        }
+        let path = asset.original_path.clone();
+        let output = export_to.as_ref().map(|folder| {
+            let stem = Path::new(&path)
+                .file_stem()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
+            folder.join(format!("{stem} - cortes.mp4"))
+        });
+        let processed = process_asset(
+            &mut store,
+            asset,
+            &steps,
+            output.as_deref().map(|output| (output, export)),
+            &env,
+            &CancelToken::new(),
+        )
+        .with_context(|| format!("cannot process `{path}`"))?;
+        let asset = processed.asset;
         let voice_chain = ae_audio::chain_of(&store, &asset)?;
         let captions = ae_captions::captions(&store, &asset)?;
-        let scene = captions.as_ref().map(ae_captions::Captions::scene);
-        let (map, gains) = edits(&store, &asset)?;
-        let (speech, breaths) = detected(&asset, &cache, &VadParams::default())?;
+        let (map, _) = edits(&store, &asset)?;
+        let (speech, breaths) = detected(&asset, &folders.cache, &VadParams::default())?;
         let operations = store.operations(Some(asset.id))?;
         let count = |kind: OpKind| {
             operations
@@ -557,78 +470,21 @@ fn process_command(args: &[String]) -> Result<()> {
                 .filter(|operation| operation.kind == kind && operation.state == OpState::Accepted)
                 .count()
         };
-
-        let mut exported = None;
-        if let Some(folder) = &export_to {
-            let input = Path::new(&asset.original_path);
-            let stem = input.file_stem().unwrap_or_default().to_string_lossy();
-            let output = folder.join(format!("{stem} - cortes.mp4"));
-            let request = ExportRequest {
-                ffmpeg: ffmpeg(),
-                ffprobe: ffprobe(),
-                input,
-                output: &output,
-                info: &asset.probe,
-                flags: &asset.flags,
-                voice_track: asset.voice_track,
-                encoders: &encoders,
-                settings: export,
-            };
-            // The voice chain starts from the voice after the high-pass
-            // filter and DeepFilterNet, kept in the cache.
-            let prepared = match &voice_chain {
-                Some(chain) if !asset.probe.audio.is_empty() => {
-                    let request = PrepareRequest {
-                        ffmpeg: ffmpeg(),
-                        input,
-                        audio_stream: asset.voice_track,
-                        fast_hash: &asset.fast_hash,
-                        cache_root: &cache,
-                        denoise_db: chain.denoise_db,
-                        duration: asset.probe.duration,
-                    };
-                    Some(
-                        prepare_voice(&request, &CancelToken::new(), |_| {}).with_context(
-                            || format!("cannot treat the voice of `{}`", asset.original_path),
-                        )?,
-                    )
-                }
-                _ => None,
-            };
-            let edits = Edits {
-                cuts: &map,
-                gains: &gains,
-                subtitles: scene.as_ref().map(|scene| Subtitles {
-                    scene,
-                    fonts: &fonts,
-                }),
-                voice: voice_chain
-                    .as_ref()
-                    .zip(prepared.as_deref())
-                    .map(|(chain, prepared)| Voice { chain, prepared }),
-            };
-            let report = export_edited(&request, &edits, &CancelToken::new(), |_| {})
-                .with_context(|| format!("cannot export `{}`", asset.original_path))?;
-            let subtitle_files = match &scene {
-                Some(scene) => {
-                    write_subtitle_files(input, &output, scene, report.width, report.height)?
-                }
-                None => Vec::new(),
-            };
-            exported = Some(json!({
-                "output": output,
+        let exported = processed.exported.map(|exported| {
+            json!({
+                "output": exported.output,
                 "validated": true,
-                "duration_us": report.duration,
-                "encoder": report.encoder.ffmpeg_name(),
-                "subtitle_files": subtitle_files,
-            }));
-        }
+                "duration_us": exported.report.duration,
+                "encoder": exported.report.encoder.ffmpeg_name(),
+                "subtitle_files": exported.subtitle_files,
+            })
+        });
         println!(
             "{}",
             json!({
                 "id": asset.id,
                 "path": asset.original_path,
-                "analyses_computed": computed,
+                "analyses_computed": processed.computed,
                 "cuts": count(OpKind::Cut),
                 "gains": count(OpKind::Volume),
                 "speech": speech,
@@ -637,10 +493,124 @@ fn process_command(args: &[String]) -> Result<()> {
                 "source_duration_us": map.source_duration(),
                 "output_duration_us": map.output_duration(),
                 "exported": exported,
-                "words": words,
+                "words": processed.words,
                 "caption_blocks": captions.as_ref().map(|captions| captions.blocks.len()),
                 "audio": voice_chain,
             })
+        );
+    }
+    Ok(())
+}
+
+/// The recipes folder the desktop app uses, or `--recipes`.
+fn recipes_folder(args: &[String]) -> Result<RecipeStore> {
+    if let Some(folder) = option(args, "--recipes")? {
+        return Ok(RecipeStore::new(folder));
+    }
+    let roaming = std::env::var_os("APPDATA")
+        .filter(|value| !value.is_empty())
+        .context("APPDATA is not set: pass --recipes <folder>")?;
+    Ok(RecipeStore::new(
+        PathBuf::from(roaming).join("ParecerEdit").join("recipes"),
+    ))
+}
+
+fn recipes_command(args: &[String]) -> Result<()> {
+    let usage = format!(
+        "usage: ae recipes [list] [--recipes <folder>]\n\
+         \x20      ae recipes show <name>\n\
+         \x20      ae recipes save <name> {STEP_OPTIONS} {EXPORT_OPTIONS} [--replace]\n\
+         \x20      ae recipes delete <name>"
+    );
+    let store = recipes_folder(args)?;
+    let words: Vec<&str> = args
+        .iter()
+        .take_while(|arg| !arg.starts_with("--"))
+        .map(String::as_str)
+        .collect();
+    match words.as_slice() {
+        [] | ["list"] => {
+            let listed = store.list()?;
+            for recipe in &listed.recipes {
+                println!("{}", serde_json::to_string(recipe)?);
+            }
+            for broken in &listed.broken {
+                eprintln!("error: {broken}");
+            }
+        }
+        ["show", name] => println!("{}", serde_json::to_string(&store.load(name)?)?),
+        ["save", name] => {
+            let recipe = Recipe::new(name, steps_from_args(args)?, export_settings(args)?)?;
+            let replace = args.iter().any(|arg| arg == "--replace");
+            store.save(&recipe, replace)?;
+            println!("{}", serde_json::to_string(&recipe)?);
+        }
+        ["delete", name] => {
+            store.delete(name)?;
+            println!("{}", json!({ "deleted": name }));
+        }
+        _ => bail!("{usage}"),
+    }
+    Ok(())
+}
+
+fn batch_command(args: &[String]) -> Result<()> {
+    let usage = "usage: ae batch <file or folder>... --recipe <name> [--output <folder>] \
+                 [--recipes <folder>] [--fonts <folder>] [--models <folder>] [--cache <folder>]";
+    let inputs: Vec<PathBuf> = args
+        .iter()
+        .take_while(|arg| !arg.starts_with("--"))
+        .map(PathBuf::from)
+        .collect();
+    let (Some(first), Some(name)) = (inputs.first(), option(args, "--recipe")?) else {
+        bail!("{usage}");
+    };
+    let recipe = recipes_folder(args)?.load(name)?;
+    // By default the exports go to "editados" beside the first input.
+    let output = match option(args, "--output")? {
+        Some(folder) => PathBuf::from(folder),
+        None => {
+            let base = if first.is_dir() {
+                first.clone()
+            } else {
+                first.parent().map(Path::to_path_buf).unwrap_or_default()
+            };
+            base.join("editados")
+        }
+    };
+    let folders = folders(args, recipe.steps.captions.is_some())?;
+    let encoders = working_encoders()?;
+    let env = Environment {
+        ffmpeg: ffmpeg(),
+        ffprobe: ffprobe(),
+        cache: &folders.cache,
+        models: &folders.models,
+        fonts: &folders.fonts,
+        encoders: &encoders,
+        use_gpu: false,
+    };
+    let report = run_batch(
+        &inputs,
+        &recipe,
+        &output,
+        &env,
+        &CancelToken::new(),
+        |index, total, file| {
+            eprintln!(
+                "[{}/{total}] {:?}: {}",
+                index + 1,
+                file.status,
+                file.input.display()
+            );
+        },
+    )?;
+    println!("{}", serde_json::to_string(&report)?);
+    if report.failed > 0 {
+        bail!(
+            "{} of {} files failed; see {}",
+            report.failed,
+            report.files.len(),
+            report.report.display()
         );
     }
     Ok(())
@@ -787,6 +757,8 @@ fn run(args: &[String]) -> Result<()> {
         "transcript" => transcript_command(rest),
         "models" => models_command(rest),
         "process" => process_command(rest),
+        "recipes" => recipes_command(rest),
+        "batch" => batch_command(rest),
         "proxy" => proxy_command(rest),
         "export" => export_command(rest),
         "encoders" => {

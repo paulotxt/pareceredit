@@ -17,6 +17,7 @@ workspace = true
 [dependencies]
 ae-analysis = { path = "../ae-analysis" }
 ae-audio = { path = "../ae-audio" }
+ae-batch = { path = "../ae-batch" }
 ae-captions = { path = "../ae-captions" }
 ae-core = { path = "../ae-core" }
 ae-cuts = { path = "../ae-cuts" }
