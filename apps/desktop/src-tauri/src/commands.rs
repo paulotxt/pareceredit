@@ -9,7 +9,7 @@ use ae_batch::{describe, export_edits, read_edits, BatchError, Environment};
 use ae_core::project::{MediaAsset, VoiceChoice};
 use ae_export::{check_fonts, is_same_file, Subtitles};
 use ae_media::{classify, expand_media_paths, is_cloud_only, probe, tool_version};
-use ae_store::{fast_hash, NewAsset, ProjectStore};
+use ae_store::{fast_hash, find_moved, NewAsset, ProjectStore, Relinked};
 use ae_tasks::{Priority, ResourceClass, TaskError, TaskId, TaskSpec};
 use ae_transcribe::ModelStore;
 use tauri::ipc::Channel;
@@ -19,7 +19,7 @@ use crate::batch::{settings_from, ExportOptionsView};
 use crate::diagnostics::{build_report, ReportHeader};
 use crate::dto::{
     AppEvent, AssetView, CommandError, ErrorCode, ImportIssue, ImportIssueKind, ImportOutcome,
-    ProjectView, RecentProject, TaskKind, TaskView,
+    ProjectView, RecentProject, RelinkOutcome, TaskKind, TaskView,
 };
 use crate::recent;
 use crate::state::{asset_view, prepare, AppState, OpenProject};
@@ -311,6 +311,116 @@ pub async fn prepare_asset(app: AppHandle, asset_id: u32) -> Result<(), CommandE
 
 /// Chooses which audio track carries the voice. What depends on it (the
 /// proxy and the analyses) is made for that track, or found in the cache.
+/// Tells the interface about an asset that now points at another file, and
+/// queues what it still lacks there.
+fn relinked(app: &AppHandle, project: &Path, asset: &MediaAsset) -> AssetView {
+    tracing::info!(asset = asset.id.0, file = %asset.original_path, "missing media found again");
+    prepare(app, project, asset);
+    let view = asset_view(app, asset);
+    app.state::<AppState>()
+        .sink
+        .send(AppEvent::Asset(view.clone()));
+    view
+}
+
+/// Points a missing asset at `path`, chosen by the user. Refused when the file
+/// does not have the content the asset was imported with.
+#[tauri::command]
+pub async fn relink_asset(
+    app: AppHandle,
+    asset_id: u32,
+    path: String,
+) -> Result<AssetView, CommandError> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let (project, asset) = state.with_project(|open| {
+            let id = ae_core::project::AssetId(i64::from(asset_id));
+            match open.store.relink(id, Path::new(&path))? {
+                Relinked::Done => {}
+                Relinked::DifferentContent => {
+                    return Err(CommandError::new(ErrorCode::DifferentFile, path.clone()))
+                }
+                Relinked::UnknownAsset => {
+                    return Err(CommandError::new(
+                        ErrorCode::UnknownAsset,
+                        asset_id.to_string(),
+                    ))
+                }
+            }
+            let asset = open
+                .store
+                .assets()?
+                .into_iter()
+                .find(|asset| asset.id == id)
+                .ok_or_else(|| CommandError::new(ErrorCode::UnknownAsset, asset_id.to_string()))?;
+            Ok((open.path.clone(), asset))
+        })?;
+        Ok(relinked(&app, &project, &asset))
+    })
+    .await
+}
+
+/// Looks in `folder` (and its subfolders) for every missing asset of the
+/// project, by name and content, then by size and content, and points each
+/// one found at its file.
+#[tauri::command]
+pub async fn relink_from_folder(
+    app: AppHandle,
+    folder: String,
+) -> Result<RelinkOutcome, CommandError> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let missing: Vec<MediaAsset> = state.with_project(|open| {
+            Ok(open
+                .store
+                .assets()?
+                .into_iter()
+                .filter(|asset| !Path::new(&asset.original_path).is_file())
+                .collect())
+        })?;
+        let expanded = expand_media_paths(&[PathBuf::from(&folder)]);
+        let search = find_moved(&missing, &expanded.files);
+        let mut unreadable: Vec<String> = expanded
+            .unread
+            .into_iter()
+            .map(|folder| format!("{}: {}", folder.path.display(), folder.reason))
+            .collect();
+        unreadable.extend(
+            search
+                .unreadable
+                .iter()
+                .map(|(path, reason)| format!("{}: {reason}", path.display())),
+        );
+        for line in &unreadable {
+            tracing::warn!(entry = %line, "left out of the search for missing media");
+        }
+        let mut relinked_count = 0;
+        for (id, path) in &search.found {
+            let found = state.with_project(|open| {
+                if open.store.relink(*id, path)? != Relinked::Done {
+                    return Ok(None);
+                }
+                let asset = open
+                    .store
+                    .assets()?
+                    .into_iter()
+                    .find(|asset| asset.id == *id);
+                Ok(asset.map(|asset| (open.path.clone(), asset)))
+            })?;
+            if let Some((project, asset)) = found {
+                relinked(&app, &project, &asset);
+                relinked_count += 1;
+            }
+        }
+        Ok(RelinkOutcome {
+            relinked: relinked_count,
+            still_missing: u32::try_from(missing.len()).unwrap_or(u32::MAX) - relinked_count,
+            unreadable,
+        })
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn set_voice_track(
     app: AppHandle,

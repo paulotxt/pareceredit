@@ -63,6 +63,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::import_paths,
         commands::prepare_asset,
         commands::set_voice_track,
+        commands::relink_asset,
+        commands::relink_from_folder,
         commands::tasks_snapshot,
         commands::cancel_task,
         commands::export_asset,

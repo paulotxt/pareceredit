@@ -328,6 +328,18 @@ pub struct ImportOutcome {
     pub issues: Vec<ImportIssue>,
 }
 
+/// What the search for missing media in a folder did.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RelinkOutcome {
+    /// Assets found and pointed at their file.
+    pub relinked: u32,
+    /// Assets still missing after the search.
+    pub still_missing: u32,
+    /// Folders and files that could not be read, with the reason.
+    pub unreadable: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize, serde::Deserialize, Type, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct RecentProject {
@@ -346,6 +358,8 @@ pub enum ErrorCode {
     NewerVersion,
     Corrupt,
     UnknownAsset,
+    /// The file chosen for a missing asset has other content.
+    DifferentFile,
     WouldOverwriteSource,
     /// The project changed while the edit was being prepared.
     Conflict,

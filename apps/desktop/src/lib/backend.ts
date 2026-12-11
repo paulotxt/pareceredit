@@ -6,7 +6,7 @@ import { Channel } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
 
-import { commands, type FolderKind, type UpdaterView } from "@/bindings";
+import { commands, type FolderKind, type RelinkOutcome, type UpdaterView } from "@/bindings";
 import i18n from "@/i18n";
 import { fileStem } from "@/lib/format";
 import type {
@@ -247,6 +247,36 @@ export function setVoiceTrack(assetId: number, track: number): Promise<void> {
   return guarded(async () => {
     useAppStore.getState().upsertAsset(await commands.setVoiceTrack(assetId, track));
   });
+}
+
+/**
+ * Asks the user for the moved file of a missing asset and points the asset at
+ * it. The Rust side refuses a file with other content.
+ */
+export function relinkAsset(assetId: number): Promise<void> {
+  return guarded(async () => {
+    const path = await open({
+      multiple: false,
+      filters: [{ name: i18n.t("dialogs.video"), extensions: MEDIA_EXTENSIONS }],
+    });
+    if (path === null) return;
+    useAppStore.getState().upsertAsset(await commands.relinkAsset(assetId, path));
+  });
+}
+
+/**
+ * Asks for a folder and looks there for every missing asset of the project.
+ * `null` when the user gave up or the search failed (reported).
+ */
+export async function relinkFromFolder(): Promise<RelinkOutcome | null> {
+  try {
+    const folder = await open({ directory: true, multiple: false });
+    if (folder === null) return null;
+    return await commands.relinkFromFolder(folder);
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
 }
 
 /**

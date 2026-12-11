@@ -6,6 +6,15 @@ Reabra o projeto. Ele volta com todas as edições concluídas até o momento da
 
 O programa também guarda cópias de segurança do projeto ao abrir. Se o arquivo do projeto estiver danificado, ele avisa em vez de abrir algo errado.
 
+## Um vídeo foi movido ou renomeado
+
+O vídeo aparece com o aviso **Arquivo original não encontrado**. Selecione-o e, no painel **Informações**, use:
+
+- **Localizar o arquivo…** para apontar o vídeo onde ele está agora;
+- **Procurar numa pasta…** para procurar ali, e nas subpastas, todos os vídeos ausentes do projeto de uma vez.
+
+O programa confere o conteúdo do arquivo, e não só o nome. Por isso ele reencontra um vídeo renomeado e recusa um arquivo diferente com o mesmo nome. Os cortes, a transcrição, as legendas e o cache continuam valendo.
+
 ## Uma tarefa falhou
 
 A mensagem diz o motivo. Para mandar o caso a quem dá suporte, use **Exportar diagnóstico** em **Configurações**. O arquivo traz o registro do programa e a descrição da máquina, sem os seus vídeos.

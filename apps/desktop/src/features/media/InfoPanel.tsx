@@ -4,6 +4,8 @@ import { setVoiceTrack } from "@/lib/backend";
 import { fileName, formatBytes, formatDuration, formatFps } from "@/lib/format";
 import type { AssetView } from "@/lib/types";
 
+import { Relink } from "./Relink";
+
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col">
@@ -49,6 +51,7 @@ export function InfoPanel({ asset }: { asset: AssetView }) {
               <li key={warning}>{warning}</li>
             ))}
           </ul>
+          {asset.missing && <Relink asset={asset} />}
         </div>
       )}
       <dl className="flex flex-col gap-2">

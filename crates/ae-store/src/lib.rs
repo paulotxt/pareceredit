@@ -4,6 +4,7 @@ mod cache;
 mod edits;
 mod fast_hash;
 mod project;
+mod relink;
 mod words;
 
 pub use cache::{
@@ -13,4 +14,5 @@ pub use cache::{
 pub use edits::{Applied, Change, CommandInfo, HistoryEntry, UndoState};
 pub use fast_hash::fast_hash;
 pub use project::{NewAsset, ProjectStore, StoreError, BACKUPS_KEPT};
+pub use relink::{find_moved, MovedSearch, Relinked};
 pub use words::{number_words, TranscriptInfo, TranscriptRecord};

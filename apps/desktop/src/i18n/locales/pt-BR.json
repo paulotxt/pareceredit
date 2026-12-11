@@ -140,6 +140,18 @@
       "user": "Escolhida por você."
     }
   },
+  "relink": {
+    "description": "Mostre onde o arquivo está agora. O ParecerEdit confere o conteúdo, então só aceita o mesmo vídeo, mesmo com outro nome.",
+    "file": "Localizar o arquivo…",
+    "folder": "Procurar numa pasta…",
+    "searching": "Procurando os arquivos ausentes…",
+    "found_one": "{{count}} arquivo reencontrado.",
+    "found_other": "{{count}} arquivos reencontrados.",
+    "stillMissing_one": "{{count}} continua ausente.",
+    "stillMissing_other": "{{count}} continuam ausentes.",
+    "unreadable_one": "{{count}} item não pôde ser lido na busca:",
+    "unreadable_other": "{{count}} itens não puderam ser lidos na busca:"
+  },
   "tasks": {
     "title": "Tarefas",
     "empty": "Nenhuma tarefa em andamento.",
@@ -294,7 +306,8 @@
     "tasksRunning": "Espere as tarefas em andamento terminarem e tente de novo.",
     "playback": "Não foi possível reproduzir a prévia. Se continuar, exporte o diagnóstico em Configurações.",
     "render": "Uma parte da tela falhou ao ser desenhada. Os projetos estão salvos. Tente de novo; se continuar, reabra o ParecerEdit e exporte o diagnóstico em Configurações.",
-    "retry": "Tentar de novo"
+    "retry": "Tentar de novo",
+    "differentFile": "Esse arquivo não é o mesmo vídeo que foi importado. Escolha o arquivo original (ele pode ter outro nome)."
   },
   "notices": {
     "label": "Avisos",

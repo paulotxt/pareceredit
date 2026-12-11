@@ -29,11 +29,18 @@ export const commands = {
 	 * already being made is left alone.
 	 */
 	prepareAsset: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("prepare_asset", { assetId }, options),
-	/**
-	 * Chooses which audio track carries the voice. What depends on it (the
-	 * proxy and the analyses) is made for that track, or found in the cache.
-	 */
 	setVoiceTrack: (assetId: number, track: number, options?: InvokeOptions) => __TAURI_INVOKE<AssetView_Serialize>("set_voice_track", { assetId, track }, options),
+	/**
+	 * Points a missing asset at `path`, chosen by the user. Refused when the file
+	 * does not have the content the asset was imported with.
+	 */
+	relinkAsset: (assetId: number, path: string, options?: InvokeOptions) => __TAURI_INVOKE<AssetView_Serialize>("relink_asset", { assetId, path }, options),
+	/**
+	 * Looks in `folder` (and its subfolders) for every missing asset of the
+	 * project, by name and content, then by size and content, and points each
+	 * one found at its file.
+	 */
+	relinkFromFolder: (folder: string, options?: InvokeOptions) => __TAURI_INVOKE<RelinkOutcome>("relink_from_folder", { folder }, options),
 	tasksSnapshot: (options?: InvokeOptions) => __TAURI_INVOKE<TaskView_Serialize[]>("tasks_snapshot", undefined, options),
 	cancelTask: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("cancel_task", { id }, options),
 	/**
@@ -690,7 +697,9 @@ export type EncoderView = {
 	hardware: boolean,
 };
 
-export type ErrorCode = "noProject" | "alreadyExists" | "notAProject" | "newerVersion" | "corrupt" | "unknownAsset" | "wouldOverwriteSource" | 
+export type ErrorCode = "noProject" | "alreadyExists" | "notAProject" | "newerVersion" | "corrupt" | "unknownAsset" | 
+/**  The file chosen for a missing asset has other content. */
+"differentFile" | "wouldOverwriteSource" | 
 /**  The project changed while the edit was being prepared. */
 "conflict" | 
 /**  The analyses of the media have not finished yet. */
@@ -1227,6 +1236,16 @@ export type RecipesView_Serialize = {
 	recipes: RecipeView_Serialize[],
 	/**  Recipe files that cannot be read, with the reason. */
 	broken: string[],
+};
+
+/**  What the search for missing media in a folder did. */
+export type RelinkOutcome = {
+	/**  Assets found and pointed at their file. */
+	relinked: number,
+	/**  Assets still missing after the search. */
+	stillMissing: number,
+	/**  Folders and files that could not be read, with the reason. */
+	unreadable: string[],
 };
 
 export type ReplaceOutcome = ReplaceOutcome_Serialize | ReplaceOutcome_Deserialize;
