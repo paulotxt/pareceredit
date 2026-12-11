@@ -20,7 +20,8 @@ pub fn is_media_file(path: &Path) -> bool {
         })
 }
 
-/// A folder whose files could not all be listed.
+/// A folder whose files could not all be listed, or a path given that could
+/// not be read at all.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnreadFolder {
     pub path: PathBuf,
@@ -71,6 +72,15 @@ fn collect(
         }
     } else if is_media_file(path) {
         found.insert(path.to_path_buf());
+    } else if depth == 0 {
+        // A path the user gave that is neither a folder nor a media file is
+        // only skipped quietly when it is some other file that exists.
+        if let Err(error) = std::fs::metadata(path) {
+            unread.push(UnreadFolder {
+                path: path.to_path_buf(),
+                reason: error.to_string(),
+            });
+        }
     }
 }
 
@@ -112,9 +122,11 @@ mod tests {
             [root.join("a.mp4"), nested.join("c.mkv"), root.join("b.MOV")]
         );
         assert!(found.unread.is_empty());
-        assert!(expand_media_paths(&[root.join("não existe")])
-            .files
-            .is_empty());
+        // A path given that does not exist is reported, not dropped.
+        let gone = expand_media_paths(&[root.join("não existe")]);
+        assert!(gone.files.is_empty());
+        assert_eq!(gone.unread.len(), 1);
+        assert_eq!(gone.unread[0].path, root.join("não existe"));
         // A file named by hand is taken even if it does not exist: reading it
         // is what reports the problem.
         assert_eq!(

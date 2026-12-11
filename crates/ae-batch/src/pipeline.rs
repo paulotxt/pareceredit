@@ -254,11 +254,7 @@ pub fn transcribe_asset(
         return Err(BatchError::MissingModel(spec.id.clone()));
     }
     let (speech, _) = detected(asset, env.cache, &VadParams::default())?;
-    let glossary: Vec<String> = match store.setting("glossary")? {
-        None => Vec::new(),
-        Some(value) => serde_json::from_value(value)
-            .map_err(|error| BatchError::Glossary(error.to_string()))?,
-    };
+    let glossary = glossary_of(store)?;
     let threads = std::thread::available_parallelism()
         .map_or(4, |count| count.get() / 2)
         .max(1);
@@ -466,4 +462,41 @@ pub fn process_asset(
         words,
         exported,
     })
+}
+
+/// The glossary of the project. One that cannot be read stops the file: a
+/// transcription without it would quietly miss the user's terms.
+fn glossary_of(store: &ProjectStore) -> Result<Vec<String>, BatchError> {
+    match store.setting("glossary")? {
+        None => Ok(Vec::new()),
+        Some(value) => {
+            serde_json::from_value(value).map_err(|error| BatchError::Glossary(error.to_string()))
+        }
+    }
+}
+
+#[cfg(test)]
+mod glossary_tests {
+    use super::*;
+
+    #[test]
+    fn a_glossary_that_cannot_be_read_stops_the_file() {
+        let dir = std::env::temp_dir().join(format!("ae-batch-glossário-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = ProjectStore::create(&dir.join("lote.autoedit"), "lote", "test").unwrap();
+        assert!(glossary_of(&store).unwrap().is_empty());
+        store
+            .set_setting("glossary", &serde_json::json!(["Ceuma", "ParecerEdit"]))
+            .unwrap();
+        assert_eq!(glossary_of(&store).unwrap(), ["Ceuma", "ParecerEdit"]);
+        store
+            .set_setting("glossary", &serde_json::json!({"not": "a list"}))
+            .unwrap();
+        let error = glossary_of(&store).unwrap_err();
+        assert!(matches!(error, BatchError::Glossary(_)));
+        assert_eq!(error.failure(), Failure::Glossary);
+        drop(store);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

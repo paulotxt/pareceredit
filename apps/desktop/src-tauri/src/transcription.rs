@@ -566,3 +566,28 @@ pub async fn set_project_glossary(app: AppHandle, terms: Vec<String>) -> Result<
     .await
     .map_err(|error| CommandError::new(ErrorCode::Internal, error.to_string()))?
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_glossary_that_cannot_be_read_is_an_error_not_an_empty_list() {
+        let dir =
+            std::env::temp_dir().join(format!("pareceredit-glossário-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let store =
+            ae_store::ProjectStore::create(&dir.join("projeto.autoedit"), "projeto", "test")
+                .unwrap();
+        assert!(glossary_of(&store).unwrap().is_empty());
+        store
+            .set_setting(GLOSSARY, &serde_json::json!({"not": "a list"}))
+            .unwrap();
+        let error = glossary_of(&store).unwrap_err();
+        assert_eq!(error.code, ErrorCode::Corrupt);
+        assert!(error.detail.contains("glossary"));
+        drop(store);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
