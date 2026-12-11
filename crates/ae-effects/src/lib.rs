@@ -5,9 +5,11 @@ pub mod dsp;
 pub mod generate;
 pub mod library;
 pub mod loudness;
+pub mod place;
 
 pub use generate::{render, Category, Stereo, MIN_SECONDS};
 pub use library::{
     builtin_dir, ensure_builtin, sound_id, BuiltinSound, LibraryError, GENERATOR_VERSION,
     MAX_TRUE_PEAK_DBTP, TARGET_LUFS, VARIANTS,
 };
+pub use place::{place, Fixed, Intensity, Placement, Sound, Trigger, TriggerKind};

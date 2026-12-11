@@ -32,8 +32,8 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 Sprint 7 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- **Tarefa atual:** S7-T01
-- [ ] S7-T01 — ADR 0017: síntese, alvo de loudness, regras de posicionamento e mistura na exportação, com as medições de sondagem (bus em FLAC e o gerador de pico mais alto)
+- **Tarefa atual:** S7-T05 (a geração da biblioteca, S7-T02, está em 1115158; falta ligá-la ao app)
+- [x] S7-T01 — ADR 0017: síntese, alvo de loudness, regras de posicionamento e mistura na exportação, com as medições de sondagem (bus em FLAC e o gerador de pico mais alto) (3b50707)
 - [ ] S7-T02 — geradores procedurais das 10 categorias, com sementes fixas e versão, normalizados em loudness, gravados em `%LOCALAPPDATA%` (S7-A3)
 - [ ] S7-T03 — importação de efeitos do usuário, com licença registrada e cópia normalizada
 - [ ] S7-T04 — operações `Sfx` no projeto: âncoras em palavra e na mídia, mapeamento pelos cortes, desativar, substituir e excluir (S7-A2)
