@@ -46,6 +46,17 @@ impl AppPaths {
         self.config.join("fonts")
     }
 
+    /// The built-in sound effects, written on first use: rebuilt at will.
+    pub fn effects_library(&self) -> PathBuf {
+        self.local.join("effects")
+    }
+
+    /// The sound effects the user imported, with their licenses: user
+    /// content, like the fonts (docs/adr/0017-decisoes-da-sprint-7.md).
+    pub fn imported_effects(&self) -> PathBuf {
+        self.config.join("effects")
+    }
+
     pub fn from_environment() -> Result<Self, String> {
         Self::resolve(
             std::env::var_os("LOCALAPPDATA"),

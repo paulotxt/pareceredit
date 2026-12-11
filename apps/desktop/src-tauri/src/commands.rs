@@ -545,6 +545,7 @@ pub async fn export_asset(
         let settings = settings_from(&options)?;
         // The edits are read now: what is exported is the project as it was
         // when the user asked, whatever is edited while the task runs.
+        let sounds = crate::effects::catalog(&state.paths)?;
         let (asset, edits) = state.with_project(|open| {
             let asset = open
                 .store
@@ -552,9 +553,20 @@ pub async fn export_asset(
                 .into_iter()
                 .find(|asset| asset.id.0 == i64::from(asset_id))
                 .ok_or_else(|| CommandError::new(ErrorCode::UnknownAsset, asset_id.to_string()))?;
-            let edits = read_edits(&open.store, &asset).map_err(batch_command_error)?;
+            let edits = read_edits(&open.store, &asset, &sounds).map_err(batch_command_error)?;
             Ok((asset, edits))
         })?;
+        // Said now, before a task starts: an effect that should be heard
+        // names a sound the library does not have.
+        if let Some(effect) = ae_effects::bus::audible(&edits.effects)
+            .into_iter()
+            .find(|effect| effect.missing)
+        {
+            return Err(CommandError::new(
+                ErrorCode::MissingSound,
+                effect.sound.clone(),
+            ));
+        }
         if settings.plan(&asset.probe, &asset.flags).is_none() && asset.probe.video.is_some() {
             return Err(CommandError::new(
                 ErrorCode::InvalidExportSettings,
@@ -613,6 +625,7 @@ pub async fn export_asset(
                 fonts: &fonts,
                 encoders: &state.encoders(),
                 use_gpu: false,
+                sounds: &sounds,
             };
             let exported = export_edits(
                 &asset,

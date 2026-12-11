@@ -14,6 +14,9 @@ use ae_cuts::{
     accept_all, adopt_transcript, detected, edits, subject, suggest_cuts, words_from, CutParams,
     CutsError, Intensity,
 };
+use ae_effects::bus::{audible, encode_flac, Bank, BusError};
+use ae_effects::project::{project, EffectsError, Projected};
+use ae_effects::Catalog;
 use ae_export::{
     export_edited, write_subtitle_files, Edits, ExportError, ExportReport, ExportRequest,
     ExportSettings, Subtitles, Voice,
@@ -53,6 +56,10 @@ pub enum BatchError {
     Prepare(#[from] PrepareError),
     #[error("export: {0}")]
     Export(#[from] ExportError),
+    #[error("sound effects: {0}")]
+    Effects(#[from] EffectsError),
+    #[error("sound effects: {0}")]
+    Bus(#[from] BusError),
     #[error("i/o error: {0}")]
     Io(#[from] std::io::Error),
     #[error(
@@ -95,7 +102,7 @@ impl BatchError {
             Self::Media(_) => Failure::Unreadable,
             Self::MissingModel(_) | Self::Model(_) => Failure::Model,
             Self::Glossary(_) => Failure::Glossary,
-            Self::Export(_) => Failure::Export,
+            Self::Export(_) | Self::Bus(_) => Failure::Export,
             Self::Io(_) => Failure::Disk,
             _ => Failure::Other,
         }
@@ -116,6 +123,8 @@ pub struct Environment<'a> {
     pub encoders: &'a [H264Encoder],
     /// Transcribe on the GPU (the app's build) or on the CPU (the CLI's).
     pub use_gpu: bool,
+    /// The sounds the effects may name.
+    pub sounds: &'a Catalog,
 }
 
 /// What the edit does to each file; the steps of a recipe.
@@ -303,25 +312,81 @@ pub struct AssetEdits {
     pub scene: Option<Scene>,
     /// The voice chain, when it is on.
     pub chain: Option<VoiceChain>,
+    /// The sound effects, in output time.
+    pub effects: Vec<Projected>,
 }
 
 /// Reads the edits of `asset`: what an export started now will apply,
-/// whatever is edited while it runs.
-pub fn read_edits(store: &ProjectStore, asset: &MediaAsset) -> Result<AssetEdits, BatchError> {
+/// whatever is edited while it runs. `sounds` gives the length of the
+/// sounds the effects name.
+pub fn read_edits(
+    store: &ProjectStore,
+    asset: &MediaAsset,
+    sounds: &Catalog,
+) -> Result<AssetEdits, BatchError> {
     let (cuts, gains) = edits(store, asset)?;
     let scene = ae_captions::captions(store, asset)?.map(|captions| captions.scene());
     let chain = ae_audio::chain_of(store, asset)?;
+    let words = store.words(asset.id)?;
+    let operations = store.operations(Some(asset.id))?;
+    let effects = project(
+        &words,
+        &operations,
+        asset.probe.duration,
+        &sounds.durations(),
+    )?;
     Ok(AssetEdits {
         cuts,
         gains,
         scene,
         chain,
+        effects,
     })
 }
 
+/// Deletes a temporary file when dropped: on success, on error and on
+/// cancel alike.
+struct Leftover(PathBuf);
+
+impl Drop for Leftover {
+    fn drop(&mut self) {
+        ae_media::remove_leftover(&self.0);
+    }
+}
+
+/// The effects bus of `edits` encoded next to `output`, when any effect is
+/// heard.
+fn effects_bus(
+    edits: &AssetEdits,
+    output: &Path,
+    env: &Environment<'_>,
+    cancel: &CancelToken,
+) -> Result<Option<Leftover>, BatchError> {
+    let heard = audible(&edits.effects);
+    if heard.is_empty() {
+        return Ok(None);
+    }
+    let bank = Bank::load(
+        &env.sounds
+            .files(heard.iter().map(|effect| effect.sound.as_str())),
+    )?;
+    let mut name = output.as_os_str().to_os_string();
+    name.push(".sfx.flac");
+    let bus = Leftover(PathBuf::from(name));
+    encode_flac(
+        env.ffmpeg,
+        &edits.effects,
+        &bank,
+        edits.cuts.output_duration().0,
+        &bus.0,
+        cancel,
+    )?;
+    Ok(Some(bus))
+}
+
 /// Exports `asset` with every accepted edit of the project to `output`:
-/// cuts, gains, subtitles and voice chain. The subtitles also go next to it
-/// as SRT, VTT and ASS files.
+/// cuts, gains, subtitles, voice chain and sound effects. The subtitles also
+/// go next to it as SRT, VTT and ASS files.
 pub fn export_asset(
     store: &ProjectStore,
     asset: &MediaAsset,
@@ -331,7 +396,7 @@ pub fn export_asset(
     cancel: &CancelToken,
     on_progress: impl FnMut(f32),
 ) -> Result<Exported, BatchError> {
-    let edits = read_edits(store, asset)?;
+    let edits = read_edits(store, asset, env.sounds)?;
     export_edits(asset, &edits, output, settings, env, cancel, on_progress)
 }
 
@@ -368,6 +433,8 @@ pub fn export_edits(
         _ => None,
     };
     check(cancel)?;
+    let bus = effects_bus(edits, output, env, cancel)?;
+    check(cancel)?;
     let request = ExportRequest {
         ffmpeg: env.ffmpeg,
         ffprobe: env.ffprobe,
@@ -391,7 +458,7 @@ pub fn export_edits(
             .as_ref()
             .zip(prepared.as_deref())
             .map(|(chain, prepared)| Voice { chain, prepared }),
-        effects: None,
+        effects: bus.as_ref().map(|bus| bus.0.as_path()),
     };
     let report = export_edited(&request, &export, cancel, |done| {
         on_progress(prepare_share + done * (1.0 - prepare_share));

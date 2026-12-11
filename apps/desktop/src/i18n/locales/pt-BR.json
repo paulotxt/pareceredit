@@ -333,6 +333,8 @@
     "missingFont": "A legenda usa uma fonte que não está disponível. Importe a fonte ou escolha outro template.",
     "captionEngine": "A prévia da legenda não pôde ser desenhada. A exportação não é afetada; exporte o diagnóstico em Configurações.",
     "invalidAudio": "Esse ajuste de áudio não pode ser usado. A redução de ruído vai de 0 a 100 dB e o alvo de volume, de −40 a −5 LUFS.",
+    "invalidSound": "Esse arquivo não pode virar um efeito sonoro: ele precisa ter som, durar até 30 segundos e ter a licença informada.",
+    "missingSound": "Um efeito usa um som que não está mais na biblioteca. Importe o som de novo ou troque o efeito por outro som.",
     "invalidRecipe": "Essa receita não pode ser salva assim. Dê um nome de 1 a 60 caracteres e escolha ao menos uma etapa.",
     "unknownRecipe": "Essa receita não existe mais. Atualize a lista de receitas.",
     "invalidExportSettings": "Essas opções de exportação não podem ser usadas. Confira a taxa de quadros (até 120 por segundo) e escolha qualidade ou bitrate, não os dois.",

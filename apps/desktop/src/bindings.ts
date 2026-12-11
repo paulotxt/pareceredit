@@ -733,6 +733,13 @@ export type ErrorCode = "noProject" | "alreadyExists" | "notAProject" | "newerVe
 "missingFont" | 
 /**  Voice chain settings out of range. */
 "invalidAudio" | 
+/**
+ *  A sound that cannot be imported as an effect (silent, too long, no
+ *  sound, no license).
+ */
+"invalidSound" | 
+/**  An effect names a sound that is not in the library. */
+"missingSound" | 
 /**  A recipe that cannot be saved or run as it is. */
 "invalidRecipe" | "unknownRecipe" | 
 /**  Export settings that cannot be used. */
