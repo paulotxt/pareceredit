@@ -4,7 +4,7 @@
 
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
-- **Sprint atual:** 7
+- **Sprint atual:** 8
 - **Última verificação completa:** 2026-12-11, `verify` com exit code 0, 11 de 11 passos, e `accept --sprint 7` com exit code 0, 7 de 7 (2cf713e), na máquina principal
 
 ## Sprints
@@ -21,7 +21,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 5 | Áudio essencial, receitas e lote | CONCLUÍDA COM RESSALVAS | 2026-12-10 | 2026-12-10 | APROVADA COM RESSALVAS (1ª auditoria) | [sprint-05.md](sprints/sprint-05.md) | sprint-05 |
 | 6 | Estabilidade e distribuição da v1 | CONCLUÍDA | 2026-12-10 | 2026-12-11 | APROVADA (2ª auditoria) | [sprint-06.md](sprints/sprint-06.md) | sprint-06, v1.0.0 |
 | 7 | Sound effects (v2) | CONCLUÍDA COM RESSALVAS | 2026-12-11 | 2026-12-11 | REPROVADA no 3º e último ciclo, só por C4 (PROGRESSO desatualizado), corrigido depois (ADR 0018) | [sprint-07.md](sprints/sprint-07.md) | sprint-07 |
-| 8 | Música, ducking e timeline multipista (v2) | PENDENTE | | | | | |
+| 8 | Música, ducking e timeline multipista (v2) | EM ANDAMENTO | 2026-12-11 | | | | |
 | 9 | Reenquadramento, zoom e cor (v2) | PENDENTE | | | | | |
 | 10 | Kit de marca e interoperabilidade (v2) | PENDENTE | | | | | |
 | 11 | Estabilidade da v2 e release 2.0 | PENDENTE | | | | | |
@@ -30,21 +30,22 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 (O agente lista aqui as tarefas da sprint em andamento: `- [ ]` pendente, `- [x]` feita com o hash do commit.)
 
-Sprint 7 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
+Sprint 8 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- **Tarefa atual:** encerramento da Sprint 7: 3 ciclos de auditoria feitos (8dd6a76, 2cf713e e as correções de documentação do ciclo 3); falta o merge em `main`, a tag `sprint-07` e o push
-- [x] S7-T01 — ADR 0017: síntese, alvo de loudness, regras de posicionamento e mistura na exportação, com as medições de sondagem (bus em FLAC e o gerador de pico mais alto) (3b50707)
-- [x] S7-T02 — geradores procedurais das 10 categorias, com sementes fixas e versão, normalizados em loudness, gravados em `%LOCALAPPDATA%` (S7-A3) (1115158; gravação pelo app em 6048e14)
-- [x] S7-T03 — importação de efeitos do usuário, com licença registrada e cópia normalizada (7f64363; comando 6048e14, formulário ef7a498)
-- [x] S7-T04 — operações `Sfx` no projeto: âncoras em palavra e na mídia, mapeamento pelos cortes, desativar, substituir e excluir (S7-A2) (27815af)
-- [x] S7-T05 — motor de sugestões (cenas, entradas de legenda, palavras destacadas) com orçamento, intervalo, sem repetição e fala; modos Automático, Sugestões e Manual (S7-A1) (8359fbf, 9828bd0)
-- [x] S7-T06 — bus de efeitos na exportação, antes do ganho final e do limitador, nas medições de loudness (S7-A4) (c98c3c0, 8e532af, 05314ce, 4505953: exportação do app, lote e CLI)
-- [x] S7-T07 — interface: botão [SOUND EFFECTS], navegador da biblioteca com player, faixa de efeitos na timeline, prévia sincronizada (6048e14, ef7a498)
-- [x] S7-T08 — integração legendas × efeitos (pop no destaque, whoosh na entrada, bass hit no impacto, click na animação) (marcação na transcrição em ef7a498; teste das quatro ligações em 6cb7b57)
-- [x] S7-T09 — `accept --sprint 7`, documentação do usuário, relatório e auditoria (eac034a, aa3ed70; ciclos de auditoria em 8dd6a76, 5d113aa, 2cf713e, 501fa83)
+- **Tarefa atual:** S8-T01 (ADR 0019 com as regras de medição antes de medir)
+- [ ] S8-T01 — ADR 0019: âncora de timeline das sobreposições, faixa de música (referência ao arquivo, cache PCM), envelope de ducking, regra de medição do S8-A1 (nível e cliques) e do S8-A3, fixadas antes de medir
+- [ ] S8-T02 — operação `Music`: importar, aparar, volume; leitura pelo FFmpeg para PCM em cache (caminhos com acento)
+- [ ] S8-T03 — ducking a partir do VAD em tempo de saída: envelope com ataque e soltura, pontos editáveis (S8-A1)
+- [ ] S8-T04 — detecção de batida (opcional): batidas da música e alinhamento de cortes à batida mais próxima
+- [ ] S8-T05 — exportação: música e ducking no passo 6 (entre a modelagem da voz e os efeitos), nas medições de loudness
+- [ ] S8-T06 — operação `Overlay` (B-roll, logo) ancorada na timeline: posição, escala, aparo; passo 3 do grafo (S8-A2)
+- [ ] S8-T07 — timeline multipista: vídeo, sobreposições, música com envelope, efeitos e legendas; mover, aparar e excluir em todas as faixas (S8-A3)
+- [ ] S8-T08 — comandos do app e prévia: música e ducking pela Web Audio no relógio dos quadros, sobreposições sobre o player
+- [ ] S8-T09 — `accept --sprint 8`, documentação do usuário, relatório e auditoria
 
 ## Diário
 
+- 2026-12-11 — Sprint 7 encerrada: merge em `main` (0c1461e), tag `sprint-07` e push. Sprint 8 iniciada: branch `sprint/08-music-multitrack`, 9 tarefas listadas. Próximo passo: S8-T01.
 - 2026-12-11 — Sprint 7, 3º ciclo de auditoria: REPROVADA só por C4 (este arquivo desatualizado); critérios técnicos todos OK. Corrigido depois: este arquivo, o botão do modo Manual que contava sugestões fixadas (com teste), o item 11 do ADR 0017 e as contagens do relatório. Limite de 3 ciclos: CONCLUÍDA COM RESSALVAS (ADR 0018). Próximo passo: merge, tag `sprint-07`, push e Sprint 8.
 - 2026-12-11 — Sprint 7, 2º ciclo de auditoria: REPROVADA. A correção do ciclo 1 deixava permanente o que o modo Automático aceitava, contra a §5. Em 2cf713e, aceitar passou a fixar o efeito, o motor voltou a substituir os resultados automáticos não fixados, o botão Manter foi criado e marca ou recusa ilegível viraram erro. Uma rodada do `verify` falhou no S2-A7 com 56,5 fps (a página vazia no Edge dava 55, e o mesmo episódio do B7 da Sprint 6); a rodada seguinte passou sem mudança de critério. `verify` 11 de 11 e `accept --sprint 7` 7 de 7 (S7-A1 com 25 testes). Relatório em 501fa83.
 - 2026-12-11 — Sprint 7, 1º ciclo de auditoria: REPROVADA pelo invariante 9 (a prévia e o botão de ouvir engoliam erros) e mais 5 achados menores. Em 8dd6a76: avisos de falha da prévia, `suggestions` com `Result`, `AE_REQUIRE_H264` nos testes de exportação. Relatório em 5d113aa.
