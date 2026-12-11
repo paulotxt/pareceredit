@@ -9,8 +9,8 @@ import { activeTaskOf, useAppStore } from "@/store/app";
  */
 export type ModuleState = "notAnalysed" | "analysing" | "ready" | "suggestions" | "applied" | "off";
 
-/** The modules with a state: cuts, subtitles and audio. */
-export type StatefulTool = "cuts" | "captions" | "audio";
+/** The modules with a state: cuts, subtitles, audio and sound effects. */
+export type StatefulTool = "cuts" | "captions" | "audio" | "effects";
 
 /** The state of each module for `asset`, from what the app already holds. */
 export function useModuleStates(asset: AssetView): Record<StatefulTool, ModuleState> {
@@ -22,6 +22,9 @@ export function useModuleStates(asset: AssetView): Record<StatefulTool, ModuleSt
     state.captions?.assetId === asset.id ? state.captions : null,
   );
   const audio = useAppStore((state) => (state.audio?.assetId === asset.id ? state.audio : null));
+  const effects = useAppStore((state) =>
+    state.effects?.assetId === asset.id ? state.effects : null,
+  );
   const analysing = useAppStore(
     (state) => activeTaskOf(state.tasks, "analysis", asset.fileName) !== null,
   );
@@ -54,5 +57,15 @@ export function useModuleStates(asset: AssetView): Record<StatefulTool, ModuleSt
     : audio?.chain !== null && audio?.chain !== undefined
       ? "applied"
       : "off";
-  return { cuts: cutsState, captions: captionsState, audio: audioState };
+  const effectsList = effects?.effects ?? [];
+  const effectsState: ModuleState = !asset.analysed
+    ? analysing
+      ? "analysing"
+      : "notAnalysed"
+    : effectsList.some((effect) => effect.state === "suggested")
+      ? "suggestions"
+      : effectsList.some((effect) => effect.state === "accepted")
+        ? "applied"
+        : "ready";
+  return { cuts: cutsState, captions: captionsState, audio: audioState, effects: effectsState };
 }

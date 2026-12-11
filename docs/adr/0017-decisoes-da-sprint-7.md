@@ -132,6 +132,10 @@ A Sprint 7 traz os sound effects (§10): biblioteca procedural, importação do 
 14. **Posições calculadas uma vez, em Rust.**
     - Um comando devolve as posições na saída, já pelo mapa de cortes. A prévia agenda os sons por Web Audio a partir delas e nunca as recalcula em TypeScript.
     - Prévia e exportação usam as mesmas posições, pelo mesmo princípio do invariante 5.
+    - Cada efeito vem com a posição na saída e com o mesmo instante na mídia original, calculado pelo Rust com o mapa de cortes. O player segue a mídia original, então a prévia usa esse segundo valor.
+    - A prévia toca só o que a exportação toca: efeitos ativos, aceitos e com o som presente na biblioteca. Uma sugestão pendente é ouvida pelo botão de ouvir do painel, não na reprodução.
+    - O disparo segue o relógio da legenda: o tempo de mídia de cada quadro apresentado. Um efeito começa no quadro que cruza o seu início. Depois de uma busca ou de um pulo sobre um corte, só toca o efeito que começou há menos de 100 ms, já adiantado pelo atraso.
+    - O som é lido pelo protocolo `stream` em faixas (`Range`), porque ele só responde sem faixa a arquivos de até 4 MiB, e um som importado de 30 s em float tem cerca de 11 MiB.
 15. **Regra do S7-A4, fixada antes da medição:**
     - **Teste no PCM do bus:** com três efeitos, desativar um, substituir outro e excluir o terceiro. Confere energia presente ou ausente na janela de cada posição. O som substituído é reconhecido por correlação com o novo arquivo.
     - **Uma exportação real conferida com `astats` em janelas:** o efeito ativo aparece na janela dele, e o desativado e o excluído não aparecem.

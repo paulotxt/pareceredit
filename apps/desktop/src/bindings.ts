@@ -756,6 +756,11 @@ export type EffectView_Deserialize = {
 	sound: string,
 	/**  Output time where it starts. */
 	startMs: number,
+	/**
+	 *  The same moment in the source: where the timeline and the player
+	 *  show it.
+	 */
+	sourceMs: number,
 	lengthMs: number,
 	/**  Part of the sound skipped at its start. */
 	trimStartMs: number,
@@ -785,6 +790,11 @@ export type EffectView_Serialize = {
 	sound: string,
 	/**  Output time where it starts. */
 	startMs: number,
+	/**
+	 *  The same moment in the source: where the timeline and the player
+	 *  show it.
+	 */
+	sourceMs: number,
 	lengthMs: number,
 	/**  Part of the sound skipped at its start. */
 	trimStartMs: number,

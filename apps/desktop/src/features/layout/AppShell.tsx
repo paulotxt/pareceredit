@@ -11,6 +11,8 @@ import { CaptionsPanel } from "@/features/captions/CaptionsPanel";
 import { TemplatesView } from "@/features/captions/TemplatesView";
 import { SafeAreas } from "@/features/captions/SafeAreas";
 import { CutsPanel } from "@/features/cuts/CutsPanel";
+import { EffectsPanel } from "@/features/effects/EffectsPanel";
+import { audibleEffects, EffectsPreview } from "@/features/effects/preview";
 import { ExportDialog } from "@/features/export/ExportDialog";
 import { HistoryView, useActionName } from "@/features/history/HistoryView";
 import { ReviewQueue } from "@/features/review/ReviewQueue";
@@ -34,6 +36,7 @@ import {
   loadAudio,
   loadCaptions,
   loadEdits,
+  loadEffects,
   loadFonts,
   loadTranscript,
   openProject,
@@ -146,7 +149,24 @@ export function AppShell() {
   const fontUrls = useMemo(() => fonts.map((font) => font.url), [fonts]);
   const safeArea = useUiStore((state) => state.safeArea);
   const captionLayer = useRef<CaptionLayerHandle>(null);
-  const onFrame = useCallback((mediaTime: number) => captionLayer.current?.show(mediaTime), []);
+  const allEffects = useAppStore((state) => state.effects);
+  const effects = allEffects !== null && allEffects.assetId === selectedId ? allEffects : null;
+  // The effects heard while playing: what the export plays, scheduled from
+  // the positions Rust gave.
+  const effectsPreview = useMemo(() => new EffectsPreview(), []);
+  useEffect(() => () => effectsPreview.dispose(), [effectsPreview]);
+  useEffect(() => effectsPreview.setEffects(audibleEffects(effects)), [effectsPreview, effects]);
+  const onPlayingChange = useCallback(
+    (playing: boolean) => effectsPreview.setPlaying(playing),
+    [effectsPreview],
+  );
+  const onFrame = useCallback(
+    (mediaTime: number) => {
+      captionLayer.current?.show(mediaTime);
+      effectsPreview.frame(mediaTime);
+    },
+    [effectsPreview],
+  );
   const onCutRange = useCallback(
     (start: number, end: number) => {
       if (selectedAssetId !== null) void cutRange(selectedAssetId, start, end);
@@ -185,6 +205,10 @@ export function AppShell() {
   // Its voice chain: undo and redo change it too.
   useEffect(() => {
     if (selectedAssetId !== null && revision !== null) void loadAudio(selectedAssetId);
+  }, [selectedAssetId, revision]);
+  // Its sound effects: a cut moves them, undo and redo change them.
+  useEffect(() => {
+    if (selectedAssetId !== null && revision !== null) void loadEffects(selectedAssetId);
   }, [selectedAssetId, revision]);
   // The imported fonts, once per project.
   useEffect(() => {
@@ -284,6 +308,7 @@ export function AppShell() {
           onFrame={onFrame}
           voice={voice}
           onCutRange={onCutRange}
+          onPlayingChange={onPlayingChange}
           overlay={
             <>
               <CaptionLayer ref={captionLayer} captions={captions} fontUrls={fontUrls} />
@@ -425,6 +450,7 @@ export function AppShell() {
                 <Timeline
                   asset={selected}
                   operations={edits?.operations ?? []}
+                  effects={effects?.effects ?? []}
                   onSeek={seek}
                   onAdjust={(operationId, startMs, endMs) =>
                     void adjustOperation(selected.id, operationId, startMs, endMs)
@@ -446,6 +472,7 @@ export function AppShell() {
                 {tool === "text" && <TranscriptPanel asset={selected} onSeek={seek} />}
                 {tool === "captions" && <CaptionsPanel asset={selected} onSeek={seek} />}
                 {tool === "audio" && <AudioPanel asset={selected} />}
+                {tool === "effects" && <EffectsPanel asset={selected} onSeek={seek} />}
                 {tool === "review" && <ReviewQueue asset={selected} onSeek={seek} />}
                 <InfoPanel asset={selected} />
               </>

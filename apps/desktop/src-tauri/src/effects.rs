@@ -121,6 +121,9 @@ pub struct EffectView {
     pub sound: String,
     /// Output time where it starts.
     pub start_ms: u32,
+    /// The same moment in the source: where the timeline and the player
+    /// show it.
+    pub source_ms: u32,
     pub length_ms: u32,
     /// Part of the sound skipped at its start.
     pub trim_start_ms: u32,
@@ -223,6 +226,7 @@ fn view(
     let state = app.state::<AppState>();
     let words = store.words(asset.id)?;
     let operations = store.operations(Some(asset.id))?;
+    let map = ae_cuts::accepted_cuts(&operations, asset.probe.duration);
     let projected = effects::project(
         &words,
         &operations,
@@ -259,6 +263,9 @@ fn view(
                 manual: effect.manual || operation.is_some_and(|operation| operation.pinned),
                 sound: effect.sound,
                 start_ms: ms(effect.start_us),
+                source_ms: ms(map
+                    .to_source(Micros(effect.start_us))
+                    .map_or(effect.start_us, |source| source.0)),
                 length_ms: ms(effect.length_us),
                 trim_start_ms: ms(effect.trim_start_us),
                 volume_db: effect.volume_db,

@@ -6,6 +6,7 @@ import type {
   BatchFileView,
   CaptionsView,
   EditView,
+  EffectsView,
   ErrorCode,
   FontView,
   ImportOutcome,
@@ -47,6 +48,8 @@ interface AppState {
   fonts: FontView[];
   /** The voice chain of the selection. */
   audio: AudioView | null;
+  /** The sound effects and marked words of the selection. */
+  effects: EffectsView | null;
   /** Files of the batches run since the app started, as they end. */
   batchFiles: BatchFileView[];
 
@@ -66,6 +69,7 @@ interface AppState {
   setCaptions: (captions: CaptionsView | null) => void;
   setFonts: (fonts: FontView[]) => void;
   setAudio: (audio: AudioView | null) => void;
+  setEffects: (effects: EffectsView | null) => void;
   addBatchFile: (file: BatchFileView) => void;
   notify: (notice: NewNotice) => void;
   dismissNotice: (id: number) => void;
@@ -88,6 +92,7 @@ export const useAppStore = create<AppState>((set) => ({
   captions: null,
   fonts: [],
   audio: null,
+  effects: null,
   batchFiles: [],
 
   setProject: (project) =>
@@ -102,6 +107,7 @@ export const useAppStore = create<AppState>((set) => ({
           transcript: null,
           captions: null,
           audio: null,
+          effects: null,
         };
       }
       const { assets, ...rest } = project;
@@ -114,6 +120,7 @@ export const useAppStore = create<AppState>((set) => ({
         transcript: null,
         captions: null,
         audio: null,
+        effects: null,
       };
     }),
   setProjectName: (name) =>
@@ -134,7 +141,14 @@ export const useAppStore = create<AppState>((set) => ({
     set((state) =>
       state.selectedAssetId === id
         ? {}
-        : { selectedAssetId: id, edits: null, transcript: null, captions: null, audio: null },
+        : {
+            selectedAssetId: id,
+            edits: null,
+            transcript: null,
+            captions: null,
+            audio: null,
+            effects: null,
+          },
     ),
   upsertTask: (task) => set((state) => ({ tasks: { ...state.tasks, [task.id]: task } })),
   setTasks: (tasks) => set({ tasks: Object.fromEntries(tasks.map((task) => [task.id, task])) }),
@@ -160,6 +174,10 @@ export const useAppStore = create<AppState>((set) => ({
   setFonts: (fonts) => set({ fonts }),
   setAudio: (audio) =>
     set((state) => (audio === null || audio.assetId === state.selectedAssetId ? { audio } : {})),
+  setEffects: (effects) =>
+    set((state) =>
+      effects === null || effects.assetId === state.selectedAssetId ? { effects } : {},
+    ),
   addBatchFile: (file) => set((state) => ({ batchFiles: [...state.batchFiles, file] })),
   notify: (notice) =>
     set((state) => {
