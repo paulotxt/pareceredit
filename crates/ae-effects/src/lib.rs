@@ -1,6 +1,7 @@
 //! Sound effects (v2): the procedural library, its loudness, and the rules
 //! that place effects on an edit (docs/ESPECIFICACAO.md §10, ADR 0017).
 
+pub mod bus;
 pub mod dsp;
 pub mod generate;
 pub mod library;
