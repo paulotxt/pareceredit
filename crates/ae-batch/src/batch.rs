@@ -1,6 +1,7 @@
 //! The batch: a recipe applied to many files without interaction, with a
 //! report per file. A file that fails does not stop the others.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -64,6 +65,7 @@ fn import(
     store: &ProjectStore,
     env: &Environment<'_>,
     path: &Path,
+    cancel: &CancelToken,
 ) -> Result<MediaAsset, BatchError> {
     let file = path.to_string_lossy();
     if let Some(asset) = store
@@ -74,7 +76,7 @@ fn import(
         return Ok(asset);
     }
     let info = probe(env.ffprobe, path)?;
-    check_complete(env, path, &info)?;
+    check_complete(env, path, &info, cancel)?;
     let flags = classify(&info, path);
     let hash = fast_hash(path)?;
     Ok(store.add_asset(NewAsset {
@@ -93,14 +95,19 @@ const SHORT_TOLERANCE: i64 = 1_000_000;
 /// and fails when it stops well before the duration the container states: a
 /// file cut short (an interrupted copy, a damaged card) would otherwise be
 /// edited as if it were all silence after the break.
-fn check_complete(env: &Environment<'_>, path: &Path, info: &MediaInfo) -> Result<(), BatchError> {
+fn check_complete(
+    env: &Environment<'_>,
+    path: &Path,
+    info: &MediaInfo,
+    cancel: &CancelToken,
+) -> Result<(), BatchError> {
     if info.audio.is_empty() {
         return Ok(());
     }
     let mut args: Vec<OsString> = vec!["-i".into(), path.into()];
     args.extend(["-map", "0:a:0", "-vn", "-f", "null", "-"].map(OsString::from));
     let mut reached = Micros::ZERO;
-    RunningFfmpeg::spawn(env.ffmpeg, args)?.wait(&CancelToken::new(), |progress| {
+    RunningFfmpeg::spawn(env.ffmpeg, args)?.wait(cancel, |progress| {
         reached = reached.max(progress.out_time);
     })?;
     if reached.0 + SHORT_TOLERANCE < info.duration.0 {
@@ -110,6 +117,23 @@ fn check_complete(env: &Environment<'_>, path: &Path, info: &MediaInfo) -> Resul
         });
     }
     Ok(())
+}
+
+/// `<name> - <recipe>.mp4` in `folder`, or `<name> (2) - <recipe>.mp4` and
+/// on when an earlier file of the same run took that name.
+fn unique_output(folder: &Path, name: &str, recipe: &str, taken: &mut HashSet<String>) -> PathBuf {
+    let mut copy = 1;
+    loop {
+        let file = if copy == 1 {
+            format!("{name} - {recipe}.mp4")
+        } else {
+            format!("{name} ({copy}) - {recipe}.mp4")
+        };
+        if taken.insert(file.to_lowercase()) {
+            return folder.join(file);
+        }
+        copy += 1;
+    }
 }
 
 /// The text of `error` and of every error behind it.
@@ -168,6 +192,10 @@ pub fn run_batch(
 
     let total = files.len();
     let mut reports = Vec::with_capacity(total);
+    // Outputs already given to a file of this run, lowercased as Windows
+    // compares names: two inputs with the same name (in two folders, or as
+    // .mp4 and .mov) must not export over each other.
+    let mut taken: HashSet<String> = HashSet::new();
     for (index, input) in files.iter().enumerate() {
         let started = Instant::now();
         let mut report = FileReport {
@@ -185,8 +213,8 @@ pub fn run_batch(
                 .file_stem()
                 .map(|stem| stem.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            let output = folder.join(format!("{name} - {stem}.mp4"));
-            let result = import(&store, env, input).and_then(|asset| {
+            let output = unique_output(folder, &name, &stem, &mut taken);
+            let result = import(&store, env, input, cancel).and_then(|asset| {
                 process_asset(
                     &mut store,
                     asset,
@@ -236,4 +264,21 @@ pub fn run_batch(
         Ok(())
     })?;
     Ok(summary)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn files_with_the_same_name_get_their_own_output() {
+        let folder = Path::new("saida");
+        let mut taken = HashSet::new();
+        let first = unique_output(folder, "aula", "Podcast", &mut taken);
+        let second = unique_output(folder, "Aula", "Podcast", &mut taken);
+        let third = unique_output(folder, "aula", "Podcast", &mut taken);
+        assert_eq!(first, folder.join("aula - Podcast.mp4"));
+        assert_eq!(second, folder.join("Aula (2) - Podcast.mp4"));
+        assert_eq!(third, folder.join("aula (3) - Podcast.mp4"));
+    }
 }

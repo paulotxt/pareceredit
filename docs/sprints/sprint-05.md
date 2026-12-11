@@ -2,7 +2,10 @@
 
 - **Período:** 2026-12-10
 - **Branch:** `sprint/05-audio-receitas-lote`
-- **Resultado:** CONCLUÍDA COM RESSALVAS. A metade da fala do S5-A2 ficou reprovada pela regra original (−1,03 LU; meta ±1,0). A correção da medição e o critério proposto estão no ADR 0015, item 37.
+- **Resultado:** CONCLUÍDA COM RESSALVAS; auditoria APROVADA COM RESSALVAS (1ª auditoria).
+- **Ressalva:** a metade da fala do S5-A2 ficou reprovada pela regra original (−1,03 LU; meta ±1,0), e o `accept --sprint 5` sai com exit code 1 só por ela.
+- **Por que sem mais ciclos:** a medição é determinística e o auditor a reproduziu exata. Ela só mudaria com um ganho de compensação, que o item 10 rejeita. Mais ciclos de auditoria não mudariam o número.
+- **Onde está a análise:** a correção da medição e o critério proposto estão no ADR 0015, item 37.
 
 ## O que foi feito
 
@@ -38,7 +41,7 @@ Pela ordem das entregas de `docs/SPRINTS.md`:
 
 ## Arquivos criados e alterados
 
-85 arquivos, 8 commits (`git diff --stat main..sprint/05-audio-receitas-lote`). Principais:
+Lista completa: `git diff --stat main..sprint/05-audio-receitas-lote`. Principais:
 
 - **`crates/ae-audio` (novo):**
   - `loudness.rs` e `chain.rs`: medição e cadeia;
@@ -142,7 +145,25 @@ Fixtures sem alteração (`fixtures_unchanged: true`).
 - **Tamanho do cache da voz:** 11,5 MB por minuto (1,4 GB para 2 horas). Revisão na Sprint 6, com o perfil de memória e disco (item 20).
 - **Metas medidas só no segundo computador** (i5-12400F, RTX 4060). No primeiro (i7-1165G7), o DeepFilterNet e o lote não foram medidos.
 - **Emojis sem fonte** e **bordas de bloco não arrastáveis** continuam como na Sprint 4.
+- **Voz tratada passando por cortes sem teste de interface:** o S5-A4 toca sem cortes. Cada pulo de corte faz um seek da voz junto com o vídeo. Falta um Playwright com 2 ou 3 cortes que meça a deriva depois de cada pulo (auditoria, apontamento 5).
+- **Glossário ilegível ignorado** em `crates/ae-batch/src/pipeline.rs` (vindo da CLI, anterior à sprint): deve aparecer no log e no relatório (auditoria, apontamento 6).
+- **Erro do lote por código:** o erro de cada arquivo aparece como "Detalhe técnico", em inglês. `BatchError::Truncated` merece uma mensagem própria em português, o que pede um código de erro no `FileReport`.
 
 ## Auditoria
 
-(preenchida depois da auditoria)
+- **Auditoria (da46600): APROVADA COM RESSALVAS.** O auditor rodou o `verify` completo (exit code 0: 366 testes Rust, 121 Vitest, 10 de 10 Playwright) e o `accept --sprint 5` (exit code 1, única reprovação `S5-A2-speech`). Conferiu as fixtures por SHA-256 antes e depois.
+- **Checagem independente do S5-A2:** ffmpeg com biquads K e numpy.
+  - Palavras: limpas −22,544, ruidosas −21,742 e tratadas −22,772 dB K.
+  - Ruído isolado dentro das palavras: −29,4 dB K; correlação entre fala e ruído −0,004.
+  - Decomposição confirmada: −1,030 = −0,802 + −0,228.
+  - Ressalva aceita, sem critério afrouxado.
+- Apontamentos, todos não bloqueantes, e o que foi feito:
+  1. **Nomes de saída do lote colidiam:** `a\x.mp4` e `b\x.mp4` gravavam no mesmo `x - receita.mp4`, e o relatório dava os dois como feitos. Corrigido: um arquivo que repete um nome do mesmo lote vira `x (2) - receita.mp4`. Há teste unitário, e o teste do lote ganhou um arquivo de mesmo nome numa subpasta (3 feitas, 3 saídas distintas, 1 falha).
+  2. **A decodificação da conferência de arquivo inteiro não ouvia o cancelamento:** agora recebe o token do lote.
+  3. **Erro de cada arquivo cru na tela do lote:** agora vai por `errors.detail`. A mensagem própria para arquivo truncado ficou em Pendências.
+  4. **Métrica proposta do S5-A2 um pouco otimista**, e o item 9 contradito: limite registrado no item 37 (mudança real perto de −0,31 dB), frase do item 9 retirada.
+  5. **Voz tratada por cortes sem teste:** em Pendências.
+  6. **Glossário ilegível ignorado:** em Pendências.
+  7. **Relatório com resultado antes da auditoria e contagem de arquivos:** corrigidos.
+  8. **PROGRESSO e ADR 0015 com status antigos:** atualizados; ADR 0015 aceito.
+  9. **Passada com pop sem o controle do S4-A1:** aceita como declarada em "Problemas encontrados".

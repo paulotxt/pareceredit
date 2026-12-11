@@ -334,7 +334,9 @@ function BatchRunner({ recipes }: { recipes: RecipeView[] }) {
                 <span className="truncate" title={file.input}>
                   {t(`batch.status.${file.status as "done"}`)} — {file.input}
                 </span>
-                {file.error !== null && <span className="text-danger">{file.error}</span>}
+                {file.error !== null && (
+                  <span className="text-danger">{t("errors.detail", { detail: file.error })}</span>
+                )}
               </li>
             ))}
           </ul>

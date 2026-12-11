@@ -5,7 +5,7 @@
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
 - **Sprint atual:** 5
-- **Tarefa atual:** S5-T11
+- **Tarefa atual:** Sprint 5 concluída; próxima: Sprint 6
 - **Última verificação completa:** 2026-12-10, `verify` e `accept --sprint 4` com exit code 0 no commit 816b298 (segundo computador: i5-12400F, RTX 4060)
 
 ## Sprints
@@ -19,7 +19,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 2 | Análise, cortes e timeline básica | CONCLUÍDA COM RESSALVAS | 2026-12-09 | 2026-12-10 | APROVADA COM RESSALVAS (1ª auditoria concluída) | [sprint-02.md](sprints/sprint-02.md) | sprint-02 |
 | 3 | Transcrição e edição pelo texto | CONCLUÍDA | 2026-12-10 | 2026-12-10 | APROVADA (2ª auditoria) | [sprint-03.md](sprints/sprint-03.md) | sprint-03 |
 | 4 | Legendas | CONCLUÍDA | 2026-12-10 | 2026-12-10 | APROVADA (1ª auditoria) | [sprint-04.md](sprints/sprint-04.md) | sprint-04 |
-| 5 | Áudio essencial, receitas e lote | EM ANDAMENTO | 2026-12-10 | | | | |
+| 5 | Áudio essencial, receitas e lote | CONCLUÍDA COM RESSALVAS | 2026-12-10 | 2026-12-10 | APROVADA COM RESSALVAS (1ª auditoria) | [sprint-05.md](sprints/sprint-05.md) | sprint-05 |
 | 6 | Estabilidade e distribuição da v1 | PENDENTE | | | | | |
 | 7 | Sound effects (v2) | PENDENTE | | | | | |
 | 8 | Música, ducking e timeline multipista (v2) | PENDENTE | | | | | |
@@ -46,10 +46,11 @@ Sprint 5 (as tarefas das sprints anteriores estão nos relatórios em `docs/spri
 - [x] S5-T08 — lote: pasta inteira em fila, sem interação, relatório por arquivo, falha isolada, cancelável (S5-A3)
 - [x] S5-T09 — CLI: `ae batch <pasta> --recipe <nome>` e áudio no `ae process`
 - [x] S5-T10 — `accept --sprint 5` (S5-A1 a S5-A4, fluxo no app real)
-- [ ] S5-T11 — relatório, auditoria, merge e tag
+- [x] S5-T11 — relatório, auditoria, merge e tag
 
 ## Diário
 
+- 2026-12-10 — S5-T11. Auditoria APROVADA COM RESSALVAS (S5-A2, metade da fala; ADR 0015, item 37). Corrigidos apontamentos não bloqueantes: nomes de saída do lote que colidiam (`x (2) - receita.mp4`), cancelamento na conferência de arquivo inteiro, erro do lote por `errors.detail`, limite da métrica proposta no ADR. Merge em `main`, tag `sprint-05`.
 - 2026-12-10 — S5-T10 e S5-T01. `accept --sprint 5`: 10 de 11. S5-A1 0,072 LU / −1,483 dBTP; S5-A2 piso −19,8 dB; fala −1,03 LU pela regra do item 7 (FALHA, mantida); contra a fala limpa −0,23 LU (critério proposto, ADR 0015 item 37: os 0,80 LU são ruído removido das palavras); S5-A3 3 de 3 com a cópia truncada falhando sozinha; S5-A4 0 interrupções. T01: nomes dos templates pelo i18n; S4-A4 com pop do Social Media 100%. Voz tratada passou a corrigir deriva pela velocidade (±5%), sem seek. `verify` completo exit 0; `accept --sprint 4` 9 de 9.
 - 2026-12-10 — S5-T06. Prévia da voz tratada (`ae_audio::preview`): voz preparada, EQ, compressor, ganho e limitador, com saída mono de um canal e curvas antes e depois a cada 100 ms. Medido −16 ±1 LUFS e duração igual. App: comandos da cadeia, tarefa de prévia, exportação via `ae_batch::export_edits` com diálogo de opções, receitas e lote com evento por arquivo. Interface: aba Áudio (perfil, redução, alvo, antes e depois, medidor), `<audio>` sincronizado no player, telas de receitas e lote. Testes: 117 no Vitest. No Playwright S5-A4, duas trocas durante a reprodução deram 0 pausas e 0 eventos, deriva de 67 ms. ADR 0015, itens 31–36.
 - 2026-12-10 — S5-T07, T08 e T09: crate `ae-batch`, com o pipeline sem interação tirado da CLI (o JSON do `process` continua igual), receitas em JSON em `%APPDATA%\ParecerEdit\recipes` (versão, nome seguro, arquivo quebrado reportado) e `run_batch` (projeto do lote na pasta de destino, relatório JSON, falha isolada, cancelamento). Arquivo truncado detectado decodificando o áudio até o fim. CLI: `ae recipes list|show|save|delete`, `ae batch <pasta> --recipe <nome>`. Medido: 3 fixtures + 1 truncada dão 3 validadas e 1 falha ("only 0.6 s of its 44.3 s can be read"), em 16,5 s. ADR 0015, itens 25–30.

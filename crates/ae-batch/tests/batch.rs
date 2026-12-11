@@ -71,6 +71,9 @@ fn a_damaged_file_fails_alone() {
     let inputs = dir.join("vídeos de entrada");
     source(&inputs.join("primeiro.mp4"), 440);
     source(&inputs.join("segundo com acentuação.mp4"), 660);
+    // Same name as the first, in a folder inside: its own export.
+    std::fs::create_dir_all(inputs.join("mais")).unwrap();
+    source(&inputs.join("mais").join("primeiro.mp4"), 330);
     source(&dir.join("inteiro.mp4"), 550);
     // Cut short: the header says 2 s, the data stops early.
     let whole = std::fs::read(dir.join("inteiro.mp4")).unwrap();
@@ -114,8 +117,16 @@ fn a_damaged_file_fails_alone() {
     )
     .unwrap();
 
-    assert_eq!((report.done, report.failed, report.cancelled), (2, 1, 0));
-    assert_eq!(heard.len(), 3);
+    assert_eq!((report.done, report.failed, report.cancelled), (3, 1, 0));
+    assert_eq!(heard.len(), 4);
+    let mut outputs: Vec<_> = report
+        .files
+        .iter()
+        .filter_map(|file| file.output.clone())
+        .collect();
+    outputs.sort();
+    outputs.dedup();
+    assert_eq!(outputs.len(), 3, "{outputs:?}");
     let failed = report
         .files
         .iter()
@@ -146,8 +157,8 @@ fn a_damaged_file_fails_alone() {
         |_, _, _| {},
     )
     .unwrap();
-    assert_eq!(again.files.len(), 3);
-    assert_eq!(again.done, 2);
+    assert_eq!(again.files.len(), 4);
+    assert_eq!(again.done, 3);
 }
 
 #[test]

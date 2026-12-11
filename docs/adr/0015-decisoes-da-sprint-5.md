@@ -1,6 +1,6 @@
 # ADR 0015 — Decisões da Sprint 5 (áudio essencial, receitas e lote)
 
-- **Status:** em elaboração (fecha com a sprint)
+- **Status:** aceito
 - **Data:** 2026-12-10
 - **Sprint:** 5
 
@@ -39,7 +39,7 @@ A Sprint 5 traz a cadeia de áudio da voz (§9.5), com redução de ruído pelo 
    | sem limite | −34,5 dB | −1,06 LU |
 
    Nenhum limite cumpre as duas metades do critério (piso ≥ 15 dB e fala ≤ 1 dB).
-9. **Causa (errada no agregado; corrigida no item 37):** o modelo abaixa a fala de forma uniforme, mesmo sem ruído. Na fixture limpa (`fala-base.mp4`), a saída perde de 1,0 a 1,7 dB em todas as bandas de 80 Hz a 8 kHz; por quadro de fala, a mediana é −0,98 dB e o percentil 25 é −1,35 dB. A máscara de ganhos ERB do modelo não chega a 1 nessa voz sintética, e os limiares de SNR local não mudam isso. É uma característica do modelo, não do porte (o original dá os mesmos números).
+9. **Causa (retirada; ver item 37):** a frase a seguir não vale como perda de energia da fala. Fica só como estatística por banda e por quadro. O texto original era: o modelo abaixa a fala de forma uniforme, mesmo sem ruído. Na fixture limpa (`fala-base.mp4`), a saída perde de 1,0 a 1,7 dB em todas as bandas de 80 Hz a 8 kHz; por quadro de fala, a mediana é −0,98 dB e o percentil 25 é −1,35 dB. A máscara de ganhos ERB do modelo não chega a 1 nessa voz sintética, e os limiares de SNR local não mudam isso. É uma característica do modelo, não do porte (o original dá os mesmos números).
 10. **Sem compensação de ganho no estágio.** Um ganho de reposição medido logo depois da redução de ruído faria a metade da fala passar sempre, até com fala destruída. A normalização em duas passagens da cadeia já devolve o nível ao alvo do preset (S5-A1).
 
 ### Cadeia da voz
@@ -104,6 +104,7 @@ A Sprint 5 traz a cadeia de áudio da voz (§9.5), com redução de ruído pelo 
     - **O que estava errado:** a frase do item 7 sobre a fonte limpa está invertida. O item 9 também está errado no agregado: a perda de cerca de 1 dB, medida por banda e pela mediana por quadro, não aparece no loudness K-weighted das palavras, que é o que o critério mede. A regra do item 7 conta a remoção do ruído como mudança da fala, e o critério fala da fala.
     - **Alternativa adotada:** nada muda no produto. A métrica com a regra do item 7 continua no relatório como foi medida: −1,03 LU, reprovada. O critério não é afrouxado.
     - **Critério proposto:** medir a mudança da fala contra a fala limpa de que a fixture ruidosa foi feita, com o mesmo estágio, as mesmas palavras e o limite de ±1 dB (métrica `S5-A2-speech-vs-clean`). Medido: −0,23 LU. A métrica reprova se o modelo abaixar ou danificar a fala. Ela só existe porque a fixture é sintética. Com gravação real não há fala limpa de referência, e vale o piso de ruído mais a audição.
+    - **Limite da métrica proposta (auditoria da sprint):** ela compara loudness, não forma de onda. O que sobra do ruído e a distorção ficam em cerca de −40 dB dentro das palavras e somam uns +0,08 dB à saída. O ganho da saída contra a fala limpa, por mínimos quadrados, dá −0,31 dB na fixture ruidosa e −0,37 dB na limpa. A mudança real da fala fica perto de −0,31 dB, não −0,23, e continua dentro de ±1 dB. Esse ganho de −0,37 dB na fixture limpa contradiz o "1,0 a 1,7 dB em todas as bandas" do item 9 como perda de energia, e por isso aquela frase foi retirada.
 
 ## Alternativas consideradas
 
