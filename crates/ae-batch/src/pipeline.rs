@@ -439,6 +439,17 @@ pub fn export_edits(
     mut on_progress: impl FnMut(f32),
 ) -> Result<Exported, BatchError> {
     let input = Path::new(&asset.original_path);
+    // Never over a source: the video, and every music or overlay it plays.
+    let sources = edits
+        .music
+        .iter()
+        .map(|clip| &clip.params.file.path)
+        .chain(edits.overlays.iter().map(|clip| &clip.params.file.path));
+    for source in sources {
+        if ae_export::is_same_file(Path::new(source), output)? {
+            return Err(ExportError::WouldOverwriteSource.into());
+        }
+    }
     // The voice chain starts from the voice after the high-pass filter and
     // DeepFilterNet, kept in the cache: a fifth of the work at most.
     let prepare_share = if edits.chain.is_some() { 0.2 } else { 0.0 };
