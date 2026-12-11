@@ -1,3 +1,5 @@
+import i18n from "@/i18n";
+
 // The subtitle template as crates/ae-subtitles/src/template.rs reads it.
 // The interface edits a copy and sends it back whole; the Rust side checks it.
 
@@ -43,6 +45,15 @@ export interface Template {
   style: Style;
   animation: { enter: Effect; exit: Effect; duration_ms: number };
   segmentation: unknown;
+}
+
+/**
+ * The name shown for `template`: the translation of a template that ships
+ * with the app, or the name in its JSON for one the user made.
+ */
+export function templateLabel(template: Pick<Template, "id" | "name">): string {
+  const key = `captions.templates.${template.id}`;
+  return i18n.exists(key) ? i18n.t(key as never) : template.name;
 }
 
 export function parseTemplate(json: string): Template {

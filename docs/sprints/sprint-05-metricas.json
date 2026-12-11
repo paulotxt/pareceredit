@@ -1,0 +1,60 @@
+{
+  "sprint": 5,
+  "fixtures_unchanged": true,
+  "metrics": [
+    {
+      "id": "S5-A1-lufs",
+      "description": "largest distance of an export's integrated loudness from its target",
+      "value": 0.07199999999999918,
+      "unit": "LU",
+      "target": "<= 0.5",
+      "pass": true,
+      "note": "18 of 18 exports (5 presets and the -14 LUFS social media target, on fala-base.mp4, ação e vídeos/fala base.mp4, fala-ruido-snr10.mp4), quick_test preset; integrated LUFS per run: natural_voice -16: -16.00, -16.00, -16.00; podcast -16: -16.04, -16.04, -16.00; interview -16: -16.01, -16.01, -16.00; corporate -16: -16.01, -16.01, -15.99; cinematic -18: -18.00, -18.00, -18.00; social_media -14: -14.07, -14.07, -14.03"
+    },
+    {
+      "id": "S5-A1-truepeak",
+      "description": "highest true peak among the same exports",
+      "value": -1.483,
+      "unit": "dBTP",
+      "target": "<= -1",
+      "pass": true,
+      "note": "18 exports, as above"
+    },
+    {
+      "id": "S5-A2-noise",
+      "description": "change of the noise floor between the words",
+      "value": -19.770883740378373,
+      "unit": "dB",
+      "target": "<= -15",
+      "pass": true,
+      "note": "RMS of 8 pauses of at least 400 ms, 150 ms in from each side (6.3 s); rule of ADR 0015 item 7: after the 80 Hz high-pass and DeepFilterNet at the default limit of 20 dB, against the stage input, fala-ruido-snr10.mp4"
+    },
+    {
+      "id": "S5-A2-speech",
+      "description": "change of the loudness of the words, before normalisation",
+      "value": -1.0295414638825306,
+      "unit": "LU",
+      "target": "within +/-1.0",
+      "pass": false,
+      "note": "K-weighted (BS.1770, no gating) over the 75 words; rule of ADR 0015 item 7: after the 80 Hz high-pass and DeepFilterNet at the default limit of 20 dB, against the stage input, fala-ruido-snr10.mp4; the model lowers speech evenly even without noise (ADR 0015 items 8 and 9)"
+    },
+    {
+      "id": "S5-A3",
+      "description": "files of a batch exported and validated without interaction",
+      "value": 3.0,
+      "unit": "files",
+      "target": "3 of the 3 fixtures, and the damaged copy failing alone",
+      "pass": true,
+      "note": "ae batch with cuts, Podcast and 1080p on fala-base.mp4, ação e vídeos/fala base.mp4, fala-ruido-snr10.mp4 plus a copy of fala-base.mp4 cut to a quarter; done 3, failed 1, cancelled 0; the failure: \"the file is cut short or damaged: only 10.9 s of its 44.3 s can be read\"; exit code non-zero as documented"
+    },
+    {
+      "id": "S5-A4",
+      "description": "interruptions of playback while before and after are swapped twice",
+      "value": 0.0,
+      "unit": "interruptions",
+      "target": "0",
+      "pass": true,
+      "note": "119 frames sampled over 1.97 s: media advanced 1.97 s, largest step 18 ms, largest drift between picture and voice 65 ms, events []; Edge with simulated IPC"
+    }
+  ]
+}

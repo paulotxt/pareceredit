@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { AUDIO_PRESETS, DEFAULT_CHAIN, DENOISE_STEPS } from "@/features/audio/AudioPanel";
 import { useCaptionTemplates } from "@/features/captions/CaptionsPanel";
-import { parseTemplate } from "@/features/captions/template";
+import { parseTemplate, templateLabel } from "@/features/captions/template";
 import { EXPORT_PRESETS } from "@/features/export/ExportDialog";
 import {
   defaultBatchFolder,
@@ -125,7 +125,7 @@ function RecipeForm({
             const template = parseTemplate(json);
             return (
               <option key={template.id} value={template.id}>
-                {template.name}
+                {templateLabel(template)}
               </option>
             );
           })}

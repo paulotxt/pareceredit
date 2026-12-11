@@ -211,7 +211,12 @@ test("before and after swap without interrupting playback", async ({ page }) => 
     const picture = document.querySelector("video");
     const sound = document.querySelector<HTMLAudioElement>('[data-testid="voice"]');
     if (picture === null || sound === null) throw new Error("no media elements");
-    const probe = { events: [] as string[], samples: [] as Sample[], running: true };
+    const probe = {
+      events: [] as string[],
+      samples: [] as Sample[],
+      running: true,
+      voiceSeeks: 0,
+    };
     for (const [name, element] of [
       ["video", picture],
       ["voice", sound],
@@ -221,6 +226,8 @@ test("before and after swap without interrupting playback", async ({ page }) => 
       }
     }
     picture.addEventListener("seeking", () => probe.events.push("video:seeking"));
+    // The voice is put back when it drifts: counted apart, it is not a stop.
+    sound.addEventListener("seeking", () => (probe.voiceSeeks += 1));
     const sample = (): void => {
       probe.samples.push({
         at: performance.now(),
@@ -245,12 +252,17 @@ test("before and after swap without interrupting playback", async ({ page }) => 
 
   const probe = await page.evaluate(() => {
     const { __bypassProbe: probe } = window as unknown as {
-      __bypassProbe: { events: string[]; samples: Sample[]; running: boolean };
+      __bypassProbe: {
+        events: string[];
+        samples: Sample[];
+        running: boolean;
+        voiceSeeks: number;
+      };
     };
     probe.running = false;
-    return { events: probe.events, samples: probe.samples };
+    return { events: probe.events, samples: probe.samples, voiceSeeks: probe.voiceSeeks };
   });
-  const { samples, events } = probe;
+  const { samples, events, voiceSeeks } = probe;
   const first = samples[0];
   const last = samples.at(-1);
   if (first === undefined || last === undefined) throw new Error("no samples");
@@ -277,6 +289,10 @@ test("before and after swap without interrupting playback", async ({ page }) => 
     largestStepS: largestStep,
     backwards,
     largestDriftS: largestDrift,
+    // Voice minus picture, on average: a steady offset, not jitter.
+    meanDriftS:
+      samples.reduce((sum, sample) => sum + sample.voice - sample.video, 0) / samples.length,
+    voiceSeeks,
     paused: samples.filter((sample) => sample.videoPaused || sample.voicePaused).length,
     events,
     heardBefore,
@@ -291,7 +307,9 @@ test("before and after swap without interrupting playback", async ({ page }) => 
   // No jump: one frame of the animation is well under 0.2 s of media.
   expect(largestStep).toBeLessThan(0.2);
   expect(advanced).toBeGreaterThan(elapsed * 0.8);
-  expect(largestDrift).toBeLessThan(0.15);
+  expect(largestDrift).toBeLessThan(0.1);
+  // The drift was taken back by the speed, not by seeks that would be heard.
+  expect(voiceSeeks).toBe(0);
   expect(heardBefore).toBe(true);
   expect(result.endsTreated).toBe(true);
   expect(errors).toEqual([]);

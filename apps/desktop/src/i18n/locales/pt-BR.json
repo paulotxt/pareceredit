@@ -555,6 +555,14 @@
       "warning": "A legenda gravada no vídeo usa a fonte: confira se a licença permite esse uso antes de importar.",
       "noLicense": "A fonte não informa a licença.",
       "restricted": "A fonte declara uso restrito: incorporá-la pode violar a licença."
+    },
+    "templates": {
+      "cinematografico": "Cinematográfico",
+      "highlight": "Destaque",
+      "institucional": "Institucional",
+      "minimalista": "Minimalista",
+      "podcast": "Podcast",
+      "social-media": "Redes sociais"
     }
   },
   "audio": {

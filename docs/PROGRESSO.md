@@ -33,7 +33,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 Sprint 5 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- [ ] S5-T01 — apontamentos da auditoria da Sprint 4: nomes dos templates pelo i18n; passada com animação contínua (fade ou pop) na sonda do S4-A4
+- [x] S5-T01 — apontamentos da auditoria da Sprint 4: nomes dos templates pelo i18n; passada com animação contínua (fade ou pop) na sonda do S4-A4
 - [x] S5-T02 — `ae-audio`: medição de loudness (integrado, true peak, LRA) e cadeia da voz (passa-altas 80 Hz, EQ do preset, compressor, normalização em duas passagens, limitador a −1 dBTP)
 - [x] S5-T03 — DeepFilterNet no `ae-audio`: modelo DFN3 embutido, inferência portada para o tract 0.23 (o `deep_filter` fixa o tract 0.19, com RUSTSEC-2026-0217), PCM na entrada, limite de atenuação; cache fica com a cadeia (T02)
 - [x] S5-T04 — presets de áudio (Voz natural, Podcast −16 LUFS, Entrevista, Institucional, Cinematográfico; redes sociais −14 LUFS) como operação do projeto, aplicados na exportação; validação do loudness a ±0,5 LU (S5-A1)

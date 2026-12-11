@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { skipTarget } from "./Player";
+import { catchUpRate, skipTarget } from "./Player";
 
 describe("skipTarget", () => {
   const fps = 30;
@@ -52,5 +52,21 @@ describe("skipTarget", () => {
     ];
     expect(skipTarget(chained, at(119), fps)).toBeCloseTo(landing(150), 9);
     expect(skipTarget(chained, at(150), fps)).toBeCloseTo(landing(180), 9);
+  });
+});
+
+describe("the treated voice catching up", () => {
+  it("leaves a small drift alone and seeks only a large one", () => {
+    expect(catchUpRate(0.01)).toBe(1);
+    expect(catchUpRate(-0.01)).toBe(1);
+    expect(catchUpRate(0.3)).toBeNull();
+    expect(catchUpRate(-0.3)).toBeNull();
+  });
+
+  it("plays a late voice faster and an early one slower, by 5% at most", () => {
+    expect(catchUpRate(-0.02)).toBeCloseTo(1.04);
+    expect(catchUpRate(-0.046)).toBeCloseTo(1.05);
+    expect(catchUpRate(0.02)).toBeCloseTo(0.96);
+    expect(catchUpRate(0.2)).toBeCloseTo(0.95);
   });
 });

@@ -101,6 +101,14 @@ async function open(page: Page, spriteUrl: string | null = null): Promise<void> 
         caption_fonts: () => [],
         recent_projects: () => [],
         "plugin:event|listen": () => 0,
+        // The voice chain: off.
+        audio_view: () => ({
+          assetId: 1,
+          hasAudio: true,
+          chain: null,
+          targetLufs: null,
+          preview: null,
+        }),
         edit_view: view,
         waveform_window: ({ startMs = 0 }) => ({ peaksPerKilosecond: 1000, startMs, peaks: [] }),
         // Like the real command: the operation becomes the user's own.
