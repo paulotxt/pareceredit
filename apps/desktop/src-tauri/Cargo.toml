@@ -19,18 +19,18 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
-ae-analysis = { version = "0.1.0", path = "../../../crates/ae-analysis" }
-ae-audio = { version = "0.1.0", path = "../../../crates/ae-audio" }
-ae-batch = { version = "0.1.0", path = "../../../crates/ae-batch" }
-ae-captions = { version = "0.1.0", path = "../../../crates/ae-captions" }
-ae-core = { version = "0.1.0", path = "../../../crates/ae-core" }
-ae-cuts = { version = "0.1.0", path = "../../../crates/ae-cuts" }
-ae-export = { version = "0.1.0", path = "../../../crates/ae-export" }
-ae-media = { version = "0.1.0", path = "../../../crates/ae-media" }
-ae-store = { version = "0.1.0", path = "../../../crates/ae-store" }
-ae-subtitles = { version = "0.1.0", path = "../../../crates/ae-subtitles" }
-ae-tasks = { version = "0.1.0", path = "../../../crates/ae-tasks" }
-ae-transcribe = { version = "0.1.0", path = "../../../crates/ae-transcribe" }
+ae-analysis = { version = "1.0.0", path = "../../../crates/ae-analysis" }
+ae-audio = { version = "1.0.0", path = "../../../crates/ae-audio" }
+ae-batch = { version = "1.0.0", path = "../../../crates/ae-batch" }
+ae-captions = { version = "1.0.0", path = "../../../crates/ae-captions" }
+ae-core = { version = "1.0.0", path = "../../../crates/ae-core" }
+ae-cuts = { version = "1.0.0", path = "../../../crates/ae-cuts" }
+ae-export = { version = "1.0.0", path = "../../../crates/ae-export" }
+ae-media = { version = "1.0.0", path = "../../../crates/ae-media" }
+ae-store = { version = "1.0.0", path = "../../../crates/ae-store" }
+ae-subtitles = { version = "1.0.0", path = "../../../crates/ae-subtitles" }
+ae-tasks = { version = "1.0.0", path = "../../../crates/ae-tasks" }
+ae-transcribe = { version = "1.0.0", path = "../../../crates/ae-transcribe" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 specta = { version = "=2.0.0-rc.29", features = ["derive"] }

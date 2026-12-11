@@ -10,7 +10,7 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "ae-analysis"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "ae-core",
  "ae-media",
@@ -24,7 +24,7 @@ dependencies = [
 
 [[package]]
 name = "ae-audio"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "ae-analysis",
  "ae-core",
@@ -41,7 +41,7 @@ dependencies = [
 
 [[package]]
 name = "ae-batch"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "ae-analysis",
  "ae-audio",
@@ -61,7 +61,7 @@ dependencies = [
 
 [[package]]
 name = "ae-captions"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "ae-core",
  "ae-cuts",
@@ -75,7 +75,7 @@ dependencies = [
 
 [[package]]
 name = "ae-cli"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "ae-analysis",
  "ae-audio",
@@ -95,7 +95,7 @@ dependencies = [
 
 [[package]]
 name = "ae-core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "proptest",
  "serde",
@@ -105,7 +105,7 @@ dependencies = [
 
 [[package]]
 name = "ae-cuts"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "ae-analysis",
  "ae-core",
@@ -119,11 +119,11 @@ dependencies = [
 
 [[package]]
 name = "ae-effects"
-version = "0.1.0"
+version = "1.0.0"
 
 [[package]]
 name = "ae-export"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "ae-analysis",
  "ae-audio",
@@ -139,7 +139,7 @@ dependencies = [
 
 [[package]]
 name = "ae-media"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "ae-core",
  "ae-tasks",
@@ -152,7 +152,7 @@ dependencies = [
 
 [[package]]
 name = "ae-store"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "ae-core",
  "blake3",
@@ -165,7 +165,7 @@ dependencies = [
 
 [[package]]
 name = "ae-subtitles"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "cosmic-text",
  "insta",
@@ -177,7 +177,7 @@ dependencies = [
 
 [[package]]
 name = "ae-tasks"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "tracing",
@@ -185,7 +185,7 @@ dependencies = [
 
 [[package]]
 name = "ae-transcribe"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "ae-core",
  "ae-media",
@@ -3126,7 +3126,7 @@ dependencies = [
 
 [[package]]
 name = "pareceredit-desktop"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "ae-analysis",
  "ae-audio",
@@ -6188,7 +6188,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "ae-analysis",
  "ae-audio",
