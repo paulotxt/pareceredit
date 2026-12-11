@@ -127,6 +127,9 @@ pub struct EffectView {
     pub length_ms: u32,
     /// Part of the sound skipped at its start.
     pub trim_start_ms: u32,
+    /// How far it was moved from its anchor, in output time: the timeline
+    /// moves an effect by changing it.
+    pub offset_ms: i32,
     pub volume_db: f32,
     pub enabled: bool,
     /// The sound is not in the library.
@@ -239,11 +242,14 @@ fn chosen_from(mode: Option<&str>, intensity: Option<&str>) -> (Mode, Intensity)
 }
 
 /// What caused an effect (`scene`, `block`, `word`), from the trigger the
-/// engine stored; `None` for one placed by hand. Parameters that cannot be
-/// read are an error, never a missing cause.
-fn cause_of(operation: Option<&ae_core::ops::Operation>) -> Result<Option<String>, CommandError> {
+/// engine stored, `None` for one placed by hand; and its offset from its
+/// anchor in milliseconds. Parameters that cannot be read are an error,
+/// never a missing cause.
+fn cause_of(
+    operation: Option<&ae_core::ops::Operation>,
+) -> Result<(Option<String>, i32), CommandError> {
     let Some(operation) = operation else {
-        return Ok(None);
+        return Ok((None, 0));
     };
     let params =
         serde_json::from_value::<SfxParams>(operation.params.clone()).map_err(|error| {
@@ -252,11 +258,15 @@ fn cause_of(operation: Option<&ae_core::ops::Operation>) -> Result<Option<String
                 format!("effect {}: {error}", operation.id.0),
             )
         })?;
-    Ok(params
-        .trigger
-        .as_deref()
-        .and_then(|key| key.split(':').next())
-        .map(str::to_owned))
+    let offset = i32::try_from(params.offset_us / 1000).unwrap_or(0);
+    Ok((
+        params
+            .trigger
+            .as_deref()
+            .and_then(|key| key.split(':').next())
+            .map(str::to_owned),
+        offset,
+    ))
 }
 
 fn view(
@@ -283,7 +293,7 @@ fn view(
         .into_iter()
         .map(|effect| {
             let operation = by_id.get(&effect.op).copied();
-            let cause = cause_of(operation)?;
+            let (cause, offset_ms) = cause_of(operation)?;
             let word_id = operation.and_then(|operation| match operation.anchor {
                 Anchor::Word { word_id, .. } => Some(small(word_id)),
                 _ => None,
@@ -302,6 +312,7 @@ fn view(
                     .map_or(effect.start_us, |source| source.0)),
                 length_ms: ms(effect.length_us),
                 trim_start_ms: ms(effect.trim_start_us),
+                offset_ms,
                 volume_db: effect.volume_db,
                 enabled: effect.enabled,
                 missing: effect.missing,
@@ -742,12 +753,13 @@ mod tests {
     #[test]
     fn the_cause_comes_from_the_trigger_and_unreadable_parameters_are_an_error() {
         let scene = effect_with(serde_json::json!({
-            "sound": "transition-1", "volume_db": 0.0, "offset_us": 0,
+            "sound": "transition-1", "volume_db": 0.0, "offset_us": -250000,
             "trim_start_us": 0, "length_us": null, "enabled": true,
             "trigger": "scene:1000000"
         }));
-        assert_eq!(cause_of(Some(&scene)).unwrap().as_deref(), Some("scene"));
-        assert_eq!(cause_of(None).unwrap(), None);
+        let (cause, offset) = cause_of(Some(&scene)).unwrap();
+        assert_eq!((cause.as_deref(), offset), (Some("scene"), -250));
+        assert_eq!(cause_of(None).unwrap(), (None, 0));
         let broken = effect_with(serde_json::json!({ "sound": 7 }));
         let error = cause_of(Some(&broken)).unwrap_err();
         assert!(matches!(error.code, ErrorCode::Corrupt));

@@ -26,7 +26,11 @@ import { ProjectSettings } from "@/features/project/ProjectSettings";
 import { ProjectStart } from "@/features/project/ProjectStart";
 import { SettingsView } from "@/features/settings/SettingsView";
 import { TaskList } from "@/features/tasks/TaskList";
-import { Timeline } from "@/features/timeline/Timeline";
+import { Timeline, type TimelineEdit } from "@/features/timeline/Timeline";
+import { MusicPreview } from "@/features/tracks/musicPreview";
+import { OverlayLayer, type OverlayLayerHandle } from "@/features/tracks/OverlayLayer";
+import { removedStretches } from "@/features/tracks/timemap";
+import { TracksPanel } from "@/features/tracks/TracksPanel";
 import {
   adjustOperation,
   closeProject,
@@ -37,8 +41,17 @@ import {
   loadCaptions,
   loadEdits,
   loadEffects,
+  adjustDuckRegion,
+  deleteEffect,
+  deleteMusic,
+  deleteOverlay,
+  editCaptionBlocks,
   loadFonts,
+  loadTracks,
   loadTranscript,
+  setEffectTiming,
+  setMusicSpan,
+  setOverlaySpan,
   openProject,
   pickFilesToImport,
   pickFolderToImport,
@@ -49,13 +62,23 @@ import { cn } from "@/lib/cn";
 import { isTyping } from "@/lib/keys";
 import { useAppStore } from "@/store/app";
 import { playhead } from "@/store/playhead";
-import type { AssetView } from "@/lib/types";
+import type { AssetView, CaptionBlockView, CaptionsView, WordView } from "@/lib/types";
 import { SECTIONS, TOOLS, type Tool, useUiStore } from "@/store/ui";
 
 import { CommandPalette, type PaletteCommand } from "./CommandPalette";
 import { type StatefulTool, useModuleStates } from "./moduleState";
 import { Notices } from "./Notices";
 import { Sidebar } from "./Sidebar";
+
+const NO_WORDS: WordView[] = [];
+const NO_BLOCKS: CaptionBlockView[] = [];
+
+/** Height over width of the exported picture: where the overlays are placed. */
+function pictureAspect(asset: AssetView, captions: CaptionsView | null): number {
+  if (captions !== null && captions.width > 0) return captions.height / captions.width;
+  // The size as displayed, rotation applied.
+  return asset.width > 0 && asset.height > 0 ? asset.height / asset.width : 9 / 16;
+}
 
 /** Version reported by the Rust side; `null` outside Tauri (web build, tests). */
 function useAppVersion(): string | null {
@@ -156,16 +179,74 @@ export function AppShell() {
   const effectsPreview = useMemo(() => new EffectsPreview(), []);
   useEffect(() => () => effectsPreview.dispose(), [effectsPreview]);
   useEffect(() => effectsPreview.setEffects(audibleEffects(effects)), [effectsPreview, effects]);
+  const allTracks = useAppStore((state) => state.tracks);
+  const tracks = allTracks !== null && allTracks.assetId === selectedId ? allTracks : null;
+  const transcript = useAppStore((state) => state.transcript);
+  const words =
+    transcript !== null && transcript.assetId === selectedId ? transcript.words : NO_WORDS;
+  const removed = useMemo(() => removedStretches(edits?.operations ?? []), [edits]);
+  // The music heard while playing, with the gains of the export.
+  const musicPreview = useMemo(() => new MusicPreview(), []);
+  useEffect(() => () => musicPreview.dispose(), [musicPreview]);
+  useEffect(
+    () => musicPreview.setMusic(tracks?.music ?? [], tracks?.regions ?? [], removed),
+    [musicPreview, tracks, removed],
+  );
+  const overlayLayer = useRef<OverlayLayerHandle>(null);
+  const playing = useRef(false);
   const onPlayingChange = useCallback(
-    (playing: boolean) => effectsPreview.setPlaying(playing),
-    [effectsPreview],
+    (now: boolean) => {
+      playing.current = now;
+      effectsPreview.setPlaying(now);
+      musicPreview.setPlaying(now);
+    },
+    [effectsPreview, musicPreview],
   );
   const onFrame = useCallback(
-    (mediaTime: number) => {
+    (mediaTime: number, rate: number) => {
       captionLayer.current?.show(mediaTime);
+      overlayLayer.current?.show(mediaTime, playing.current, rate);
       effectsPreview.frame(mediaTime);
+      musicPreview.frame(mediaTime, rate);
     },
-    [effectsPreview],
+    [effectsPreview, musicPreview],
+  );
+  /** A gesture on the timeline: one command. */
+  const onTimelineEdit = useCallback(
+    (edit: TimelineEdit) => {
+      if (selectedAssetId === null) return;
+      const id = selectedAssetId;
+      switch (edit.kind) {
+        case "musicSpan":
+          void setMusicSpan(id, edit.id, edit.span);
+          break;
+        case "overlaySpan":
+          void setOverlaySpan(id, edit.id, edit.span);
+          break;
+        case "effectTiming":
+          void setEffectTiming(id, edit.id, edit.offsetMs, edit.trimStartMs, edit.lengthMs);
+          break;
+        case "captionBlocks":
+          void editCaptionBlocks(id, edit.blocks);
+          break;
+        case "duckRegion":
+          void adjustDuckRegion(id, edit.sourceAtUs, edit.choice, edit.depthDb);
+          break;
+        case "deleteMusic":
+          void deleteMusic(id, edit.id);
+          break;
+        case "deleteOverlay":
+          void deleteOverlay(id, edit.id);
+          break;
+        case "deleteEffect":
+          void deleteEffect(id, edit.id);
+          break;
+        case "cut":
+          void cutRange(id, edit.startMs / 1000, edit.endMs / 1000);
+          break;
+      }
+    },
+    [selectedAssetId],
   );
   const onCutRange = useCallback(
     (start: number, end: number) => {
@@ -209,6 +290,10 @@ export function AppShell() {
   // Its sound effects: a cut moves them, undo and redo change them.
   useEffect(() => {
     if (selectedAssetId !== null && revision !== null) void loadEffects(selectedAssetId);
+  }, [selectedAssetId, revision]);
+  // Its music and overlays: a cut moves the ducking, undo and redo change them.
+  useEffect(() => {
+    if (selectedAssetId !== null && revision !== null) void loadTracks(selectedAssetId);
   }, [selectedAssetId, revision]);
   // The imported fonts, once per project.
   useEffect(() => {
@@ -311,6 +396,12 @@ export function AppShell() {
           onPlayingChange={onPlayingChange}
           overlay={
             <>
+              <OverlayLayer
+                ref={overlayLayer}
+                overlays={tracks?.overlays ?? []}
+                removed={removed}
+                pictureAspect={pictureAspect(selected, captions)}
+              />
               <CaptionLayer ref={captionLayer} captions={captions} fontUrls={fontUrls} />
               {safeArea !== null && <SafeAreas platform={safeArea} />}
             </>
@@ -444,13 +535,17 @@ export function AppShell() {
             </section>
             <section
               aria-label={t("timeline.label")}
-              className="flex h-36 shrink-0 items-center border-t border-border bg-surface px-4 py-2"
+              className="flex h-56 shrink-0 items-center border-t border-border bg-surface px-4 py-2"
             >
               {selected !== null ? (
                 <Timeline
                   asset={selected}
                   operations={edits?.operations ?? []}
                   effects={effects?.effects ?? []}
+                  tracks={tracks}
+                  captions={captions?.blocks ?? NO_BLOCKS}
+                  words={words}
+                  onEdit={onTimelineEdit}
                   onSeek={seek}
                   onAdjust={(operationId, startMs, endMs) =>
                     void adjustOperation(selected.id, operationId, startMs, endMs)
@@ -473,6 +568,7 @@ export function AppShell() {
                 {tool === "captions" && <CaptionsPanel asset={selected} onSeek={seek} />}
                 {tool === "audio" && <AudioPanel asset={selected} />}
                 {tool === "effects" && <EffectsPanel asset={selected} onSeek={seek} />}
+                {tool === "tracks" && <TracksPanel asset={selected} />}
                 {tool === "review" && <ReviewQueue asset={selected} onSeek={seek} />}
                 <InfoPanel asset={selected} />
               </>

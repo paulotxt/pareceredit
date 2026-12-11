@@ -40,6 +40,11 @@ pub struct BlockParams {
     /// Replaces the template style for this block.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<Style>,
+    /// Deleted from the timeline: kept, so undo and unpin bring it back,
+    /// but neither the preview nor the export draws it
+    /// (docs/adr/0019-decisoes-da-sprint-8.md, item 16).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
 }
 
 #[derive(Debug, thiserror::Error)]

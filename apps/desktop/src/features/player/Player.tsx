@@ -152,7 +152,7 @@ export function Player({
   /** Drawn over the picture, at its size (subtitles, safe areas). */
   overlay?: ReactNode;
   /** Told the media time of every frame shown, playing, paused or seeking. */
-  onFrame?: (mediaTime: number) => void;
+  onFrame?: (mediaTime: number, rate: number) => void;
   voice?: Voice | null;
   /**
    * Cuts the stretch between the I and O marks, in seconds of the media, when
@@ -233,13 +233,13 @@ export function Player({
     let handle = 0;
     const onFrame = (_now: number, metadata: VideoFrameCallbackMetadata): void => {
       // The time of the frame itself: `currentTime` has already moved on.
-      frameListener.current?.(metadata.mediaTime);
+      frameListener.current?.(metadata.mediaTime, element.playbackRate);
       jumpIfDue(metadata.mediaTime);
       show();
       handle = element.requestVideoFrameCallback(onFrame);
     };
     const onSeeked = (): void => {
-      frameListener.current?.(element.currentTime);
+      frameListener.current?.(element.currentTime, element.playbackRate);
       show();
     };
     // Started from a pause on the last frame before a cut, the next frame

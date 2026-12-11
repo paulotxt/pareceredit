@@ -79,6 +79,7 @@ test("the subtitles panel turns them on, styles and edits them", async ({ page }
                   endMs: 1400,
                   lines: [words.map((word) => ({ id: word.id, text: word.text }))],
                   style: null,
+                  hidden: false,
                 },
               ],
         scene: null,
@@ -109,6 +110,17 @@ test("the subtitles panel turns them on, styles and edits them", async ({ page }
           chain: null,
           targetLufs: null,
           preview: null,
+        }),
+        // No music and no overlays; the default ducking.
+        tracks_view: () => ({
+          assetId: 1,
+          revision: 1,
+          music: [],
+          overlays: [],
+          ducking: { enabled: true, depthDb: 15, attackMs: 250, releaseMs: 500 },
+          regions: [],
+          waitingForAnalysis: false,
+          inOnedrive: false,
         }),
         // No sound effects.
         effects_view: () => ({

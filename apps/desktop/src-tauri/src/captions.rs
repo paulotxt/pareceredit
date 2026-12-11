@@ -66,6 +66,8 @@ pub struct CaptionBlockView {
     pub lines: Vec<Vec<CaptionWordView>>,
     /// The block's own style, as JSON, when it has one.
     pub style: Option<String>,
+    /// Deleted from the timeline: not drawn, brought back by undo or unpin.
+    pub hidden: bool,
 }
 
 /// Frames `[start, end)` of the source kept in the output, at the rate of
@@ -166,6 +168,7 @@ fn view(store: &ProjectStore, asset: &MediaAsset) -> Result<CaptionsView, Comman
                         })
                         .collect(),
                     style: block.caption.style.as_ref().map(json).transpose()?,
+                    hidden: block.hidden,
                 })
             })
             .collect::<Result<Vec<_>, CommandError>>()?,
@@ -255,6 +258,9 @@ pub struct BlockEditView {
     pub lines: Vec<Vec<u32>>,
     /// The block's own style, as JSON.
     pub style: Option<String>,
+    /// Deleted from the timeline: kept but not drawn. False when absent.
+    #[serde(default)]
+    pub hidden: bool,
 }
 
 /// Pins the given blocks as they are, replacing the edited blocks that
@@ -283,6 +289,7 @@ pub async fn edit_caption_blocks(
                         .map(|line| line.into_iter().map(i64::from).collect())
                         .collect(),
                     style,
+                    hidden: block.hidden,
                 })
             })
             .collect::<Result<Vec<_>, CommandError>>()?;

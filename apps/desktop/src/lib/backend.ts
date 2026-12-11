@@ -11,8 +11,10 @@ import {
   type FolderKind,
   type ProjectSettingsView,
   type RelinkOutcome,
+  type TracksView,
   type UpdaterView,
 } from "@/bindings";
+import { tracksFrom, type Tracks } from "@/features/tracks/types";
 import i18n from "@/i18n";
 import { fileStem } from "@/lib/format";
 import type {
@@ -880,3 +882,180 @@ export function markWord(
 ): Promise<void> {
   return effectsChanging(assetId, () => commands.markWord(assetId, wordId, level));
 }
+
+function tracksChanging(assetId: number, call: () => Promise<TracksView>): Promise<void> {
+  return guarded(async () => {
+    // The panel says when a file just added is in a OneDrive folder.
+    useAppStore.getState().setTracks(tracksFrom(await writing(call)));
+    // The change entered the history: undo and redo change.
+    useAppStore.getState().setEdits(await commands.editView(assetId));
+  });
+}
+
+/** The music, ducking and overlays of `assetId`. */
+export function loadTracks(assetId: number): Promise<void> {
+  return guarded(async () => {
+    useAppStore.getState().setTracks(tracksFrom(await commands.tracksView(assetId)));
+  });
+}
+
+/** Asks for a music file. Resolves to its path, or null when none was chosen. */
+export async function pickMusicFile(): Promise<string | null> {
+  try {
+    return await open({
+      multiple: false,
+      filters: [
+        {
+          name: i18n.t("dialogs.music"),
+          extensions: ["mp3", "wav", "flac", "ogg", "m4a", "aac", "aif", "aiff", "opus", "wma"],
+        },
+      ],
+    });
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
+}
+
+/** Asks for a video or a picture to lay over the video. */
+export async function pickOverlayFile(): Promise<string | null> {
+  try {
+    return await open({
+      multiple: false,
+      filters: [
+        {
+          name: i18n.t("dialogs.overlay"),
+          extensions: [...MEDIA_EXTENSIONS, "png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff"],
+        },
+      ],
+    });
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
+}
+
+export function addMusic(assetId: number, path: string, atMs: number): Promise<void> {
+  return tracksChanging(assetId, () =>
+    commands.addMusic(assetId, path, Math.max(0, Math.round(atMs))),
+  );
+}
+
+export function setMusicSpan(
+  assetId: number,
+  musicId: number,
+  span: { startMs: number; endMs: number; trimMs: number },
+): Promise<void> {
+  return tracksChanging(assetId, () =>
+    commands.setMusicSpan(assetId, musicId, span.startMs, span.endMs, span.trimMs),
+  );
+}
+
+export function setMusicVolume(assetId: number, musicId: number, volumeDb: number): Promise<void> {
+  return tracksChanging(assetId, () => commands.setMusicVolume(assetId, musicId, volumeDb));
+}
+
+export function setMusicFades(
+  assetId: number,
+  musicId: number,
+  fadeInMs: number,
+  fadeOutMs: number,
+): Promise<void> {
+  return tracksChanging(assetId, () =>
+    commands.setMusicFades(assetId, musicId, fadeInMs, fadeOutMs),
+  );
+}
+
+export function setMusicDucked(assetId: number, musicId: number, ducked: boolean): Promise<void> {
+  return tracksChanging(assetId, () => commands.setMusicDucked(assetId, musicId, ducked));
+}
+
+export function deleteMusic(assetId: number, musicId: number): Promise<void> {
+  return tracksChanging(assetId, () => commands.deleteMusic(assetId, musicId));
+}
+
+export function setDucking(
+  assetId: number,
+  ducking: { enabled: boolean; depthDb: number; attackMs: number; releaseMs: number },
+): Promise<void> {
+  return tracksChanging(assetId, () =>
+    commands.setDucking(
+      assetId,
+      ducking.enabled,
+      ducking.depthDb,
+      ducking.attackMs,
+      ducking.releaseMs,
+    ),
+  );
+}
+
+/** Adjusts one ducking region: its own depth, off, or back to the general setting. */
+export function adjustDuckRegion(
+  assetId: number,
+  sourceAtUs: number,
+  choice: "depth" | "off" | "default",
+  depthDb: number | null = null,
+): Promise<void> {
+  return tracksChanging(assetId, () =>
+    commands.adjustDuckRegion(assetId, sourceAtUs, choice, depthDb),
+  );
+}
+
+export function addOverlay(assetId: number, path: string, atMs: number): Promise<void> {
+  return tracksChanging(assetId, () =>
+    commands.addOverlay(assetId, path, Math.max(0, Math.round(atMs))),
+  );
+}
+
+export function setOverlaySpan(
+  assetId: number,
+  overlayId: number,
+  span: { startMs: number; endMs: number; trimMs: number },
+): Promise<void> {
+  return tracksChanging(assetId, () =>
+    commands.setOverlaySpan(assetId, overlayId, span.startMs, span.endMs, span.trimMs),
+  );
+}
+
+export function setOverlayPlacement(
+  assetId: number,
+  overlayId: number,
+  placement: { x: number; y: number; width: number; opacity: number; layer: number },
+): Promise<void> {
+  return tracksChanging(assetId, () =>
+    commands.setOverlayPlacement(
+      assetId,
+      overlayId,
+      placement.x,
+      placement.y,
+      placement.width,
+      placement.opacity,
+      placement.layer,
+    ),
+  );
+}
+
+export function deleteOverlay(assetId: number, overlayId: number): Promise<void> {
+  return tracksChanging(assetId, () => commands.deleteOverlay(assetId, overlayId));
+}
+
+/** Moves an effect from its anchor and trims its sound (the timeline). */
+export function setEffectTiming(
+  assetId: number,
+  effectId: number,
+  offsetMs: number,
+  trimStartMs: number,
+  lengthMs: number | null,
+): Promise<void> {
+  return effectsChanging(assetId, () =>
+    commands.setEffectTiming(
+      assetId,
+      effectId,
+      Math.round(offsetMs),
+      Math.max(0, Math.round(trimStartMs)),
+      lengthMs === null ? null : Math.max(1, Math.round(lengthMs)),
+    ),
+  );
+}
+
+export type { Tracks };

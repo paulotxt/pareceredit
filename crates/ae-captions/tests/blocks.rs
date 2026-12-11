@@ -163,6 +163,7 @@ fn cuts_update_the_blocks_and_pinned_blocks_keep_their_words_lines_and_style() {
         vec![BlockEdit {
             lines: vec![top.clone(), bottom.clone()],
             style: Some(red.clone()),
+            hidden: false,
         }],
     )
     .unwrap();
@@ -230,6 +231,7 @@ fn a_pinned_block_with_every_word_cut_hides_and_comes_back_on_undo() {
         vec![BlockEdit {
             lines: vec![last.clone()],
             style: None,
+            hidden: false,
         }],
     )
     .unwrap();
@@ -260,10 +262,12 @@ fn splitting_a_block_is_one_command_and_unpinning_gives_it_back() {
             BlockEdit {
                 lines: vec![ids(&words, &["Hoje", "vamos", "falar"])],
                 style: None,
+                hidden: false,
             },
             BlockEdit {
                 lines: vec![ids(&words, &["sobre", "edição", "de", "vídeo."])],
                 style: None,
+                hidden: false,
             },
         ],
     )
@@ -287,6 +291,7 @@ fn splitting_a_block_is_one_command_and_unpinning_gives_it_back() {
                 &["Hoje", "vamos", "falar", "sobre", "edição", "de", "vídeo."],
             )],
             style: None,
+            hidden: false,
         }],
     )
     .unwrap();
@@ -303,6 +308,43 @@ fn splitting_a_block_is_one_command_and_unpinning_gives_it_back() {
     assert_eq!(now(&store, &asset).blocks, derived.blocks);
 }
 
+/// Delete on the timeline (ADR 0019, item 16): the block stays, with its
+/// words, but nothing draws it; undo brings it back.
+#[test]
+fn a_hidden_block_is_listed_but_not_drawn_and_undo_shows_it_again() {
+    let (mut store, asset, words) = project("oculto");
+    set_template(&mut store, &asset, builtin_template("minimalista").unwrap()).unwrap();
+    let second = ids(
+        &words,
+        &["Primeiro", "você", "grava", "tudo", "com", "calma."],
+    );
+    set_blocks(
+        &mut store,
+        &asset,
+        vec![BlockEdit {
+            lines: vec![second.clone()],
+            style: None,
+            hidden: true,
+        }],
+    )
+    .unwrap();
+    let hidden = now(&store, &asset);
+    assert_eq!(hidden.blocks.len(), 3);
+    assert!(hidden.blocks[1].hidden && hidden.blocks[1].pinned.is_some());
+    assert_eq!(hidden.blocks[1].lines, [second]);
+    let scene = hidden.scene();
+    assert_eq!(scene.captions.len(), 2);
+    assert!(scene.captions.iter().all(|caption| !caption
+        .lines
+        .iter()
+        .flatten()
+        .any(|word| word.text == "Primeiro")));
+    store.undo().unwrap();
+    let back = now(&store, &asset);
+    assert!(back.blocks.iter().all(|block| !block.hidden));
+    assert_eq!(back.scene().captions.len(), 3);
+}
+
 #[test]
 fn edits_are_checked() {
     let (mut store, asset, words) = project("checks");
@@ -313,7 +355,8 @@ fn edits_are_checked() {
             &asset,
             vec![BlockEdit {
                 lines: vec![vec![999]],
-                style: None
+                style: None,
+                hidden: false,
             }]
         ),
         Err(CaptionsError::UnknownWord(999))
@@ -325,11 +368,13 @@ fn edits_are_checked() {
             vec![
                 BlockEdit {
                     lines: vec![vec![one]],
-                    style: None
+                    style: None,
+                    hidden: false,
                 },
                 BlockEdit {
                     lines: vec![vec![one]],
-                    style: None
+                    style: None,
+                    hidden: false,
                 }
             ]
         ),
@@ -341,7 +386,8 @@ fn edits_are_checked() {
             &asset,
             vec![BlockEdit {
                 lines: vec![vec![]],
-                style: None
+                style: None,
+                hidden: false,
             }]
         ),
         Err(CaptionsError::EmptyBlock)
@@ -385,6 +431,7 @@ fn suggesting_cuts_again_leaves_the_subtitles_alone() {
         vec![BlockEdit {
             lines: vec![ids(&words, &["Hoje", "vamos"])],
             style: None,
+            hidden: false,
         }],
     )
     .unwrap();

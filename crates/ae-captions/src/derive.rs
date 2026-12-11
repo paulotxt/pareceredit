@@ -25,6 +25,8 @@ pub struct Block {
     /// Word ids, line by line.
     pub lines: Vec<Vec<i64>>,
     pub caption: Caption,
+    /// Deleted from the timeline: listed, but not drawn.
+    pub hidden: bool,
 }
 
 /// The subtitles of one asset.
@@ -44,6 +46,7 @@ impl Captions {
             captions: self
                 .blocks
                 .iter()
+                .filter(|block| !block.hidden)
                 .map(|block| block.caption.clone())
                 .collect(),
         }
@@ -128,6 +131,7 @@ struct Pinned {
     op: OpId,
     lines: Vec<Vec<usize>>,
     style: Option<Style>,
+    hidden: bool,
 }
 
 /// Derives the subtitles of one asset from its words and operations (all of
@@ -175,6 +179,7 @@ pub fn derive(
                 op: operation.id,
                 lines,
                 style: params.style,
+                hidden: params.hidden,
             });
         }
     }
@@ -217,6 +222,7 @@ pub fn derive(
                         .collect(),
                     style: block.style.clone(),
                 },
+                hidden: block.hidden,
             }
         })
         .collect();
@@ -254,6 +260,7 @@ pub fn derive(
                 pinned: None,
                 lines,
                 caption,
+                hidden: false,
             });
         }
         run.clear();

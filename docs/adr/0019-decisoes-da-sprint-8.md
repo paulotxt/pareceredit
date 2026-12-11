@@ -126,6 +126,14 @@ As regras de medição ficam escritas aqui antes da primeira medição, como na 
     - **Vídeo:** aparar a borda corta o começo ou o fim. Delete sobre um intervalo selecionado vira um corte manual.
     - Cada gesto grava **um** comando, no fim do arraste, nunca um por movimento do ponteiro.
     - Só o intervalo visível é desenhado.
+    - **Nota de 2026-12-11, na implementação.**
+      - **A timeline continua no tempo da fonte**, como o player, os cortes e os efeitos desde a Sprint 2. Os itens em tempo de saída (música, sobreposições, regiões do ducking, blocos de legenda) são desenhados no ponto da fonte que a saída mostra, pelos cortes aceitos. Um item que atravessa um corte aparece por cima do corte, que fica sombreado. Ao arrastar, a conta é feita no tempo de saída.
+      - **O envelope do ducking** ocupa a faixa estreita do alto da faixa de música. Arrastar ali para cima ou para baixo muda a profundidade da região (0,5 dB por pixel, de 6 a 30 dB). Delete com a região escolhida a desliga. O painel lista as regiões ajustadas, cada uma com "voltar ao padrão".
+      - **Efeitos:** aparar só encurta o som. A visão dos efeitos ganha o deslocamento atual (`offsetMs`), que o arraste soma.
+      - **Vídeo:** arrastar a borda do começo ou do fim da mídia corta até ali. Shift + arrastar marca um trecho, e Delete o corta.
+      - **Sobreposições na prévia:** os arquivos ausentes não são carregados. Eles aparecem só na timeline e no painel, marcados como ausentes.
+      - **O aviso de OneDrive** de um arquivo acabado de adicionar aparece no painel de faixas, como na importação.
+      - **Uma aba nova, "Faixas",** no painel lateral adiciona música e sobreposições no ponto do cursor (em tempo de saída) e ajusta volume, fades, ducking e posição.
 
 ### Batida (opcional)
 

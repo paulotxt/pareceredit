@@ -8,13 +8,15 @@ export function linesOf(block: CaptionBlockView): Lines {
   return block.lines.map((line) => line.map((word) => word.id));
 }
 
-function edit(lines: Lines, style: string | null): BlockEditView {
-  return { lines: lines.filter((line) => line.length > 0), style };
+/** An edit; a block deleted from the timeline stays hidden when edited here. */
+function edit(lines: Lines, style: string | null, hidden = false): BlockEditView {
+  const kept = lines.filter((line) => line.length > 0);
+  return hidden ? { lines: kept, style, hidden } : { lines: kept, style };
 }
 
 /** The block as it is, pinned. */
 export function pin(block: CaptionBlockView): BlockEditView[] {
-  return [edit(linesOf(block), block.style)];
+  return [edit(linesOf(block), block.style, block.hidden)];
 }
 
 /**
@@ -37,7 +39,7 @@ export function splitAt(block: CaptionBlockView, wordId: number): BlockEditView[
     }
   }
   if (!found || before.every((line) => line.length === 0)) return null;
-  return [edit(before, block.style), edit(after, block.style)];
+  return [edit(before, block.style, block.hidden), edit(after, block.style, block.hidden)];
 }
 
 /**
@@ -53,12 +55,15 @@ export function toggleBreakAt(block: CaptionBlockView, wordId: number): BlockEdi
   if (index === 0) {
     if (at === 0) return null;
     const joined = [...(lines[at - 1] ?? []), ...line];
-    return [edit([...lines.slice(0, at - 1), joined, ...lines.slice(at + 1)], block.style)];
+    return [
+      edit([...lines.slice(0, at - 1), joined, ...lines.slice(at + 1)], block.style, block.hidden),
+    ];
   }
   return [
     edit(
       [...lines.slice(0, at), line.slice(0, index), line.slice(index), ...lines.slice(at + 1)],
       block.style,
+      block.hidden,
     ),
   ];
 }
@@ -68,10 +73,10 @@ export function merge(first: CaptionBlockView, second: CaptionBlockView): BlockE
   const a = linesOf(first);
   const b = linesOf(second);
   const lines = [...a.slice(0, -1), [...(a[a.length - 1] ?? []), ...(b[0] ?? [])], ...b.slice(1)];
-  return [edit(lines, first.style)];
+  return [edit(lines, first.style, first.hidden)];
 }
 
 /** The block pinned with a style of its own, or the template's when `style` is null. */
 export function restyle(block: CaptionBlockView, style: string | null): BlockEditView[] {
-  return [edit(linesOf(block), style)];
+  return [edit(linesOf(block), style, block.hidden)];
 }

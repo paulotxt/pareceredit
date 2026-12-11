@@ -109,6 +109,17 @@ async function open(page: Page, spriteUrl: string | null = null): Promise<void> 
           targetLufs: null,
           preview: null,
         }),
+        // No music and no overlays; the default ducking.
+        tracks_view: () => ({
+          assetId: 1,
+          revision: 1,
+          music: [],
+          overlays: [],
+          ducking: { enabled: true, depthDb: 15, attackMs: 250, releaseMs: 500 },
+          regions: [],
+          waitingForAnalysis: false,
+          inOnedrive: false,
+        }),
         // No sound effects.
         effects_view: () => ({
           assetId: 1,

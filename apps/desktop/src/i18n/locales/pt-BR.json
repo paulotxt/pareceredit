@@ -306,7 +306,9 @@
     "exportFile": "{{name}} - ParecerEdit.mp4",
     "model": "Modelo de transcrição",
     "font": "Fontes TTF ou OTF",
-    "sound": "Sons (WAV, MP3, FLAC, OGG, M4A)"
+    "sound": "Sons (WAV, MP3, FLAC, OGG, M4A)",
+    "music": "Músicas (MP3, WAV, FLAC, OGG, M4A)",
+    "overlay": "Vídeos e imagens"
   },
   "errors": {
     "title": "Algo deu errado",
@@ -336,6 +338,11 @@
     "invalidAudio": "Esse ajuste de áudio não pode ser usado. A redução de ruído vai de 0 a 100 dB e o alvo de volume, de −40 a −5 LUFS.",
     "invalidSound": "Esse arquivo não pode virar um efeito sonoro: ele precisa ter som, durar até 30 segundos e ter a licença informada.",
     "missingSound": "Um efeito usa um som que não está mais na biblioteca. Importe o som de novo ou troque o efeito por outro som.",
+    "missingFile": "Um arquivo de música ou de sobreposição não está mais onde foi adicionado, ou mudou. Ponha o arquivo de volta ou tire o item da timeline.",
+    "cloudOnly": "O arquivo está só na nuvem do OneDrive. Marque-o para ficar sempre neste computador e tente de novo.",
+    "invalidMedia": "O arquivo não tem o som ou a imagem de que esse uso precisa.",
+    "overlap": "Duas músicas não tocam ao mesmo tempo na faixa de música. Mova uma delas.",
+    "invalidValue": "Um valor fora do permitido: posição, duração ou nível.",
     "invalidRecipe": "Essa receita não pode ser salva assim. Dê um nome de 1 a 60 caracteres e escolha ao menos uma etapa.",
     "unknownRecipe": "Essa receita não existe mais. Atualize a lista de receitas.",
     "invalidExportSettings": "Essas opções de exportação não podem ser usadas. Confira a taxa de quadros (até 120 por segundo) e escolha qualidade ou bitrate, não os dois.",
@@ -369,7 +376,8 @@
     "zoomOut": "Afastar (−)",
     "fit": "Ver tudo",
     "canvas": "Linha do tempo de {{file}}: {{cuts}} cortes aceitos, {{suggested}} sugestões",
-    "help": "Clique para ir a um ponto. Arraste a borda de um corte para ajustar. Role para aproximar; Shift + rolar desloca."
+    "help": "Clique para ir a um ponto ou escolher um item. Arraste um item para mover e a borda para aparar; Delete exclui o escolhido. Arraste a borda de um corte para ajustar; Shift + arrastar no vídeo marca um trecho para cortar. Na faixa de música, arraste o envelope para cima ou para baixo. Role para aproximar; Shift + rolar desloca.",
+    "tracks": "{{music}} músicas, {{overlays}} sobreposições, {{effects}} efeitos, {{blocks}} blocos de legenda"
   },
   "history": {
     "listLabel": "Edições do projeto, da mais recente para a mais antiga",
@@ -496,7 +504,8 @@
       "applied": "aplicado",
       "off": "desligado"
     },
-    "effects": "Efeitos"
+    "effects": "Efeitos",
+    "tracks": "Faixas"
   },
   "transcript": {
     "title": "Transcrição",
@@ -911,5 +920,53 @@
     },
     "keep": "Manter",
     "keepHint": "Fixa o efeito: sugerir de novo não o troca nem o tira."
+  },
+  "tracks": {
+    "title": "Música e sobreposições",
+    "loading": "Carregando…",
+    "count": "{{music}} músicas, {{overlays}} sobreposições",
+    "hint": "Os itens entram no ponto do cursor e ficam no lugar da timeline editada quando os cortes mudam. Na timeline: arraste para mover, arraste a borda para aparar, Delete exclui.",
+    "onedrive": "O arquivo está numa pasta do OneDrive. Mantenha-o disponível neste computador.",
+    "missing": "O arquivo não está em {{path}}. Ponha-o de volta ou exclua o item.",
+    "music": {
+      "title": "Música",
+      "add": "Adicionar música",
+      "empty": "Nenhuma música. A música entra no ponto do cursor.",
+      "list": "Trechos de música",
+      "delete": "Excluir a música {{name}}",
+      "volume": "Volume",
+      "fadeIn": "Entrada",
+      "fadeOut": "Saída",
+      "ducked": "Abaixar sob a fala"
+    },
+    "ducking": {
+      "title": "Ducking",
+      "enabled": "Abaixar a música durante a fala",
+      "depth": "Profundidade",
+      "attack": "Ataque",
+      "release": "Soltura",
+      "waiting": "A música abaixa sob a fala quando a análise de voz terminar. A exportação espera por ela.",
+      "regions_one": "{{count}} trecho de fala abaixa a música.",
+      "regions_other": "{{count}} trechos de fala abaixam a música.",
+      "hint": "Na faixa de música, arraste um trecho do envelope para mudar a profundidade dele; Delete desliga o trecho.",
+      "adjusted": "Trechos ajustados",
+      "off": "desligado",
+      "depthValue": "{{depth}} dB",
+      "reset": "Voltar ao padrão"
+    },
+    "overlay": {
+      "title": "Sobreposições (B-roll e logo)",
+      "add": "Adicionar sobreposição",
+      "empty": "Nenhuma sobreposição. Um vídeo cobre a imagem inteira; uma imagem vira um logo no canto.",
+      "list": "Sobreposições",
+      "delete": "Excluir a sobreposição {{name}}",
+      "x": "Centro X",
+      "y": "Centro Y",
+      "width": "Largura",
+      "opacity": "Opacidade",
+      "layer": "Camada",
+      "layerName": "Camada {{layer}}",
+      "unavailable": "Prévia indisponível: {{name}}"
+    }
   }
 }

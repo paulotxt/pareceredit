@@ -660,6 +660,8 @@ pub async fn export_asset(
 fn batch_command_error(error: BatchError) -> CommandError {
     match error {
         BatchError::Store(error) => error.into(),
+        // A missing music file or an unanalysed video has its own message.
+        BatchError::Tracks(error) => error.into(),
         error => CommandError::new(ErrorCode::Internal, describe(&error)),
     }
 }

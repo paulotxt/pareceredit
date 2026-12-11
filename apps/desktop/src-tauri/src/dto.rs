@@ -403,6 +403,16 @@ pub enum ErrorCode {
     InvalidSound,
     /// An effect names a sound that is not in the library.
     MissingSound,
+    /// A music or overlay file is not where it was added, or changed.
+    MissingFile,
+    /// A file that is only in the cloud (OneDrive) and not on this machine.
+    CloudOnly,
+    /// A file without the sound or the picture it is added for.
+    InvalidMedia,
+    /// Two pieces of music at the same time on the one music track.
+    Overlap,
+    /// A position, length or level out of its range.
+    InvalidValue,
     /// A recipe that cannot be saved or run as it is.
     InvalidRecipe,
     UnknownRecipe,

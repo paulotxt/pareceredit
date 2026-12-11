@@ -23,6 +23,7 @@ function effect(overrides: Partial<EffectView>): EffectView {
     sourceMs: 2000,
     lengthMs: 600,
     trimStartMs: 0,
+    offsetMs: 0,
     volumeDb: -6,
     enabled: true,
     missing: false,

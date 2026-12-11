@@ -12,6 +12,7 @@ function block(lines: number[][], style: string | null = null): CaptionBlockView
     endMs: 1000,
     lines: lines.map((line) => line.map((id) => ({ id, text: `w${id}` }))),
     style,
+    hidden: false,
   };
 }
 
