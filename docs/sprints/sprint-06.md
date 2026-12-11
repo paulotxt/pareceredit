@@ -54,24 +54,47 @@ Pela ordem das tarefas de `docs/PROGRESSO.md`:
    - **Classificação das pendências da v1** em `docs/v1-pendencias.md` (item 22), lida pelo `accept`.
    - **O CI nunca tinha sido conferido.** Ele falhava no `cargo test` desde a Sprint 2. O `verify` agora imprime a seção `failures:` de um teste que falha.
 
+10. **Apontamentos da 1ª auditoria e lacunas da especificação v1 (S6-T12).**
+    - A auditoria reprovou a sprint só por C4: faltava a seção "Arquivos criados e alterados" neste relatório.
+    - Ela também achou itens da especificação v1 que nenhum relatório tinha registrado. Uma varredura da §5 e da §11, item por item, achou mais.
+    - Tudo foi implementado, e não adiado (ADR 0016, itens 24 e 25; P40 a P55):
+      - reencontrar mídia ausente pelo arquivo ou por uma pasta, pelo nome e pelo `fast_hash`;
+      - I e O marcam um trecho e Delete o corta;
+      - J, K e L com velocidade e para trás;
+      - paleta de comandos (Ctrl+K);
+      - configurações do projeto na barra superior;
+      - status de salvamento real;
+      - estado de cada módulo na aba dele;
+      - teclas da fila de revisão sem foco;
+      - Ctrl+Z num campo de texto fica com o campo.
+    - Erros que a auditoria apontou:
+      - ffprobe e checagens de versão no Job Object;
+      - falha ao terminar a árvore de processos vai para o log;
+      - `settings.json` danificado é guardado e avisado;
+      - caminho inexistente na importação é informado;
+      - a galeria de templates avisa quando não consegue lê-los;
+      - o glossário danificado ganhou testes no lote e no app.
+
 ## Resultados
 
-`cargo xtask accept --sprint 6` com exit code 0, rodado depois da última correção (`13b3572`), na máquina principal (RTX, NVENC disponível).
+`cargo xtask accept --sprint 6` com exit code 0 (8 de 8), rodado em 2026-12-11 sobre `378aaec`, depois das correções da primeira auditoria, na máquina principal (RTX, NVENC disponível).
 
 <!-- metricas:inicio -->
 | Métrica | Medido | Meta | Situação | Nota |
 |---|---|---|---|---|
-| S6-A1 | 1073,1 MiB | ≤ 1536 MiB (1,5 GB) | ok | pico do job de 1254 MiB menos o modelo (181 MiB); 7272 s de fala, transcrição na CPU com `small-q5_1` em 1461 s; maior processo 1197 MiB; regra do ADR 0016, itens 1 a 6 |
-| S6-A2 | 20 de 20 | = 20 | ok | 20 mortes em instantes sorteados (semente `0x5eed0006`); toda reabertura íntegra e com a última revisão confirmada; em 7 delas o comando em voo também foi gravado; desfazer e refazer conferidos em 21 reaberturas |
-| S6-A3 | passou | = 1 | ok | `ParecerEdit_1.0.0_x64-setup.exe` (37,8 MiB); instalou, o app abriu e ficou aberto, a CLI instalada (`ae 1.0.0`) importou e exportou 38,7 s, e o desinstalador removeu tudo |
+| S6-A1 | 1074,2 MiB | ≤ 1536 MiB (1,5 GB) | ok | pico do job de 1255 MiB menos o modelo (181 MiB); 7272 s de fala, análises e transcrição na CPU com `small-q5_1` em 1353 s; maior processo 1197 MiB; regra do ADR 0016, itens 1 a 6 |
+| S6-A2 | 20 de 20 | = 20 | ok | 20 mortes em instantes sorteados (semente `0x5eed0006`); toda reabertura íntegra e com a última revisão confirmada; em 8 delas o comando em voo também foi gravado; desfazer e refazer conferidos em 21 reaberturas |
+| S6-A3 | passou | = 1 | ok | `ParecerEdit_1.0.0_x64-setup.exe` (37,9 MiB); instalou, o app abriu e ficou aberto, a CLI instalada (`ae 1.0.0`) importou e exportou 38,7 s, e o desinstalador removeu tudo |
 | S6-A4 | 352 de 352 | 100% | ok | pacotes Rust e npm do app e da CLI em `THIRD_PARTY.md`, com versão e licença |
-| S6-A5 | 0 itens técnicos abertos | = 0 | ok | 45 itens classificados em `docs/v1-pendencias.md`; abertos, todos humanos: B1, B2, B3, B5, B6, P03, P07, P25, P28, P35 |
-| S6-E2E-4k | passou | = 1 | ok | proxy em 2 s; edição e exportação de 6,2 s de 10 s com `h264_nvenc` em 12 s (2 blocos de legenda, 3 arquivos de legenda, voz com preset Podcast); pico do job 2124 MiB |
-| S6-E2E-2h | passou | = 1 | ok | proxy de 7271,9 s em 174 s; exportação de 5774,3 s em 2844 s (1312 blocos de legenda, 3 arquivos); pico do job 614 MiB; cache da voz 1332 MiB (11,0 MiB por minuto) |
+| S6-A5 | 0 itens técnicos abertos | = 0 | ok | 61 itens classificados em `docs/v1-pendencias.md`; abertos, todos humanos: B1, B2, B3, B5, B6, P03, P07, P25, P28, P35 |
+| S6-E2E-4k | passou | = 1 | ok | proxy de 10,0 s em 2 s; exportação de 6,2 s com `h264_nvenc` em 12 s (2 blocos de legenda, 3 arquivos de legenda, voz com preset Podcast); pico do job 2091 MiB na exportação; cache da voz 2 MiB |
+| S6-E2E-2h | passou | = 1 | ok | proxy de 7271,9 s em 173 s; exportação de 5774,3 s com `h264_nvenc` em 2682 s (1312 blocos de legenda, 3 arquivos de legenda, voz com preset Podcast); pico do job 608 MiB na exportação; cache da voz 1332 MiB |
 | S6-INV-dados | 0 entradas | = 0 | ok | 189 arquivos em `ParecerEdit`, perfil do WebView2 incluído |
 
 Fixtures sem alteração (`fixtures_unchanged: true`).
 <!-- metricas:fim -->
+
+As linhas da tabela foram geradas a partir de `sprint-06-metricas.json` (medição de 2026-12-11 sobre 378aaec), sem número digitado à mão.
 
 O CI no GitHub (windows-latest, FFmpeg do Chocolatey, só o encoder Media Foundation) passou na execução 48738287402.
 
@@ -84,7 +107,7 @@ O CI no GitHub (windows-latest, FFmpeg do Chocolatey, só o encoder Media Founda
 | C3 | cumprido | `fixtures_unchanged: true` no `accept --sprint 6` |
 | C4 | cumprido | este relatório, `docs/PROGRESSO.md`, `docs/v1-pendencias.md` e `docs/usuario/` |
 | C5 | cumprido | textos novos em `pt-BR.json` (`settings.folders`, `settings.cache`, `settings.ffmpeg`, `settings.encoder`, `settings.update`, `batch.failure` e erros da interface) |
-| S6-A1 [M] | cumprido | `S6-A1` (1073,1 MiB de 1536) |
+| S6-A1 [M] | cumprido | `S6-A1` (1074,2 MiB de 1536) |
 | S6-A2 [M] | cumprido | `S6-A2` (20 de 20) |
 | S6-A3 | cumprido | `S6-A3`, com o instalador 1.0.0 |
 | S6-A4 | cumprido | `S6-A4` e `cargo xtask licenses --check` |
@@ -108,6 +131,13 @@ O CI no GitHub (windows-latest, FFmpeg do Chocolatey, só o encoder Media Founda
 - **Legendas queimadas com o encoder do runner:** com o `h264_mf`, a comparação dava 0,9496. As bordas de cor mudam com o encoder; o teste agora compara só pixels longe das bordas, para cada encoder disponível (1,0 com NVENC e com Media Foundation).
 - **Disco cheio:** um `verify --quick` falhou no linker com 4 GB livres. `target/debug` tinha 135 GB; `cargo clean --profile dev` liberou o espaço e a nova execução passou. O commit da versão 1.0.0 foi feito antes de essa nova execução terminar; a causa era só o disco.
 - **Accept testando o instalador antigo:** depois da troca para a versão 1.0.0, a pasta do bundle tinha os instaladores 0.1.0 e 1.0.0. O S6-A3 pegava o primeiro `-setup.exe` da pasta e passou com o 0.1.0. Agora ele usa o instalador com a versão do workspace e falha se a CLI instalada informar outra versão. O accept foi rodado de novo.
+- **Teto de quadros da máquina abaixo de 60 por segundo:** o `cargo xtask verify` completo sobre `378aaec` passou em todas as etapas (385 testes Rust, Vitest com 149 testes em 27 arquivos, 12 dos 13 testes do Playwright, licenças, `cargo deny`), menos `timeline-fps.spec.ts` (S2-A7): 56,9 quadros por segundo, meta ≥ 58.
+  - Três execuções isoladas deram 56,6, 56,7 e 56,6.
+  - O mesmo teste sobre o frontend de `7ce745c`, `a551c09` e `5ac34ba` deu 56,8, 56,7 e 56,7. `7ce745c` tem o mesmo frontend de `13b3572`, cujo verify completo tinha passado mais cedo no mesmo dia. Não é uma regressão do código.
+  - Os quadros eram regulares: mediana de 17,6 ms, p95 de 18,1 ms, pior de 18,6 ms, nenhum acima de 25 ms. Uma página vazia no mesmo Edge 158 deu 55,0 quadros por segundo sem janela e 55,4 com janela, com o monitor em 60 Hz. O ritmo de quadros do sistema caiu, e a timeline acompanha esse teto.
+  - A meta não foi mudada. O verify completo é repetido quando o teto voltar a 60.
+- **Commit depois de uma verificação que falhou:** f603b85 foi feito com o `verify --quick` reprovado no clippy, porque os comandos estavam encadeados com `;`. A correção veio no commit seguinte (10d98d4). Os commits seguintes só são feitos quando a verificação passa.
+- **Lacunas da especificação fora da tabela de pendências:** a tabela do S6-A5 só cobria o que os relatórios tinham registrado. A primeira auditoria achou itens da §5 e da §11 sem linha e sem implementação. A varredura completa e a implementação estão no item 10 acima.
 - **Strings com continuação de linha** foram colapsadas por um script de edição em `sprint06.rs`. Foi corrigido. Dois arquivos alterados por engano foram restaurados com `git restore` antes de qualquer commit.
 
 ## Pendências

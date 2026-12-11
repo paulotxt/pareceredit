@@ -9,7 +9,7 @@
       "unit": "of 20",
       "target": "= 20",
       "pass": true,
-      "note": "rule of ADR 0016 items 7 to 9, seed 0x5eed0006; undo and redo checked on 21 reopenings; kill 1 (seed 1747714226, 1863 ms into the edits, 312 commands): confirmed revision 315, reopened 315 with the same operations, integrity ok; kill 2 (seed 1005466471, 2860 ms into the edits, 680 commands): confirmed revision 997, reopened 998 (the command in flight), integrity ok; kill 3 (seed 3498327867, 1054 ms into the edits, 240 commands): confirmed revision 1240, reopened 1241 (the command in flight), integrity ok; kill 4 (seed 3156133762, 1473 ms into the edits, 331 commands): confirmed revision 1574, reopened 1575 (the command in flight), integrity ok; kill 5 (seed 1654061464, 2704 ms into the edits, 544 commands): confirmed revision 2121, reopened 2122 (the command in flight), integrity ok; kill 6 (seed 2333728198, 2360 ms into the edits, 339 commands): confirmed revision 2463, reopened 2464 (the command in flight), integrity ok; kill 7 (seed 396399802, 1614 ms into the edits, 223 commands): confirmed revision 2689, reopened 2689 with the same operations, integrity ok; kill 8 (seed 4253215569, 2960 ms into the edits, 391 commands): confirmed revision 3082, reopened 3083 (the command in flight), integrity ok; kill 9 (seed 2098157236, 845 ms into the edits, 106 commands): confirmed revision 3191, reopened 3192 (the command in flight), integrity ok; kill 10 (seed 3414377086, 2571 ms into the edits, 325 commands): confirmed revision 3519, reopened 3519 with the same operations, integrity ok; kill 11 (seed 429149168, 1413 ms into the edits, 169 commands): confirmed revision 3690, reopened 3691 (the command in flight), integrity ok; kill 12 (seed 817825415, 2962 ms into the edits, 348 commands): confirmed revision 4041, reopened 4041 with the same operations, integrity ok; kill 13 (seed 3869208093, 1365 ms into the edits, 153 commands): confirmed revision 4196, reopened 4197 (the command in flight), integrity ok; kill 14 (seed 3823024606, 2685 ms into the edits, 284 commands): confirmed revision 4483, reopened 4484 (the command in flight), integrity ok; kill 15 (seed 197628782, 2126 ms into the edits, 227 commands): confirmed revision 4713, reopened 4713 with the same operations, integrity ok; kill 16 (seed 2275169545, 876 ms into the edits, 91 commands): confirmed revision 4806, reopened 4807 (the command in flight), integrity ok; kill 17 (seed 2531079968, 314 ms into the edits, 32 commands): confirmed revision 4841, reopened 4841 with the same operations, integrity ok; kill 18 (seed 793173435, 1415 ms into the edits, 143 commands): confirmed revision 4986, reopened 4986 with the same operations, integrity ok; kill 19 (seed 2540188422, 2949 ms into the edits, 300 commands): confirmed revision 5288, reopened 5288 with the same operations, integrity ok; kill 20 (seed 3302615792, 2881 ms into the edits, 274 commands): confirmed revision 5564, reopened 5565 (the command in flight), integrity ok"
+      "note": "rule of ADR 0016 items 7 to 9, seed 0x5eed0006; undo and redo checked on 21 reopenings; kill 1 (seed 1747714226, 1863 ms into the edits, 249 commands): confirmed revision 252, reopened 252 with the same operations, integrity ok; kill 2 (seed 1005466471, 2860 ms into the edits, 681 commands): confirmed revision 935, reopened 935 with the same operations, integrity ok; kill 3 (seed 3498327867, 1054 ms into the edits, 245 commands): confirmed revision 1182, reopened 1183 (the command in flight), integrity ok; kill 4 (seed 3156133762, 1473 ms into the edits, 340 commands): confirmed revision 1525, reopened 1525 with the same operations, integrity ok; kill 5 (seed 1654061464, 2704 ms into the edits, 571 commands): confirmed revision 2098, reopened 2099 (the command in flight), integrity ok; kill 6 (seed 2333728198, 2360 ms into the edits, 368 commands): confirmed revision 2469, reopened 2469 with the same operations, integrity ok; kill 7 (seed 396399802, 1614 ms into the edits, 231 commands): confirmed revision 2702, reopened 2702 with the same operations, integrity ok; kill 8 (seed 4253215569, 2960 ms into the edits, 392 commands): confirmed revision 3096, reopened 3097 (the command in flight), integrity ok; kill 9 (seed 2098157236, 845 ms into the edits, 110 commands): confirmed revision 3209, reopened 3210 (the command in flight), integrity ok; kill 10 (seed 3414377086, 2571 ms into the edits, 330 commands): confirmed revision 3542, reopened 3543 (the command in flight), integrity ok; kill 11 (seed 429149168, 1413 ms into the edits, 169 commands): confirmed revision 3714, reopened 3715 (the command in flight), integrity ok; kill 12 (seed 817825415, 2962 ms into the edits, 345 commands): confirmed revision 4062, reopened 4063 (the command in flight), integrity ok; kill 13 (seed 3869208093, 1365 ms into the edits, 148 commands): confirmed revision 4213, reopened 4213 with the same operations, integrity ok; kill 14 (seed 3823024606, 2685 ms into the edits, 300 commands): confirmed revision 4515, reopened 4515 with the same operations, integrity ok; kill 15 (seed 197628782, 2126 ms into the edits, 232 commands): confirmed revision 4749, reopened 4749 with the same operations, integrity ok; kill 16 (seed 2275169545, 876 ms into the edits, 89 commands): confirmed revision 4840, reopened 4840 with the same operations, integrity ok; kill 17 (seed 2531079968, 314 ms into the edits, 37 commands): confirmed revision 4879, reopened 4879 with the same operations, integrity ok; kill 18 (seed 793173435, 1415 ms into the edits, 146 commands): confirmed revision 5027, reopened 5027 with the same operations, integrity ok; kill 19 (seed 2540188422, 2949 ms into the edits, 302 commands): confirmed revision 5331, reopened 5332 (the command in flight), integrity ok; kill 20 (seed 3302615792, 2881 ms into the edits, 279 commands): confirmed revision 5613, reopened 5613 with the same operations, integrity ok"
     },
     {
       "id": "S6-INV-dados",
@@ -27,7 +27,7 @@
       "unit": "pass",
       "target": "= 1",
       "pass": true,
-      "note": "rule of ADR 0016 item 15; ParecerEdit_1.0.0_x64-setup.exe (37.8 MiB); installer exit Some(0); app, CLI and uninstaller installed: true; app opened and kept running: true; installed CLI imported and exported 38.7 s; ae 1.0.0, ffmpeg ffmpeg (PATH); uninstalled: true"
+      "note": "rule of ADR 0016 item 15; ParecerEdit_1.0.0_x64-setup.exe (37.9 MiB); installer exit Some(0); app, CLI and uninstaller installed: true; app opened and kept running: true; installed CLI imported and exported 38.7 s; ae 1.0.0, ffmpeg ffmpeg (PATH); uninstalled: true"
     },
     {
       "id": "S6-A4",
@@ -45,7 +45,7 @@
       "unit": "items",
       "target": "= 0",
       "pass": true,
-      "note": "rule of ADR 0016 item 22; 45 items classified; technical open: none; open blockers not classified as human: none; human open: B1, B2, B3, B5, B6, P03, P07, P25, P28, P35"
+      "note": "rule of ADR 0016 item 22; 61 items classified; technical open: none; open blockers not classified as human: none; human open: B1, B2, B3, B5, B6, P03, P07, P25, P28, P35"
     },
     {
       "id": "S6-E2E-4k",
@@ -54,16 +54,16 @@
       "unit": "pass",
       "target": "= 1",
       "pass": true,
-      "note": "rule of ADR 0016 item 18; proxy 720 lines, 10.0 of 10.0 s in 2 s, job peak 665 MiB; edit and export 6.2 s of 10.0 s with h264_nvenc (2 subtitle blocks, 3 subtitle files, voice chain podcast) in 12 s, job peak 2124 MiB; voice cache 2 MiB (11.0 MiB per minute of source)"
+      "note": "rule of ADR 0016 item 18; proxy 720 lines, 10.0 of 10.0 s in 2 s, job peak 665 MiB; edit and export 6.2 s of 10.0 s with h264_nvenc (2 subtitle blocks, 3 subtitle files, voice chain podcast) in 12 s, job peak 2091 MiB; voice cache 2 MiB (11.0 MiB per minute of source)"
     },
     {
       "id": "S6-A1",
       "description": "peak committed memory of importing, analysing and transcribing 2 h, the CLI and every process it started, without the model",
-      "value": 1073.1070718765259,
+      "value": 1074.1539468765259,
       "unit": "MiB",
       "target": "<= 1536 (1.5 GB)",
       "pass": true,
-      "note": "rule of ADR 0016 items 1 to 6; 7272 s of fala-base.mp4 repeated; job peak 1254 MiB less the model 181 MiB; largest single process 1197 MiB; working set peak of ae: import 10 MiB, process 570 MiB; import 0 s, analyses and transcription 1461 s on the CPU, model small-q5_1; 12300 words, 1183 cuts"
+      "note": "rule of ADR 0016 items 1 to 6; 7272 s of fala-base.mp4 repeated; job peak 1255 MiB less the model 181 MiB; largest single process 1197 MiB; working set peak of ae: import 10 MiB, process 570 MiB; import 0 s, analyses and transcription 1353 s on the CPU, model small-q5_1; 12300 words, 1183 cuts"
     },
     {
       "id": "S6-E2E-2h",
@@ -72,7 +72,7 @@
       "unit": "pass",
       "target": "= 1",
       "pass": true,
-      "note": "rule of ADR 0016 item 18; proxy 720 lines, 7271.9 of 7271.9 s in 174 s, job peak 441 MiB; edit and export 5774.3 s of 7271.9 s with h264_nvenc (1312 subtitle blocks, 3 subtitle files, voice chain podcast) in 2844 s, job peak 614 MiB; voice cache 1332 MiB (11.0 MiB per minute of source)"
+      "note": "rule of ADR 0016 item 18; proxy 720 lines, 7271.9 of 7271.9 s in 173 s, job peak 441 MiB; edit and export 5774.3 s of 7271.9 s with h264_nvenc (1312 subtitle blocks, 3 subtitle files, voice chain podcast) in 2682 s, job peak 608 MiB; voice cache 1332 MiB (11.0 MiB per minute of source)"
     }
   ]
 }
