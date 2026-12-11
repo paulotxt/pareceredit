@@ -121,6 +121,19 @@ A Sprint 6 fecha a v1: memória em arquivos de 2 h (S6-A1), recuperação depois
     - Em 16 bits, ela cortaria os picos acima da escala cheia, que o ganho depois traria de volta.
     - O tamanho cabe no limite padrão de 20 GB, e o arquivo sai do cache pela regra de LRU (item 12).
 
+### Voz tratada atravessando cortes (S6-T09)
+
+20. **Playwright `voice-cuts.spec.ts`:** fonte de 8 s, três cortes aceitos e a voz tratada ligada (o mesmo backend simulado do S5-A4, agora em `e2e/treated-voice.ts`).
+    - **Critério:**
+      - a imagem pula os três cortes, sem amostra dentro deles;
+      - a voz nunca fica parada com a imagem tocando;
+      - 0,3 s depois de cada pulo, a deriva entre voz e imagem fica abaixo de 0,1 s até o próximo pulo, a mesma meta do S5-A4.
+    - **Resultado:** 3 de 3 execuções passaram, com deriva assentada entre 0,065 e 0,088 s.
+    - **Decidido depois de ver a primeira execução:**
+      - O evento `waiting` da voz é aceito no começo e até 0,3 s depois de cada pulo. O pulo já é um seek da voz junto com a imagem, então essa espera cai num ponto que o corte já interrompe. Fora dessas janelas, ele conta como parada.
+      - A contagem de "voz pausada" passou a começar quando a imagem começa a andar, porque antes do play as duas estão paradas.
+      - Os dois ajustes estão aqui porque vieram depois da medida.
+
 ## Consequências
 
 - O S6-A1 mede um caminho que inclui os processos filhos, mais exigente que só o processo principal.
