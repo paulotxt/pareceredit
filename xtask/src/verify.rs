@@ -94,6 +94,17 @@ fn steps(quick: bool) -> Vec<Step> {
     steps
 }
 
+/// The first `failures:` section of a `cargo test` output (the panics of the
+/// failed tests), at most 120 lines.
+fn failure_section(stdout: &str) -> Vec<&str> {
+    stdout
+        .lines()
+        .skip_while(|line| line.trim() != "failures:")
+        .take_while(|line| !line.starts_with("test result:"))
+        .take(120)
+        .collect()
+}
+
 /// Runs every step even after a failure so one run reports all problems.
 /// Full output goes to `logs/verify.log`; the console gets one line per step.
 pub fn run(quick: bool) -> Result<()> {
@@ -120,8 +131,14 @@ pub fn run(quick: bool) -> Result<()> {
             println!("[ok]   {} ({seconds:.1}s)", step.name);
         } else {
             println!("[FAIL] {} ({seconds:.1}s)", step.name);
-            let text = String::from_utf8_lossy(&output.stdout).into_owned()
-                + &String::from_utf8_lossy(&output.stderr);
+            // The cause of a failed test is in the "failures:" section of
+            // stdout, which the tail below would miss: the CI shows only
+            // this console.
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            for line in failure_section(&stdout) {
+                println!("       {line}");
+            }
+            let text = stdout.into_owned() + &String::from_utf8_lossy(&output.stderr);
             let lines: Vec<&str> = text.lines().collect();
             for line in &lines[lines.len().saturating_sub(30)..] {
                 println!("       {line}");
@@ -140,5 +157,20 @@ pub fn run(quick: bool) -> Result<()> {
             failed.join(", "),
             log_path.display()
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_failures_of_a_test_run_are_found() {
+        let stdout = "running 2 tests\ntest a ... ok\ntest b ... FAILED\n\nfailures:\n\n---- b stdout ----\nthread 'b' panicked at src/lib.rs:3:5:\nno encoder\n\nfailures:\n    b\n\ntest result: FAILED. 1 passed; 1 failed\n";
+        let section = failure_section(stdout);
+        assert_eq!(section.first(), Some(&"failures:"));
+        assert!(section.contains(&"no encoder"));
+        assert!(!section.iter().any(|line| line.starts_with("test result")));
+        assert!(failure_section("test a ... ok\n").is_empty());
     }
 }
