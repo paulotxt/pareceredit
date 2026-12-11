@@ -404,6 +404,269 @@ fn crash_metric(root: &Path, work: &Path, data: &Path) -> Result<Metric> {
     })
 }
 
+/// Registry key the installer writes for its uninstaller.
+const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\ParecerEdit";
+const INSTALL_TIMEOUT: Duration = Duration::from_secs(180);
+
+fn run_logged(mut command: Command, log: &Path, what: &str) -> Result<()> {
+    let file = fs::File::create(log)?;
+    let status = command
+        .stdin(Stdio::null())
+        .stdout(file.try_clone()?)
+        .stderr(file)
+        .status()
+        .with_context(|| format!("failed to start {what}"))?;
+    if !status.success() {
+        bail!("{what} failed: see {}", log.display());
+    }
+    Ok(())
+}
+
+/// Key where the installer keeps the install folder and its language.
+const PRODUCT_KEY: &str = r"HKCU\Software\pareceredit\ParecerEdit";
+
+fn key_exists(key: &str) -> Result<bool> {
+    Ok(Command::new("reg")
+        .args(["query", key])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .context("failed to start reg")?
+        .success())
+}
+
+/// Whether the uninstaller of ParecerEdit is registered, for this user or
+/// for the machine.
+fn installed() -> Result<bool> {
+    for hive in ["HKCU", "HKLM"] {
+        if key_exists(&format!(r"{hive}\{UNINSTALL_KEY}"))? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn wait_until(timeout: Duration, mut done: impl FnMut() -> Result<bool>) -> Result<bool> {
+    let started = Instant::now();
+    while started.elapsed() < timeout {
+        if done()? {
+            return Ok(true);
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    done()
+}
+
+/// Builds the installer as it is distributed: release, default features (no
+/// probes), the CLI beside the app (`tauri.installer.conf.json`).
+fn build_installer(root: &Path) -> Result<PathBuf> {
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let mut cli = Command::new(cargo);
+    cli.args(["build", "--release", "-p", "ae-cli"])
+        .current_dir(root);
+    run_logged(
+        cli,
+        &root.join("logs/accept-installer-cli.log"),
+        "the release CLI build",
+    )?;
+    let mut tauri = crate::util::shim("pnpm");
+    tauri
+        .args([
+            "-C",
+            "apps/desktop",
+            "tauri",
+            "build",
+            "--config",
+            "src-tauri/tauri.installer.conf.json",
+        ])
+        .current_dir(root);
+    run_logged(
+        tauri,
+        &root.join("logs/accept-installer.log"),
+        "the installer build",
+    )?;
+    let folder = root.join("target/release/bundle/nsis");
+    fs::read_dir(&folder)?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .find(|path| path.to_string_lossy().ends_with("-setup.exe"))
+        .with_context(|| format!("no installer in {}", folder.display()))
+}
+
+/// S6-A3: the installer installs (silently, for this user, into `target/`),
+/// the installed app opens, the installed CLI imports and exports a copy of
+/// a fixture, and the uninstaller takes it away again (ADR 0016 item 15).
+fn installer_metric(root: &Path, work: &Path) -> Result<Metric> {
+    if installed()? {
+        bail!("ParecerEdit is installed on this machine: the test would replace that installation");
+    }
+    let setup = build_installer(root)?;
+    let setup_mib = mib(fs::metadata(&setup)?.len());
+    let dir = work.join("instalado");
+    let target = dir.join("ParecerEdit");
+    fs::create_dir_all(&dir)?;
+    // `/D=` must come last and unquoted (NSIS).
+    let status = Command::new(&setup)
+        .args(["/S", "/NS"])
+        .arg(format!(
+            "/D={}",
+            target.display().to_string().replace('/', "\\")
+        ))
+        .stdin(Stdio::null())
+        .status()
+        .context("failed to start the installer")?;
+    let mut checks = Vec::new();
+    let mut pass = status.success();
+    checks.push(format!("installer exit {:?}", status.code()));
+    let app = target.join("pareceredit.exe");
+    let ae = target.join("ae.exe");
+    let uninstaller = target.join("uninstall.exe");
+    let files = [&app, &ae, &uninstaller].iter().all(|path| path.is_file());
+    pass &= files && installed()?;
+    checks.push(format!("app, CLI and uninstaller installed: {files}"));
+
+    let result = (|| -> Result<(bool, String)> {
+        // The installed app opens: it writes its first log lines.
+        let data = crate::sprint00::fresh_app_data(&dir)?;
+        let mut child = Command::new(&app)
+            .env("LOCALAPPDATA", data.join("Local"))
+            .env("APPDATA", data.join("Roaming"))
+            .stdin(Stdio::null())
+            .spawn()
+            .context("failed to start the installed app")?;
+        let logs = data.join("Local/ParecerEdit/logs");
+        let opened = wait_until(Duration::from_secs(60), || {
+            let Ok(entries) = fs::read_dir(&logs) else {
+                return Ok(false);
+            };
+            Ok(entries.filter_map(Result::ok).any(|entry| {
+                fs::read_to_string(entry.path())
+                    .map(|text| text.contains("FFmpeg"))
+                    .unwrap_or(false)
+            }))
+        })?;
+        let alive = child.try_wait()?.is_none();
+        child.kill().ok();
+        child.wait()?;
+        let mut ok = opened && alive;
+        let mut note = format!("app opened and kept running: {}", opened && alive);
+
+        // The installed CLI imports and exports a copy of a fixture.
+        let media = dir.join("trabalho");
+        fs::create_dir_all(&media)?;
+        let input = media.join("fala-base.mp4");
+        fs::copy(root.join("tests/fixtures/fala-base.mp4"), &input)?;
+        let run = |args: &[OsString]| -> Result<String> {
+            let output = Command::new(&ae)
+                .args(args)
+                .env("LOCALAPPDATA", data.join("Local"))
+                .env("APPDATA", data.join("Roaming"))
+                .stdin(Stdio::null())
+                .output()
+                .context("failed to start the installed CLI")?;
+            if !output.status.success() {
+                bail!(
+                    "`ae {:?}` failed: {}",
+                    args.first(),
+                    String::from_utf8_lossy(&output.stderr).trim()
+                );
+            }
+            Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+        };
+        let version = run(&["version".into()])?;
+        let project = media.join("instalado.autoedit");
+        run(&["import".into(), project.clone().into(), input.into()])?;
+        let exports = media.join("editados");
+        run(&[
+            "process".into(),
+            project.into(),
+            "--cuts".into(),
+            "balanced".into(),
+            "--export".into(),
+            exports.clone().into(),
+            "--export-preset".into(),
+            "quick_test".into(),
+        ])?;
+        let exported = fs::read_dir(&exports)?
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .find(|path| path.extension().is_some_and(|ext| ext == "mp4"));
+        let seconds = match &exported {
+            Some(path) => duration_seconds(path)?,
+            None => 0.0,
+        };
+        ok &= seconds > 1.0;
+        note.push_str(&format!(
+            "; installed CLI imported and exported {seconds:.1} s; {}",
+            version.lines().collect::<Vec<_>>().join(", ")
+        ));
+        Ok((ok, note))
+    })();
+    match &result {
+        Ok((ok, note)) => {
+            pass &= ok;
+            checks.push(note.clone());
+        }
+        Err(error) => {
+            pass = false;
+            checks.push(format!("error: {error:#}"));
+        }
+    }
+
+    // Away again, through its own uninstaller only.
+    let status = Command::new(&uninstaller)
+        .arg("/S")
+        .stdin(Stdio::null())
+        .status()
+        .context("failed to start the uninstaller")?;
+    let removed = wait_until(INSTALL_TIMEOUT, || {
+        Ok(!installed()? && !app.exists() && !key_exists(PRODUCT_KEY)?)
+    })?;
+    pass &= status.success() && removed;
+    checks.push(format!("uninstalled: {removed}"));
+
+    Ok(Metric {
+        id: "S6-A3".into(),
+        description: "the installer installs, the installed app opens, and the installed CLI                       imports and exports a fixture"
+            .into(),
+        value: if pass { 1.0 } else { 0.0 },
+        unit: "pass".into(),
+        target: "= 1".into(),
+        pass,
+        note: Some(format!(
+            "rule of ADR 0016 item 15; {} ({setup_mib:.1} MiB); {}",
+            setup.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default(),
+            checks.join("; ")
+        )),
+    })
+}
+
+/// `cargo xtask installer [--check]`.
+pub fn installer(root: &Path, check: bool) -> Result<()> {
+    if !check {
+        let setup = build_installer(root)?;
+        println!("installer: {}", setup.display());
+        return Ok(());
+    }
+    let work = root.join("target/accept/sprint06-installer");
+    if work.exists() {
+        fs::remove_dir_all(&work)?;
+    }
+    fs::create_dir_all(&work)?;
+    let metric = installer_metric(root, &work)?;
+    println!(
+        "[{}] {}: {}",
+        if metric.pass { "ok  " } else { "FAIL" },
+        metric.id,
+        metric.note.as_deref().unwrap_or_default()
+    );
+    if !metric.pass {
+        bail!("the installer check failed");
+    }
+    Ok(())
+}
+
 pub fn measure(root: &Path) -> Result<Vec<Metric>> {
     let work = root.join("target/accept/sprint06");
     if work.exists() {
@@ -419,6 +682,7 @@ pub fn measure(root: &Path) -> Result<Vec<Metric>> {
         &data,
         &real,
     ));
+    metrics.push(installer_metric(root, &work)?);
     let ae = build_cli(root)?;
     metrics.push(memory_metric(&ae, root, &work)?);
     Ok(metrics)

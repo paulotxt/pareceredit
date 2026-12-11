@@ -779,6 +779,12 @@ fn run(args: &[String]) -> Result<()> {
         }
         "version" | "--version" => {
             println!("ae {}", env!("CARGO_PKG_VERSION"));
+            let origin = match tools().origin {
+                ae_media::ToolOrigin::User => "chosen",
+                ae_media::ToolOrigin::Bundled => "bundled",
+                ae_media::ToolOrigin::SystemPath => "PATH",
+            };
+            println!("ffmpeg {} ({origin})", ffmpeg().display());
             Ok(())
         }
         _ => bail!("{USAGE}"),

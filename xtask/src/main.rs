@@ -26,7 +26,10 @@ commands:
   verify [--quick]       fmt, clippy, tests, frontend checks and cargo deny
   accept --sprint NN     measure the sprint acceptance criteria and write the metrics file
   fixtures [--force]     generate the synthetic test media and its ground truth
-  licenses [--check]     write (or check) the full package list of THIRD_PARTY.md";
+  licenses [--check]     write (or check) the full package list of THIRD_PARTY.md
+  installer [--check]    build the NSIS installer; with --check, install it into
+                         target/, open the app, import and export with the installed
+                         CLI, and uninstall it (S6-A3)";
 
 fn main() -> ExitCode {
     util::trim_path();
@@ -38,6 +41,9 @@ fn main() -> ExitCode {
         // Internal: used by `accept` to test that ffmpeg dies with its parent.
         Some("__ffmpeg-host") => sprint00::ffmpeg_host(),
         Some("fixtures") => fixtures::run(args.iter().any(|a| a == "--force")),
+        Some("installer") => {
+            sprint06::installer(&util::repo_root(), args.iter().any(|a| a == "--check"))
+        }
         Some("licenses") => licenses::run(&util::repo_root(), args.iter().any(|a| a == "--check")),
         _ => {
             eprintln!("{USAGE}");

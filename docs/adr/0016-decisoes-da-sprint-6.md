@@ -57,6 +57,21 @@ A Sprint 6 fecha a v1: memória em arquivos de 2 h (S6-A1), recuperação depois
     - O build do instalador usa as features padrão. Nele, os comandos das sondas continuam nos bindings, mas não fazem nada, porque o alvo da sonda fica vazio mesmo com as variáveis de ambiente definidas.
     - Conferido com `cargo xtask accept --sprint 0` depois da mudança: as sondas de layout e de prévia continuam respondendo (exit 0).
 
+### Instalador e smoke test (S6-A3)
+
+15. **Como o instalador é gerado e conferido.**
+    - `cargo xtask installer` gera o instalador do jeito que ele é distribuído: release, features padrão (sem sondas), NSIS por usuário (`installMode: currentUser`, sem UAC), em português do Brasil.
+    - A CLI vai ao lado do app como recurso. A configuração fica em `tauri.installer.conf.json`, passada só a esse build, porque o `tauri-build` exige que todo recurso exista em qualquer build do app, inclusive nos de teste.
+    - O WebView2 fica no modo padrão (bootstrapper baixado na hora da instalação, se faltar). Os modos embutido e offline baixariam o instalador da Microsoft no build, e essa fonte não está na §15.
+    - `cargo xtask installer --check` (e o `accept --sprint 6`):
+      1. recusa rodar se o ParecerEdit já estiver instalado na máquina, para não substituir a instalação de verdade;
+      2. instala em silêncio, sem atalhos, numa pasta dentro de `target/` (`/S /NS /D=`);
+      3. abre o app instalado com dados de teste e espera as primeiras linhas do log;
+      4. importa e exporta uma cópia de `fala-base.mp4` com a CLI instalada;
+      5. desinstala pelo próprio desinstalador e confere que a chave de desinstalação, os arquivos e a chave do produto sumiram.
+    - O desinstalador do Tauri só apaga a chave `HKCU\Software\pareceredit\ParecerEdit` junto com os dados do app (`/DELETEAPPDATA`). Um hook do NSIS (`installer-hooks.nsh`) passa a apagá-la em toda desinstalação que não seja atualização. O `/DELETEAPPDATA` não é usado no teste, porque apagaria pastas reais fora do projeto.
+    - Enquanto o B5 estiver aberto, o instalador não leva FFmpeg, e o app e a CLI instalados usam o do `PATH`. O `ae version` informa de onde vem o FFmpeg, e a métrica registra isso.
+
 ## Consequências
 
 - O S6-A1 mede um caminho que inclui os processos filhos, mais exigente que só o processo principal.
