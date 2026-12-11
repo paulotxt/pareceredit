@@ -300,6 +300,7 @@ Todas estão em `docs/v1-pendencias.md`. As humanas abertas são:
 - B3 (certificado de assinatura de código);
 - B5 (FFmpeg LGPL no instalador);
 - B6 (chave do atualizador);
+- B7 (teto de quadros da máquina no teste da timeline; registrado depois da medição do accept, que por isso não o lista);
 - uso manual do app;
 - medidas no outro computador;
 - decisão do critério do S5-A2;
