@@ -50,12 +50,13 @@ O produto será vendido, então só entram licenças compatíveis com distribui�
 
 ## Modelos de IA
 
-Os modelos do Whisper são baixados sob demanda e não ficam no repositório; a lista com URL e SHA-256 está em `crates/ae-transcribe/models.json`. O modelo do VAD é pequeno e vai embutido.
+Os modelos do Whisper são baixados sob demanda e não ficam no repositório; a lista com URL e SHA-256 está em `crates/ae-transcribe/models.json`. Os modelos do VAD e da redução de ruído vão embutidos. `crates/ae-audio/src/denoise.rs` é um porte de `libDF/src/tract.rs` do DeepFilterNet 0.5.6 (Hendrik Schröter, MIT ou Apache-2.0) para o tract 0.23.
 
 | Modelo | Origem | Licença |
 |---|---|---|
 | Whisper `small`, `base` e `large-v3-turbo` quantizados (formato ggml) | huggingface.co/ggerganov/whisper.cpp | MIT |
 | Silero VAD v5, exportação de 16 kHz (`crates/ae-analysis/models/silero_vad_16k_op15.onnx`), embutido no binário e versionado no repositório (ADR 0011) | github.com/snakers4/silero-vad | MIT |
+| DeepFilterNet3 (`crates/ae-audio/models/deepfilternet3/`: `enc.onnx`, `erb_dec.onnx`, `df_dec.onnx`, `config.ini`), extraído de `models/DeepFilterNet3_onnx.tar.gz` no commit 978576a (SHA-256 do arquivo `c94d91f70911001c946e0fabb4aa9adc37045f45a03b56008cb0c8244cb63616`; dos extraídos, em `SHA256SUMS`), embutido no binário e versionado no repositório (ADR 0015) | github.com/Rikorose/DeepFilterNet | MIT ou Apache-2.0 |
 
 ## FFmpeg
 

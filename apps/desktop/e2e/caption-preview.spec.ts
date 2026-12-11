@@ -113,6 +113,14 @@ async function openWithSubtitles(page: Page): Promise<void> {
         caption_fonts: () => [],
         recent_projects: () => [],
         "plugin:event|listen": () => 0,
+        // The voice chain: off.
+        audio_view: () => ({
+          assetId: 1,
+          hasAudio: true,
+          chain: null,
+          targetLufs: null,
+          preview: null,
+        }),
         edit_view: () => ({
           assetId: 1,
           revision: 1,

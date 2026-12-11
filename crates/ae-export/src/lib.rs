@@ -2,6 +2,7 @@
 
 mod cut_graph;
 mod export;
+mod presets;
 mod validate;
 
 pub use cut_graph::{
@@ -10,6 +11,7 @@ pub use cut_graph::{
 };
 pub use export::{
     check_fonts, export_edited, export_unedited, is_same_file, write_subtitle_files, Edits,
-    ExportError, ExportReport, ExportRequest, Subtitles,
+    ExportError, ExportReport, ExportRequest, Subtitles, Voice,
 };
-pub use validate::{validate_export, ExpectedOutput};
+pub use presets::{ExportPreset, ExportSettings, Quality, DEFAULT_QUALITY, MAX_FRAME_RATE};
+pub use validate::{validate_export, ExpectedLoudness, ExpectedOutput, LOUDNESS_TOLERANCE_MLU};

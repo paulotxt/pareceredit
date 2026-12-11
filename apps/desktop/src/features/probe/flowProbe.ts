@@ -1,6 +1,7 @@
 import { commands, type FlowProbeConfig, type FlowStep } from "@/bindings";
 import { captionLayerStats } from "@/features/captions/CaptionLayer";
 import type { AssetView, TaskView } from "@/lib/types";
+import { DEFAULT_EXPORT_OPTIONS } from "@/store/ui";
 import { useAppStore } from "@/store/app";
 
 const PROXY_TIMEOUT_MS = 180_000;
@@ -95,7 +96,7 @@ export async function runFlowProbe(config: FlowProbeConfig): Promise<void> {
         const asset = store().assets[0];
         if (asset === undefined) throw new Error("no asset");
         try {
-          await commands.exportAsset(asset.id, config.mediaPath);
+          await commands.exportAsset(asset.id, config.mediaPath, DEFAULT_EXPORT_OPTIONS);
         } catch (error) {
           if (describe(error).includes("wouldOverwriteSource")) return "refused";
           throw error;
@@ -108,7 +109,7 @@ export async function runFlowProbe(config: FlowProbeConfig): Promise<void> {
       async () => {
         const asset = store().assets[0];
         if (asset === undefined) throw new Error("no asset");
-        const id = await commands.exportAsset(asset.id, config.exportPath);
+        const id = await commands.exportAsset(asset.id, config.exportPath, DEFAULT_EXPORT_OPTIONS);
         const task = await until("the export", EXPORT_TIMEOUT_MS, () => {
           const current = store().tasks[id];
           const done = current !== undefined && !["queued", "running"].includes(current.status);
@@ -409,7 +410,11 @@ export async function runFlowProbe(config: FlowProbeConfig): Promise<void> {
       async () => {
         const asset = store().assets[0];
         if (asset === undefined) throw new Error("no asset");
-        const id = await commands.exportAsset(asset.id, config.cutsExportPath);
+        const id = await commands.exportAsset(
+          asset.id,
+          config.cutsExportPath,
+          DEFAULT_EXPORT_OPTIONS,
+        );
         const task = await until("the export", EXPORT_TIMEOUT_MS, () => {
           const current = store().tasks[id];
           const done = current !== undefined && !["queued", "running"].includes(current.status);
@@ -567,7 +572,11 @@ export async function runFlowProbe(config: FlowProbeConfig): Promise<void> {
       [
         "export without the words",
         async () => {
-          const id = await commands.exportAsset(asset().id, config.textExportPath);
+          const id = await commands.exportAsset(
+            asset().id,
+            config.textExportPath,
+            DEFAULT_EXPORT_OPTIONS,
+          );
           const task = await finished(id, "the export", EXPORT_TIMEOUT_MS);
           if (task.status !== "succeeded") throw new Error(`${task.status}: ${task.error ?? ""}`);
           return `${task.elapsedMs} ms`;
@@ -732,7 +741,11 @@ export async function runFlowProbe(config: FlowProbeConfig): Promise<void> {
       [
         "export with captions",
         async () => {
-          const id = await commands.exportAsset(asset().id, config.captionsExportPath);
+          const id = await commands.exportAsset(
+            asset().id,
+            config.captionsExportPath,
+            DEFAULT_EXPORT_OPTIONS,
+          );
           const task = await finished(id, "the export", EXPORT_TIMEOUT_MS);
           if (task.status !== "succeeded") throw new Error(`${task.status}: ${task.error ?? ""}`);
           return `${task.elapsedMs} ms`;

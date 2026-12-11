@@ -147,7 +147,9 @@
       "analysis": "Análise de {{subject}}",
       "export": "Exportação de {{subject}}",
       "model": "Modelo {{subject}}",
-      "transcription": "Transcrição de {{subject}}"
+      "transcription": "Transcrição de {{subject}}",
+      "voicePreview": "Voz tratada de {{subject}}",
+      "batch": "Lote com a receita {{subject}}"
     },
     "status": {
       "queued": "Na fila",
@@ -167,7 +169,10 @@
       "copying": "Copiando e conferindo",
       "loading": "Carregando o modelo",
       "transcribing": "Transcrevendo",
-      "voice": "Procurando a faixa de voz"
+      "voice": "Procurando a faixa de voz",
+      "denoise": "Reduzindo o ruído da voz",
+      "render": "Aplicando o tratamento",
+      "batch": "Processando os arquivos"
     },
     "elapsed": "{{time}} decorridos",
     "remaining": "cerca de {{time}} restantes",
@@ -215,7 +220,11 @@
     "invalidTemplate": "Esse estilo de legenda não pode ser usado. Confira os valores e tente de novo.",
     "invalidFont": "Esse arquivo não é uma fonte TTF ou OTF.",
     "missingFont": "A legenda usa uma fonte que não está disponível. Importe a fonte ou escolha outro template.",
-    "captionEngine": "A prévia da legenda não pôde ser desenhada. A exportação não é afetada; exporte o diagnóstico em Configurações."
+    "captionEngine": "A prévia da legenda não pôde ser desenhada. A exportação não é afetada; exporte o diagnóstico em Configurações.",
+    "invalidAudio": "Esse ajuste de áudio não pode ser usado. A redução de ruído vai de 0 a 100 dB e o alvo de volume, de −40 a −5 LUFS.",
+    "invalidRecipe": "Essa receita não pode ser salva assim. Dê um nome de 1 a 60 caracteres e escolha ao menos uma etapa.",
+    "unknownRecipe": "Essa receita não existe mais. Atualize a lista de receitas.",
+    "invalidExportSettings": "Essas opções de exportação não podem ser usadas. Confira a taxa de quadros (até 120 por segundo) e escolha qualidade ou bitrate, não os dois."
   },
   "notices": {
     "label": "Avisos",
@@ -353,7 +362,8 @@
     "cuts": "Cortes",
     "text": "Texto",
     "review": "Revisão",
-    "captions": "Legendas"
+    "captions": "Legendas",
+    "audio": "Áudio"
   },
   "transcript": {
     "title": "Transcrição",
@@ -545,6 +555,133 @@
       "warning": "A legenda gravada no vídeo usa a fonte: confira se a licença permite esse uso antes de importar.",
       "noLicense": "A fonte não informa a licença.",
       "restricted": "A fonte declara uso restrito: incorporá-la pode violar a licença."
+    },
+    "templates": {
+      "cinematografico": "Cinematográfico",
+      "highlight": "Destaque",
+      "institucional": "Institucional",
+      "minimalista": "Minimalista",
+      "podcast": "Podcast",
+      "social-media": "Redes sociais"
+    }
+  },
+  "audio": {
+    "title": "Áudio",
+    "loading": "Carregando o áudio…",
+    "noAudio": "Este vídeo não tem áudio para tratar.",
+    "enable": "Tratar a voz",
+    "disable": "Desligar",
+    "off": "A voz sai como foi gravada. Ligue o tratamento para filtrar graves, reduzir o ruído, equalizar, comprimir e acertar o volume.",
+    "preset": "Perfil",
+    "presets": {
+      "natural_voice": "Voz natural",
+      "podcast": "Podcast",
+      "interview": "Entrevista",
+      "corporate": "Institucional",
+      "cinematic": "Cinematográfico"
+    },
+    "presetHints": {
+      "natural_voice": "Correção discreta, sem mudar o timbre.",
+      "podcast": "Voz próxima e constante, −16 LUFS.",
+      "interview": "Diálogo claro com ambiente.",
+      "corporate": "Voz firme e limpa para vídeos de empresa.",
+      "cinematic": "Mais dinâmica, volume de cinema."
+    },
+    "denoise": "Redução de ruído",
+    "denoiseOff": "Desligada",
+    "denoiseDb": "Até {{value}} dB",
+    "target": "Volume final",
+    "targetPreset": "Do perfil ({{value}} LUFS)",
+    "targetLufs": "{{value}} LUFS",
+    "targetSocial": "{{value}} LUFS (redes sociais)",
+    "compare": "Comparar antes e depois",
+    "before": "Antes",
+    "after": "Depois",
+    "meter": {
+      "label": "Volume no ponto atual",
+      "before": "Agora, como gravado",
+      "after": "Agora, tratado",
+      "target": "Alvo: {{value}} LUFS"
+    },
+    "summary": {
+      "before": "Antes",
+      "after": "Depois",
+      "gain": "Ganho"
+    },
+    "previewNote": "A prévia mede o arquivo inteiro. A exportação mede só o que fica depois dos cortes e confere o resultado.",
+    "rendering": "Preparando a voz tratada… {{percent}}%",
+    "waiting": "A voz tratada entra na fila de tarefas.",
+    "failed": "A voz tratada não pôde ser preparada: {{detail}}",
+    "cancelled": "A preparação da voz tratada foi cancelada.",
+    "retry": "Tentar de novo"
+  },
+  "export": {
+    "title": "Exportar vídeo",
+    "preset": "Formato",
+    "presets": {
+      "original": "Original",
+      "1080p": "1080p",
+      "4k": "4K",
+      "vertical": "Vertical 1080 × 1920",
+      "quick_test": "Teste rápido (540p)"
+    },
+    "frameRate": "Quadros por segundo",
+    "sourceRate": "Os do original",
+    "fps": "{{value}} fps",
+    "quality": "Qualidade",
+    "qualityPreset": "A do formato",
+    "qualityConstant": "Qualidade constante",
+    "qualityBitrate": "Bitrate médio",
+    "qualityValue": "Qualidade (0 é a melhor, 51 a pior)",
+    "bitrateValue": "Bitrate em kbit/s",
+    "cancel": "Cancelar",
+    "confirm": "Escolher destino e exportar"
+  },
+  "recipes": {
+    "list": "Receitas salvas",
+    "new": "Nova receita",
+    "edit": "Editar",
+    "save": "Salvar receita",
+    "delete": "Excluir a receita {{name}}",
+    "confirmDelete": "Confirmar exclusão de {{name}}",
+    "name": "Nome",
+    "cuts": "Cortes",
+    "captions": "Legendas",
+    "none": "Nenhum",
+    "transcribe": "Transcrever",
+    "audio": "Tratar a voz",
+    "broken": "Uma receita não pôde ser lida: {{detail}}",
+    "steps": {
+      "cuts": {
+        "soft": "Cortes suaves",
+        "balanced": "Cortes equilibrados",
+        "dynamic": "Cortes dinâmicos"
+      },
+      "captions": "Legendas",
+      "transcribe": "Transcrição"
+    }
+  },
+  "batch": {
+    "title": "Processar em lote",
+    "recipe": "Receita",
+    "addFiles": "Adicionar vídeos",
+    "addFolder": "Adicionar pasta",
+    "inputs": "Arquivos do lote",
+    "remove": "Tirar {{path}} do lote",
+    "output": "Pasta de destino",
+    "outputUnset": "Escolha os vídeos primeiro",
+    "change": "Alterar",
+    "start": "Iniciar lote",
+    "running": "Processando: {{done}} de {{total}} arquivos",
+    "done_one": "Lote concluído: {{count}} arquivo exportado e conferido.",
+    "done_other": "Lote concluído: {{count}} arquivos exportados e conferidos.",
+    "someFailed": "O lote terminou com falhas: {{detail}}",
+    "cancelled": "O lote foi cancelado.",
+    "files": "Resultado por arquivo",
+    "status": {
+      "done": "Exportado",
+      "failed": "Falhou",
+      "cancelled": "Cancelado"
     }
   }
 }

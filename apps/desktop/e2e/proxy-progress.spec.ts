@@ -94,6 +94,14 @@ test("following a proxy being generated causes no long task", async ({ page }) =
       caption_fonts: () => [],
       // Drag and drop listener of the webview: returns the listener id.
       "plugin:event|listen": () => 0,
+      // The voice chain: off.
+      audio_view: () => ({
+        assetId: 1,
+        hasAudio: true,
+        chain: null,
+        targetLufs: null,
+        preview: null,
+      }),
       edit_view: () => ({
         assetId: 1,
         revision: 0,

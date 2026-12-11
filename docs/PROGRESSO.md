@@ -5,7 +5,7 @@
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
 - **Sprint atual:** 5
-- **Tarefa atual:** S5-T01
+- **Tarefa atual:** Sprint 5 concluída; próxima: Sprint 6
 - **Última verificação completa:** 2026-12-10, `verify` e `accept --sprint 4` com exit code 0 no commit 816b298 (segundo computador: i5-12400F, RTX 4060)
 
 ## Sprints
@@ -19,7 +19,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 2 | Análise, cortes e timeline básica | CONCLUÍDA COM RESSALVAS | 2026-12-09 | 2026-12-10 | APROVADA COM RESSALVAS (1ª auditoria concluída) | [sprint-02.md](sprints/sprint-02.md) | sprint-02 |
 | 3 | Transcrição e edição pelo texto | CONCLUÍDA | 2026-12-10 | 2026-12-10 | APROVADA (2ª auditoria) | [sprint-03.md](sprints/sprint-03.md) | sprint-03 |
 | 4 | Legendas | CONCLUÍDA | 2026-12-10 | 2026-12-10 | APROVADA (1ª auditoria) | [sprint-04.md](sprints/sprint-04.md) | sprint-04 |
-| 5 | Áudio essencial, receitas e lote | PENDENTE | | | | | |
+| 5 | Áudio essencial, receitas e lote | CONCLUÍDA COM RESSALVAS | 2026-12-10 | 2026-12-10 | APROVADA COM RESSALVAS (1ª auditoria) | [sprint-05.md](sprints/sprint-05.md) | sprint-05 |
 | 6 | Estabilidade e distribuição da v1 | PENDENTE | | | | | |
 | 7 | Sound effects (v2) | PENDENTE | | | | | |
 | 8 | Música, ducking e timeline multipista (v2) | PENDENTE | | | | | |
@@ -31,23 +31,33 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 (O agente lista aqui as tarefas da sprint em andamento: `- [ ]` pendente, `- [x]` feita com o hash do commit.)
 
-Sprint 4 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
+Sprint 5 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- [x] S4-T01 (b9755fb) — `ae-subtitles`: template JSON versionado (schema), estilo completo (contorno, sombra, caixa ou pílula, caixa alta, destaque de palavra por cor, escala ou fundo, posição na área segura) e paridade nativo/WASM
-- [x] S4-T02 (b9755fb) — `ae-subtitles`: animações de entrada e saída (fade, pop, slide, typewriter, palavra a palavra) em função do tempo do bloco
-- [x] S4-T03 (002e9f6) — segmentação PT-BR (tradicional e dinâmica, caracteres por linha e por segundo, durações mínima e máxima, sem quebra depois de artigo, preposição ou conjunção) com snapshot de 30 casos (S4-A2)
-- [x] S4-T04 (4390309) — blocos de legenda como operações derivadas das palavras que sobrevivem aos cortes; recalculados quando os cortes mudam, fixados preservados (S4-A3); edição de texto, tempo e estilo pontual
-- [x] S4-T05 (b9755fb, 2c2cbf0) — os 6 templates da v1 e as fontes OFL (google/fonts, SHA-256 conferido); importação de TTF e OTF com aviso de licença; emojis sem fonte colorida (limitação registrada, ADR 0014 item 10)
-- [x] S4-T06 (b797a51) — exportação: legenda gravada na imagem pelo pipe RGBA e `overlay`; SRT, VTT e ASS nos tempos da timeline editada (S4-A5)
-- [x] S4-T07 (8c92371) — prévia: módulo WASM com a API real de blocos, camada no player sincronizada por `requestVideoFrameCallback`, áreas seguras de TikTok, Reels e Shorts
-- [x] S4-T08 (fc85926) — shell: comandos e tarefas de legendas, templates, fontes e exportação com legendas
-- [x] S4-T09 (65f8f89) — interface: botão [LEGENDAS] com estados, aba Legendas (blocos e estilo), galeria de templates renderizada pelo motor
-- [x] S4-T10 (1212d83) — CLI: `ae process --captions` e exportação com legendas e arquivos SRT, VTT e ASS
-- [x] S4-T11 (f4a014c, f3c37db, 816b298) — `accept --sprint 4` (S4-A1, S4-A4, S4-A5, S4-A6, fluxo no app real)
-- [x] S4-T12 (568e1d6) — relatório, auditoria, merge e tag
+- [x] S5-T01 — apontamentos da auditoria da Sprint 4: nomes dos templates pelo i18n; passada com animação contínua (fade ou pop) na sonda do S4-A4
+- [x] S5-T02 — `ae-audio`: medição de loudness (integrado, true peak, LRA) e cadeia da voz (passa-altas 80 Hz, EQ do preset, compressor, normalização em duas passagens, limitador a −1 dBTP)
+- [x] S5-T03 — DeepFilterNet no `ae-audio`: modelo DFN3 embutido, inferência portada para o tract 0.23 (o `deep_filter` fixa o tract 0.19, com RUSTSEC-2026-0217), PCM na entrada, limite de atenuação; cache fica com a cadeia (T02)
+- [x] S5-T04 — presets de áudio (Voz natural, Podcast −16 LUFS, Entrevista, Institucional, Cinematográfico; redes sociais −14 LUFS) como operação do projeto, aplicados na exportação; validação do loudness a ±0,5 LU (S5-A1)
+- [x] S5-T05 — presets de exportação (Original, 1080p, 4K, Vertical 1080×1920, Teste rápido 540p; FPS, qualidade ou bitrate, pasta de destino)
+- [x] S5-T06 — interface: botão [ÁUDIO], painel com preset e intensidade, medidor de LUFS, antes/depois sem interromper a reprodução (S5-A4)
+  - T06a (backend): export do app via `ae_batch` (cadeia, presets de exportação); comandos da cadeia (get/set/off); tarefa de prévia da voz tratada (voz preparada → EQ, compressor, ganho, limitador → arquivo no cache, na timeline da fonte, mais curvas de loudness momentânea antes/depois a cada 100 ms); receitas (CRUD) e tarefa de lote com evento por arquivo; bindings.
+  - T06b (frontend): botão [ÁUDIO] → painel (preset, intensidade, alvo, bypass antes/depois, medidor LUFS lendo a curva no playhead); `<audio>` da voz tratada que segue o vídeo (play, pause, seek, pulos de corte, ressincronia de deriva > 40 ms); bypass só alterna `muted`; opções de exportação (preset, FPS, qualidade/bitrate); telas de receitas e lote.
+  - T06c (testes): Vitest dos componentes; Playwright S5-A4 (alternar bypass durante a reprodução não pausa nem move o tempo).
+- [x] S5-T07 — receitas: modelo versionado, salvar, editar, aplicar a um arquivo
+- [x] S5-T08 — lote: pasta inteira em fila, sem interação, relatório por arquivo, falha isolada, cancelável (S5-A3)
+- [x] S5-T09 — CLI: `ae batch <pasta> --recipe <nome>` e áudio no `ae process`
+- [x] S5-T10 — `accept --sprint 5` (S5-A1 a S5-A4, fluxo no app real)
+- [x] S5-T11 — relatório, auditoria, merge e tag
 
 ## Diário
 
+- 2026-12-10 — S5-T11. Auditoria APROVADA COM RESSALVAS (S5-A2, metade da fala; ADR 0015, item 37). Corrigidos apontamentos não bloqueantes: nomes de saída do lote que colidiam (`x (2) - receita.mp4`), cancelamento na conferência de arquivo inteiro, erro do lote por `errors.detail`, limite da métrica proposta no ADR. Merge em `main`, tag `sprint-05`.
+- 2026-12-10 — S5-T10 e S5-T01. `accept --sprint 5`: 10 de 11. S5-A1 0,072 LU / −1,483 dBTP; S5-A2 piso −19,8 dB; fala −1,03 LU pela regra do item 7 (FALHA, mantida); contra a fala limpa −0,23 LU (critério proposto, ADR 0015 item 37: os 0,80 LU são ruído removido das palavras); S5-A3 3 de 3 com a cópia truncada falhando sozinha; S5-A4 0 interrupções. T01: nomes dos templates pelo i18n; S4-A4 com pop do Social Media 100%. Voz tratada passou a corrigir deriva pela velocidade (±5%), sem seek. `verify` completo exit 0; `accept --sprint 4` 9 de 9.
+- 2026-12-10 — S5-T06. Prévia da voz tratada (`ae_audio::preview`): voz preparada, EQ, compressor, ganho e limitador, com saída mono de um canal e curvas antes e depois a cada 100 ms. Medido −16 ±1 LUFS e duração igual. App: comandos da cadeia, tarefa de prévia, exportação via `ae_batch::export_edits` com diálogo de opções, receitas e lote com evento por arquivo. Interface: aba Áudio (perfil, redução, alvo, antes e depois, medidor), `<audio>` sincronizado no player, telas de receitas e lote. Testes: 117 no Vitest. No Playwright S5-A4, duas trocas durante a reprodução deram 0 pausas e 0 eventos, deriva de 67 ms. ADR 0015, itens 31–36.
+- 2026-12-10 — S5-T07, T08 e T09: crate `ae-batch`, com o pipeline sem interação tirado da CLI (o JSON do `process` continua igual), receitas em JSON em `%APPDATA%\ParecerEdit\recipes` (versão, nome seguro, arquivo quebrado reportado) e `run_batch` (projeto do lote na pasta de destino, relatório JSON, falha isolada, cancelamento). Arquivo truncado detectado decodificando o áudio até o fim. CLI: `ae recipes list|show|save|delete`, `ae batch <pasta> --recipe <nome>`. Medido: 3 fixtures + 1 truncada dão 3 validadas e 1 falha ("only 0.6 s of its 44.3 s can be read"), em 16,5 s. ADR 0015, itens 25–30.
+- 2026-12-10 — S5-T05: presets de exportação (Original, 1080p, 4K e 540p pelo lado menor; Vertical 1080×1920 com o centro da imagem), FPS escolhido (até 120), qualidade constante ou bitrate (picos de 1,5×). CLI `--export-preset`, `--fps`, `--quality`, `--bitrate`. Testado: vertical de 1920×1080 dá 1080×1920; 4K com `1080p --fps 25` dá 1920×1080 a 25; rot90 em quick_test dá 540×960; `--bitrate 2000` dá 2041 kbit/s. ADR 0015, itens 21–24. T06 (UI) fica para depois de receitas e lote (T07–T09), que só dependem da biblioteca.
+- 2026-12-10 — S5-T02 e S5-T04: cadeia da voz. HPF 80 Hz + DFN na timeline da fonte, em cache (WAV f32 mono). EQ, compressor (limiar relativo à voz), ganho linear de duas passagens (até 3 correções) e limitador true peak (alimiter a 192 kHz, teto −1,5, `level=false`, `latency=true`), tudo depois dos cortes; mono → estéreo explícito. Op `AudioChain` manual e desfazível. Export valida loudness ±0,5 LU e TP ≤ −1. CLI `process --audio <preset> [--denoise] [--loudness]`. Medido nas 3 fixtures de fala, preset Podcast: −16,0 LUFS, −1,5 dBTP. Teste de alinhamento com áudio que começa em 0,2 s: lag ≤ 2 amostras (atraso de grupo). ADR 0015, itens 11–20.
+- 2026-12-10 — Sprint 5: usuário autorizou o DeepFilterNet3 (B4 resolvido). Prova com o `deep_filter` 0.5.6: compila, 14,5× o tempo real em release, piso de ruído −19,8 dB com limite de 20 dB, mas a fala perde 1,03 LU (meta 1): o modelo abaixa a fala uniformemente até na fixture limpa (mediana −0,98 dB por quadro). Regra de medição do S5-A2 fixada antes de ajustar (ADR 0015, item 7); sem compensação de ganho; ressalva provável. O `deep_filter` traz o tract 0.19 com RUSTSEC-2026-0217: inferência portada para o tract 0.23 (diferença máxima 1,2e-7 contra o original; 9,4× o tempo real em dev); atalho de silêncio do original removido (deslocava o tempo). T03 feita.
+- 2026-12-10 — Sprint 5 iniciada: branch `sprint/05-audio-receitas-lote`, 11 tarefas listadas. O modelo DeepFilterNet depende de autorização de download (BLOQUEIOS B4); as outras tarefas seguem. Próximo passo: S5-T01.
 - 2026-12-10 — Sprint 4 CONCLUÍDA: auditoria APROVADA, sem ressalvas, no commit 568e1d6 (rodada do auditor: `verify` e `accept --sprint 4` com exit code 0, 9 de 9). Apontamentos não bloqueantes corrigidos (nota da execução de 94,4% no ADR 0014, índice de ADRs, status dos ADRs 0013 e 0014, erro no lugar de `unwrap_or(0)` na medição) ou levados às pendências do relatório (animação contínua no S4-A4, nomes dos templates sem i18n, Receitas sem feature flag). Merge em `main` e tag `sprint-04`. Próximo passo: Sprint 5.
 - 2026-12-10 — Sprint 4: T11 e T12 até a auditoria. `accept --sprint 4` escrito (sonda de legendas no app real, S4-A1 com controle de um quadro deslocado, S4-A4, S4-A5 pela CLI, S4-A6, fluxo no app, INV-dados). A primeira rodada parou num overflow da conferência do S4-A5 (corrigido); a segunda deu S4-A4 94,4% (25 quadros descartados em pares a cada ~35 quadros, longe das emendas) e a terceira 100%, sem mudança na camada: a sonda passou a tocar quatro passadas alternadas (camada e parada) e o valor é a pior passada com camada (ADR 0014, item 41); duas rodadas completas com a regra nova, oito passadas a 100%. `verify` completo reprovou no `cargo deny` por RUSTSEC-2026-0192 (`ttf-parser` sem manutenção, também exigido pelo `cosmic-text`): exceção por ID (ADR 0014, item 44). Rodada final no commit 816b298: `verify` e `accept --sprint 4` com exit code 0, 9 de 9.
 - 2026-12-10 — Sprint 4: T09 (interface: botão [LEGENDAS], aba Legendas com blocos e estilo, galeria desenhada pelo motor, fontes importadas) e T10 (CLI `process --captions`, 28 blocos e três arquivos de legenda em `fala-base`). `verify --quick` exit 0; Playwright `captions-panel` 1/1.

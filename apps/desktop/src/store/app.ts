@@ -2,10 +2,12 @@ import { create } from "zustand";
 
 import type {
   AssetView,
+  AudioView,
+  BatchFileView,
   CaptionsView,
   EditView,
-  FontView,
   ErrorCode,
+  FontView,
   ImportOutcome,
   ProjectView,
   RecentProject,
@@ -38,6 +40,10 @@ interface AppState {
   captions: CaptionsView | null;
   /** Fonts the user imported for the subtitles. */
   fonts: FontView[];
+  /** The voice chain of the selection. */
+  audio: AudioView | null;
+  /** Files of the batches run since the app started, as they end. */
+  batchFiles: BatchFileView[];
 
   setProject: (project: ProjectView | null) => void;
   upsertAsset: (asset: AssetView) => void;
@@ -51,6 +57,8 @@ interface AppState {
   setTranscript: (transcript: TranscriptView | null) => void;
   setCaptions: (captions: CaptionsView | null) => void;
   setFonts: (fonts: FontView[]) => void;
+  setAudio: (audio: AudioView | null) => void;
+  addBatchFile: (file: BatchFileView) => void;
   notify: (notice: NewNotice) => void;
   dismissNotice: (id: number) => void;
 }
@@ -70,6 +78,8 @@ export const useAppStore = create<AppState>((set) => ({
   transcript: null,
   captions: null,
   fonts: [],
+  audio: null,
+  batchFiles: [],
 
   setProject: (project) =>
     set(() => {
@@ -82,6 +92,7 @@ export const useAppStore = create<AppState>((set) => ({
           edits: null,
           transcript: null,
           captions: null,
+          audio: null,
         };
       }
       const { assets, ...rest } = project;
@@ -93,6 +104,7 @@ export const useAppStore = create<AppState>((set) => ({
         edits: null,
         transcript: null,
         captions: null,
+        audio: null,
       };
     }),
   upsertAsset: (asset) =>
@@ -111,7 +123,7 @@ export const useAppStore = create<AppState>((set) => ({
     set((state) =>
       state.selectedAssetId === id
         ? {}
-        : { selectedAssetId: id, edits: null, transcript: null, captions: null },
+        : { selectedAssetId: id, edits: null, transcript: null, captions: null, audio: null },
     ),
   upsertTask: (task) => set((state) => ({ tasks: { ...state.tasks, [task.id]: task } })),
   setTasks: (tasks) => set({ tasks: Object.fromEntries(tasks.map((task) => [task.id, task])) }),
@@ -133,6 +145,9 @@ export const useAppStore = create<AppState>((set) => ({
       captions === null || captions.assetId === state.selectedAssetId ? { captions } : {},
     ),
   setFonts: (fonts) => set({ fonts }),
+  setAudio: (audio) =>
+    set((state) => (audio === null || audio.assetId === state.selectedAssetId ? { audio } : {})),
+  addBatchFile: (file) => set((state) => ({ batchFiles: [...state.batchFiles, file] })),
   notify: (notice) =>
     set((state) => {
       const next = { ...notice, id: nextNoticeId++ } as Notice;

@@ -43,6 +43,24 @@ impl H264Encoder {
 
     /// Rate control arguments: constant quality `quality` (like x264's CRF,
     /// lower is better), or `bitrate_kbps` for the encoders without such a mode.
+    /// Average bitrate of `kbps`, with peaks up to half again as much.
+    pub(crate) fn bitrate_args(self, kbps: u32) -> Vec<String> {
+        let mut args: Vec<String> = match self {
+            Self::Nvenc => vec!["-preset".into(), "p4".into(), "-rc".into(), "vbr".into()],
+            Self::Amf => vec!["-rc".into(), "vbr_peak".into()],
+            Self::Qsv | Self::MediaFoundation | Self::OpenH264 => Vec::new(),
+        };
+        args.extend([
+            "-b:v".to_owned(),
+            format!("{kbps}k"),
+            "-maxrate".to_owned(),
+            format!("{}k", kbps.saturating_add(kbps / 2)),
+            "-bufsize".to_owned(),
+            format!("{}k", kbps.saturating_mul(2)),
+        ]);
+        args
+    }
+
     pub(crate) fn quality_args(self, quality: u8, bitrate_kbps: u32) -> Vec<String> {
         let quality = quality.to_string();
         let args: Vec<&str> = match self {
@@ -97,6 +115,21 @@ mod tests {
             .map(|encoder| encoder.is_hardware())
             .collect();
         assert_eq!(hardware, [true, true, true, false, false]);
+    }
+
+    #[test]
+    fn a_fixed_bitrate_caps_the_peaks() {
+        assert_eq!(
+            H264Encoder::Nvenc.bitrate_args(8000),
+            [
+                "-preset", "p4", "-rc", "vbr", "-b:v", "8000k", "-maxrate", "12000k", "-bufsize",
+                "16000k"
+            ]
+        );
+        assert_eq!(
+            H264Encoder::MediaFoundation.bitrate_args(2000),
+            ["-b:v", "2000k", "-maxrate", "3000k", "-bufsize", "4000k"]
+        );
     }
 
     #[test]

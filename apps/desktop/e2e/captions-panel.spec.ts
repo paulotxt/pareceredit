@@ -102,6 +102,14 @@ test("the subtitles panel turns them on, styles and edits them", async ({ page }
         transcript_view: () => ({ assetId: 1, model: "small", words }),
         recent_projects: () => [],
         "plugin:event|listen": () => 0,
+        // The voice chain: off.
+        audio_view: () => ({
+          assetId: 1,
+          hasAudio: true,
+          chain: null,
+          targetLufs: null,
+          preview: null,
+        }),
         edit_view: () => ({
           assetId: 1,
           revision: state.revision,
@@ -188,8 +196,8 @@ test("the subtitles panel turns them on, styles and edits them", async ({ page }
   await expect.poll(leastDrawn, { timeout: 15_000 }).toBeGreaterThan(100);
 
   // Picking another template sends it whole.
-  await gallery.getByRole("button", { name: "Highlight" }).click();
-  await expect(gallery.getByRole("button", { name: "Highlight" })).toHaveAttribute(
+  await gallery.getByRole("button", { name: "Destaque" }).click();
+  await expect(gallery.getByRole("button", { name: "Destaque" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );

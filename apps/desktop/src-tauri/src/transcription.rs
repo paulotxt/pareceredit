@@ -61,6 +61,13 @@ fn chosen(paths: &AppPaths) -> Result<&'static ModelSpec, CommandError> {
     }
 }
 
+/// The models folder, the model to transcribe with and whether it runs on
+/// the GPU: what a batch needs to transcribe like the editor does.
+pub(crate) fn model_choice(paths: &AppPaths) -> Result<(PathBuf, String, bool), CommandError> {
+    let spec = chosen(paths)?;
+    Ok((models_dir(paths), spec.id.clone(), on_gpu(spec)))
+}
+
 /// Whether `spec` runs on the GPU here: only in a build that can, with a
 /// dedicated card large enough (docs/adr/0006).
 fn on_gpu(spec: &ModelSpec) -> bool {

@@ -5,17 +5,17 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use ae_batch::{describe, export_edits, read_edits, BatchError, Environment};
 use ae_core::project::{MediaAsset, VoiceChoice};
-use ae_export::{
-    check_fonts, export_edited, is_same_file, write_subtitle_files, Edits, ExportError,
-    ExportRequest, Subtitles,
-};
-use ae_media::{classify, expand_media_paths, is_cloud_only, probe, tool_version, MediaError};
+use ae_export::{check_fonts, is_same_file, Subtitles};
+use ae_media::{classify, expand_media_paths, is_cloud_only, probe, tool_version};
 use ae_store::{fast_hash, NewAsset, ProjectStore};
 use ae_tasks::{Priority, ResourceClass, TaskError, TaskId, TaskSpec};
+use ae_transcribe::ModelStore;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
+use crate::batch::{settings_from, ExportOptionsView};
 use crate::diagnostics::{build_report, ReportHeader};
 use crate::dto::{
     AppEvent, AssetView, CommandError, ErrorCode, ImportIssue, ImportIssueKind, ImportOutcome,
@@ -355,36 +355,42 @@ pub fn cancel_task(state: State<'_, AppState>, id: u32) -> bool {
     state.tasks.cancel(TaskId(u64::from(id)))
 }
 
-/// Starts the export of one asset to `output_path` and returns the task id.
+/// Starts the export of one asset to `output_path` with `options` and
+/// returns the task id: cuts, gains, subtitles and voice chain.
 #[tauri::command]
 pub async fn export_asset(
     app: AppHandle,
     asset_id: u32,
     output_path: String,
+    options: ExportOptionsView,
 ) -> Result<u32, CommandError> {
     blocking(move || {
         let state = app.state::<AppState>();
+        let settings = settings_from(&options)?;
         // The edits are read now: what is exported is the project as it was
         // when the user asked, whatever is edited while the task runs.
-        let (asset, cuts, gains, scene) = state.with_project(|open| {
+        let (asset, edits) = state.with_project(|open| {
             let asset = open
                 .store
                 .assets()?
                 .into_iter()
                 .find(|asset| asset.id.0 == i64::from(asset_id))
                 .ok_or_else(|| CommandError::new(ErrorCode::UnknownAsset, asset_id.to_string()))?;
-            let (cuts, gains) = ae_cuts::edits(&open.store, &asset)?;
-            // With the subtitles on, they are burnt in and written as files.
-            let scene =
-                ae_captions::captions(&open.store, &asset)?.map(|captions| captions.scene());
-            Ok((asset, cuts, gains, scene))
+            let edits = read_edits(&open.store, &asset).map_err(batch_command_error)?;
+            Ok((asset, edits))
         })?;
-        let fonts = match &scene {
+        if settings.plan(&asset.probe, &asset.flags).is_none() && asset.probe.video.is_some() {
+            return Err(CommandError::new(
+                ErrorCode::InvalidExportSettings,
+                format!("{options:?}"),
+            ));
+        }
+        let fonts = match &edits.scene {
             Some(_) => ae_captions::all_fonts(&state.paths.fonts())?,
             None => Vec::new(),
         };
         // A missing font is told now, not as a failed task later.
-        if let Some(scene) = &scene {
+        if let Some(scene) = &edits.scene {
             check_fonts(&Subtitles {
                 scene,
                 fonts: &fonts,
@@ -421,48 +427,51 @@ pub async fn export_asset(
         let id = state.tasks.submit(spec, move |context| {
             let state = task_app.state::<AppState>();
             context.progress(0.0, "encoding");
-            let request = ExportRequest {
+            // Only what the export needs: no model is loaded.
+            let models = ModelStore::new(state.paths.local.join("models"));
+            let env = Environment {
                 ffmpeg: &state.tools.ffmpeg,
                 ffprobe: &state.tools.ffprobe,
-                input: &input,
-                output: &output,
-                info: &asset.probe,
-                flags: &asset.flags,
-                voice_track: asset.voice_track,
+                cache: &state.paths.cache,
+                models: &models,
+                fonts: &fonts,
                 encoders: state.encoders(),
+                use_gpu: false,
             };
-            let edits = Edits {
-                cuts: &cuts,
-                gains: &gains,
-                subtitles: scene.as_ref().map(|scene| Subtitles {
-                    scene,
-                    fonts: &fonts,
-                }),
-            };
-            let report = export_edited(&request, &edits, context.cancel_token(), |fraction| {
-                // The last part of the bar is the validation of the file.
-                context.progress(fraction * 0.95, "encoding");
-            })
-            .and_then(|report| {
-                if let Some(scene) = &scene {
-                    let files =
-                        write_subtitle_files(&input, &output, scene, report.width, report.height)?;
-                    tracing::info!(?files, "subtitle files written");
-                }
-                Ok(report)
-            });
-            match report {
-                Ok(report) => {
-                    tracing::info!(output = %output.display(), ?report, "export finished");
+            let exported = export_edits(
+                &asset,
+                &edits,
+                &output,
+                settings,
+                &env,
+                context.cancel_token(),
+                |fraction| {
+                    // The last part of the bar is the validation of the file.
+                    context.progress(fraction * 0.95, "encoding");
+                },
+            );
+            match exported {
+                Ok(exported) => {
+                    tracing::info!(output = %output.display(), report = ?exported.report,
+                        files = ?exported.subtitle_files, "export finished");
                     Ok(())
                 }
-                Err(ExportError::Media(MediaError::Cancelled)) => Err(TaskError::Cancelled),
-                Err(error) => Err(TaskError::Failed(error.to_string())),
+                // Whatever the step, an error after a cancellation is the
+                // cancellation.
+                Err(_) if context.cancel_token().is_cancelled() => Err(TaskError::Cancelled),
+                Err(error) => Err(TaskError::Failed(describe(&error))),
             }
         });
         Ok(u32::try_from(id.0).unwrap_or(u32::MAX))
     })
     .await
+}
+
+fn batch_command_error(error: BatchError) -> CommandError {
+    match error {
+        BatchError::Store(error) => error.into(),
+        error => CommandError::new(ErrorCode::Internal, describe(&error)),
+    }
 }
 
 /// `Windows 10.0.19045.3803` from the line `ver` prints, whatever its language.

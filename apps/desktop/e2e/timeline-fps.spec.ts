@@ -103,6 +103,14 @@ test("the timeline of a two hour project runs at 60 fps", async ({ page }) => {
         caption_fonts: () => [],
         recent_projects: () => [],
         "plugin:event|listen": () => 0,
+        // The voice chain: off.
+        audio_view: () => ({
+          assetId: 1,
+          hasAudio: true,
+          chain: null,
+          targetLufs: null,
+          preview: null,
+        }),
         edit_view: () => ({
           assetId: 1,
           revision: 1,

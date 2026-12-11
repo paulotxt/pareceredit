@@ -4,11 +4,14 @@ import { useTranslation } from "react-i18next";
 
 import { commands } from "@/bindings";
 import { Button } from "@/components/ui/button";
+import { AudioPanel } from "@/features/audio/AudioPanel";
+import { RecipesView } from "@/features/batch/RecipesView";
 import { CaptionLayer, type CaptionLayerHandle } from "@/features/captions/CaptionLayer";
 import { CaptionsPanel } from "@/features/captions/CaptionsPanel";
 import { TemplatesView } from "@/features/captions/TemplatesView";
 import { SafeAreas } from "@/features/captions/SafeAreas";
 import { CutsPanel } from "@/features/cuts/CutsPanel";
+import { ExportDialog } from "@/features/export/ExportDialog";
 import { HistoryView, useActionName } from "@/features/history/HistoryView";
 import { ReviewQueue } from "@/features/review/ReviewQueue";
 import { TranscriptPanel } from "@/features/transcript/TranscriptPanel";
@@ -25,6 +28,7 @@ import {
   adjustOperation,
   closeProject,
   exportAsset,
+  loadAudio,
   loadCaptions,
   loadEdits,
   loadFonts,
@@ -84,6 +88,17 @@ export function AppShell() {
   const safeArea = useUiStore((state) => state.safeArea);
   const captionLayer = useRef<CaptionLayerHandle>(null);
   const onFrame = useCallback((mediaTime: number) => captionLayer.current?.show(mediaTime), []);
+  const allAudio = useAppStore((state) => state.audio);
+  const audio = allAudio !== null && allAudio.assetId === selectedId ? allAudio : null;
+  const bypass = useUiStore((state) => state.audioBypass);
+  const exportOptions = useUiStore((state) => state.exportOptions);
+  const setExportOptions = useUiStore((state) => state.setExportOptions);
+  const [exporting, setExporting] = useState(false);
+  const voiceUrl = audio?.chain !== null ? (audio?.preview?.url ?? null) : null;
+  const voice = useMemo(
+    () => (voiceUrl === null ? null : { url: voiceUrl, bypass }),
+    [voiceUrl, bypass],
+  );
 
   // The edits of the selection, asked again when its analyses finish.
   useEffect(() => {
@@ -98,6 +113,10 @@ export function AppShell() {
   // Its subtitles too: a cut or a corrected word changes them.
   useEffect(() => {
     if (selectedAssetId !== null && revision !== null) void loadCaptions(selectedAssetId);
+  }, [selectedAssetId, revision]);
+  // Its voice chain: undo and redo change it too.
+  useEffect(() => {
+    if (selectedAssetId !== null && revision !== null) void loadAudio(selectedAssetId);
   }, [selectedAssetId, revision]);
   // The imported fonts, once per project.
   useEffect(() => {
@@ -124,7 +143,7 @@ export function AppShell() {
     const onKey = (event: KeyboardEvent): void => {
       if (!event.ctrlKey || event.altKey || selected === null) return;
       const key = event.key.toLowerCase();
-      if (key === "e" && !event.shiftKey) void exportAsset(selected);
+      if (key === "e" && !event.shiftKey) setExporting(true);
       else if (key === "z" && !event.shiftKey) void undoEdit(selected.id);
       else if ((key === "z" && event.shiftKey) || key === "y") void redoEdit(selected.id);
       else return;
@@ -153,6 +172,7 @@ export function AppShell() {
           asset={selected}
           skips={skips}
           onFrame={onFrame}
+          voice={voice}
           overlay={
             <>
               <CaptionLayer ref={captionLayer} captions={captions} fontUrls={fontUrls} />
@@ -173,6 +193,8 @@ export function AppShell() {
     ) : (
       <p className="text-sm text-muted">{t("sections.templates.empty")}</p>
     );
+  } else if (section === "recipes") {
+    content = <RecipesView />;
   } else if (section === "history") {
     content = hasProject ? (
       <HistoryView />
@@ -180,7 +202,8 @@ export function AppShell() {
       <p className="text-sm text-muted">{t("sections.history.needsProject")}</p>
     );
   } else {
-    content = <p className="text-sm text-muted">{t(`sections.${section}.empty`)}</p>;
+    // Every section is handled above.
+    content = null;
   }
 
   return (
@@ -247,7 +270,7 @@ export function AppShell() {
                   disabled={selected === null}
                   title={t("topbar.exportHint")}
                   onClick={() => {
-                    if (selected !== null) void exportAsset(selected);
+                    if (selected !== null) setExporting(true);
                   }}
                 >
                   <Download aria-hidden />
@@ -315,6 +338,7 @@ export function AppShell() {
                 {tool === "cuts" && <CutsPanel asset={selected} onSeek={seek} />}
                 {tool === "text" && <TranscriptPanel asset={selected} onSeek={seek} />}
                 {tool === "captions" && <CaptionsPanel asset={selected} onSeek={seek} />}
+                {tool === "audio" && <AudioPanel asset={selected} />}
                 {tool === "review" && <ReviewQueue asset={selected} onSeek={seek} />}
                 <InfoPanel asset={selected} />
               </>
@@ -329,6 +353,17 @@ export function AppShell() {
         </div>
       </div>
       <Notices />
+      {exporting && selected !== null && (
+        <ExportDialog
+          options={exportOptions}
+          onClose={() => setExporting(false)}
+          onExport={(options) => {
+            setExporting(false);
+            setExportOptions(options);
+            void exportAsset(selected, options);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -1,0 +1,429 @@
+//! The edit of one file of a project without interaction: voice track,
+//! analyses, transcription, cuts, subtitles, voice chain and export.
+
+use std::path::{Path, PathBuf};
+
+use ae_analysis::{jobs, AnalysisError, Job, Sources, VadParams, Versions};
+use ae_audio::{prepare_voice, ChainError, PrepareError, PrepareRequest, VoiceChain};
+use ae_captions::CaptionsError;
+use ae_core::analysis::AnalysisStatus;
+use ae_core::ops::SourceRange;
+use ae_core::project::{MediaAsset, VoiceChoice};
+use ae_core::timemap::TimeMap;
+use ae_cuts::{
+    accept_all, adopt_transcript, detected, edits, subject, suggest_cuts, words_from, CutParams,
+    CutsError, Intensity,
+};
+use ae_export::{
+    export_edited, write_subtitle_files, Edits, ExportError, ExportReport, ExportRequest,
+    ExportSettings, Subtitles, Voice,
+};
+use ae_media::{H264Encoder, MediaError};
+use ae_store::{ProjectStore, StoreError, TranscriptInfo};
+use ae_subtitles::{Scene, Template};
+use ae_tasks::CancelToken;
+use ae_transcribe::{
+    detect_hardware, model, recommended, Audio, HeardWord, ModelError, ModelStore, TranscribeError,
+    TranscribeOptions,
+};
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+#[derive(Debug, Error)]
+pub enum BatchError {
+    #[error("project: {0}")]
+    Store(#[from] StoreError),
+    #[error("{0}")]
+    Media(#[from] MediaError),
+    #[error("analysis: {0}")]
+    Analysis(#[from] AnalysisError),
+    #[error("transcription model: {0}")]
+    Model(#[from] ModelError),
+    #[error("the model {0} is not in the models folder: import it first")]
+    MissingModel(String),
+    #[error("transcription: {0}")]
+    Transcribe(#[from] TranscribeError),
+    #[error("cuts: {0}")]
+    Cuts(#[from] CutsError),
+    #[error("subtitles: {0}")]
+    Captions(#[from] CaptionsError),
+    #[error("voice chain: {0}")]
+    Chain(#[from] ChainError),
+    #[error("voice treatment: {0}")]
+    Prepare(#[from] PrepareError),
+    #[error("export: {0}")]
+    Export(#[from] ExportError),
+    #[error("i/o error: {0}")]
+    Io(#[from] std::io::Error),
+    #[error(
+        "the file is cut short or damaged: only {readable_s:.1} s of its {stated_s:.1} s can be read"
+    )]
+    Truncated { readable_s: f64, stated_s: f64 },
+    #[error("cancelled")]
+    Cancelled,
+}
+
+/// What the edit runs with.
+#[derive(Debug, Clone, Copy)]
+pub struct Environment<'a> {
+    pub ffmpeg: &'a Path,
+    pub ffprobe: &'a Path,
+    /// The analysis cache, in the local app data.
+    pub cache: &'a Path,
+    pub models: &'a ModelStore,
+    /// The fonts the subtitles may use.
+    pub fonts: &'a [Vec<u8>],
+    /// Encoders that work on this machine, best first.
+    pub encoders: &'a [H264Encoder],
+    /// Transcribe on the GPU (the app's build) or on the CPU (the CLI's).
+    pub use_gpu: bool,
+}
+
+/// What the edit does to each file; the steps of a recipe.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Steps {
+    /// Cut the silences (and, with the transcription, the fillers and the
+    /// repeated takes) at this intensity, accepting every suggestion.
+    #[serde(default)]
+    pub cuts: Option<Intensity>,
+    #[serde(default)]
+    pub transcribe: bool,
+    /// Transcription model; `None` takes the one that suits the machine.
+    #[serde(default)]
+    pub model: Option<String>,
+    /// Turn the subtitles on with this template.
+    #[serde(default)]
+    pub captions: Option<Template>,
+    /// Turn the voice chain on with these settings.
+    #[serde(default)]
+    pub audio: Option<VoiceChain>,
+}
+
+impl Steps {
+    /// Whether the steps change anything.
+    pub fn is_empty(&self) -> bool {
+        self.cuts.is_none() && !self.transcribe && self.captions.is_none() && self.audio.is_none()
+    }
+}
+
+/// A file once edited.
+#[derive(Debug, Clone)]
+pub struct Processed {
+    /// The asset, with its voice track settled.
+    pub asset: MediaAsset,
+    /// The analyses that had to run (the others were in the cache).
+    pub computed: Vec<&'static str>,
+    /// The words heard, when the file was transcribed.
+    pub words: Option<Vec<HeardWord>>,
+    pub exported: Option<Exported>,
+}
+
+/// A validated export.
+#[derive(Debug, Clone)]
+pub struct Exported {
+    pub output: PathBuf,
+    pub report: ExportReport,
+    /// SRT, VTT and ASS files written next to it, when there are subtitles.
+    pub subtitle_files: Vec<PathBuf>,
+}
+
+fn check(cancel: &CancelToken) -> Result<(), BatchError> {
+    if cancel.is_cancelled() {
+        return Err(BatchError::Cancelled);
+    }
+    Ok(())
+}
+
+/// With several audio tracks and no choice made yet, takes as the voice the
+/// track with the most speech and records it in the project.
+pub fn find_voice(
+    store: &ProjectStore,
+    asset: MediaAsset,
+    env: &Environment<'_>,
+    cancel: &CancelToken,
+) -> Result<MediaAsset, BatchError> {
+    let tracks = u32::try_from(asset.probe.audio.len()).unwrap_or(u32::MAX);
+    if asset.voice_choice != VoiceChoice::Pending || tracks < 2 {
+        return Ok(asset);
+    }
+    let original = Path::new(&asset.original_path);
+    let sources = Sources {
+        ffmpeg: env.ffmpeg,
+        original,
+        picture: original,
+        duration: asset.probe.duration,
+    };
+    let totals = ae_analysis::speech_per_track(
+        env.cache,
+        &asset.fast_hash,
+        tracks,
+        &sources,
+        cancel,
+        |_| {},
+    )?;
+    let track = ae_analysis::most_speech(&totals).unwrap_or(0);
+    store.set_voice_track(asset.id, track, VoiceChoice::Detected)?;
+    Ok(MediaAsset {
+        voice_track: track,
+        voice_choice: VoiceChoice::Detected,
+        ..asset
+    })
+}
+
+/// Runs the analyses of `asset` that are not in the cache and records all of
+/// them in the project. Returns the names of the ones that had to run.
+pub fn analyse(
+    store: &ProjectStore,
+    asset: &MediaAsset,
+    env: &Environment<'_>,
+    cancel: &CancelToken,
+) -> Result<Vec<&'static str>, BatchError> {
+    let subject = subject(asset);
+    let all = jobs(env.cache, &subject, &Versions::default());
+    let pending: Vec<Job> = all.iter().filter(|job| !job.is_cached()).cloned().collect();
+    if !pending.is_empty() {
+        let original = Path::new(&asset.original_path);
+        let sources = Sources {
+            ffmpeg: env.ffmpeg,
+            original,
+            picture: original,
+            duration: asset.probe.duration,
+        };
+        ae_analysis::run(&pending, &subject, &sources, cancel, |_, _| {})?;
+    }
+    for job in &all {
+        store.set_analysis(&job.record(asset.id, AnalysisStatus::Done))?;
+    }
+    Ok(pending.iter().map(|job| job.kind.as_str()).collect())
+}
+
+/// Transcribes `asset` (or finds its transcript in the cache) and puts the
+/// words in the project, with the fillers and takes as suggestions. Returns
+/// the words.
+pub fn transcribe_asset(
+    store: &mut ProjectStore,
+    asset: &MediaAsset,
+    env: &Environment<'_>,
+    model_id: Option<&str>,
+    cancel: &CancelToken,
+) -> Result<Vec<HeardWord>, BatchError> {
+    let spec = match model_id {
+        Some(id) => model(id)?,
+        None => recommended(&detect_hardware())?.model,
+    };
+    if !env.models.is_installed(spec) {
+        return Err(BatchError::MissingModel(spec.id.clone()));
+    }
+    let (speech, _) = detected(asset, env.cache, &VadParams::default())?;
+    let glossary: Vec<String> = store
+        .setting("glossary")?
+        .and_then(|value| serde_json::from_value(value).ok())
+        .unwrap_or_default();
+    let threads = std::thread::available_parallelism()
+        .map_or(4, |count| count.get() / 2)
+        .max(1);
+    let options = TranscribeOptions {
+        language: "pt".into(),
+        glossary,
+        threads: u16::try_from(threads).unwrap_or(4),
+    };
+    let job = ae_transcribe::Job {
+        audio: Audio {
+            ffmpeg: env.ffmpeg,
+            media: Path::new(&asset.original_path),
+            track: asset.voice_track,
+            duration: asset.probe.duration,
+        },
+        fast_hash: &asset.fast_hash,
+        cache_root: env.cache,
+        model: spec,
+        models: env.models,
+        use_gpu: env.use_gpu,
+        options: &options,
+    };
+    let done = job.run(&speech, cancel, |_, _| {})?;
+    let words = done.transcript.words;
+    let info = TranscriptInfo {
+        model: spec.id.clone(),
+        language: options.language.clone(),
+        cache_key: done.cache_key,
+    };
+    let stored = words_from(
+        asset,
+        words
+            .iter()
+            .map(|word| (word.text.clone(), word.start, word.end, word.confidence)),
+    );
+    adopt_transcript(store, asset, info, stored, &speech)?;
+    Ok(words)
+}
+
+/// Every accepted edit of an asset, read from the project at one moment.
+#[derive(Debug, Clone)]
+pub struct AssetEdits {
+    pub cuts: TimeMap,
+    pub gains: Vec<(SourceRange, i32)>,
+    /// The subtitles, when they are on.
+    pub scene: Option<Scene>,
+    /// The voice chain, when it is on.
+    pub chain: Option<VoiceChain>,
+}
+
+/// Reads the edits of `asset`: what an export started now will apply,
+/// whatever is edited while it runs.
+pub fn read_edits(store: &ProjectStore, asset: &MediaAsset) -> Result<AssetEdits, BatchError> {
+    let (cuts, gains) = edits(store, asset)?;
+    let scene = ae_captions::captions(store, asset)?.map(|captions| captions.scene());
+    let chain = ae_audio::chain_of(store, asset)?;
+    Ok(AssetEdits {
+        cuts,
+        gains,
+        scene,
+        chain,
+    })
+}
+
+/// Exports `asset` with every accepted edit of the project to `output`:
+/// cuts, gains, subtitles and voice chain. The subtitles also go next to it
+/// as SRT, VTT and ASS files.
+pub fn export_asset(
+    store: &ProjectStore,
+    asset: &MediaAsset,
+    output: &Path,
+    settings: ExportSettings,
+    env: &Environment<'_>,
+    cancel: &CancelToken,
+    on_progress: impl FnMut(f32),
+) -> Result<Exported, BatchError> {
+    let edits = read_edits(store, asset)?;
+    export_edits(asset, &edits, output, settings, env, cancel, on_progress)
+}
+
+/// Exports `asset` with `edits` to `output`; see [`export_asset`].
+/// `on_progress` gets the fraction done, from 0 to 1.
+pub fn export_edits(
+    asset: &MediaAsset,
+    edits: &AssetEdits,
+    output: &Path,
+    settings: ExportSettings,
+    env: &Environment<'_>,
+    cancel: &CancelToken,
+    mut on_progress: impl FnMut(f32),
+) -> Result<Exported, BatchError> {
+    let input = Path::new(&asset.original_path);
+    // The voice chain starts from the voice after the high-pass filter and
+    // DeepFilterNet, kept in the cache: a fifth of the work at most.
+    let prepare_share = if edits.chain.is_some() { 0.2 } else { 0.0 };
+    let prepared = match &edits.chain {
+        Some(chain) if !asset.probe.audio.is_empty() => {
+            let request = PrepareRequest {
+                ffmpeg: env.ffmpeg,
+                input,
+                audio_stream: asset.voice_track,
+                fast_hash: &asset.fast_hash,
+                cache_root: env.cache,
+                denoise_db: chain.denoise_db,
+                duration: asset.probe.duration,
+            };
+            Some(prepare_voice(&request, cancel, |done| {
+                on_progress(done * prepare_share);
+            })?)
+        }
+        _ => None,
+    };
+    check(cancel)?;
+    let request = ExportRequest {
+        ffmpeg: env.ffmpeg,
+        ffprobe: env.ffprobe,
+        input,
+        output,
+        info: &asset.probe,
+        flags: &asset.flags,
+        voice_track: asset.voice_track,
+        encoders: env.encoders,
+        settings,
+    };
+    let export = Edits {
+        cuts: &edits.cuts,
+        gains: &edits.gains,
+        subtitles: edits.scene.as_ref().map(|scene| Subtitles {
+            scene,
+            fonts: env.fonts,
+        }),
+        voice: edits
+            .chain
+            .as_ref()
+            .zip(prepared.as_deref())
+            .map(|(chain, prepared)| Voice { chain, prepared }),
+    };
+    let report = export_edited(&request, &export, cancel, |done| {
+        on_progress(prepare_share + done * (1.0 - prepare_share));
+    })?;
+    let subtitle_files = match &edits.scene {
+        Some(scene) => write_subtitle_files(input, output, scene, report.width, report.height)?,
+        None => Vec::new(),
+    };
+    Ok(Exported {
+        output: output.to_owned(),
+        report,
+        subtitle_files,
+    })
+}
+
+/// Runs `steps` on `asset`, then exports it to `export` when given (the
+/// output file and its settings).
+pub fn process_asset(
+    store: &mut ProjectStore,
+    asset: MediaAsset,
+    steps: &Steps,
+    export: Option<(&Path, ExportSettings)>,
+    env: &Environment<'_>,
+    cancel: &CancelToken,
+) -> Result<Processed, BatchError> {
+    let asset = find_voice(store, asset, env, cancel)?;
+    check(cancel)?;
+    let computed = analyse(store, &asset, env, cancel)?;
+    check(cancel)?;
+    let words = if steps.transcribe {
+        Some(transcribe_asset(
+            store,
+            &asset,
+            env,
+            steps.model.as_deref(),
+            cancel,
+        )?)
+    } else {
+        None
+    };
+    check(cancel)?;
+    if let Some(intensity) = steps.cuts {
+        suggest_cuts(store, &asset, env.cache, &CutParams::preset(intensity))?;
+        // Without interaction there is nobody to review, so every
+        // suggestion is accepted, those of the fillers and the takes too.
+        accept_all(store, &asset)?;
+    }
+    if let Some(template) = &steps.captions {
+        ae_captions::set_template(store, &asset, template.clone())?;
+    }
+    if let Some(chain) = &steps.audio {
+        ae_audio::set_chain(store, &asset, chain)?;
+    }
+    let exported = match export {
+        Some((output, settings)) => Some(export_asset(
+            store,
+            &asset,
+            output,
+            settings,
+            env,
+            cancel,
+            |_| {},
+        )?),
+        None => None,
+    };
+    Ok(Processed {
+        asset,
+        computed,
+        words,
+        exported,
+    })
+}

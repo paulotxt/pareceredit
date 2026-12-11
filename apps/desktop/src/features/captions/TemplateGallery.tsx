@@ -7,7 +7,7 @@ import { useAppStore } from "@/store/app";
 
 import { BUILTIN_FONT_URLS, ENGINE_WASM_URL } from "./engineAssets";
 import type { EngineReply, EngineRequest } from "./engine.worker";
-import { parseTemplate, SAMPLE_AT_US, sampleScene } from "./template";
+import { parseTemplate, SAMPLE_AT_US, sampleScene, templateLabel } from "./template";
 
 /** Height of the pictures the engine draws; shown at half, for sharp text. */
 const PICTURE_HEIGHT = 360;
@@ -120,7 +120,7 @@ export function TemplateGallery({
               <Thumbnail bitmap={pictures[template.id]} ratio={ratio} />
               <span className="flex items-center gap-1 px-1">
                 {chosen && <Check aria-hidden className="size-3 text-accent" />}
-                {template.name}
+                {templateLabel(template)}
               </span>
             </button>
           </li>

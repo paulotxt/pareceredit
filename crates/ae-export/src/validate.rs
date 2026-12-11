@@ -4,6 +4,7 @@
 use std::ffi::OsString;
 use std::path::Path;
 
+use ae_analysis::measure_loudness;
 use ae_core::time::{Micros, Rational};
 use ae_media::{probe, RunningFfmpeg};
 use ae_tasks::CancelToken;
@@ -25,7 +26,23 @@ pub struct ExpectedOutput {
     /// a video cut short would hide behind an audio track of the right length.
     pub video_duration: Option<Micros>,
     pub has_audio: bool,
+    /// Loudness the sound must have, when the export normalised it.
+    pub loudness: Option<ExpectedLoudness>,
 }
+
+/// Loudness targets of a normalised export, in thousandths so the type
+/// stays exact.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ExpectedLoudness {
+    /// Integrated loudness, in mLUFS.
+    pub integrated_mlufs: i32,
+    /// Highest true peak allowed, in mdBTP.
+    pub max_true_peak_mdbtp: i32,
+}
+
+/// How far the integrated loudness may be from the target, in mLU
+/// (section 9.7: within 0.5 LU).
+pub const LOUDNESS_TOLERANCE_MLU: i32 = 500;
 
 fn invalid(message: String) -> ExportError {
     ExportError::Validation(message)
@@ -121,6 +138,35 @@ pub fn validate_export(
 
     for percent in DECODE_POINTS {
         decode_frame_at(ffmpeg, file, Micros(info.duration.0 / 100 * percent))?;
+    }
+    if let Some(target) = expected.loudness {
+        check_loudness(ffmpeg, file, target)?;
+    }
+    Ok(())
+}
+
+/// Measures the sound of `file` as a player would hear it, after the AAC
+/// decoder, and checks it against `target`.
+fn check_loudness(ffmpeg: &Path, file: &Path, target: ExpectedLoudness) -> Result<(), ExportError> {
+    let found = measure_loudness(ffmpeg, file, 0, &CancelToken::new())?;
+    let integrated = found
+        .integrated_mlufs
+        .ok_or_else(|| invalid("the sound is too quiet to measure its loudness".into()))?;
+    if (integrated - target.integrated_mlufs).abs() > LOUDNESS_TOLERANCE_MLU {
+        return Err(invalid(format!(
+            "the loudness is {:.1} LUFS, expected {:.1} LUFS (tolerance 0.5 LU)",
+            f64::from(integrated) / 1000.0,
+            f64::from(target.integrated_mlufs) / 1000.0
+        )));
+    }
+    if let Some(peak) = found.true_peak_mdbtp {
+        if peak > target.max_true_peak_mdbtp {
+            return Err(invalid(format!(
+                "the true peak is {:.1} dBTP, above the limit of {:.1} dBTP",
+                f64::from(peak) / 1000.0,
+                f64::from(target.max_true_peak_mdbtp) / 1000.0
+            )));
+        }
     }
     Ok(())
 }

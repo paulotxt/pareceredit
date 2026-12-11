@@ -470,7 +470,16 @@ fn percentile(values: &[f64], fraction: f64) -> f64 {
 /// flat source with the cuts, and its subtitle layer draws the scene the
 /// export burns in. The layer is captured at 20 frames and compared with
 /// the decoded export; then 15 s are played across the joins.
-fn preview_metrics(ae: &Path, root: &Path, data: &Path, work: &Path) -> Result<Vec<Metric>> {
+/// S4-A1 and S4-A4 with the subtitles of the built-in template `template_id`
+/// (the Sprint 4 acceptance uses the highlight, which redraws when the word
+/// changes; Sprint 5 adds a pass with the pop of social-media).
+pub(crate) fn preview_metrics(
+    ae: &Path,
+    root: &Path,
+    data: &Path,
+    work: &Path,
+    template_id: &str,
+) -> Result<Vec<Metric>> {
     let source = flat_source(root)?;
     let (ffmpeg, ffprobe) = (Path::new("ffmpeg"), Path::new("ffprobe"));
     let info = probe(ffprobe, &source)?;
@@ -482,7 +491,8 @@ fn preview_metrics(ae: &Path, root: &Path, data: &Path, work: &Path) -> Result<V
     let map = TimeMap::from_cuts(info.duration, &cuts);
     let kept = map.kept_frames(rate);
     let blocks = map.output_duration().0 / 1_000_000 - 1;
-    let template = builtin_template("highlight").context("no highlight template")?;
+    let template =
+        builtin_template(template_id).with_context(|| format!("no {template_id} template"))?;
     let scene = dense_scene(template, blocks);
 
     // The export, through the library, as the app makes it.
@@ -498,6 +508,7 @@ fn preview_metrics(ae: &Path, root: &Path, data: &Path, work: &Path) -> Result<V
         flags: &flags,
         voice_track: 0,
         encoders: &encoders,
+        settings: ae_export::ExportSettings::default(),
     };
     let edits = Edits {
         cuts: &map,
@@ -506,6 +517,7 @@ fn preview_metrics(ae: &Path, root: &Path, data: &Path, work: &Path) -> Result<V
             scene: &scene,
             fonts: &fonts,
         }),
+        voice: None,
     };
     export_edited(&request, &edits, &CancelToken::new(), |_| {})?;
 
@@ -646,7 +658,7 @@ fn preview_metrics(ae: &Path, root: &Path, data: &Path, work: &Path) -> Result<V
         target: "<= 0.5, on the output frame the export shows".into(),
         pass: worst <= MAX_DIFFERENT && late.is_empty(),
         note: Some(format!(
-            "highlight template, {blocks} blocks, cuts joining at 4, 9 and 14 s of output; \
+            "{template_id} template, {blocks} blocks, cuts joining at 4, 9 and 14 s of output; \
              tolerance {PIXEL_TOLERANCE} per channel (4:2:0 export); per frame: {}; {}",
             percents(&aligned),
             if late.is_empty() {
@@ -734,9 +746,10 @@ fn preview_metrics(ae: &Path, root: &Path, data: &Path, work: &Path) -> Result<V
     }
     let a4 = Metric {
         id: "S4-A4".into(),
-        description: "frames presented by the player of the app while the highlight subtitles \
-                      animate, 30 fps (requestVideoFrameCallback), worst of the layer passes"
-            .into(),
+        description: format!(
+            "frames presented by the player of the app while the {template_id} subtitles \
+             animate, 30 fps (requestVideoFrameCallback), worst of the layer passes"
+        ),
         value: worst_layer * 100.0,
         unit: "%".into(),
         target: ">= 97, and the layer redrawn as it plays".into(),
@@ -825,6 +838,7 @@ fn long_export_metric(root: &Path, work: &Path) -> Result<Metric> {
         flags: &flags,
         voice_track: 0,
         encoders: &encoders,
+        settings: ae_export::ExportSettings::default(),
     };
     let edits = Edits {
         cuts: &map,
@@ -833,6 +847,7 @@ fn long_export_metric(root: &Path, work: &Path) -> Result<Metric> {
             scene: &scene,
             fonts: &fonts,
         }),
+        voice: None,
     };
     let started = Instant::now();
     let report = export_edited(&request, &edits, &CancelToken::new(), |_| {})?;
@@ -1187,7 +1202,7 @@ pub fn measure(root: &Path) -> Result<Vec<Metric>> {
     crate::sprint00::build_app(root)?;
     let data = crate::sprint00::fresh_app_data(&work)?;
     let real = crate::sprint00::RealData::snapshot();
-    metrics.extend(preview_metrics(&ae, root, &data, &work)?);
+    metrics.extend(preview_metrics(&ae, root, &data, &work, "highlight")?);
     metrics.push(subtitle_files_metric(&ae, root, &work)?);
     metrics.push(long_export_metric(root, &work)?);
     metrics.push(app_flow(&ae, root, &data, &work)?);
