@@ -32,9 +32,4 @@ jobs:
       # The ae-media tests run the real ffmpeg.
       - run: choco install ffmpeg --no-progress -y
       - run: pnpm install --frozen-lockfile
-      - run: cargo xtask verify      # The test output goes to logs/; without this a failure shows no cause.
-      - if: failure()
-        shell: pwsh
-        run: |
-          Get-Content logs/verify.log -Tail 300
-          ffmpeg -hide_banner -encoders | Select-String h264
+      - run: cargo xtask verify
