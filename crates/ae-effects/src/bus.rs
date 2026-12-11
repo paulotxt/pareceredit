@@ -22,6 +22,8 @@ pub enum BusError {
     Media(#[from] MediaError),
     #[error("{0} is not a sound of the effects library")]
     NotALibrarySound(String),
+    #[error("the sound {0} of an effect is missing: import it again or replace it")]
+    MissingSound(String),
 }
 
 /// Reads a WAV of the library: stereo IEEE float at 48 kHz, as
@@ -205,6 +207,14 @@ pub fn encode_flac(
     output: &Path,
     cancel: &CancelToken,
 ) -> Result<(), BusError> {
+    // An effect that should be heard and cannot be is an error, never a
+    // silence.
+    if let Some(effect) = audible(effects)
+        .into_iter()
+        .find(|effect| effect.missing || bank.get(&effect.sound).is_none())
+    {
+        return Err(BusError::MissingSound(effect.sound.clone()));
+    }
     let total = frames(duration_us).max(0) as usize;
     let args: Vec<std::ffi::OsString> = [
         "-f",
@@ -283,6 +293,7 @@ mod tests {
             length_us: 1_000_000,
             volume_db: 0.0,
             enabled,
+            missing: false,
         }
     }
 

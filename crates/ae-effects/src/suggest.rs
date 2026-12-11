@@ -166,11 +166,12 @@ fn triggers(video: &Video<'_>, context: &Context<'_>, map: &TimeMap) -> Vec<(Tri
         ));
     }
     for block in context.blocks {
-        let Some(mut origin) = kept_word(block.first_word).and_then(on_word) else {
+        // Anchored on its first word: the effect is stored as an offset from
+        // where that word is heard, so a block that appears a little before
+        // it keeps its place.
+        let Some(origin) = kept_word(block.first_word).and_then(on_word) else {
             continue;
         };
-        // The block may start a little before its first word is heard.
-        origin.output_us = block.start_us;
         out.push((
             Trigger {
                 kind: TriggerKind::BlockEntry {
@@ -221,8 +222,8 @@ fn triggers(video: &Video<'_>, context: &Context<'_>, map: &TimeMap) -> Vec<(Tri
 ///   must respect: budget, interval and repetition count them.
 /// - A new effect for a trigger whose old effect was accepted starts
 ///   accepted.
-/// - In [`Mode::Manual`] nothing is suggested, and the old untouched results
-///   are taken away.
+/// - In [`Mode::Manual`] the engine does not run: nothing is suggested,
+///   the pending suggestions are taken away and the accepted effects stay.
 pub fn suggestions(video: &Video<'_>, context: &Context<'_>, run_id: i64) -> Replacement {
     let input = video;
     let own: Vec<&Operation> = input
@@ -233,13 +234,17 @@ pub fn suggestions(video: &Video<'_>, context: &Context<'_>, run_id: i64) -> Rep
     let (replaceable, kept): (Vec<&Operation>, Vec<&Operation>) = own
         .iter()
         .partition(|operation| operation.is_replaceable_by(EFFECTS_MODULE));
-    let delete: Vec<Operation> = replaceable.iter().map(|op| (*op).clone()).collect();
     if context.mode == Mode::Manual {
         return Replacement {
-            delete,
+            delete: replaceable
+                .iter()
+                .filter(|operation| operation.state == OpState::Suggested)
+                .map(|operation| (*operation).clone())
+                .collect(),
             insert: Vec::new(),
         };
     }
+    let delete: Vec<Operation> = replaceable.iter().map(|op| (*op).clone()).collect();
     let accepted_before: BTreeSet<String> = replaceable
         .iter()
         .filter(|operation| operation.state == OpState::Accepted)

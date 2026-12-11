@@ -1052,9 +1052,62 @@ fn the_vertical_preset_fills_1080_by_1920_at_the_chosen_rate() {
     assert_eq!(video.frame_rate, Some(Rational::new(30, 1).unwrap()));
 }
 
+/// An effects bus in output time: a 3 kHz tone over `seconds`.
+fn tone_bus(name: &str, seconds: &str) -> PathBuf {
+    let bus = scratch(name);
+    let args = [
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=frequency=3000:sample_rate=48000,volume=0.5",
+        "-t",
+        seconds,
+        "-ac",
+        "2",
+        "-c:a",
+        "flac",
+    ];
+    let bus_args: Vec<&OsStr> = args
+        .iter()
+        .map(OsStr::new)
+        .chain(std::iter::once(bus.as_os_str()))
+        .collect();
+    run(&bus_args);
+    bus
+}
+
+/// RMS level in dB of the right channel of `file` above 2 kHz, from
+/// `start` seconds.
+fn right_above_2k(file: &Path, start: f64) -> f64 {
+    let measured = std::process::Command::new(ffmpeg())
+        .args(["-hide_banner", "-nostats", "-i"])
+        .arg(file)
+        .args([
+            "-vn",
+            "-af",
+            &format!(
+                "atrim=start={start},pan=mono|c0=c1,highpass=f=2000,astats=measure_perchannel=none"
+            ),
+            "-f",
+            "null",
+            "-",
+        ])
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&measured.stderr);
+    text.lines()
+        .find(|line| line.contains("RMS level dB:"))
+        .and_then(|line| line.rsplit(':').next())
+        .and_then(|value| value.trim().parse().ok())
+        .unwrap_or(f64::NEG_INFINITY)
+}
+
 /// The effects are added after the shaping of the voice and before its
 /// finishing: the export still meets the loudness of the chain, measured
 /// with the effects in (the validation inside the export checks it too).
+/// With the subtitles too, every input is there: the source, the subtitle
+/// frames, the prepared voice and the effects.
 #[test]
 fn effects_added_to_a_treated_voice_keep_its_loudness() {
     use ae_audio::chain::{AudioPreset, VoiceChain};
@@ -1081,27 +1134,8 @@ fn effects_added_to_a_treated_voice_keep_its_loudness() {
         |_| {},
     )
     .unwrap();
-    // An effects bus in output time: a loud 3 kHz tone over the whole
-    // 2.6 s of the output.
-    let bus = scratch("bus de efeitos.flac");
-    let bus_args: Vec<&OsStr> = [
-        "-y",
-        "-f",
-        "lavfi",
-        "-i",
-        "sine=frequency=3000:sample_rate=48000,volume=0.5",
-        "-t",
-        "2.6",
-        "-ac",
-        "2",
-        "-c:a",
-        "flac",
-    ]
-    .iter()
-    .map(OsStr::new)
-    .chain(std::iter::once(bus.as_os_str()))
-    .collect();
-    run(&bus_args);
+    // A loud tone over the whole 2.6 s of the output.
+    let bus = tone_bus("bus de efeitos.flac", "2.6");
 
     let output = scratch("voz tratada com efeitos.mp4");
     let _ = std::fs::remove_file(&output);
@@ -1122,18 +1156,39 @@ fn effects_added_to_a_treated_voice_keep_its_loudness() {
         target_lufs: None,
     };
     let cuts = TimeMap::from_cuts(Micros::from_millis(3000), &[ms(1000, 1400)]);
+    // Large enough to compare on a 320x240 picture.
+    let mut scene = boxed_scene("Poppins");
+    scene.template.style.font_size = 0.15;
+    let fonts = ae_subtitles::builtin_fonts();
     let edits = Edits {
         cuts: &cuts,
         gains: &[],
-        subtitles: None,
+        subtitles: Some(Subtitles {
+            scene: &scene,
+            fonts: &fonts,
+        }),
         voice: Some(Voice {
             chain: &chain,
             prepared: &prepared,
         }),
         effects: Some(&bus),
     };
-    export_edited(&request, &edits, &CancelToken::new(), |_| {}).unwrap();
+    let report = export_edited(&request, &edits, &CancelToken::new(), |_| {}).unwrap();
     assert!(!scratch("voz tratada com efeitos.mp4.audio.txt").exists());
+    assert!(!scratch("voz tratada com efeitos.mp4.graph.txt").exists());
+
+    // The subtitles are burnt in: output 0.7 s shows the block.
+    let (width, height) = (report.width, report.height);
+    let mut engine = ae_subtitles::Engine::new(fonts.clone());
+    let mut native = ae_subtitles::Canvas::new(width, height);
+    engine.render_scene(&scene, 700_000, &mut native);
+    let shown = matching(
+        &native,
+        &frame_at(&output, 700, width, height),
+        width,
+        height,
+    );
+    assert!(shown > 0.95, "subtitles {shown}");
 
     let loudness =
         ae_analysis::measure_loudness(ffmpeg(), &output, 0, &CancelToken::new()).unwrap();
@@ -1142,26 +1197,64 @@ fn effects_added_to_a_treated_voice_keep_its_loudness() {
     assert!(loudness.true_peak_mdbtp.unwrap() <= -1000);
     // The effects are heard in the export: the tone, above the band of the
     // voice of the fixture, in the right channel.
-    let measured = std::process::Command::new(ffmpeg())
-        .args(["-hide_banner", "-nostats", "-i"])
-        .arg(&output)
-        .args([
-            "-vn",
-            "-af",
-            "pan=mono|c0=c1,highpass=f=2000,astats=measure_perchannel=none",
-            "-f",
-            "null",
-            "-",
-        ])
-        .output()
-        .unwrap();
-    let text = String::from_utf8_lossy(&measured.stderr);
-    let rms: f64 = text
-        .lines()
-        .find(|line| line.contains("RMS level dB:"))
-        .and_then(|line| line.rsplit(':').next())
-        .and_then(|value| value.trim().parse().ok())
-        .unwrap_or(f64::NEG_INFINITY);
+    let rms = right_above_2k(&output, 0.0);
     // The voice of the fixture is far below 2 kHz; the tone is not.
     assert!(rms > -40.0, "right channel above 2 kHz: {rms} dB");
+}
+
+/// A picture without sound: the effects are the whole sound of the export.
+#[test]
+fn effects_give_a_silent_picture_its_sound() {
+    let Some(encoders) = encoders() else { return };
+    let input = scratch("só imagem.mp4");
+    let encode: Vec<&OsStr> = [
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=size=320x240:rate=25",
+        "-t",
+        "3",
+        "-c:v",
+        "mpeg4",
+    ]
+    .iter()
+    .map(OsStr::new)
+    .chain(std::iter::once(input.as_os_str()))
+    .collect();
+    run(&encode);
+    let info = probe(ffprobe(), &input).unwrap();
+    assert!(info.audio.is_empty());
+    let flags = classify(&info, &input);
+    let output = scratch("só imagem com efeitos.mp4");
+    let _ = std::fs::remove_file(&output);
+    let request = ExportRequest {
+        ffmpeg: ffmpeg(),
+        ffprobe: ffprobe(),
+        input: &input,
+        output: &output,
+        info: &info,
+        flags: &flags,
+        voice_track: 0,
+        encoders: &encoders,
+        settings: ae_export::ExportSettings::default(),
+    };
+    // 0.4-1.0 s cut (frames 10 to 25): 2.4 s of output, and of bus.
+    let bus = tone_bus("bus sem som.flac", "2.4");
+    let cuts = TimeMap::from_cuts(Micros::from_millis(3000), &[ms(400, 1000)]);
+    let edits = Edits {
+        cuts: &cuts,
+        gains: &[],
+        subtitles: None,
+        voice: None,
+        effects: Some(&bus),
+    };
+    let report = export_edited(&request, &edits, &CancelToken::new(), |_| {}).unwrap();
+    assert_eq!(report.duration, Micros::from_millis(2400));
+    let exported = probe(ffprobe(), &output).unwrap();
+    assert_eq!(exported.audio.len(), 1);
+    // The sound is the bus, at its level: nothing added, nothing taken.
+    let rms = right_above_2k(&output, 0.0);
+    let bus_rms = right_above_2k(&bus, 0.0);
+    assert!((rms - bus_rms).abs() < 0.5, "{rms} dB against {bus_rms} dB");
 }

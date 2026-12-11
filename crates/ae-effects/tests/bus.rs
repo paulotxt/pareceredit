@@ -233,3 +233,53 @@ fn the_flac_of_the_bus_holds_the_same_samples() {
     // 24 bits: a step of 1.2e-7.
     assert!(worst < 1e-6, "{worst}");
 }
+
+#[test]
+fn an_effect_whose_sound_is_gone_is_an_error_that_names_it() {
+    let dir = scratch("som ausente");
+    let (mut store, asset) = project_with_words(&dir);
+    let words = store.words(asset.id).unwrap();
+    add_effect(
+        &mut store,
+        &asset,
+        Place::Word(words[1].id.0),
+        "user-0123456789abcdef",
+        0.0,
+    )
+    .unwrap();
+    let operations = store.operations(Some(asset.id)).unwrap();
+    let effects = project(&words, &operations, asset.probe.duration, &HashMap::new()).unwrap();
+    assert_eq!(effects.len(), 1, "kept, to be shown");
+    assert!(effects[0].missing);
+    let bank = Bank::from_sounds(HashMap::new());
+    let flac = dir.join("efeitos.flac");
+    let error = encode_flac(
+        Path::new("ffmpeg"),
+        &effects,
+        &bank,
+        10_000_000,
+        &flac,
+        &CancelToken::new(),
+    )
+    .unwrap_err();
+    assert!(
+        error.to_string().contains("user-0123456789abcdef"),
+        "{error}"
+    );
+    assert!(!flac.exists());
+
+    // Disabled, it is not heard, and the bus is made.
+    let id = operations[0].id;
+    set_enabled(&mut store, &asset, id, false).unwrap();
+    let operations = store.operations(Some(asset.id)).unwrap();
+    let effects = project(&words, &operations, asset.probe.duration, &HashMap::new()).unwrap();
+    encode_flac(
+        Path::new("ffmpeg"),
+        &effects,
+        &bank,
+        10_000_000,
+        &flac,
+        &CancelToken::new(),
+    )
+    .unwrap();
+}

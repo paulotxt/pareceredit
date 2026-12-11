@@ -168,7 +168,7 @@ fn s(seconds: f64) -> Micros {
 }
 
 #[test]
-fn the_mode_decides_the_state_and_manual_takes_the_untouched_results_away() {
+fn the_mode_decides_the_state_and_manual_only_takes_pending_suggestions_away() {
     let (mut store, asset) = project_with_words("modos");
     let words = store.words(asset.id).unwrap();
     mark_word(
@@ -236,9 +236,25 @@ fn the_mode_decides_the_state_and_manual_takes_the_untouched_results_away() {
     assert_eq!(found.len(), 4, "the old results are replaced, not added to");
     assert!(found.iter().all(|(op, _)| op.state == OpState::Accepted));
 
+    // Manual keeps what was accepted.
     setup.mode = Mode::Manual;
     run(&mut store, &asset, &setup);
-    assert!(effects(&store, &asset).is_empty());
+    assert_eq!(effects(&store, &asset).len(), 4);
+
+    // Pending suggestions go: one is accepted first and stays.
+    setup.mode = Mode::Suggestions;
+    run(&mut store, &asset, &setup);
+    let first = effects(&store, &asset)[0].0.id;
+    assert!(effects(&store, &asset)
+        .iter()
+        .all(|(op, _)| op.state == OpState::Accepted));
+    // Accepted before, they come back accepted; put one back to pending.
+    set_state(&mut store, &asset, first, OpState::Suggested).unwrap();
+    setup.mode = Mode::Manual;
+    run(&mut store, &asset, &setup);
+    let left = effects(&store, &asset);
+    assert_eq!(left.len(), 3);
+    assert!(left.iter().all(|(op, _)| op.id != first));
     // One undo brings the run back.
     store.undo().unwrap();
     assert_eq!(effects(&store, &asset).len(), 4);
@@ -416,4 +432,33 @@ fn speech_is_taken_to_the_output_through_the_cuts() {
         speech_in_output(&map, &speech),
         [(8_000_000, 12_000_000), (25_000_000, 26_000_000)]
     );
+}
+
+#[test]
+fn a_block_that_appears_before_its_word_is_heard_keeps_its_place() {
+    let (mut store, asset) = project_with_words("bloco antes");
+    let words = store.words(asset.id).unwrap();
+    // The block appears 200 ms before word 5 (at 5 s) is heard.
+    let blocks = [BlockEntry {
+        first_word: words[5].id.0,
+        start_us: 4_800_000,
+    }];
+    run(
+        &mut store,
+        &asset,
+        &Run {
+            scenes: &[],
+            speech: &[],
+            blocks: &blocks,
+            mode: Mode::Automatic,
+        },
+    );
+    let (_, durations) = library();
+    let operations = store.operations(Some(asset.id)).unwrap();
+    let starts: Vec<i64> = project(&words, &operations, asset.probe.duration, &durations)
+        .unwrap()
+        .iter()
+        .map(|effect| effect.start_us)
+        .collect();
+    assert_eq!(starts, [4_800_000]);
 }

@@ -355,12 +355,18 @@ pub struct Projected {
     pub length_us: i64,
     pub volume_db: f32,
     pub enabled: bool,
+    /// The sound is not in the library (an imported sound whose copy is
+    /// gone, a project from another machine): nothing can be played, and
+    /// exporting it is an error that names the sound.
+    #[serde(default)]
+    pub missing: bool,
 }
 
 /// Where each effect of the edit plays in the output, given how long each
 /// sound is. An effect whose word is cut, or whose moment is cut, has no
 /// place and is left out; it comes back when the cut is undone. Rejected
-/// effects and sounds that are not in `durations` are left out too.
+/// effects are left out too. An effect whose sound is not in `durations` is
+/// kept, marked [`Projected::missing`], with no length.
 pub fn project(
     words: &[Word],
     operations: &[Operation],
@@ -380,10 +386,7 @@ pub fn project(
             continue;
         }
         let params = params_of(operation)?;
-        let Some(&sound_length) = durations.get(&params.sound) else {
-            tracing::warn!(op = operation.id.0, sound = %params.sound, "effect with an unknown sound left out");
-            continue;
-        };
+        let sound_length = durations.get(&params.sound).copied();
         let source = match operation.anchor {
             Anchor::Word { word_id, .. } => {
                 let Some(&(index, word)) = word_at.get(&word_id) else {
@@ -400,14 +403,23 @@ pub fn project(
         let Some(output) = map.to_output(source) else {
             continue;
         };
-        let trim_start = params.trim_start_us.clamp(0, sound_length);
-        let length = params
-            .length_us
-            .unwrap_or(sound_length)
-            .min(sound_length - trim_start);
-        if length <= 0 {
-            continue;
-        }
+        let (trim_start, length) = match sound_length {
+            Some(sound_length) => {
+                let trim_start = params.trim_start_us.clamp(0, sound_length);
+                let length = params
+                    .length_us
+                    .unwrap_or(sound_length)
+                    .min(sound_length - trim_start);
+                if length <= 0 {
+                    continue;
+                }
+                (trim_start, length)
+            }
+            None => {
+                tracing::warn!(op = operation.id.0, sound = %params.sound, "effect with a missing sound");
+                (0, 0)
+            }
+        };
         out.push(Projected {
             op: operation.id,
             state: operation.state,
@@ -418,6 +430,7 @@ pub fn project(
             length_us: length,
             volume_db: params.volume_db,
             enabled: params.enabled,
+            missing: sound_length.is_none(),
         });
     }
     out.sort_by_key(|effect| (effect.start_us, effect.op));
