@@ -4,8 +4,8 @@
 
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
-- **Sprint atual:** 7
-- **Última verificação completa:** 2026-12-11, `verify` com exit code 0, 11 de 11 passos, e `accept --sprint 7` com exit code 0, 7 de 7 (2cf713e), na máquina principal
+- **Sprint atual:** 9
+- **Última verificação completa:** 2026-12-11, `verify` com exit code 0, 11 de 11 passos (`logs/verify08b.log`), e `accept --sprint 8` com exit code 0, 9 de 9 (`logs/accept08e.log`), os dois sobre 80a9566, na máquina principal
 
 ## Sprints
 
@@ -21,7 +21,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 5 | Áudio essencial, receitas e lote | CONCLUÍDA COM RESSALVAS | 2026-12-10 | 2026-12-10 | APROVADA COM RESSALVAS (1ª auditoria) | [sprint-05.md](sprints/sprint-05.md) | sprint-05 |
 | 6 | Estabilidade e distribuição da v1 | CONCLUÍDA | 2026-12-10 | 2026-12-11 | APROVADA (2ª auditoria) | [sprint-06.md](sprints/sprint-06.md) | sprint-06, v1.0.0 |
 | 7 | Sound effects (v2) | CONCLUÍDA COM RESSALVAS | 2026-12-11 | 2026-12-11 | REPROVADA no 3º e último ciclo, só por C4 (PROGRESSO desatualizado), corrigido depois (ADR 0018) | [sprint-07.md](sprints/sprint-07.md) | sprint-07 |
-| 8 | Música, ducking e timeline multipista (v2) | PENDENTE | | | | | |
+| 8 | Música, ducking e timeline multipista (v2) | CONCLUÍDA | 2026-12-11 | 2026-12-11 | APROVADA (3ª auditoria) | [sprint-08.md](sprints/sprint-08.md) | sprint-08 |
 | 9 | Reenquadramento, zoom e cor (v2) | PENDENTE | | | | | |
 | 10 | Kit de marca e interoperabilidade (v2) | PENDENTE | | | | | |
 | 11 | Estabilidade da v2 e release 2.0 | PENDENTE | | | | | |
@@ -30,21 +30,26 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 (O agente lista aqui as tarefas da sprint em andamento: `- [ ]` pendente, `- [x]` feita com o hash do commit.)
 
-Sprint 7 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
+Sprint 8 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- **Tarefa atual:** encerramento da Sprint 7: 3 ciclos de auditoria feitos (8dd6a76, 2cf713e e as correções de documentação do ciclo 3); falta o merge em `main`, a tag `sprint-07` e o push
-- [x] S7-T01 — ADR 0017: síntese, alvo de loudness, regras de posicionamento e mistura na exportação, com as medições de sondagem (bus em FLAC e o gerador de pico mais alto) (3b50707)
-- [x] S7-T02 — geradores procedurais das 10 categorias, com sementes fixas e versão, normalizados em loudness, gravados em `%LOCALAPPDATA%` (S7-A3) (1115158; gravação pelo app em 6048e14)
-- [x] S7-T03 — importação de efeitos do usuário, com licença registrada e cópia normalizada (7f64363; comando 6048e14, formulário ef7a498)
-- [x] S7-T04 — operações `Sfx` no projeto: âncoras em palavra e na mídia, mapeamento pelos cortes, desativar, substituir e excluir (S7-A2) (27815af)
-- [x] S7-T05 — motor de sugestões (cenas, entradas de legenda, palavras destacadas) com orçamento, intervalo, sem repetição e fala; modos Automático, Sugestões e Manual (S7-A1) (8359fbf, 9828bd0)
-- [x] S7-T06 — bus de efeitos na exportação, antes do ganho final e do limitador, nas medições de loudness (S7-A4) (c98c3c0, 8e532af, 05314ce, 4505953: exportação do app, lote e CLI)
-- [x] S7-T07 — interface: botão [SOUND EFFECTS], navegador da biblioteca com player, faixa de efeitos na timeline, prévia sincronizada (6048e14, ef7a498)
-- [x] S7-T08 — integração legendas × efeitos (pop no destaque, whoosh na entrada, bass hit no impacto, click na animação) (marcação na transcrição em ef7a498; teste das quatro ligações em 6cb7b57)
-- [x] S7-T09 — `accept --sprint 7`, documentação do usuário, relatório e auditoria (eac034a, aa3ed70; ciclos de auditoria em 8dd6a76, 5d113aa, 2cf713e, 501fa83)
+- **Tarefa atual:** Sprint 8 encerrada; a Sprint 9 começa
+- [x] S8-T01 — ADR 0019: âncora de timeline com `asset_id` e `range` em tempo de saída, referências de arquivo, música decodificada em fluxo, envelope de ducking derivado da fala, sobreposições, seis faixas, regras de medição do S8-A1, S8-A2 e S8-A3 fixadas antes de medir (8f5da81)
+- [x] S8-T02 — operação `Music`: importar, aparar, volume, fades; referência ao arquivo com sondagem; leitura pelo FFmpeg em fluxo (caminhos com acento); crate `ae-tracks`, bus de música e efeitos, `read_edits` com música, ducking e sobreposições (eea131e)
+- [x] S8-T03 — ducking derivado da VAD e dos cortes atuais: regiões, rampas em cosseno, ajustes gerais e por região ancorados na fonte (S8-A1: queda de 14,6 dB, cliques em −69,5 dB, controle em degraus entre −11,4 e −4,8 dB; nota de medição no ADR 0019, item 19) (f215c21)
+- [x] S8-T04 — detecção de batida (opcional): DSP próprio (`ae-tracks::beats`), grade guardada com a música, marcas na faixa e ímã para sobreposições e efeitos (Alt solta); 120 BPM a 0,9 ms e 96 BPM a 5,4 ms em faixas de clique com ruído. O alinhamento de cortes à batida ficou para as pendências (ADR 0019, nota do item 17) (7ea5c38)
+- [x] S8-T05 — exportação: música e ducking (passo 6) e efeitos (passo 7) somados no mesmo bus estéreo, que entra depois da cadeia da voz e antes do loudness final; as medições de loudness os incluem; trava contra gravar por cima de música ou sobreposição; testes do lote (`ae-batch --test music`, 4) (b501607)
+- [x] S8-T06 — operação `Overlay` (B-roll, logo) ancorada na timeline: posição, escala, aparo; passo 3 do grafo, sob as legendas; S8-A2 no modelo e numa exportação real (`ae-batch --test anchors`) (09d5439)
+- [x] S8-T07 — timeline multipista: vídeo, sobreposições, música com envelope, efeitos e legendas; mover, aparar e excluir em todas as faixas, um comando por gesto (`e2e/timeline-tracks.spec.ts`, 7 testes depois do 1º ciclo de auditoria); Delete esconde o bloco de legenda (`hidden`). S8-A3 no `accept`: 60,0 fps, 0 quadros acima de 25 ms em 300 (`logs/accept08e.log`) (`e2e/timeline-tracks-fps.spec.ts`) (cc1bd73)
+- [x] S8-T08 — comandos do app (`tracks.rs`, 13) e prévia: música e ducking pela Web Audio com as fórmulas da exportação, no relógio dos quadros; sobreposições sobre o player; aba "Faixas"; mocks nos seis arquivos do e2e (cc1bd73)
+- [x] S8-T09 — `accept --sprint 8` (9 de 9), documentação do usuário, relatório (fb7a06a); correções dos ciclos de auditoria 1 (5b92a6f), 2 (89ba970) e 3 (80a9566); APROVADA no 3º ciclo
 
 ## Diário
 
+- 2026-12-11 — Sprint 8, 3º ciclo de auditoria: APROVADA. Achados não bloqueantes corrigidos antes do merge (80a9566): a batida só é julgada em 10 s ou mais (ruído curto ainda ganhava grade), teste com ruídos de 4,5 a 12 s de seeds fora da calibração, erro de oitava nas pendências, `verify` completo 11 de 11 (`logs/verify08b.log`) e `accept --sprint 8` 9 de 9 (`logs/accept08e.log`) sobre o commit final. Próximo passo: merge, tag `sprint-08`, push e Sprint 9.
+- 2026-12-11 — Sprint 8, 2º ciclo de auditoria: REPROVADA. O teste `noise_alone_has_no_beat` falhava em cerca de 1 rodada em 4: o detector de batida achava grades em ruído rosa sem seed (defeito de 7ea5c38). Uma sonda mediu 120 ruídos (3 cores, 2 níveis, 20 seeds; confiança até 0,139 e contraste até 2,09) e cliques (confiança de 0,86 ou mais e contraste de 11,8 ou mais, mesmo sob ruído tão alto quanto eles). Limiares: confiança ≥ 0,3, contraste ≥ 3,0, grade em 60–180 BPM. O teste exige nenhuma batida em 60 ruídos de seed fixa. Os achados menores (contagem do Vitest, faixa do controle, arquivos) foram corrigidos. `accept --sprint 8` 9 de 9 (`logs/accept08d.log`). Próximo passo: 3º e último ciclo.
+- 2026-12-11 — Sprint 8, 1º ciclo de auditoria: REPROVADA só por C4. Este arquivo estava desatualizado (cabeçalho da Sprint 7, tarefas sem hash, contagens erradas), e o relatório não listava duas pendências do ADR 0019 nem 11 arquivos alterados, além de citar números do S8-A3 de outra rodada. S8-A1, S8-A2, S8-A3 e os invariantes passaram. Corrigido: este arquivo; o relatório; os 4 achados menores (ADR 0019, item 2, diz o que o teste confere; `common::json` devolve erro em vez de nulo; e2e de Delete na música e no efeito e de aparo pelo fim; Vitest da prévia indisponível da sobreposição). Próximo passo: 2º ciclo.
+- 2026-12-11 — Sprint 8: S8-T01 a T09. ADR 0019 com as regras de medição antes de medir (8f5da81); música no bus de exportação (eea131e); ducking derivado da VAD, S8-A1 medido (f215c21); lote (b501607); sobreposições no passo 3 (09d5439); timeline multipista, comandos e prévia (cc1bd73); batida (7ea5c38); `accept --sprint 8` e guia do usuário. O primeiro `accept` reprovou 3 métricas por mínimos de testes contados errado (o `grep` pegava um comentário), sem teste falhando; com os mínimos reais, 9 de 9 e exit 0. `verify` completo 11 de 11. Próximo passo: auditoria.
+- 2026-12-11 — Sprint 7 encerrada: merge em `main` (0c1461e), tag `sprint-07` e push. Sprint 8 iniciada: branch `sprint/08-music-multitrack`, 9 tarefas listadas. Próximo passo: S8-T01.
 - 2026-12-11 — Sprint 7, 3º ciclo de auditoria: REPROVADA só por C4 (este arquivo desatualizado); critérios técnicos todos OK. Corrigido depois: este arquivo, o botão do modo Manual que contava sugestões fixadas (com teste), o item 11 do ADR 0017 e as contagens do relatório. Limite de 3 ciclos: CONCLUÍDA COM RESSALVAS (ADR 0018). Próximo passo: merge, tag `sprint-07`, push e Sprint 8.
 - 2026-12-11 — Sprint 7, 2º ciclo de auditoria: REPROVADA. A correção do ciclo 1 deixava permanente o que o modo Automático aceitava, contra a §5. Em 2cf713e, aceitar passou a fixar o efeito, o motor voltou a substituir os resultados automáticos não fixados, o botão Manter foi criado e marca ou recusa ilegível viraram erro. Uma rodada do `verify` falhou no S2-A7 com 56,5 fps (a página vazia no Edge dava 55, e o mesmo episódio do B7 da Sprint 6); a rodada seguinte passou sem mudança de critério. `verify` 11 de 11 e `accept --sprint 7` 7 de 7 (S7-A1 com 25 testes). Relatório em 501fa83.
 - 2026-12-11 — Sprint 7, 1º ciclo de auditoria: REPROVADA pelo invariante 9 (a prévia e o botão de ouvir engoliam erros) e mais 5 achados menores. Em 8dd6a76: avisos de falha da prévia, `suggestions` com `Result`, `AE_REQUIRE_H264` nos testes de exportação. Relatório em 5d113aa.

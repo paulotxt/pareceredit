@@ -111,6 +111,17 @@ test("the timeline of a two hour project runs at 60 fps", async ({ page }) => {
           targetLufs: null,
           preview: null,
         }),
+        // No music and no overlays; the default ducking.
+        tracks_view: () => ({
+          assetId: 1,
+          revision: 1,
+          music: [],
+          overlays: [],
+          ducking: { enabled: true, depthDb: 15, attackMs: 250, releaseMs: 500 },
+          regions: [],
+          waitingForAnalysis: false,
+          inOnedrive: false,
+        }),
         // Four sound effects a minute over the two hours, on their own track.
         effects_view: () => ({
           assetId: 1,
@@ -124,6 +135,7 @@ test("the timeline of a two hour project runs at 60 fps", async ({ page }) => {
             sourceMs: index * 15_000,
             lengthMs: 600,
             trimStartMs: 0,
+            offsetMs: 0,
             volumeDb: 0,
             enabled: true,
             missing: false,

@@ -16,6 +16,7 @@ mod recent;
 mod settings;
 mod state;
 mod stream;
+mod tracks;
 mod transcription;
 mod updater;
 
@@ -117,6 +118,19 @@ fn specta_builder() -> Builder<tauri::Wry> {
         effects::set_effect_timing,
         effects::delete_effect,
         effects::mark_word,
+        tracks::tracks_view,
+        tracks::add_music,
+        tracks::set_music_span,
+        tracks::set_music_volume,
+        tracks::set_music_fades,
+        tracks::set_music_ducked,
+        tracks::delete_music,
+        tracks::set_ducking,
+        tracks::adjust_duck_region,
+        tracks::add_overlay,
+        tracks::set_overlay_span,
+        tracks::set_overlay_placement,
+        tracks::delete_overlay,
         captions::set_caption_template,
         captions::disable_captions,
         captions::edit_caption_blocks,

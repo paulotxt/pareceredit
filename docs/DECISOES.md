@@ -69,3 +69,4 @@ Cada ADR fica em `docs/adr/NNNN-titulo.md`, com as seções Contexto, Decisão, 
 | [0016](adr/0016-decisoes-da-sprint-6.md) | Decisões da Sprint 6 (memória, recuperação, instalador, licenças) | 6 | aceito |
 | [0017](adr/0017-decisoes-da-sprint-7.md) | Decisões da Sprint 7 (sound effects: biblioteca, loudness, regras, mistura) | 7 | aceito |
 | [0018](adr/0018-encerramento-da-auditoria-da-sprint-7.md) | Encerramento da auditoria da Sprint 7 no limite de 3 ciclos | 7 | aceito |
+| [0019](adr/0019-decisoes-da-sprint-8.md) | Decisões da Sprint 8 (música, ducking, sobreposições, timeline multipista, medição) | 8 | aceito |

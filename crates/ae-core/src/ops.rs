@@ -58,8 +58,10 @@ pub enum Anchor {
     Source { asset_id: AssetId, at: Micros },
     /// A transcribed word of a media file.
     Word { asset_id: AssetId, word_id: i64 },
-    /// A moment of the edited timeline: music, logo, B-roll.
-    Timeline { at: Micros },
+    /// A moment of the edited timeline of a media file: music, logo,
+    /// B-roll. The range of such an operation is in output time, not in
+    /// source time (ADR 0019, items 1 and 2).
+    Timeline { asset_id: AssetId, at: Micros },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

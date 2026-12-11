@@ -1,0 +1,130 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { filePosition, MusicPreview, musicRate, type MusicOut } from "./musicPreview";
+import type { MusicClip } from "./types";
+
+vi.mock("@/lib/backend", () => ({ reportFailure: vi.fn() }));
+
+function clip(overrides: Partial<MusicClip> = {}): MusicClip {
+  return {
+    id: 1,
+    startMs: 1000,
+    endMs: 5000,
+    trimMs: 2000,
+    fileMs: 60_000,
+    volumeDb: 0,
+    fadeInMs: 0,
+    fadeOutMs: 0,
+    ducked: false,
+    name: "trilha ação.mp3",
+    path: "C:\\músicas\\trilha ação.mp3",
+    missing: false,
+    url: "http://music/1",
+    beatsMs: [],
+    bpm: null,
+    ...overrides,
+  };
+}
+
+class FakeElement extends EventTarget {
+  paused = true;
+  currentTime = 0;
+  playbackRate = 1;
+  volume = 1;
+  src = "";
+  crossOrigin: string | null = null;
+  preload = "";
+  error: { message: string } | null = null;
+  play = vi.fn(() => {
+    this.paused = false;
+    return Promise.resolve();
+  });
+  pause = vi.fn(() => {
+    this.paused = true;
+  });
+  removeAttribute(): void {
+    this.src = "";
+  }
+}
+
+function fakeOut(): { out: MusicOut; values: number[] } {
+  const values: number[] = [];
+  const param = {
+    value: 1,
+    cancelScheduledValues: vi.fn(),
+    setValueAtTime: vi.fn(),
+    linearRampToValueAtTime: vi.fn((value: number) => values.push(value)),
+  };
+  const node = { connect: vi.fn() };
+  const out = {
+    currentTime: 0,
+    destination: {} as AudioNode,
+    createMediaElementSource: () => node as unknown as AudioNode,
+    createGain: () => ({ gain: param, connect: vi.fn() }) as unknown as GainNode,
+    resume: () => Promise.resolve(),
+    close: () => Promise.resolve(),
+  };
+  return { out, values };
+}
+
+describe("music preview", () => {
+  it("finds the place in the file and catches up a drift by speed", () => {
+    expect(filePosition(clip(), 500)).toBeNull();
+    expect(filePosition(clip(), 1500)).toBe(2.5);
+    expect(filePosition(clip(), 5000)).toBeNull();
+    expect(musicRate(0.01)).toBe(1);
+    expect(musicRate(0.1)).toBeCloseTo(0.95);
+    expect(musicRate(-0.02 - 0.05)).toBeCloseTo(1.05);
+    expect(musicRate(1)).toBeNull();
+  });
+
+  it("plays a piece on the output clock, through the cuts, with the export's gain", () => {
+    const elements: FakeElement[] = [];
+    const { out, values } = fakeOut();
+    const preview = new MusicPreview(
+      () => out,
+      () => {
+        const element = new FakeElement();
+        elements.push(element);
+        return element as unknown as HTMLAudioElement;
+      },
+      vi.fn(),
+    );
+    // A cut of 1 s at the source's 0.5 s: source 2.5 s is output 1.5 s.
+    preview.setMusic([clip({ volumeDb: -6 })], [], [{ start: 500, end: 1500 }]);
+    preview.setPlaying(true);
+    preview.frame(1.0);
+    expect(elements).toHaveLength(0);
+    preview.frame(2.5);
+    const element = elements[0];
+    expect(element?.crossOrigin).toBe("anonymous");
+    expect(element?.currentTime).toBe(2.5);
+    expect(element?.play).toHaveBeenCalledTimes(1);
+    expect(values[0]).toBeCloseTo(10 ** (-6 / 20));
+    // Past its end the piece stops.
+    preview.frame(6.5);
+    expect(element?.paused).toBe(true);
+    preview.setPlaying(false);
+  });
+
+  it("names a file that cannot be played once", () => {
+    const report = vi.fn();
+    const elements: FakeElement[] = [];
+    const preview = new MusicPreview(
+      () => fakeOut().out,
+      () => {
+        const element = new FakeElement();
+        elements.push(element);
+        return element as unknown as HTMLAudioElement;
+      },
+      report,
+    );
+    preview.setMusic([clip()], [], []);
+    preview.setPlaying(true);
+    preview.frame(2);
+    elements[0]?.dispatchEvent(new Event("error"));
+    elements[0]?.dispatchEvent(new Event("error"));
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report.mock.calls[0]?.[0]).toContain("trilha ação.mp3");
+  });
+});

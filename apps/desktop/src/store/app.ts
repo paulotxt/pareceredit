@@ -1,5 +1,6 @@
 import { create } from "zustand";
 
+import type { Tracks } from "@/features/tracks/types";
 import type {
   AssetView,
   AudioView,
@@ -50,6 +51,8 @@ interface AppState {
   audio: AudioView | null;
   /** The sound effects and marked words of the selection. */
   effects: EffectsView | null;
+  /** The music, ducking and overlays of the selection. */
+  tracks: Tracks | null;
   /** Files of the batches run since the app started, as they end. */
   batchFiles: BatchFileView[];
 
@@ -70,6 +73,7 @@ interface AppState {
   setFonts: (fonts: FontView[]) => void;
   setAudio: (audio: AudioView | null) => void;
   setEffects: (effects: EffectsView | null) => void;
+  setTracks: (tracks: Tracks | null) => void;
   addBatchFile: (file: BatchFileView) => void;
   notify: (notice: NewNotice) => void;
   dismissNotice: (id: number) => void;
@@ -93,6 +97,7 @@ export const useAppStore = create<AppState>((set) => ({
   fonts: [],
   audio: null,
   effects: null,
+  tracks: null,
   batchFiles: [],
 
   setProject: (project) =>
@@ -108,6 +113,7 @@ export const useAppStore = create<AppState>((set) => ({
           captions: null,
           audio: null,
           effects: null,
+          tracks: null,
         };
       }
       const { assets, ...rest } = project;
@@ -121,6 +127,7 @@ export const useAppStore = create<AppState>((set) => ({
         captions: null,
         audio: null,
         effects: null,
+        tracks: null,
       };
     }),
   setProjectName: (name) =>
@@ -148,6 +155,7 @@ export const useAppStore = create<AppState>((set) => ({
             captions: null,
             audio: null,
             effects: null,
+            tracks: null,
           },
     ),
   upsertTask: (task) => set((state) => ({ tasks: { ...state.tasks, [task.id]: task } })),
@@ -178,6 +186,8 @@ export const useAppStore = create<AppState>((set) => ({
     set((state) =>
       effects === null || effects.assetId === state.selectedAssetId ? { effects } : {},
     ),
+  setTracks: (tracks) =>
+    set((state) => (tracks === null || tracks.assetId === state.selectedAssetId ? { tracks } : {})),
   addBatchFile: (file) => set((state) => ({ batchFiles: [...state.batchFiles, file] })),
   notify: (notice) =>
     set((state) => {

@@ -25,6 +25,7 @@ ae-batch = { version = "1.0.0", path = "../../../crates/ae-batch" }
 ae-captions = { version = "1.0.0", path = "../../../crates/ae-captions" }
 ae-core = { version = "1.0.0", path = "../../../crates/ae-core" }
 ae-cuts = { version = "1.0.0", path = "../../../crates/ae-cuts" }
+ae-tracks = { version = "1.0.0", path = "../../../crates/ae-tracks" }
 ae-effects = { version = "1.0.0", path = "../../../crates/ae-effects" }
 ae-export = { version = "1.0.0", path = "../../../crates/ae-export" }
 ae-media = { version = "1.0.0", path = "../../../crates/ae-media" }

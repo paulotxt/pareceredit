@@ -12,6 +12,10 @@
 | `←` e `→` | player | um quadro para trás ou para a frente |
 | `Shift+←` e `Shift+→` | player | 1 s para trás ou para a frente |
 | `+` e `-` | timeline | aproxima e afasta |
+| `Delete` | timeline | exclui o item escolhido (música, sobreposição, efeito), esconde o bloco de legenda, desliga o ducking do trecho ou corta o trecho marcado |
+| `Esc` | timeline | desfaz a escolha |
+| `Shift` + arrastar | timeline, faixa do vídeo | marca um trecho para cortar |
+| `Alt` + arrastar | timeline | move sobreposições e efeitos sem parar na batida da música |
 | `Ctrl+Z` | edição | desfaz |
 | `Ctrl+Shift+Z` ou `Ctrl+Y` | edição | refaz |
 | `Ctrl+E` | edição | abre a exportação |

@@ -192,6 +192,27 @@ export const commands = {
 	 * clears its mark (absent).
 	 */
 	markWord: (assetId: number, wordId: number, level: string | null, options?: InvokeOptions) => __TAURI_INVOKE<EffectsView_Serialize>("mark_word", { assetId, wordId, level }, options),
+	tracksView: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("tracks_view", { assetId }, options),
+	/** Puts the whole of a sound file on the music track at `at_ms`. */
+	addMusic: (assetId: number, path: string, atMs: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("add_music", { assetId, path, atMs }, options),
+	/** Moves or trims a piece of music. */
+	setMusicSpan: (assetId: number, musicId: number, startMs: number, endMs: number, trimMs: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("set_music_span", { assetId, musicId, startMs, endMs, trimMs }, options),
+	setMusicVolume: (assetId: number, musicId: number, volumeDb: number | null, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("set_music_volume", { assetId, musicId, volumeDb }, options),
+	setMusicFades: (assetId: number, musicId: number, fadeInMs: number, fadeOutMs: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("set_music_fades", { assetId, musicId, fadeInMs, fadeOutMs }, options),
+	setMusicDucked: (assetId: number, musicId: number, ducked: boolean, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("set_music_ducked", { assetId, musicId, ducked }, options),
+	deleteMusic: (assetId: number, musicId: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("delete_music", { assetId, musicId }, options),
+	/** The settings of the ducking of the video. */
+	setDucking: (assetId: number, enabled: boolean, depthDb: number | null, attackMs: number, releaseMs: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("set_ducking", { assetId, enabled, depthDb, attackMs, releaseMs }, options),
+	/**
+	 * Adjusts one region: `choice` is `depth` (with `depth_db`), `off`, or
+	 * `default` to take the adjustment away.
+	 */
+	adjustDuckRegion: (assetId: number, sourceAtUs: number | null, choice: string, depthDb: number | null, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("adjust_duck_region", { assetId, sourceAtUs, choice, depthDb }, options),
+	/** Lays a video or a still picture over the video from `at_ms`. */
+	addOverlay: (assetId: number, path: string, atMs: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("add_overlay", { assetId, path, atMs }, options),
+	setOverlaySpan: (assetId: number, overlayId: number, startMs: number, endMs: number, trimMs: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("set_overlay_span", { assetId, overlayId, startMs, endMs, trimMs }, options),
+	setOverlayPlacement: (assetId: number, overlayId: number, x: number | null, y: number | null, width: number | null, opacity: number | null, layer: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("set_overlay_placement", { assetId, overlayId, x, y, width, opacity, layer }, options),
+	deleteOverlay: (assetId: number, overlayId: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("delete_overlay", { assetId, overlayId }, options),
 	/** Turns the subtitles on with `template` (JSON), or changes the template. */
 	setCaptionTemplate: (assetId: number, template: string, options?: InvokeOptions) => __TAURI_INVOKE<CaptionsView_Serialize>("set_caption_template", { assetId, template }, options),
 	/** Turns the subtitles off. The edited blocks are kept. */
@@ -537,6 +558,8 @@ export type BlockEditView_Deserialize = {
 	lines: number[][],
 	/**  The block's own style, as JSON. */
 	style?: string | null,
+	/**  Deleted from the timeline: kept but not drawn. False when absent. */
+	hidden?: boolean,
 };
 
 /**  A block as the user wants it. */
@@ -545,6 +568,8 @@ export type BlockEditView_Serialize = {
 	lines: number[][],
 	/**  The block's own style, as JSON. */
 	style: string | null,
+	/**  Deleted from the timeline: kept but not drawn. False when absent. */
+	hidden: boolean,
 };
 
 export type BreathModeView = "keep" | "attenuate" | "cut";
@@ -569,6 +594,8 @@ export type CaptionBlockView_Deserialize = {
 	lines: CaptionWordView[][],
 	/**  The block's own style, as JSON, when it has one. */
 	style?: string | null,
+	/**  Deleted from the timeline: not drawn, brought back by undo or unpin. */
+	hidden: boolean,
 };
 
 export type CaptionBlockView_Serialize = {
@@ -582,6 +609,8 @@ export type CaptionBlockView_Serialize = {
 	lines: CaptionWordView[][],
 	/**  The block's own style, as JSON, when it has one. */
 	style: string | null,
+	/**  Deleted from the timeline: not drawn, brought back by undo or unpin. */
+	hidden: boolean,
 };
 
 export type CaptionWordView = {
@@ -713,6 +742,29 @@ export type CustomCutsView = {
 
 export type CutsRequest = { mode: "preset"; intensity: IntensityView } | { mode: "custom"; params: CustomCutsView };
 
+/**
+ *  A stretch where the music goes down, in milliseconds of the output
+ *  (fractions kept: the preview draws and plays the same curve).
+ */
+export type DuckRegionView = {
+	/**  Source microsecond the adjustment of this region is anchored to. */
+	sourceAtUs: number | null,
+	attackStartMs: number | null,
+	speechStartMs: number | null,
+	speechEndMs: number | null,
+	releaseEndMs: number | null,
+	/**  Zero when the region is turned off. */
+	depthDb: number | null,
+	adjusted: boolean,
+};
+
+export type DuckingView = {
+	enabled: boolean,
+	depthDb: number | null,
+	attackMs: number,
+	releaseMs: number,
+};
+
 /**  The edits of one asset and what undo and redo would do. */
 export type EditView = EditView_Serialize | EditView_Deserialize;
 
@@ -764,6 +816,11 @@ export type EffectView_Deserialize = {
 	lengthMs: number,
 	/**  Part of the sound skipped at its start. */
 	trimStartMs: number,
+	/**
+	 *  How far it was moved from its anchor, in output time: the timeline
+	 *  moves an effect by changing it.
+	 */
+	offsetMs: number,
 	volumeDb: number | null,
 	enabled: boolean,
 	/**  The sound is not in the library. */
@@ -798,6 +855,11 @@ export type EffectView_Serialize = {
 	lengthMs: number,
 	/**  Part of the sound skipped at its start. */
 	trimStartMs: number,
+	/**
+	 *  How far it was moved from its anchor, in output time: the timeline
+	 *  moves an effect by changing it.
+	 */
+	offsetMs: number,
 	volumeDb: number | null,
 	enabled: boolean,
 	/**  The sound is not in the library. */
@@ -883,6 +945,16 @@ export type ErrorCode = "noProject" | "alreadyExists" | "notAProject" | "newerVe
 "invalidSound" | 
 /**  An effect names a sound that is not in the library. */
 "missingSound" | 
+/**  A music or overlay file is not where it was added, or changed. */
+"missingFile" | 
+/**  A file that is only in the cloud (OneDrive) and not on this machine. */
+"cloudOnly" | 
+/**  A file without the sound or the picture it is added for. */
+"invalidMedia" | 
+/**  Two pieces of music at the same time on the one music track. */
+"overlap" | 
+/**  A position, length or level out of its range. */
+"invalidValue" | 
 /**  A recipe that cannot be saved or run as it is. */
 "invalidRecipe" | "unknownRecipe" | 
 /**  Export settings that cannot be used. */
@@ -1165,6 +1237,61 @@ export type ModelsView_Serialize = {
 	usesGpu: boolean,
 };
 
+/**  A piece of music as the interface shows it. Times in milliseconds. */
+export type MusicView = MusicView_Serialize | MusicView_Deserialize;
+
+/**  A piece of music as the interface shows it. Times in milliseconds. */
+export type MusicView_Deserialize = {
+	id: number,
+	startMs: number,
+	endMs: number,
+	trimMs: number,
+	/**  Length of the whole file. */
+	fileMs: number,
+	volumeDb: number | null,
+	fadeInMs: number,
+	fadeOutMs: number,
+	ducked: boolean,
+	name: string,
+	path: string,
+	/**  The file is not where it was added. */
+	missing: boolean,
+	url: string,
+	/**
+	 *  The beats heard in the piece, in output milliseconds; empty when the
+	 *  music has no steady beat.
+	 */
+	beatsMs: number[],
+	/**  Its tempo, when it has a beat. */
+	bpm?: number | null,
+};
+
+/**  A piece of music as the interface shows it. Times in milliseconds. */
+export type MusicView_Serialize = {
+	id: number,
+	startMs: number,
+	endMs: number,
+	trimMs: number,
+	/**  Length of the whole file. */
+	fileMs: number,
+	volumeDb: number | null,
+	fadeInMs: number,
+	fadeOutMs: number,
+	ducked: boolean,
+	name: string,
+	path: string,
+	/**  The file is not where it was added. */
+	missing: boolean,
+	url: string,
+	/**
+	 *  The beats heard in the piece, in output milliseconds; empty when the
+	 *  music has no steady beat.
+	 */
+	beatsMs: number[],
+	/**  Its tempo, when it has a beat. */
+	bpm: number | null,
+};
+
 export type OperationKindView = "cut" | 
 /**  A stretch turned down, such as a breath. */
 "gain";
@@ -1213,6 +1340,28 @@ export type OperationView_Serialize = {
 	reason: string | null,
 	/**  The words a filler or a take cut removes, as transcribed. */
 	text: string | null,
+};
+
+/**  An overlay as the interface shows it. */
+export type OverlayView = {
+	id: number,
+	startMs: number,
+	endMs: number,
+	trimMs: number,
+	/**  Length of a video file; zero for a still picture. */
+	fileMs: number,
+	image: boolean,
+	x: number | null,
+	y: number | null,
+	width: number | null,
+	opacity: number | null,
+	layer: number,
+	/**  Height over width of the picture of the file. */
+	aspect: number | null,
+	name: string,
+	path: string,
+	missing: boolean,
+	url: string,
 };
 
 export type PreferencesView = PreferencesView_Serialize | PreferencesView_Deserialize;
@@ -1557,6 +1706,40 @@ export type TaskView_Serialize = {
 };
 
 export type ToolOriginView = "user" | "bundled" | "systemPath";
+
+export type TracksView = TracksView_Serialize | TracksView_Deserialize;
+
+export type TracksView_Deserialize = {
+	assetId: number,
+	revision: number,
+	music: MusicView_Deserialize[],
+	overlays: OverlayView[],
+	ducking: DuckingView,
+	regions: DuckRegionView[],
+	/**
+	 *  The voice activity is not analysed yet: the music cannot go down
+	 *  under the speech until it is.
+	 */
+	waitingForAnalysis: boolean,
+	/**  A file just added lives in a folder that OneDrive synchronises. */
+	inOnedrive: boolean,
+};
+
+export type TracksView_Serialize = {
+	assetId: number,
+	revision: number,
+	music: MusicView_Serialize[],
+	overlays: OverlayView[],
+	ducking: DuckingView,
+	regions: DuckRegionView[],
+	/**
+	 *  The voice activity is not analysed yet: the music cannot go down
+	 *  under the speech until it is.
+	 */
+	waitingForAnalysis: boolean,
+	/**  A file just added lives in a folder that OneDrive synchronises. */
+	inOnedrive: boolean,
+};
 
 export type TranscriptView = TranscriptView_Serialize | TranscriptView_Deserialize;
 

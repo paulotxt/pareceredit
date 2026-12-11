@@ -227,6 +227,7 @@ fn a_disabled_a_replaced_and_a_deleted_effect_in_a_real_export() {
         subtitles: None,
         voice: None,
         effects: Some(&bus),
+        overlays: &[],
     };
     export_edited(&request, &edits, &CancelToken::new(), |_| {}).unwrap();
 

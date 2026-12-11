@@ -19,6 +19,7 @@ ae-media = { path = "../ae-media" }
 ae-store = { path = "../ae-store" }
 ae-subtitles = { path = "../ae-subtitles" }
 ae-tasks = { path = "../ae-tasks" }
+ae-tracks = { path = "../ae-tracks" }
 ae-transcribe = { path = "../ae-transcribe" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

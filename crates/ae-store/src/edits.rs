@@ -172,8 +172,9 @@ fn operation_from(row: OperationRow) -> Result<Operation, StoreError> {
 
 fn asset_of(op: &Operation) -> Option<i64> {
     match op.anchor {
-        Anchor::Source { asset_id, .. } | Anchor::Word { asset_id, .. } => Some(asset_id.0),
-        Anchor::Timeline { .. } => None,
+        Anchor::Source { asset_id, .. }
+        | Anchor::Word { asset_id, .. }
+        | Anchor::Timeline { asset_id, .. } => Some(asset_id.0),
     }
 }
 

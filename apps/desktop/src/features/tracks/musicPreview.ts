@@ -1,0 +1,186 @@
+/**
+ * The music heard in the preview (docs/adr/0019-decisoes-da-sprint-8.md,
+ * item 14). One `<audio>` per piece, routed through a `GainNode` that
+ * applies the volume, the fades and the ducking with the formulas of the
+ * export. The pieces follow the picture like the treated voice: a small
+ * drift is caught up by the speed, never by a seek while playing.
+ */
+import { reportFailure } from "@/lib/backend";
+
+import { musicGain } from "./gain";
+import { toOutput, type Removed } from "./timemap";
+import type { DuckRegion, MusicClip } from "./types";
+
+/** Drift in seconds left alone; above it the piece plays a little faster or slower. */
+const DRIFT_SECONDS = 0.04;
+/** Drift beyond which the piece is put back by a seek (after a jump or a stall). */
+const RESYNC_SECONDS = 0.35;
+/** Largest change of speed while catching up. */
+const MAX_RATE_CHANGE = 0.05;
+/** How long the gain takes to reach the value of a frame: no step, no click. */
+const GAIN_GLIDE_SECONDS = 0.03;
+
+/** Speed of a piece that brings back a `drift` (piece minus picture, in seconds). */
+export function musicRate(drift: number): number | null {
+  if (Math.abs(drift) > RESYNC_SECONDS) return null;
+  if (Math.abs(drift) <= DRIFT_SECONDS) return 1;
+  return 1 - Math.min(MAX_RATE_CHANGE, Math.max(-MAX_RATE_CHANGE, drift * 2));
+}
+
+/** Where in its file `clip` is at `outputMs`, in seconds; `null` outside it. */
+export function filePosition(clip: MusicClip, outputMs: number): number | null {
+  if (outputMs < clip.startMs || outputMs >= clip.endMs) return null;
+  return (clip.trimMs + outputMs - clip.startMs) / 1000;
+}
+
+/** What the preview needs of the Web Audio API: an `AudioContext`, or a fake in tests. */
+export interface MusicOut {
+  currentTime: number;
+  destination: AudioNode;
+  createMediaElementSource(element: HTMLMediaElement): AudioNode;
+  createGain(): GainNode;
+  resume(): Promise<void>;
+  close(): Promise<void>;
+}
+
+interface Voice {
+  element: HTMLAudioElement;
+  gain: GainNode | null;
+}
+
+export class MusicPreview {
+  private clips: MusicClip[] = [];
+  private regions: DuckRegion[] = [];
+  private removed: Removed[] = [];
+  private playing = false;
+  private out: MusicOut | null = null;
+  private readonly voices = new Map<string, Voice>();
+  /** Files whose failure was already shown: one notice per file. */
+  private readonly reported = new Set<string>();
+
+  constructor(
+    private readonly makeOut: () => MusicOut | null = () =>
+      typeof AudioContext === "undefined" ? null : (new AudioContext() as unknown as MusicOut),
+    private readonly makeElement: () => HTMLAudioElement = () => new Audio(),
+    private readonly report: (detail: string) => void = (detail) =>
+      reportFailure("playback", detail),
+  ) {}
+
+  /** The pieces to play, the ducking regions and the cuts, all from Rust. */
+  setMusic(clips: MusicClip[], regions: DuckRegion[], removed: Removed[]): void {
+    this.clips = clips.filter((clip) => !clip.missing);
+    this.regions = regions;
+    this.removed = removed;
+    const wanted = new Set(this.clips.map((clip) => clip.url));
+    for (const [url, voice] of this.voices) {
+      if (!wanted.has(url)) {
+        voice.element.pause();
+        voice.element.removeAttribute("src");
+        this.voices.delete(url);
+      }
+    }
+  }
+
+  setPlaying(playing: boolean): void {
+    this.playing = playing;
+    if (!playing) for (const voice of this.voices.values()) voice.element.pause();
+    else void this.output()?.resume();
+  }
+
+  /** Called with the source time of every frame shown, and the speed of the picture. */
+  frame(mediaTime: number, rate = 1): void {
+    const outputMs = toOutput(this.removed, mediaTime * 1000);
+    for (const clip of this.clips) {
+      const position = filePosition(clip, outputMs);
+      const voice = position === null ? this.voices.get(clip.url) : this.voice(clip);
+      if (voice === undefined) continue;
+      const element = voice.element;
+      if (position === null || !this.playing) {
+        if (!element.paused) element.pause();
+        continue;
+      }
+      this.setGain(voice, musicGain(clip, this.regions, outputMs));
+      if (element.paused) {
+        element.currentTime = position;
+        element.playbackRate = rate;
+        this.start(clip, element);
+        continue;
+      }
+      const speed = musicRate(element.currentTime - position);
+      if (speed === null) element.currentTime = position;
+      else element.playbackRate = speed * rate;
+    }
+  }
+
+  dispose(): void {
+    for (const voice of this.voices.values()) {
+      voice.element.pause();
+      voice.element.removeAttribute("src");
+    }
+    this.voices.clear();
+    void this.out?.close();
+    this.out = null;
+  }
+
+  private output(): MusicOut | null {
+    this.out ??= this.makeOut();
+    return this.out;
+  }
+
+  private voice(clip: MusicClip): Voice {
+    let voice = this.voices.get(clip.url);
+    if (voice === undefined) {
+      const element = this.makeElement();
+      // The stream protocol allows any origin; without this the element
+      // would be silent once routed through the Web Audio graph.
+      element.crossOrigin = "anonymous";
+      element.preload = "auto";
+      element.src = clip.url;
+      element.addEventListener("error", () => this.fail(clip, element.error?.message ?? ""));
+      let gain: GainNode | null = null;
+      const out = this.output();
+      if (out !== null) {
+        try {
+          gain = out.createGain();
+          out.createMediaElementSource(element).connect(gain);
+          gain.connect(out.destination);
+        } catch (error) {
+          gain = null;
+          this.fail(clip, error instanceof Error ? error.message : String(error));
+        }
+      }
+      voice = { element, gain };
+      this.voices.set(clip.url, voice);
+    }
+    return voice;
+  }
+
+  private setGain(voice: Voice, value: number): void {
+    const out = this.out;
+    if (voice.gain === null || out === null) {
+      // Without Web Audio the element's own volume is the best there is.
+      voice.element.volume = Math.min(1, Math.max(0, value));
+      return;
+    }
+    const param = voice.gain.gain;
+    const now = out.currentTime;
+    param.cancelScheduledValues(now);
+    param.setValueAtTime(param.value, now);
+    param.linearRampToValueAtTime(value, now + GAIN_GLIDE_SECONDS);
+  }
+
+  private start(clip: MusicClip, element: HTMLAudioElement): void {
+    const started = element.play() as Promise<void> | undefined;
+    started?.catch((error: unknown) => {
+      // A pause before the start resolves is not a failure.
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      this.fail(clip, error instanceof Error ? `${error.name}: ${error.message}` : String(error));
+    });
+  }
+
+  private fail(clip: MusicClip, reason: string): void {
+    if (this.reported.has(clip.path)) return;
+    this.reported.add(clip.path);
+    this.report(`music ${clip.name} (${clip.path}): ${reason}`);
+  }
+}

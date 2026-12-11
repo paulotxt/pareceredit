@@ -16,7 +16,7 @@ use ae_core::time::{FrameRate, Micros, Rational};
 use ae_core::timemap::TimeMap;
 use ae_media::{
     encode_h264_mp4, write_atomically, EncodeSpec, GraphArgs, H264Encoder, MediaError,
-    OverlayInput, TranscodePlan,
+    OverlayInput, PictureInput, TranscodePlan,
 };
 use ae_subtitles::{Canvas, Engine, Scene};
 use ae_tasks::CancelToken;
@@ -76,6 +76,99 @@ pub struct Edits<'a> {
     /// 48 kHz (the effects bus of `ae-effects`), added after the shaping of
     /// the voice and before its finishing (docs/ESPECIFICACAO.md §4).
     pub effects: Option<&'a Path>,
+    /// Pictures laid over the cut video, from the lowest layer up, under
+    /// the subtitles (step 3 of docs/ESPECIFICACAO.md §4, ADR 0019).
+    pub overlays: &'a [Overlay<'a>],
+}
+
+/// A B-roll or a logo over the picture, in output time.
+#[derive(Debug, Clone, Copy)]
+pub struct Overlay<'a> {
+    pub path: &'a Path,
+    /// A still picture, shown for as long as it lasts on the timeline.
+    pub image: bool,
+    /// Where the overlay starts inside a video.
+    pub trim_us: i64,
+    pub start_us: i64,
+    pub end_us: i64,
+    /// Centre, as fractions of the width and height of the output.
+    pub x: f32,
+    pub y: f32,
+    /// Width as a fraction of the width of the output.
+    pub width: f32,
+    pub opacity: f32,
+}
+
+/// Output pad of the picture with the overlays laid over it.
+const OVERLAID_LABEL: &str = "vover";
+
+/// The inputs and the graph that lay `overlays` over `[{base}]`, the first
+/// of them being input `first_input`, for an output of `width` pixels at
+/// `rate` lasting `duration`. Overlays outside the output are left out.
+/// Returns the inputs, the graph text (empty without overlays) and the
+/// label of the result.
+fn overlay_graph<'a>(
+    overlays: &'a [Overlay<'a>],
+    base: &str,
+    first_input: usize,
+    width: u32,
+    rate: Rational,
+    duration: Micros,
+) -> (Vec<PictureInput<'a>>, String, String) {
+    let mut inputs = Vec::new();
+    let mut graph = String::new();
+    let mut label = base.to_owned();
+    let shown = overlays
+        .iter()
+        .filter(|overlay| overlay.start_us < duration.0 && overlay.end_us > overlay.start_us);
+    for (index, overlay) in shown.enumerate() {
+        let end_us = overlay.end_us.min(duration.0);
+        let length = seconds(Micros(end_us - overlay.start_us));
+        let options = if overlay.image {
+            vec![
+                "-loop".to_owned(),
+                "1".to_owned(),
+                "-framerate".to_owned(),
+                format!("{}/{}", rate.num(), rate.den()),
+                "-t".to_owned(),
+                length,
+            ]
+        } else {
+            vec![
+                "-ss".to_owned(),
+                seconds(Micros(overlay.trim_us)),
+                "-t".to_owned(),
+                length,
+            ]
+        };
+        inputs.push(PictureInput {
+            path: overlay.path,
+            options,
+        });
+        // An even width in pixels; the height follows the proportions.
+        let pixels =
+            (((overlay.width.clamp(0.0, 1.0) * width as f32) / 2.0).round() as u32 * 2).max(2);
+        let input = first_input + index;
+        let next = format!("{OVERLAID_LABEL}{index}");
+        let (start, end) = (seconds(Micros(overlay.start_us)), seconds(Micros(end_us)));
+        graph.push_str(&format!(
+            ";\n[{input}:v]setpts=PTS-STARTPTS+{start}/TB,fps={num}/{den},scale={pixels}:-2,\
+             format=rgba,colorchannelmixer=aa={opacity:.4}[{next}in];\n\
+             [{label}][{next}in]overlay=x=W*{x:.6}-w/2:y=H*{y:.6}-h/2:\
+             enable='between(t,{start},{end})':eof_action=pass:format=auto[{next}]\n",
+            num = rate.num(),
+            den = rate.den(),
+            opacity = overlay.opacity.clamp(0.0, 1.0),
+            x = overlay.x,
+            y = overlay.y,
+        ));
+        label = next;
+    }
+    if !inputs.is_empty() {
+        graph.push_str(&format!(";\n[{label}]format=yuv420p[{OVERLAID_LABEL}]\n"));
+        label = OVERLAID_LABEL.to_owned();
+    }
+    (inputs, graph, label)
 }
 
 /// The voice chain applied to the sound (section 9.5).
@@ -299,6 +392,7 @@ pub fn export_unedited(
         graph: None,
         overlay: None,
         audio_inputs: &[],
+        picture_inputs: &[],
         bitrate_kbps,
     };
     let expected = ExpectedOutput {
@@ -471,6 +565,7 @@ pub fn export_edited(
         && subtitles.is_none()
         && edits.voice.is_none()
         && edits.effects.is_none()
+        && edits.overlays.is_empty()
     {
         return export_unedited(request, cancel, on_progress);
     }
@@ -482,6 +577,11 @@ pub fn export_edited(
     }
     if is_same_file(request.input, request.output)? {
         return Err(ExportError::WouldOverwriteSource);
+    }
+    for overlay in edits.overlays {
+        if is_same_file(overlay.path, request.output)? {
+            return Err(ExportError::WouldOverwriteSource);
+        }
     }
     let plan = plan(request)?;
     let (quality, bitrate_kbps) = request.settings.encoder_quality();
@@ -558,14 +658,26 @@ pub fn export_edited(
             finishing_filters_stereo(0.0)
         ));
     }
+    // The overlays (B-roll, logo) come after the sound files, over the cut
+    // picture and under the subtitles.
+    let audio_count = usize::from(voice.is_some()) + usize::from(effects.is_some());
+    let (picture_inputs, overlaid, under_subtitles) = overlay_graph(
+        edits.overlays,
+        VIDEO_LABEL,
+        voice_input + audio_count,
+        plan.width,
+        plan.frame_rate,
+        duration,
+    );
+    filter.push_str(&overlaid);
     let video_label = match subtitles {
         Some(_) => {
             filter.push_str(&format!(
-                ";\n[{VIDEO_LABEL}][1:v]overlay=0:0:eof_action=pass:format=auto,format=yuv420p[{SUBTITLED_LABEL}]\n"
+                ";\n[{under_subtitles}][1:v]overlay=0:0:eof_action=pass:format=auto,format=yuv420p[{SUBTITLED_LABEL}]\n"
             ));
-            SUBTITLED_LABEL
+            SUBTITLED_LABEL.to_owned()
         }
-        None => VIDEO_LABEL,
+        None => under_subtitles,
     };
     let (width, height) = (plan.width, plan.height);
     let total_frames = graph.total_frames;
@@ -606,12 +718,13 @@ pub fn export_edited(
         audio_kbps: 192,
         graph: Some(GraphArgs {
             file: &graph_file,
-            video_label,
+            video_label: &video_label,
             audio_label: (audio.is_some() || effects.is_some()).then_some(AUDIO_LABEL),
             output_duration: duration,
         }),
         overlay,
         audio_inputs: &audio_inputs,
+        picture_inputs: &picture_inputs,
         bitrate_kbps,
     };
     let expected = ExpectedOutput {

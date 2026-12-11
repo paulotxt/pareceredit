@@ -14,7 +14,9 @@ mod tools;
 mod transcode;
 
 pub use atomic::{remove_leftover, retry_while_busy, write_atomically};
-pub use decode::{decode_mono_f32, decode_mono_f32_filtered, decode_mono_f32_stream};
+pub use decode::{
+    decode_mono_f32, decode_mono_f32_filtered, decode_mono_f32_stream, StereoStream, STREAM_RATE,
+};
 pub use discover::{expand_media_paths, is_media_file, MediaPaths, UnreadFolder, MEDIA_EXTENSIONS};
 pub use encoder::{available_h264_encoders, H264Encoder};
 pub use error::{classify_stderr, FfmpegErrorKind, MediaError};
@@ -25,5 +27,5 @@ pub use thumbnails::{generate_sprite, plan_sprite, SpriteLayout, THUMBNAILS_VERS
 pub use tools::{check_tool_folder, locate_tools, ToolFolderError, ToolOrigin, ToolPaths};
 pub use transcode::{
     encode_h264_mp4, plan_frame, plan_transcode, EncodeSpec, Frame, GraphArgs, OverlayInput,
-    TranscodePlan, WriteFrames,
+    PictureInput, TranscodePlan, WriteFrames,
 };

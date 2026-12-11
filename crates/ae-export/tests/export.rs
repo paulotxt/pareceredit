@@ -11,7 +11,7 @@ use ae_core::time::{Micros, Rational};
 use ae_core::timemap::TimeMap;
 use ae_export::{
     export_edited, export_unedited, validate_export, Edits, ExpectedOutput, ExportError,
-    ExportRequest, Subtitles,
+    ExportRequest, Overlay, Subtitles,
 };
 use ae_media::{
     available_h264_encoders, classify, decode_mono_f32, probe, H264Encoder, MediaError,
@@ -335,6 +335,7 @@ fn exports_with_cuts_and_gains() {
             subtitles: None,
             voice: None,
             effects: None,
+            overlays: &[],
         },
         &CancelToken::new(),
         |fraction| last = fraction,
@@ -412,6 +413,7 @@ fn edits_that_change_nothing_or_remove_everything() {
             subtitles: None,
             voice: None,
             effects: None,
+            overlays: &[],
         },
         &CancelToken::new(),
         |_| {},
@@ -434,6 +436,7 @@ fn edits_that_change_nothing_or_remove_everything() {
             subtitles: None,
             voice: None,
             effects: None,
+            overlays: &[],
         },
         &CancelToken::new(),
         |_| {},
@@ -649,6 +652,7 @@ fn burn_with(encoder: H264Encoder) {
             }),
             voice: None,
             effects: None,
+            overlays: &[],
         },
         &CancelToken::new(),
         |_| {},
@@ -678,6 +682,146 @@ fn burn_with(encoder: H264Encoder) {
     eprintln!("{encoder:?}: shown {shown}, gone {gone}");
     assert!(shown > 0.95, "{encoder:?}: {shown}");
     assert!(gone < 0.2, "{encoder:?}: {gone}");
+    assert_eq!(probe(ffprobe(), &input).unwrap(), info);
+}
+
+/// The colour of the pixel at fractions `x`, `y` of a decoded frame.
+fn colour(frame: &[u8], width: u32, height: u32, x: f32, y: f32) -> [u8; 3] {
+    let (px, py) = ((x * width as f32) as usize, (y * height as f32) as usize);
+    let i = (py * width as usize + px) * 4;
+    [frame[i], frame[i + 1], frame[i + 2]]
+}
+
+/// Step 3 of the fixed order (ADR 0019, item 12): overlays are laid over
+/// the cut picture in output time, and the subtitles over them.
+#[test]
+fn overlays_sit_in_output_time_over_the_picture_and_under_the_subtitles() {
+    let Some(encoders) = encoders() else { return };
+    let encoders = [encoders[0]];
+    let input = source("fonte com sobreposição.mp4");
+    let info = probe(ffprobe(), &input).unwrap();
+    let flags = classify(&info, &input);
+    // A red still picture over the whole frame, and a small blue video.
+    let red = scratch("b-roll vermelho ação.png");
+    let blue = scratch("logo azul ação.mp4");
+    for (target, args) in [
+        (
+            &red,
+            vec![
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=red:s=320x180",
+                "-frames:v",
+                "1",
+            ],
+        ),
+        (
+            &blue,
+            vec![
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=blue:s=160x160:r=25",
+                "-t",
+                "2",
+                "-c:v",
+                "mpeg4",
+            ],
+        ),
+    ] {
+        let mut args: Vec<&OsStr> = args.iter().map(OsStr::new).collect();
+        args.push(target.as_os_str());
+        run(&args);
+    }
+    let output = scratch("exportado com sobreposição.mp4");
+    let _ = std::fs::remove_file(&output);
+    let request = ExportRequest {
+        ffmpeg: ffmpeg(),
+        ffprobe: ffprobe(),
+        input: &input,
+        output: &output,
+        info: &info,
+        flags: &flags,
+        voice_track: 0,
+        encoders: &encoders,
+        settings: ae_export::ExportSettings::default(),
+    };
+    let cuts = TimeMap::from_cuts(Micros::from_millis(3000), &[ms(400, 1000)]);
+    let scene = boxed_scene("Poppins");
+    let fonts = ae_subtitles::builtin_fonts();
+    let overlays = [
+        Overlay {
+            path: &red,
+            image: true,
+            trim_us: 0,
+            start_us: 0,
+            end_us: 1_500_000,
+            x: 0.5,
+            y: 0.5,
+            width: 1.0,
+            opacity: 1.0,
+        },
+        Overlay {
+            path: &blue,
+            image: false,
+            trim_us: 500_000,
+            start_us: 1_600_000,
+            end_us: 2_200_000,
+            x: 0.2,
+            y: 0.3,
+            width: 0.25,
+            opacity: 1.0,
+        },
+    ];
+    let report = export_edited(
+        &request,
+        &Edits {
+            cuts: &cuts,
+            gains: &[],
+            subtitles: Some(Subtitles {
+                scene: &scene,
+                fonts: &fonts,
+            }),
+            voice: None,
+            effects: None,
+            overlays: &overlays,
+        },
+        &CancelToken::new(),
+        |_| {},
+    )
+    .unwrap();
+    assert_eq!(report.duration, Micros::from_millis(2400));
+    let (width, height) = (report.width, report.height);
+    assert!(!scratch("exportado com sobreposição.mp4.graph.txt").exists());
+
+    // Output 0.7 s: the red picture is there, the subtitle is on it. The
+    // output is upright and portrait: the 16:9 picture, as wide as the
+    // frame, is a band across its middle.
+    let frame = frame_at(&output, 700, width, height);
+    let mut engine = ae_subtitles::Engine::new(fonts.clone());
+    let mut native = ae_subtitles::Canvas::new(width, height);
+    engine.render_scene(&scene, 700_000, &mut native);
+    let shown = matching(&native, &frame, width, height);
+    assert!(shown > 0.95, "the subtitle is under the overlay: {shown}");
+    let band = colour(&frame, width, height, 0.3, 0.5);
+    assert!(band[0] > 200 && band[1] < 60 && band[2] < 60, "{band:?}");
+
+    // Output 1.9 s: no red; the blue video where it was placed, the
+    // picture of the source around it.
+    let frame = frame_at(&output, 1900, width, height);
+    let logo = colour(&frame, width, height, 0.2, 0.3);
+    assert!(logo[2] > 200 && logo[0] < 60 && logo[1] < 60, "{logo:?}");
+    let around = colour(&frame, width, height, 0.8, 0.8);
+    assert!(
+        !(around[2] > 200 && around[0] < 60 && around[1] < 60),
+        "{around:?}"
+    );
+    let band = colour(&frame, width, height, 0.7, 0.5);
+    assert!(!(band[0] > 200 && band[1] < 60 && band[2] < 60), "{band:?}");
+    // Nothing the export read was changed.
     assert_eq!(probe(ffprobe(), &input).unwrap(), info);
 }
 
@@ -714,6 +858,7 @@ fn a_missing_subtitle_font_is_an_error_before_encoding() {
             }),
             voice: None,
             effects: None,
+            overlays: &[],
         },
         &CancelToken::new(),
         |_| {},
@@ -761,6 +906,7 @@ fn cancelling_an_export_with_subtitles_stops_the_frame_writer() {
             }),
             voice: None,
             effects: None,
+            overlays: &[],
         },
         &cancel,
         |_| {},
@@ -974,6 +1120,7 @@ fn the_voice_chain_normalises_and_keeps_the_sound_on_the_picture() {
             subtitles: None,
             voice,
             effects: None,
+            overlays: &[],
         };
         export_edited(&request, &edits, &CancelToken::new(), |_| {}).unwrap();
         assert!(!scratch(&format!("{name}.audio.txt")).exists());
@@ -1045,6 +1192,7 @@ fn the_vertical_preset_fills_1080_by_1920_at_the_chosen_rate() {
             subtitles: None,
             voice: None,
             effects: None,
+            overlays: &[],
         },
         &CancelToken::new(),
         |_| {},
@@ -1177,6 +1325,7 @@ fn effects_added_to_a_treated_voice_keep_its_loudness() {
             prepared: &prepared,
         }),
         effects: Some(&bus),
+        overlays: &[],
     };
     let report = export_edited(&request, &edits, &CancelToken::new(), |_| {}).unwrap();
     assert!(!scratch("voz tratada com efeitos.mp4.audio.txt").exists());
@@ -1253,6 +1402,7 @@ fn effects_give_a_silent_picture_its_sound() {
         subtitles: None,
         voice: None,
         effects: Some(&bus),
+        overlays: &[],
     };
     let report = export_edited(&request, &edits, &CancelToken::new(), |_| {}).unwrap();
     assert_eq!(report.duration, Micros::from_millis(2400));

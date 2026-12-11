@@ -88,6 +88,8 @@ pub fn disable(store: &mut ProjectStore, asset: &MediaAsset) -> Result<Applied, 
 pub struct BlockEdit {
     pub lines: Vec<Vec<i64>>,
     pub style: Option<Style>,
+    /// Kept but not drawn.
+    pub hidden: bool,
 }
 
 /// Pins `blocks` as given: every edited block that shares a word with them
@@ -138,6 +140,7 @@ pub fn set_blocks(
             params: params(&BlockParams {
                 lines,
                 style: block.style,
+                hidden: block.hidden,
             }),
             origin: Origin::Manual,
             state: OpState::Accepted,

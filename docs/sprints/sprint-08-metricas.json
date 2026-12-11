@@ -1,0 +1,87 @@
+{
+  "sprint": 8,
+  "fixtures_unchanged": true,
+  "metrics": [
+    {
+      "id": "S8-A1",
+      "description": "queda da música sob a fala: a janela de 50 ms mais alta durante a fala, contra a mediana com a música de volta",
+      "value": 14.56345644507877,
+      "unit": "dB",
+      "target": ">= 10",
+      "pass": true,
+      "note": "6 medições (3 fixtures, com e sem os cortes do Equilibrado); menor queda em fala-base.mp4 (com cortes); 15 regiões de ducking; seno constante codificado pelo caminho da exportação (FLAC) e lido de volta pelo FFmpeg"
+    },
+    {
+      "id": "S8-A1-cliques",
+      "description": "pico acima de 2 kHz (Butterworth de 4ª ordem) nas transições do ducking, relativo ao pico do seno",
+      "value": -69.52172732472764,
+      "unit": "dB",
+      "target": "<= -50",
+      "pass": true,
+      "note": "pior em fala-ruido-snr10.mp4 (sem cortes); o controle com envelope em degraus e sem fades fica em -11.4 dB ou mais, acima do limite, o que prova que a medida enxerga um clique"
+    },
+    {
+      "id": "S8-A2",
+      "description": "B-roll ancorado na timeline fica no lugar e a legenda segue a fala, no modelo e numa exportação real",
+      "value": 1.0,
+      "unit": "testes",
+      "target": ">= 1, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-batch --test anchors: 1 passaram, 0 falharam"
+    },
+    {
+      "id": "S8-ordem",
+      "description": "sobreposições entre a imagem e as legendas, no tempo de saída, numa exportação real",
+      "value": 1.0,
+      "unit": "testes",
+      "target": ">= 1, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-export --test export overlays_: 1 passaram, 0 falharam"
+    },
+    {
+      "id": "S8-musica",
+      "description": "música e sobreposições no projeto: adicionar, aparar, volume, fades, sem sobreposição de trechos, mixagem no bus",
+      "value": 8.0,
+      "unit": "testes",
+      "target": ">= 8, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-tracks --test music --test overlay: 8 passaram, 0 falharam"
+    },
+    {
+      "id": "S8-musica-lote",
+      "description": "o lote exporta a música onde a timeline a põe e para com o nome de um arquivo ausente",
+      "value": 4.0,
+      "unit": "testes",
+      "target": ">= 4, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-batch --test music: 4 passaram, 0 falharam"
+    },
+    {
+      "id": "S8-batida",
+      "description": "andamento e fase de faixas de clique com ruído (120 e 96 BPM, e sob ruído tão alto quanto os cliques); 60 ruídos de 30 s e 50 ruídos curtos de seed fixa sem batida",
+      "value": 4.0,
+      "unit": "testes",
+      "target": ">= 4, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-tracks --test beats: 4 passaram, 0 falharam"
+    },
+    {
+      "id": "S8-faixas-gestos",
+      "description": "mover, aparar e excluir em todas as faixas, um comando por gesto; ímã da batida",
+      "value": 7.0,
+      "unit": "testes",
+      "target": ">= 7, 0 falhas",
+      "pass": true,
+      "note": "Playwright e2e/timeline-tracks.spec.ts, Edge com IPC simulado"
+    },
+    {
+      "id": "S8-A3",
+      "description": "quadros por segundo da timeline de 6 faixas num projeto de 2 h",
+      "value": 60.00120002400048,
+      "unit": "fps",
+      "target": ">= 58 (tela de 60 Hz), no máximo 5% dos quadros acima de 25 ms",
+      "pass": true,
+      "note": "300 quadros; 95% em até 16.8 ms, pior 16.9 ms, 0 acima de 25 ms; 3000 cortes, 30 músicas com batidas a 120 BPM, 900 regiões de ducking, 120 sobreposições em 2 camadas, 480 efeitos, 2400 blocos de legenda; canvas de 1872 pixels do dispositivo (janela de 1920x1080 a 150%); zoom e rolagem a cada quadro; Edge com IPC simulado"
+    }
+  ]
+}

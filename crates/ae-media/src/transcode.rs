@@ -226,6 +226,18 @@ pub struct EncodeSpec<'a> {
     /// the overlay: from input 1, or 2 when there is an overlay (the
     /// prepared voice, the effects bus).
     pub audio_inputs: &'a [&'a Path],
+    /// Files the graph lays over the picture (B-roll, logo), read in order
+    /// after the sound files.
+    pub picture_inputs: &'a [PictureInput<'a>],
+}
+
+/// A file read by the graph for its picture, with the options that go
+/// before its `-i`: where to start, how long, whether a still picture
+/// repeats.
+#[derive(Debug, Clone)]
+pub struct PictureInput<'a> {
+    pub path: &'a Path,
+    pub options: Vec<String>,
 }
 
 /// Writes every frame of an overlay, in order, as raw RGBA. Called once per
@@ -285,6 +297,11 @@ fn encode_args(spec: &EncodeSpec<'_>, encoder: H264Encoder, output: &Path) -> Ve
     for audio_input in spec.audio_inputs {
         args.push("-i".into());
         args.push(audio_input.into());
+    }
+    for picture in spec.picture_inputs {
+        args.extend(picture.options.iter().map(OsString::from));
+        args.push("-i".into());
+        args.push(picture.path.into());
     }
     let mut push = |values: &[&str]| args.extend(values.iter().map(OsString::from));
 
