@@ -57,7 +57,7 @@ pub fn generate_proxy(
         audio_kbps: 128,
         graph: None,
         overlay: None,
-        audio_input: None,
+        audio_inputs: &[],
         bitrate_kbps: None,
     };
     write_atomically(request.output, |part| {

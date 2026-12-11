@@ -1,4 +1,4 @@
-import { Check, Eraser, FileText, RotateCcw, Undo2, X } from "lucide-react";
+import { Check, Eraser, FileText, Star, RotateCcw, Undo2, X, Zap } from "lucide-react";
 import {
   useEffect,
   useMemo,
@@ -15,6 +15,7 @@ import {
   correctWord,
   deleteWords,
   loadGlossary,
+  markWord,
   replaceText,
   restoreWords,
   saveGlossary,
@@ -26,6 +27,44 @@ import { formatPrecise } from "@/lib/format";
 import type { AssetView, WordView } from "@/lib/types";
 import { activeTaskOf, lastTaskOf, useAppStore } from "@/store/app";
 import { playhead } from "@/store/playhead";
+
+/**
+ * Marks the one selected word as a highlight or an impact, or clears its mark:
+ * the sound effects engine places a pop or a bass hit on marked words.
+ */
+function MarkButtons({
+  level,
+  onMark,
+}: {
+  level: string | null;
+  onMark: (level: "highlight" | "impact" | null) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <Button
+        size="sm"
+        variant="ghost"
+        aria-pressed={level === "highlight"}
+        title={t("transcript.markHint")}
+        onClick={() => onMark(level === "highlight" ? null : "highlight")}
+      >
+        <Star aria-hidden />
+        {level === "highlight" ? t("transcript.unmark") : t("transcript.markHighlight")}
+      </Button>
+      <Button
+        size="sm"
+        variant="ghost"
+        aria-pressed={level === "impact"}
+        title={t("transcript.markHint")}
+        onClick={() => onMark(level === "impact" ? null : "impact")}
+      >
+        <Zap aria-hidden />
+        {level === "impact" ? t("transcript.unmark") : t("transcript.markImpact")}
+      </Button>
+    </>
+  );
+}
 
 /** A word under this confidence is marked, and goes to the review queue. */
 export const LOW_CONFIDENCE = 60;
@@ -209,6 +248,14 @@ export function TranscriptPanel({
     activeTaskOf(state.tasks, "transcription", asset.fileName),
   );
   const last = useAppStore((state) => lastTaskOf(state.tasks, "transcription", asset.fileName));
+  const effects = useAppStore((state) =>
+    state.effects?.assetId === asset.id ? state.effects : null,
+  );
+  // The level of each marked word: what the effects engine reads.
+  const marks = useMemo(
+    () => new Map((effects?.marks ?? []).map((mark) => [mark.wordId, mark.level])),
+    [effects],
+  );
   const [selected, setSelection] = useState<Selection | null>(null);
   const [editingAt, setEditingAt] = useState<{ key: string; index: number } | null>(null);
   const spans = useRef<(HTMLSpanElement | null)[]>([]);
@@ -373,6 +420,15 @@ export function TranscriptPanel({
                 {t("transcript.correct")}
               </Button>
             )}
+            {chosen.length === 1 && chosen[0] !== undefined && !chosen[0].removed && (
+              <MarkButtons
+                level={marks.get(chosen[0].id) ?? null}
+                onMark={(level) => {
+                  const word = chosen[0];
+                  if (word !== undefined) void markWord(asset.id, word.id, level);
+                }}
+              />
+            )}
           </div>
           {chosen.length > 0 && range !== null && (
             <p className="text-xs text-muted">
@@ -409,6 +465,7 @@ export function TranscriptPanel({
                     );
                   }
                   const selected = range !== null && index >= range[0] && index <= range[1];
+                  const mark = marks.get(word.id);
                   return (
                     <span key={word.id}>
                       <span
@@ -416,10 +473,13 @@ export function TranscriptPanel({
                         ref={(element) => {
                           spans.current[index] = element;
                         }}
+                        data-mark={mark}
                         title={
                           word.confidence < LOW_CONFIDENCE
                             ? t("transcript.lowConfidence", { percent: word.confidence })
-                            : undefined
+                            : mark === "highlight" || mark === "impact"
+                              ? t(`transcript.marked.${mark}`)
+                              : undefined
                         }
                         className={cn(
                           "cursor-pointer rounded-sm px-px data-[current=true]:bg-accent/30",
@@ -427,6 +487,8 @@ export function TranscriptPanel({
                           word.removed && "text-muted line-through",
                           word.suggestion !== null && !word.removed && "bg-warning/20",
                           word.confidence < LOW_CONFIDENCE && "underline decoration-dotted",
+                          mark === "highlight" && "font-semibold text-accent",
+                          mark === "impact" && "font-bold text-success",
                         )}
                       >
                         {word.text}

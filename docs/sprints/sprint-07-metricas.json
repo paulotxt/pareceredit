@@ -1,0 +1,69 @@
+{
+  "sprint": 7,
+  "fixtures_unchanged": true,
+  "metrics": [
+    {
+      "id": "S7-A3",
+      "description": "loudness dos 40 sons da biblioteca, medido pelo ebur128 do FFmpeg",
+      "value": 0.010000000000001563,
+      "unit": "LU",
+      "target": "<= 1 de -18 LUFS",
+      "pass": true,
+      "note": "40 arquivos; integrado de -18.0 a -18.0 LUFS; pior: pop-2; true peak máximo -2.3 dBTP (abaixo do teto de -1 dBTP, registrado sem entrar no critério)"
+    },
+    {
+      "id": "S7-A3-importados",
+      "description": "loudness das cópias normalizadas de 3 sons importados (fala, tom baixo, estalo alto)",
+      "value": 0.006000000000000227,
+      "unit": "LU",
+      "target": "<= 1 de -18 LUFS",
+      "pass": true,
+      "note": "3 arquivos; integrado de -18.0 a -18.0 LUFS; pior: estalo alto; true peak máximo -3.4 dBTP (abaixo do teto de -1 dBTP, registrado sem entrar no critério)"
+    },
+    {
+      "id": "S7-A1",
+      "description": "proptest das regras (orçamento, intervalo, sem repetição, fala) e motor de sugestões",
+      "value": 25.0,
+      "unit": "testes",
+      "target": ">= 10, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-effects --lib --test suggest: 25 passaram, 0 falharam"
+    },
+    {
+      "id": "S7-A2",
+      "description": "efeitos ancorados em palavras seguem os cortes e somem com a palavra cortada",
+      "value": 4.0,
+      "unit": "testes",
+      "target": ">= 1, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-effects --test project: 4 passaram, 0 falharam"
+    },
+    {
+      "id": "S7-A4",
+      "description": "desativar, substituir e excluir um efeito: no PCM do bus e numa exportação real",
+      "value": 4.0,
+      "unit": "testes",
+      "target": ">= 4, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-effects --test bus --test export: 4 passaram, 0 falharam"
+    },
+    {
+      "id": "S7-A4-exportacao",
+      "description": "efeitos na exportação: loudness da voz tratada mantido, mídia sem som ganha o som",
+      "value": 2.0,
+      "unit": "testes",
+      "target": ">= 2, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-export --test export effects_: 2 passaram, 0 falharam"
+    },
+    {
+      "id": "S7-A4-lote",
+      "description": "o lote exporta os efeitos do projeto e para com o nome de um som ausente",
+      "value": 2.0,
+      "unit": "testes",
+      "target": ">= 2, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-batch --test effects: 2 passaram, 0 falharam"
+    }
+  ]
+}

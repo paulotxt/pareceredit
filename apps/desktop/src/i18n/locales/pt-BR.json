@@ -305,7 +305,8 @@
     "diagnosticsFile": "pareceredit-diagnostico.txt",
     "exportFile": "{{name}} - ParecerEdit.mp4",
     "model": "Modelo de transcrição",
-    "font": "Fontes TTF ou OTF"
+    "font": "Fontes TTF ou OTF",
+    "sound": "Sons (WAV, MP3, FLAC, OGG, M4A)"
   },
   "errors": {
     "title": "Algo deu errado",
@@ -333,6 +334,8 @@
     "missingFont": "A legenda usa uma fonte que não está disponível. Importe a fonte ou escolha outro template.",
     "captionEngine": "A prévia da legenda não pôde ser desenhada. A exportação não é afetada; exporte o diagnóstico em Configurações.",
     "invalidAudio": "Esse ajuste de áudio não pode ser usado. A redução de ruído vai de 0 a 100 dB e o alvo de volume, de −40 a −5 LUFS.",
+    "invalidSound": "Esse arquivo não pode virar um efeito sonoro: ele precisa ter som, durar até 30 segundos e ter a licença informada.",
+    "missingSound": "Um efeito usa um som que não está mais na biblioteca. Importe o som de novo ou troque o efeito por outro som.",
     "invalidRecipe": "Essa receita não pode ser salva assim. Dê um nome de 1 a 60 caracteres e escolha ao menos uma etapa.",
     "unknownRecipe": "Essa receita não existe mais. Atualize a lista de receitas.",
     "invalidExportSettings": "Essas opções de exportação não podem ser usadas. Confira a taxa de quadros (até 120 por segundo) e escolha qualidade ou bitrate, não os dois.",
@@ -492,7 +495,8 @@
       "suggestions": "sugestões prontas",
       "applied": "aplicado",
       "off": "desligado"
-    }
+    },
+    "effects": "Efeitos"
   },
   "transcript": {
     "title": "Transcrição",
@@ -531,6 +535,14 @@
       "all": "Substituir todas",
       "done_one": "{{count}} palavra substituída",
       "done_other": "{{count}} palavras substituídas"
+    },
+    "markHighlight": "Destaque",
+    "markImpact": "Impacto",
+    "unmark": "Tirar marca",
+    "markHint": "Marca a palavra: um destaque pede um pop, um impacto pede um bass hit nas sugestões de efeitos.",
+    "marked": {
+      "highlight": "Palavra em destaque",
+      "impact": "Palavra com impacto"
     }
   },
   "review": {
@@ -823,5 +835,81 @@
       "folder": "Não foi possível ler a pasta.",
       "other": "Não foi possível editar este arquivo."
     }
+  },
+  "effects": {
+    "title": "Efeitos sonoros",
+    "loading": "carregando",
+    "count": "{{accepted}} aplicados, {{pending}} sugestões",
+    "mode": {
+      "label": "Modo",
+      "automatic": "Automático",
+      "suggestions": "Sugestões",
+      "manual": "Manual",
+      "automaticHint": "Os efeitos sugeridos entram já aplicados. Você pode desativar, trocar ou excluir cada um.",
+      "suggestionsHint": "Os efeitos entram como sugestões para você aceitar ou recusar. Uma sugestão recusada não volta.",
+      "manualHint": "Nada é sugerido. Ponha os efeitos à mão pela biblioteca, na posição do cursor."
+    },
+    "intensity": {
+      "label": "Intensidade",
+      "low": "Baixa (2 por minuto)",
+      "medium": "Média (4 por minuto)",
+      "high": "Alta (8 por minuto)"
+    },
+    "run": "Sugerir efeitos",
+    "clearPending": "Tirar as sugestões pendentes",
+    "marks_one": "{{count}} palavra marcada na transcrição.",
+    "marks_other": "{{count}} palavras marcadas na transcrição.",
+    "empty": "Nenhum efeito ainda. As sugestões vêm das mudanças de cena, das entradas de legenda e das palavras marcadas na transcrição.",
+    "list": "Efeitos do vídeo",
+    "seek": "Ir para o efeito",
+    "cause": {
+      "scene": "cena",
+      "block": "legenda",
+      "word": "palavra",
+      "manual": "manual"
+    },
+    "missing": "O som {{sound}} não está na biblioteca. Troque o som ou exclua o efeito: a exportação não sai com ele.",
+    "listen": "Ouvir {{sound}}",
+    "accept": "Aceitar",
+    "refuse": "Recusar",
+    "enabled": "Ativo",
+    "delete": "Excluir {{sound}}",
+    "sound": "Som",
+    "volume": "Volume",
+    "decibels": "{{value}} dB",
+    "soundName": "{{category}} {{variant}}",
+    "category": {
+      "whoosh": "Whoosh",
+      "impact": "Impact",
+      "pop": "Pop",
+      "click": "Click",
+      "glitch": "Glitch",
+      "riser": "Riser",
+      "bass_hit": "Bass hit",
+      "transition": "Transição",
+      "cinematic": "Cinemático",
+      "ambient": "Ambiente"
+    },
+    "library": {
+      "title": "Biblioteca",
+      "category": "Categoria",
+      "all": "Todas",
+      "loading": "Preparando a biblioteca…",
+      "list": "Sons da biblioteca",
+      "add": "Pôr {{sound}} no cursor"
+    },
+    "import": {
+      "title": "Importar som",
+      "open": "Importar som",
+      "pick": "Escolher arquivo",
+      "name": "Nome",
+      "category": "Categoria",
+      "license": "Licença",
+      "licenseHint": "Ex.: CC0, comprado em…, gravação própria",
+      "submit": "Importar",
+      "cancel": "Cancelar"
+    },
+    "keep": "Manter",
+    "keepHint": "Fixa o efeito: sugerir de novo não o troca nem o tira."
   }
 }

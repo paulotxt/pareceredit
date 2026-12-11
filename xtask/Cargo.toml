@@ -16,6 +16,7 @@ ae-analysis = { path = "../crates/ae-analysis" }
 ae-audio = { path = "../crates/ae-audio" }
 ae-core = { path = "../crates/ae-core" }
 ae-cuts = { path = "../crates/ae-cuts" }
+ae-effects = { path = "../crates/ae-effects" }
 ae-export = { path = "../crates/ae-export" }
 ae-subtitles = { path = "../crates/ae-subtitles" }
 ae-store = { path = "../crates/ae-store" }

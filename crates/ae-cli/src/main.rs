@@ -404,9 +404,26 @@ struct Folders {
     cache: PathBuf,
     models: ModelStore,
     fonts: Vec<Vec<u8>>,
+    /// The sounds the effects of a project may name, when it is exported.
+    sounds: ae_effects::Catalog,
 }
 
-fn folders(args: &[String], need_fonts: bool) -> Result<Folders> {
+/// The sound effects of the desktop app: its built-in library and the
+/// sounds imported into it. Without the folders of the app, no sound is
+/// known, and exporting an effect names the sound it misses.
+fn sounds() -> Result<ae_effects::Catalog> {
+    let folder = |name: &str| {
+        std::env::var_os(name)
+            .filter(|value| !value.is_empty())
+            .map(|value| PathBuf::from(value).join("ParecerEdit").join("effects"))
+    };
+    match (folder("LOCALAPPDATA"), folder("APPDATA")) {
+        (Some(library), Some(user)) => Ok(ae_effects::Catalog::load(&library, &user)?),
+        _ => Ok(ae_effects::Catalog::default()),
+    }
+}
+
+fn folders(args: &[String], need_fonts: bool, exporting: bool) -> Result<Folders> {
     let cache = match option(args, "--cache")? {
         Some(folder) => PathBuf::from(folder),
         None => default_cache()?,
@@ -420,6 +437,11 @@ fn folders(args: &[String], need_fonts: bool) -> Result<Folders> {
         cache,
         models: ModelStore::new(models_folder(args)?),
         fonts,
+        sounds: if exporting {
+            sounds()?
+        } else {
+            ae_effects::Catalog::default()
+        },
     })
 }
 
@@ -435,8 +457,8 @@ fn process_command(args: &[String]) -> Result<()> {
     if steps.is_empty() {
         bail!("{usage}");
     }
-    let folders = folders(args, steps.captions.is_some())?;
     let export_to = option(args, "--export")?.map(PathBuf::from);
+    let folders = folders(args, steps.captions.is_some(), export_to.is_some())?;
     let export = export_settings(args)?;
 
     let mut store = ProjectStore::open(Path::new(project))
@@ -454,6 +476,7 @@ fn process_command(args: &[String]) -> Result<()> {
         encoders: &encoders,
         // The CLI runs on the CPU: a GPU build is the app's (docs/adr/0013).
         use_gpu: false,
+        sounds: &folders.sounds,
     };
     for asset in store.assets()? {
         let path = asset.original_path.clone();
@@ -594,7 +617,7 @@ fn batch_command(args: &[String]) -> Result<()> {
             base.join("editados")
         }
     };
-    let folders = folders(args, recipe.steps.captions.is_some())?;
+    let folders = folders(args, recipe.steps.captions.is_some(), true)?;
     let encoders = working_encoders()?;
     let env = Environment {
         ffmpeg: ffmpeg(),
@@ -604,6 +627,7 @@ fn batch_command(args: &[String]) -> Result<()> {
         fonts: &folders.fonts,
         encoders: &encoders,
         use_gpu: false,
+        sounds: &folders.sounds,
     };
     let report = run_batch(
         &inputs,

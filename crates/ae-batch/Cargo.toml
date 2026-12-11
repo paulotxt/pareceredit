@@ -13,6 +13,7 @@ ae-audio = { path = "../ae-audio" }
 ae-captions = { path = "../ae-captions" }
 ae-core = { path = "../ae-core" }
 ae-cuts = { path = "../ae-cuts" }
+ae-effects = { path = "../ae-effects" }
 ae-export = { path = "../ae-export" }
 ae-media = { path = "../ae-media" }
 ae-store = { path = "../ae-store" }

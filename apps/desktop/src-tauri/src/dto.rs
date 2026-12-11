@@ -398,6 +398,11 @@ pub enum ErrorCode {
     MissingFont,
     /// Voice chain settings out of range.
     InvalidAudio,
+    /// A sound that cannot be imported as an effect (silent, too long, no
+    /// sound, no license).
+    InvalidSound,
+    /// An effect names a sound that is not in the library.
+    MissingSound,
     /// A recipe that cannot be saved or run as it is.
     InvalidRecipe,
     UnknownRecipe,

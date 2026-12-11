@@ -7,6 +7,7 @@ mod commands;
 mod diagnostics;
 mod dto;
 mod edits;
+mod effects;
 mod monitor;
 mod paths;
 mod preferences;
@@ -104,6 +105,18 @@ fn specta_builder() -> Builder<tauri::Wry> {
         transcription::set_project_glossary,
         edits::waveform_window,
         captions::captions_view,
+        effects::effects_library,
+        effects::import_effect,
+        effects::effects_view,
+        effects::suggest_effects,
+        effects::add_effect,
+        effects::set_effect_state,
+        effects::set_effect_enabled,
+        effects::replace_effect_sound,
+        effects::set_effect_volume,
+        effects::set_effect_timing,
+        effects::delete_effect,
+        effects::mark_word,
         captions::set_caption_template,
         captions::disable_captions,
         captions::edit_caption_blocks,

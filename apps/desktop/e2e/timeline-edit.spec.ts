@@ -109,6 +109,15 @@ async function open(page: Page, spriteUrl: string | null = null): Promise<void> 
           targetLufs: null,
           preview: null,
         }),
+        // No sound effects.
+        effects_view: () => ({
+          assetId: 1,
+          revision: 1,
+          effects: [],
+          marks: [],
+          mode: "suggestions",
+          intensity: "medium",
+        }),
         edit_view: view,
         waveform_window: ({ startMs = 0 }) => ({ peaksPerKilosecond: 1000, startMs, peaks: [] }),
         // Like the real command: the operation becomes the user's own.

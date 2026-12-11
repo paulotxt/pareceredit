@@ -19,6 +19,9 @@ import type {
   CaptionBlockView_Serialize,
   CaptionsView_Serialize,
   EditView_Serialize,
+  EffectView_Serialize,
+  EffectsView_Serialize,
+  SoundView_Serialize,
   FontView_Serialize,
   ModelsView_Serialize,
   PreferencesView_Serialize,
@@ -46,6 +49,10 @@ export type ReplaceOutcome = ReplaceOutcome_Serialize;
 export type CaptionsView = CaptionsView_Serialize;
 export type CaptionBlockView = CaptionBlockView_Serialize;
 export type FontView = FontView_Serialize;
+export type EffectsView = EffectsView_Serialize;
+export type EffectView = EffectView_Serialize;
+export type { MarkView } from "@/bindings";
+export type SoundView = SoundView_Serialize;
 /** Sent to Rust, so the "as received" shape. */
 export type BlockEditView = BlockEditView_Deserialize;
 export type AudioView = AudioView_Serialize;

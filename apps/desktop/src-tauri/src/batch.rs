@@ -278,6 +278,7 @@ pub async fn start_batch(
         let inputs: Vec<PathBuf> = inputs.into_iter().map(PathBuf::from).collect();
         let folder = PathBuf::from(output_folder);
         // A missing font is told now, not as a failed batch later.
+        let sounds = crate::effects::catalog(&state.paths)?;
         let fonts = match &recipe.steps.captions {
             Some(_) => ae_captions::all_fonts(&state.paths.fonts())?,
             None => Vec::new(),
@@ -307,6 +308,7 @@ pub async fn start_batch(
                 fonts: &fonts,
                 encoders: &state.encoders(),
                 use_gpu,
+                sounds: &sounds,
             };
             context.progress(0.0, "batch");
             let report = run_recipe(

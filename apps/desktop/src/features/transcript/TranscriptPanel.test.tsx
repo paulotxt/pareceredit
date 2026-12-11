@@ -7,6 +7,7 @@ import {
   correctWord,
   deleteWords,
   loadGlossary,
+  markWord,
   replaceText,
   restoreWords,
   saveGlossary,
@@ -177,6 +178,35 @@ describe("TranscriptPanel", () => {
     expect(setOperationState).toHaveBeenLastCalledWith(1, 9, "accepted");
     fireEvent.click(screen.getByRole("button", { name: ptBR.transcript.rejectSuggestion }));
     expect(setOperationState).toHaveBeenLastCalledWith(1, 9, "rejected");
+  });
+
+  it("marks a word as a highlight or an impact for the sound effects", () => {
+    show(transcript());
+    act(() =>
+      useAppStore.setState({
+        effects: {
+          assetId: 1,
+          revision: 1,
+          effects: [],
+          marks: [{ wordId: 6, level: "impact" }],
+          mode: "suggestions",
+          intensity: "medium",
+        },
+      }),
+    );
+    expect(wordIn("vídeo.")).toHaveAttribute("data-mark", "impact");
+    fireEvent.click(wordIn("pessoal."));
+    fireEvent.click(screen.getByRole("button", { name: ptBR.transcript.markHighlight }));
+    expect(markWord).toHaveBeenLastCalledWith(1, 2, "highlight");
+    // A marked word offers to clear its mark.
+    fireEvent.click(wordIn("vídeo."));
+    const clear = screen.getByRole("button", { name: ptBR.transcript.unmark });
+    expect(clear).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(clear);
+    expect(markWord).toHaveBeenLastCalledWith(1, 6, null);
+    // A removed word is not marked.
+    fireEvent.click(wordIn("de"));
+    expect(screen.queryByRole("button", { name: ptBR.transcript.markImpact })).toBeNull();
   });
 
   it("corrects a word with a double click", () => {

@@ -48,6 +48,7 @@ dependencies = [
  "ae-captions",
  "ae-core",
  "ae-cuts",
+ "ae-effects",
  "ae-export",
  "ae-media",
  "ae-store",
@@ -83,6 +84,7 @@ dependencies = [
  "ae-captions",
  "ae-core",
  "ae-cuts",
+ "ae-effects",
  "ae-export",
  "ae-media",
  "ae-store",
@@ -120,6 +122,19 @@ dependencies = [
 [[package]]
 name = "ae-effects"
 version = "1.0.0"
+dependencies = [
+ "ae-core",
+ "ae-cuts",
+ "ae-export",
+ "ae-media",
+ "ae-store",
+ "ae-tasks",
+ "proptest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tracing",
+]
 
 [[package]]
 name = "ae-export"
@@ -3134,6 +3149,7 @@ dependencies = [
  "ae-captions",
  "ae-core",
  "ae-cuts",
+ "ae-effects",
  "ae-export",
  "ae-media",
  "ae-store",
@@ -6194,6 +6210,7 @@ dependencies = [
  "ae-audio",
  "ae-core",
  "ae-cuts",
+ "ae-effects",
  "ae-export",
  "ae-media",
  "ae-store",

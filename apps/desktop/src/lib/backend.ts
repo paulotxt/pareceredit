@@ -20,6 +20,8 @@ import type {
   AssetView,
   AudioChainInput,
   AudioView,
+  EffectsView,
+  SoundView,
   ExportOptions,
   RecipeInput,
   RecipesView,
@@ -758,4 +760,123 @@ export function installUpdate(): Promise<void> {
   return guarded(async () => {
     await commands.installUpdate();
   });
+}
+
+function effectsChanging(assetId: number, call: () => Promise<EffectsView>): Promise<void> {
+  return guarded(async () => {
+    useAppStore.getState().setEffects(await writing(call));
+    // The change entered the history: undo and redo change.
+    useAppStore.getState().setEdits(await commands.editView(assetId));
+  });
+}
+
+export function loadEffects(assetId: number): Promise<void> {
+  return guarded(async () => {
+    useAppStore.getState().setEffects(await commands.effectsView(assetId));
+  });
+}
+
+/** The sounds of the library; `null` when they could not be read (reported). */
+export async function fetchSoundLibrary(): Promise<SoundView[] | null> {
+  try {
+    return await commands.effectsLibrary();
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
+}
+
+/** Asks for a sound file. Resolves to its path, or null when none was chosen. */
+export async function pickSoundFile(): Promise<string | null> {
+  try {
+    const path = await open({
+      multiple: false,
+      filters: [
+        {
+          name: i18n.t("dialogs.sound"),
+          extensions: ["wav", "mp3", "flac", "ogg", "m4a", "aac", "aif", "aiff", "opus"],
+        },
+      ],
+    });
+    return path;
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
+}
+
+/** Imports the sound at `path` as an effect; resolves to it, or null (reported). */
+export async function importSound(
+  path: string,
+  name: string,
+  category: string,
+  license: string,
+): Promise<SoundView | null> {
+  try {
+    return await writing(() => commands.importEffect(path, name, category, license));
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
+}
+
+/** Runs the engine with `mode` and `intensity`: one undoable step. */
+export function suggestEffects(assetId: number, mode: string, intensity: string): Promise<void> {
+  return effectsChanging(assetId, () => commands.suggestEffects(assetId, mode, intensity));
+}
+
+/** Places `sound` on a word, or at `atMs` of the source. */
+export function addEffect(
+  assetId: number,
+  place: { wordId: number } | { atMs: number },
+  sound: string,
+): Promise<void> {
+  const wordId = "wordId" in place ? place.wordId : null;
+  const atMs = "atMs" in place ? Math.max(0, Math.round(place.atMs)) : null;
+  return effectsChanging(assetId, () => commands.addEffect(assetId, wordId, atMs, sound));
+}
+
+export function setEffectState(
+  assetId: number,
+  effectId: number,
+  state: "accepted" | "rejected" | "suggested",
+): Promise<void> {
+  return effectsChanging(assetId, () => commands.setEffectState(assetId, effectId, state));
+}
+
+export function setEffectEnabled(
+  assetId: number,
+  effectId: number,
+  enabled: boolean,
+): Promise<void> {
+  return effectsChanging(assetId, () => commands.setEffectEnabled(assetId, effectId, enabled));
+}
+
+export function replaceEffectSound(
+  assetId: number,
+  effectId: number,
+  sound: string,
+): Promise<void> {
+  return effectsChanging(assetId, () => commands.replaceEffectSound(assetId, effectId, sound));
+}
+
+export function setEffectVolume(
+  assetId: number,
+  effectId: number,
+  volumeDb: number,
+): Promise<void> {
+  return effectsChanging(assetId, () => commands.setEffectVolume(assetId, effectId, volumeDb));
+}
+
+export function deleteEffect(assetId: number, effectId: number): Promise<void> {
+  return effectsChanging(assetId, () => commands.deleteEffect(assetId, effectId));
+}
+
+/** Marks a word as a highlight or an impact, or clears its mark (`null`). */
+export function markWord(
+  assetId: number,
+  wordId: number,
+  level: "highlight" | "impact" | null,
+): Promise<void> {
+  return effectsChanging(assetId, () => commands.markWord(assetId, wordId, level));
 }

@@ -28,6 +28,6 @@ O andamento aparece em **Tarefas**, e qualquer tarefa pode ser cancelada.
 ## A tela de edição
 
 - **Player:** toca a versão editada, pulando os trechos cortados.
-- **Timeline:** mostra a forma de onda, os cortes e o cursor. Clique para ir a um ponto. Arraste a borda de um corte para ajustá-lo. Use `+` e `-` para aproximar e afastar.
-- **Ferramentas:** Cortes, Texto, Revisão, Legendas e Áudio, uma de cada vez, ao lado do player.
+- **Timeline:** mostra a forma de onda, os cortes, os efeitos sonoros e o cursor. Clique para ir a um ponto. Arraste a borda de um corte para ajustá-lo. Use `+` e `-` para aproximar e afastar.
+- **Ferramentas:** Cortes, Texto, Legendas, Áudio, Efeitos e Revisão, uma de cada vez, ao lado do player.
 - **Histórico:** lista as edições do projeto. `Ctrl+Z` desfaz e `Ctrl+Shift+Z` (ou `Ctrl+Y`) refaz.

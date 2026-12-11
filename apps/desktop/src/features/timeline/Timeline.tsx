@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { fetchWaveform, reportError } from "@/lib/backend";
 import { formatDuration } from "@/lib/format";
-import type { AssetView, OperationView, WaveformWindow } from "@/lib/types";
+import type { AssetView, EffectView, OperationView, WaveformWindow } from "@/lib/types";
 import { playhead } from "@/store/playhead";
 
 import {
@@ -26,6 +26,8 @@ import {
 
 const RULER_HEIGHT = 18;
 const THUMBNAIL_HEIGHT = 40;
+/** The track of the sound effects, along the bottom. */
+const EFFECTS_HEIGHT = 8;
 /** Zoom step of one wheel notch or one press of + or −. */
 const ZOOM_STEP = 1.25;
 
@@ -60,6 +62,7 @@ function readColors(element: Element): Colors {
 interface Scene {
   asset: AssetView;
   operations: OperationView[];
+  effects: EffectView[];
   view: TimelineView;
   width: number;
   height: number;
@@ -193,6 +196,29 @@ function draw(context: CanvasRenderingContext2D, scene: Scene, colors: Colors): 
     }
   }
 
+  // The sound effects: one mark per effect, as long as its sound, where it
+  // plays on the source. Applied ones are green, suggestions amber, the
+  // disabled and the missing grey.
+  if (scene.effects.length > 0) {
+    const trackTop = height - EFFECTS_HEIGHT;
+    context.fillStyle = colors.border;
+    context.globalAlpha = 0.6;
+    context.fillRect(0, trackTop, endX, EFFECTS_HEIGHT);
+    context.globalAlpha = 1;
+    for (const effect of scene.effects) {
+      const x = xAt(view, effect.sourceMs);
+      const markWidth = Math.max(3, xAt(view, effect.sourceMs + effect.lengthMs) - x);
+      if (x > width || x + markWidth < 0) continue;
+      context.fillStyle =
+        !effect.enabled || effect.missing
+          ? colors.muted
+          : effect.state === "accepted"
+            ? colors.success
+            : colors.warning;
+      context.fillRect(x, trackTop + 1, markWidth, EFFECTS_HEIGHT - 2);
+    }
+  }
+
   // Playhead.
   const playheadX = Math.round(xAt(view, playhead.seconds * 1000));
   if (playheadX >= 0 && playheadX <= width) {
@@ -209,11 +235,14 @@ function draw(context: CanvasRenderingContext2D, scene: Scene, colors: Colors): 
 export function Timeline({
   asset,
   operations,
+  effects = [],
   onSeek,
   onAdjust,
 }: {
   asset: AssetView;
   operations: OperationView[];
+  /** The sound effects of the asset, drawn on their own track. */
+  effects?: EffectView[];
   onSeek: (seconds: number) => void;
   onAdjust: (operationId: number, startMs: number, endMs: number) => void;
 }) {
@@ -231,9 +260,10 @@ export function Timeline({
     const state = scene.current;
     if (state === null || state.asset.id !== asset.id) return;
     state.operations = operations;
+    state.effects = effects;
     state.asset = asset;
     state.dirty = true;
-  }, [asset, operations]);
+  }, [asset, operations, effects]);
 
   const change = (update: (view: TimelineView, state: Scene) => TimelineView): void => {
     const state = scene.current;
@@ -254,6 +284,7 @@ export function Timeline({
     const state: Scene = {
       asset,
       operations,
+      effects,
       view: fitView(asset.durationMs, Math.max(1, element.clientWidth)),
       width: Math.max(1, element.clientWidth),
       height: Math.max(1, element.clientHeight),

@@ -16,6 +16,11 @@ pub struct Settings {
     pub cache_limit_gb: Option<u32>,
     /// FFmpeg name of the encoder to try first; `None` lets the app choose.
     pub encoder: Option<String>,
+    /// Mode of the last run of the sound effects engine (`automatic`,
+    /// `suggestions`, `manual`); `None` is Suggestions.
+    pub effects_mode: Option<String>,
+    /// Its intensity (`low`, `medium`, `high`); `None` is Medium.
+    pub effects_intensity: Option<String>,
 }
 
 /// Reads the preferences. A missing file gives the defaults. A damaged one
@@ -76,6 +81,8 @@ mod tests {
             ffmpeg_folder: Some("C:/ferramentas/ffmpeg ação".into()),
             cache_limit_gb: Some(50),
             encoder: Some("h264_nvenc".into()),
+            effects_mode: Some("automatic".into()),
+            effects_intensity: Some("high".into()),
         };
         save(&file, &chosen).unwrap();
         assert_eq!(load(&file), chosen);

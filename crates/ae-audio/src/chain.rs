@@ -309,6 +309,17 @@ pub fn normalization_gain(target_lufs: f64, measured_lufs: Option<f64>) -> f64 {
     })
 }
 
+/// [`finishing_filters`] for a sound that already has two channels: the
+/// voice after the effects were added to it.
+pub fn finishing_filters_stereo(gain_db: f64) -> String {
+    let ceiling = 10f64.powf(LIMITER_CEILING_DB / 20.0);
+    format!(
+        "volume={gain_db:.2}dB,aresample=192000,\
+         alimiter=limit={ceiling:.6}:attack=1:release=50:level=false:latency=true,\
+         aresample=48000"
+    )
+}
+
 /// The end of the chain: the linear gain of the normalisation, the limiter
 /// and the copy to two channels.
 ///

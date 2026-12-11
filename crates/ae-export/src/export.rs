@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 
 use ae_analysis::measure_loudness;
 use ae_audio::chain::{
-    finishing_filters, normalization_gain, MAX_GAIN_DB, MAX_TRUE_PEAK_DBTP, TO_STEREO,
+    finishing_filters, finishing_filters_stereo, normalization_gain, MAX_GAIN_DB,
+    MAX_TRUE_PEAK_DBTP, TO_STEREO,
 };
 use ae_audio::loudness::{integrated_lufs, measure_graph, MEASURE_FILTERS};
 use ae_audio::VoiceChain;
@@ -22,7 +23,8 @@ use ae_tasks::CancelToken;
 use thiserror::Error;
 
 use crate::cut_graph::{
-    build_cut_graph_from, CutGraphError, FrameRange, GraphSources, AUDIO_LABEL, VIDEO_LABEL,
+    build_cut_graph_from, AudioMix, CutGraphError, FrameRange, GraphSources, AUDIO_LABEL,
+    VIDEO_LABEL,
 };
 use crate::presets::{ExportSettings, MAX_FRAME_RATE};
 use crate::validate::{validate_export, ExpectedLoudness, ExpectedOutput};
@@ -70,6 +72,10 @@ pub struct Edits<'a> {
     pub subtitles: Option<Subtitles<'a>>,
     /// The voice chain, when the sound is treated.
     pub voice: Option<Voice<'a>>,
+    /// The sound effects, mixed in output time into one stereo file at
+    /// 48 kHz (the effects bus of `ae-effects`), added after the shaping of
+    /// the voice and before its finishing (docs/ESPECIFICACAO.md §4).
+    pub effects: Option<&'a Path>,
 }
 
 /// The voice chain applied to the sound (section 9.5).
@@ -292,7 +298,7 @@ pub fn export_unedited(
         audio_kbps: 192,
         graph: None,
         overlay: None,
-        audio_input: None,
+        audio_inputs: &[],
         bitrate_kbps,
     };
     let expected = ExpectedOutput {
@@ -333,14 +339,20 @@ const LOUDNESS_PRECISION_LU: f64 = 0.1;
 /// limiter took away. Both passes run exactly the filters of the export,
 /// on two channels like the export, so what they measure is what is
 /// encoded.
+///
+/// With `effects`, the voice is shaped and made stereo, the effects are added
+/// and only then come the gain and the limiter; the measurements include the
+/// effects. The result is (filters before the sum, filters after it, the
+/// loudness to check); without effects the second is empty.
 fn voice_filters(
     request: &ExportRequest<'_>,
     voice: &Voice<'_>,
+    effects: Option<&Path>,
     keep: &[FrameRange],
     rate: FrameRate,
     gains: &str,
     cancel: &CancelToken,
-) -> Result<(String, Option<ExpectedLoudness>), ExportError> {
+) -> Result<(String, String, Option<ExpectedLoudness>), ExportError> {
     let join = |first: &str, second: &str| match (first.is_empty(), second.is_empty()) {
         (true, _) => second.to_owned(),
         (_, true) => first.to_owned(),
@@ -359,8 +371,26 @@ fn voice_filters(
     let mut graph_name = request.output.as_os_str().to_os_string();
     graph_name.push(".audio.txt");
     let graph_file = PathBuf::from(graph_name);
-    let measure = |post: &str| -> Result<Option<f64>, ExportError> {
-        let post = join(post, MEASURE_FILTERS);
+    // Before the sum: the shaping, in stereo when effects are added. After
+    // it: the finishing for a gain.
+    let pre_mix = match effects {
+        Some(_) => join(&shaping, TO_STEREO),
+        None => shaping.clone(),
+    };
+    let finishing = |gain: f64| match effects {
+        Some(_) => finishing_filters_stereo(gain),
+        None => finishing_filters(gain),
+    };
+    // Measures the voice, or the sum of the voice and the effects, with
+    // `finish` after the shaping (or after the sum).
+    let measure = |finish: &str| -> Result<Option<f64>, ExportError> {
+        let (post, after) = match effects {
+            Some(_) => (pre_mix.clone(), join(finish, MEASURE_FILTERS)),
+            None => (
+                join(&pre_mix, &join(finish, MEASURE_FILTERS)),
+                String::new(),
+            ),
+        };
         let graph = build_cut_graph_from(
             keep,
             rate,
@@ -372,29 +402,38 @@ fn voice_filters(
                 audio_pad: Some("0:a"),
                 audio_filters: gains,
                 audio_post_filters: &post,
+                audio_mix: effects.map(|_| AudioMix {
+                    pad: "1:a",
+                    after: &after,
+                }),
             },
         )?;
         std::fs::write(&graph_file, &graph.filter)?;
-        let loudness = measure_graph(
-            request.ffmpeg,
-            &[voice.prepared],
-            &graph_file,
-            AUDIO_LABEL,
-            cancel,
-        );
+        let mut inputs = vec![voice.prepared];
+        inputs.extend(effects);
+        let loudness = measure_graph(request.ffmpeg, &inputs, &graph_file, AUDIO_LABEL, cancel);
         ae_media::remove_leftover(&graph_file);
         Ok(integrated_lufs(&loudness?))
     };
+    let filters = |gain: f64| match effects {
+        Some(_) => (pre_mix.clone(), finishing(gain)),
+        None => (join(&pre_mix, &finishing(gain)), String::new()),
+    };
 
-    let Some(measured) = measure(&join(&shaping, TO_STEREO))? else {
+    let first = match effects {
+        Some(_) => "",
+        None => TO_STEREO,
+    };
+    let Some(measured) = measure(first)? else {
         // Nothing loud enough to measure: no gain, and no target to check.
-        return Ok((join(&shaping, &finishing_filters(0.0)), None));
+        let (pre, post) = filters(0.0);
+        return Ok((pre, post, None));
     };
     let mut gain = normalization_gain(target, Some(measured));
     // What the limiter takes away (or a rounding of the measurement) is made
     // up, a few times at most: on very peaky sound each step gains less.
     for _ in 0..LOUDNESS_CORRECTIONS {
-        let Some(after) = measure(&join(&shaping, &finishing_filters(gain)))? else {
+        let Some(after) = measure(&finishing(gain))? else {
             break;
         };
         if (after - target).abs() <= LOUDNESS_PRECISION_LU {
@@ -406,7 +445,8 @@ fn voice_filters(
         integrated_mlufs: (target * 1000.0).round() as i32,
         max_true_peak_mdbtp: (MAX_TRUE_PEAK_DBTP * 1000.0).round() as i32,
     };
-    Ok((join(&shaping, &finishing_filters(gain)), Some(expected)))
+    let (pre, post) = filters(gain);
+    Ok((pre, post, Some(expected)))
 }
 
 /// Exports the source with `edits` applied: the cut stretches removed, with
@@ -426,7 +466,12 @@ pub fn export_edited(
     let subtitles = edits
         .subtitles
         .filter(|subtitles| !subtitles.scene.captions.is_empty());
-    if !has_cuts && gains.is_empty() && subtitles.is_none() && edits.voice.is_none() {
+    if !has_cuts
+        && gains.is_empty()
+        && subtitles.is_none()
+        && edits.voice.is_none()
+        && edits.effects.is_none()
+    {
         return export_unedited(request, cancel, on_progress);
     }
     if let Some(subtitles) = &subtitles {
@@ -460,13 +505,23 @@ pub fn export_edited(
     let video_pad = format!("0:{}", video.index);
     // The voice chain needs a voice: without a sound track there is none.
     let voice = edits.voice.filter(|_| audio.is_some());
-    let (voice_filters, loudness) = match &voice {
-        Some(voice) => voice_filters(request, voice, &keep, rate, &gains, cancel)?,
-        None => (String::new(), None),
+    let effects = edits.effects;
+    // Inputs after the source: the subtitles (on stdin), the prepared voice,
+    // the effects bus.
+    let voice_input = 1 + usize::from(subtitles.is_some());
+    let effects_pad = format!("{}:a", voice_input + usize::from(voice.is_some()));
+    let (pre_mix, post_mix, loudness) = match (&voice, audio) {
+        (Some(voice), _) => voice_filters(request, voice, effects, &keep, rate, &gains, cancel)?,
+        // No voice chain: the sum goes through the limiter, with no target.
+        (None, Some(_)) if effects.is_some() => (
+            "aformat=channel_layouts=stereo".to_owned(),
+            finishing_filters_stereo(0.0),
+            None,
+        ),
+        _ => (String::new(), String::new(), None),
     };
     let audio_pad = match voice {
-        // The prepared voice comes after the source and the subtitles.
-        Some(_) => Some(format!("{}:a", 1 + usize::from(subtitles.is_some()))),
+        Some(_) => Some(format!("{voice_input}:a")),
         None => audio.map(|audio| format!("0:{}", audio.index)),
     };
     let graph = build_cut_graph_from(
@@ -479,7 +534,11 @@ pub fn export_edited(
             video_filters: &plan.filter,
             audio_pad: audio_pad.as_deref(),
             audio_filters: &gains,
-            audio_post_filters: &voice_filters,
+            audio_post_filters: &pre_mix,
+            audio_mix: effects.filter(|_| audio.is_some()).map(|_| AudioMix {
+                pad: &effects_pad,
+                after: &post_mix,
+            }),
         },
     )?;
     let frame = i128::from(plan.frame_rate.den()) * 1_000_000;
@@ -492,6 +551,13 @@ pub fn export_edited(
     // in output time. `eof_action=pass`: should the frames end early, the
     // picture goes on (the writer's error then fails the export).
     let mut filter = graph.filter;
+    // A picture without sound: the effects are the whole sound.
+    if audio.is_none() && effects.is_some() {
+        filter.push_str(&format!(
+            ";\n[{effects_pad}]{}[{AUDIO_LABEL}]\n",
+            finishing_filters_stereo(0.0)
+        ));
+    }
     let video_label = match subtitles {
         Some(_) => {
             filter.push_str(&format!(
@@ -520,6 +586,11 @@ pub fn export_edited(
     let graph_file = PathBuf::from(graph_name);
     std::fs::write(&graph_file, &filter)?;
 
+    let audio_inputs: Vec<&Path> = voice
+        .map(|voice| voice.prepared)
+        .into_iter()
+        .chain(effects)
+        .collect();
     let spec = EncodeSpec {
         ffmpeg: request.ffmpeg,
         input: request.input,
@@ -536,11 +607,11 @@ pub fn export_edited(
         graph: Some(GraphArgs {
             file: &graph_file,
             video_label,
-            audio_label: audio.map(|_| AUDIO_LABEL),
+            audio_label: (audio.is_some() || effects.is_some()).then_some(AUDIO_LABEL),
             output_duration: duration,
         }),
         overlay,
-        audio_input: voice.map(|voice| voice.prepared),
+        audio_inputs: &audio_inputs,
         bitrate_kbps,
     };
     let expected = ExpectedOutput {
@@ -549,7 +620,7 @@ pub fn export_edited(
         frame_rate: plan.frame_rate,
         duration,
         video_duration: Some(duration),
-        has_audio: audio.is_some(),
+        has_audio: audio.is_some() || effects.is_some(),
         loudness,
     };
     let result = write_atomically(request.output, |part| -> Result<H264Encoder, ExportError> {

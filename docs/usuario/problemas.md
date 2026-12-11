@@ -24,8 +24,8 @@ A mensagem diz o motivo. Para mandar o caso a quem dá suporte, use **Exportar d
 | O quê | Onde |
 |---|---|
 | Projetos | onde você salvou (`.autoedit`) |
-| Receitas, templates, fontes importadas | `%APPDATA%\ParecerEdit` |
-| Cache (prévias, análises, voz tratada), modelos e registros | `%LOCALAPPDATA%\ParecerEdit` |
+| Receitas, templates, fontes e sons importados | `%APPDATA%\ParecerEdit` |
+| Cache (prévias, análises, voz tratada), biblioteca padrão de efeitos, modelos e registros | `%LOCALAPPDATA%\ParecerEdit` |
 
 O cache pode ser apagado: o que faltar é refeito. Os vídeos originais nunca são alterados, movidos nem apagados pelo programa.
 

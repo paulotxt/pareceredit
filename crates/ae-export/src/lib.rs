@@ -6,8 +6,8 @@ mod presets;
 mod validate;
 
 pub use cut_graph::{
-    build_cut_graph, build_cut_graph_from, CutGraph, CutGraphError, FrameRange, GraphSources,
-    AUDIO_LABEL, VIDEO_LABEL,
+    build_cut_graph, build_cut_graph_from, AudioMix, CutGraph, CutGraphError, FrameRange,
+    GraphSources, AUDIO_LABEL, VIDEO_LABEL,
 };
 pub use export::{
     check_fonts, export_edited, export_unedited, is_same_file, write_subtitle_files, Edits,

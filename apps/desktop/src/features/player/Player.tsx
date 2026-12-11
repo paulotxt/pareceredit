@@ -144,6 +144,7 @@ export function Player({
   onFrame,
   voice = null,
   onCutRange,
+  onPlayingChange,
   ref,
 }: {
   asset: Pick<AssetView, "proxyUrl" | "proxyFrameRate" | "durationMs">;
@@ -159,6 +160,8 @@ export function Player({
    * to one media: give the player a `key` per media to start without them.
    */
   onCutRange?: (start: number, end: number) => void;
+  /** Told when playback starts and stops (the sound effects follow it). */
+  onPlayingChange?: (playing: boolean) => void;
   ref?: Ref<PlayerHandle>;
 }) {
   const { t } = useTranslation();
@@ -174,6 +177,13 @@ export function Player({
   const timecode = useRef<HTMLSpanElement>(null);
   const position = useRef<HTMLInputElement>(null);
   const [playing, setPlaying] = useState(false);
+  const playingListener = useRef(onPlayingChange);
+  useEffect(() => {
+    playingListener.current = onPlayingChange;
+  }, [onPlayingChange]);
+  useEffect(() => {
+    playingListener.current?.(playing);
+  }, [playing]);
   const [marks, setMarks] = useState<Marks>(NO_MARKS);
   // Read by the key handler, which is not re-attached for every mark.
   const marksNow = useRef(marks);
