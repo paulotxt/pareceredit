@@ -746,12 +746,20 @@ fn build_installer(root: &Path) -> Result<PathBuf> {
         &root.join("logs/accept-installer.log"),
         "the installer build",
     )?;
-    let folder = root.join("target/release/bundle/nsis");
-    fs::read_dir(&folder)?
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .find(|path| path.to_string_lossy().ends_with("-setup.exe"))
-        .with_context(|| format!("no installer in {}", folder.display()))
+    // The folder keeps the installers of earlier versions: take the one of
+    // this version, which the build above just wrote.
+    let setup = root
+        .join("target/release/bundle/nsis")
+        .join(installer_name(env!("CARGO_PKG_VERSION")));
+    if !setup.is_file() {
+        bail!("the installer build did not write {}", setup.display());
+    }
+    Ok(setup)
+}
+
+/// The file name Tauri gives the NSIS installer of `version`.
+fn installer_name(version: &str) -> String {
+    format!("ParecerEdit_{version}_x64-setup.exe")
 }
 
 /// S6-A3: the installer installs (silently, for this user, into `target/`),
@@ -857,6 +865,9 @@ fn installer_metric(root: &Path, work: &Path) -> Result<Metric> {
             None => 0.0,
         };
         ok &= seconds > 1.0;
+        // The installed CLI must be the version just built.
+        ok &= version.lines().next().map(str::trim)
+            == Some(format!("ae {}", env!("CARGO_PKG_VERSION")).as_str());
         note.push_str(&format!(
             "; installed CLI imported and exported {seconds:.1} s; {}",
             version.lines().collect::<Vec<_>>().join(", ")
@@ -980,6 +991,20 @@ pub fn measure(root: &Path) -> Result<Vec<Metric>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_installer_of_this_version_is_named_after_the_product() -> Result<()> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let conf: serde_json::Value = serde_json::from_str(&fs::read_to_string(
+            root.join("apps/desktop/src-tauri/tauri.conf.json"),
+        )?)?;
+        let product = conf["productName"].as_str().context("no productName")?;
+        assert_eq!(
+            installer_name("1.0.0"),
+            format!("{product}_1.0.0_x64-setup.exe")
+        );
+        Ok(())
+    }
 
     #[test]
     fn the_pending_table_and_the_open_blockers_are_read() {
