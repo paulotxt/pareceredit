@@ -121,6 +121,33 @@ fn noise_alone_has_no_beat() {
     assert!(found.is_empty(), "beats found in noise: {found:?}");
 }
 
+/// Short noises, of seeds outside the calibration: a stretch under 10 s
+/// is not judged, and from 10 s on, none has a beat (third audit).
+#[test]
+fn short_noise_has_no_beat() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("batidas ação");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut found = Vec::new();
+    for seconds in ["4.5", "6", "8", "10", "12"] {
+        for seed in 101..=110 {
+            let path = dir.join(format!("ruído curto {seconds} {seed}.wav"));
+            let status = Command::new("ffmpeg")
+                .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+                .arg(format!(
+                    "anoisesrc=c=pink:a=0.3:r=44100:d={seconds}:seed={seed}"
+                ))
+                .arg(&path)
+                .status()
+                .unwrap();
+            assert!(status.success());
+            if let Some(grid) = detect(Path::new("ffmpeg"), &path).unwrap() {
+                found.push(format!("{seconds} s seed {seed}: {} BPM", grid.bpm));
+            }
+        }
+    }
+    assert!(found.is_empty(), "beats found in short noise: {found:?}");
+}
+
 /// Calibration probe (ADR 0019, item 17): prints the statistics of noise
 /// of three colours, two levels and 20 seeds, and of the click tracks.
 #[test]

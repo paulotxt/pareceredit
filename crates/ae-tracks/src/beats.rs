@@ -23,16 +23,21 @@ pub const HOP: usize = 256;
 pub const ANALYSED_SECONDS: u32 = 120;
 pub const MIN_BPM: f64 = 60.0;
 pub const MAX_BPM: f64 = 180.0;
+/// Shortest stretch whose beat is judged. On less, the autocorrelation of
+/// noise is too unsteady: the third audit found grids in 7.5% of noises of
+/// 4.5 s and none from 10 s on (ADR 0019, note of item 17).
+pub const MIN_ANALYSED_SECONDS: f64 = 10.0;
 /// Below this normalised autocorrelation there is no steady beat to show.
-/// Measured (ADR 0019, note of item 17): noise of three colours, two
-/// levels and 20 seeds reaches 0.139 at most; clicks under noise as loud
-/// as them stay at 0.86 or more.
+/// Measured (ADR 0019, note of item 17): on noise of 30 s the highest of
+/// the samples was 0.139 (seeds 1-20) and 0.196 (other seeds); clicks
+/// under noise as loud as them stay at 0.86 or more.
 const MIN_CONFIDENCE: f64 = 0.3;
 /// Mean rise of the log energy on the beats, below which they are not
 /// heard: the ripple of a held tone or a hum also repeats, but faintly.
 const MIN_STRENGTH: f64 = 0.1;
 /// The beats must stand this many times above the mean onset strength.
-/// The same noise reaches 2.09 at most; the clicks 11.8 or more.
+/// The same noise reached 2.09 (seeds 1-20) and 2.44 (other seeds) in the
+/// samples; the clicks 11.8 or more.
 const MIN_CONTRAST: f64 = 3.0;
 /// Centres of the four bands, in Hz: kick, low, mid and the clicks of hats.
 const BANDS: [f64; 4] = [100.0, 400.0, 1600.0, 4000.0];
@@ -252,13 +257,14 @@ pub fn estimate(onsets: &[f32]) -> Option<BeatGrid> {
 }
 
 /// The best grid of `onsets` and how much it stands out, whether or not it
-/// is a beat: [`estimate`] judges it. `None` when the stretch is too short
-/// or silent.
+/// is a beat: [`estimate`] judges it. `None` when the stretch is shorter
+/// than [`MIN_ANALYSED_SECONDS`] or silent.
 pub fn analyse(onsets: &[f32]) -> Option<Analysis> {
     let fps = frame_rate();
     let shortest = (fps * 60.0 / MAX_BPM).floor() as usize;
     let longest = (fps * 60.0 / MIN_BPM).ceil() as usize;
-    if onsets.len() < longest * 4 {
+    let shortest_stretch = (MIN_ANALYSED_SECONDS * fps).ceil() as usize;
+    if onsets.len() < (longest * 4).max(shortest_stretch) {
         return None;
     }
     // Smoothed over a few frames: a sharp beat lands on one frame, and a

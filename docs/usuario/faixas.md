@@ -23,7 +23,7 @@ Ao adicionar uma música, o programa procura a batida nos primeiros 2 minutos do
 - as batidas aparecem como marcas na faixa de música da timeline;
 - ao arrastar uma sobreposição ou um efeito, o começo (ou o fim) do trecho para na batida mais próxima. Segure `Alt` para arrastar livre.
 
-Uma música sem batida firme não ganha marcas, e nada muda no resto.
+Uma música sem batida firme, ou com menos de 10 s, não ganha marcas, e nada muda no resto. A detecção pode errar: se as marcas não acompanham a música, segure `Alt` ao arrastar.
 
 ## Ducking
 

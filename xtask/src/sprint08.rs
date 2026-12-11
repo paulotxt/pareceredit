@@ -266,9 +266,9 @@ pub fn measure(root: &Path) -> Result<Vec<Metric>> {
         root,
         "S8-batida",
         "andamento e fase de faixas de clique com ruído (120 e 96 BPM, e sob ruído tão alto \
-         quanto os cliques); 60 ruídos de seed fixa sem batida",
+         quanto os cliques); 60 ruídos de 30 s e 50 ruídos curtos de seed fixa sem batida",
         &["-p", "ae-tracks", "--test", "beats"],
-        3,
+        4,
     )?);
     metrics.push(gestures_metric(root)?);
     metrics.push(timeline_metric(root, &work)?);

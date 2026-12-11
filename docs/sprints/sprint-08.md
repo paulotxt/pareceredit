@@ -78,6 +78,7 @@ A primeira rodada do `accept` (`logs/accept08.log`) reprovou S8-A2 e as duas mé
 ## Pendências
 
 - **Alinhar cortes à batida:** não foi feito. Nenhum controle dele existe na interface (ADR 0019, nota do item 17).
+- **Erro de oitava na batida:** uma música a 170 BPM pode sair com 85 BPM, pela preferência por andamentos perto de 120. A grade ainda cai nas batidas, uma sim, uma não (ADR 0019, nota do item 17).
 - **Trocar o caminho (relink) de uma música ou sobreposição:** não foi feito (ADR 0019, item 3). Por enquanto, o usuário exclui o item e adiciona o arquivo de novo. O item ausente aparece com o caminho esperado.
 - **Som do B-roll:** não entra na mixagem (ADR 0019, item 11). O B-roll cobre a imagem enquanto a fala do vídeo principal continua.
 - **Bloqueios B5 e B6** (`docs/BLOQUEIOS.md`): continuam abertos e não dependem desta sprint.
@@ -103,7 +104,7 @@ A primeira rodada do `accept` (`logs/accept08.log`) reprovou S8-A2 e as duas mé
   - `ae-batch`: música e sobreposições no lote;
   - `ae-captions`: flag `hidden` dos blocos;
   - app: `dto`, `commands`, `captions`, `effects` (deslocamento na visão), `lib`;
-  - frontend: `Timeline`, `AppShell`, `Player`, store, `backend`, i18n, blocos de legenda;
+  - frontend: `Timeline`, `AppShell`, `Player`, store, `backend`, i18n, blocos de legenda; `features/effects/EffectsPanel.test.tsx` e `features/effects/preview.test.ts` (campo `offsetMs`);
   - mocks dos seis arquivos do e2e;
   - `ae-media`: `proxy.rs` e `transcode.rs` (o campo novo `picture_inputs: &[]` nas chamadas);
   - `xtask`: `accept.rs` e `main.rs` (registro da Sprint 8), `sprint07.rs` (`tests_metric` passou a `pub(crate)`), `sprint02.rs`, `sprint03.rs` e `sprint04.rs` (o campo novo `overlays: &[]` em `Edits` e um auxiliar de teste do S3); nenhum limite de aceite mudou;
