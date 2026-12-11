@@ -143,6 +143,12 @@ As regras de medição ficam escritas aqui antes da primeira medição, como na 
     - fase pela soma dos picos.
     - As batidas aparecem como marcas na faixa de música e servem de ímã ao mover os trechos.
     - O alinhamento de cortes à batida só entra completo: respeitando os limites das palavras, como um comando só, que se desfaz. Senão, fica atrás de uma feature flag desligada e vai para as pendências.
+    - **Nota de 2026-12-11, na implementação.**
+      - A batida é achada ao adicionar a música, nos primeiros 120 s do arquivo (cerca de meio segundo), e guardada com a operação como uma grade: andamento, primeira batida e período. Uma música sem batida firme (ruído, tom contínuo, fala) não ganha grade, e nada aparece.
+      - Antes da autocorrelação, o fluxo é suavizado por 5 quadros. Sem isso, um período que cai entre dois atrasos inteiros (120 BPM = 21,5 quadros) perdia para o dobro (60 BPM). Uma leve preferência por andamentos perto de 120 BPM desempata entre um andamento e o seu dobro. Período e fase são refinados juntos sobre o trecho inteiro.
+      - Medido em faixas de clique sobre ruído rosa 20 dB abaixo, geradas pelo FFmpeg: 120 BPM com erro máximo de 0,9 ms por batida; 96 BPM com 5,4 ms. Ruído sozinho não dá batida.
+      - O ímã vale para sobreposições e efeitos: o começo (ou, se não, o fim) de um trecho movido, ou a borda aparada, para na batida a até 8 px. Alt solta o ímã. A música não para nas próprias batidas.
+      - **O alinhamento de cortes à batida não foi feito nesta sprint.** Nenhum controle dele existe na interface, então não há flag a esconder. Ele fica nas pendências.
 
 ### Lote e CLI
 

@@ -21,6 +21,9 @@ export interface MusicClip {
   path: string;
   missing: boolean;
   url: string;
+  /** The beats heard in the piece, in output time; empty without a steady beat. */
+  beatsMs: number[];
+  bpm: number | null;
 }
 
 export interface OverlayClip {
@@ -84,7 +87,11 @@ export function tracksFrom(view: TracksView): Tracks {
   return {
     assetId: view.assetId,
     revision: view.revision,
-    music: view.music.map((clip) => ({ ...clip, volumeDb: clip.volumeDb ?? 0 })),
+    music: view.music.map((clip) => ({
+      ...clip,
+      volumeDb: clip.volumeDb ?? 0,
+      bpm: clip.bpm ?? null,
+    })),
     overlays: view.overlays.map((clip) => ({
       ...clip,
       x: clip.x ?? 0.5,

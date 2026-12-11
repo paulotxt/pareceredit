@@ -5,6 +5,7 @@
 //! These operations are anchored on the timeline: their range is in output
 //! time, so they stay in place when the cuts change (ADR 0019, item 2).
 
+pub mod beats;
 mod common;
 pub mod ducking;
 pub mod mix;

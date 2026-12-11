@@ -186,6 +186,43 @@ export function dragSpan(
 }
 
 /**
+ * The pointer of a drag pulled onto the nearest beat of the music (ADR
+ * 0019, item 17): the start of a moved piece, or the edge being trimmed,
+ * lands on a beat within `toleranceMs`; failing the start, the end of a
+ * moved piece does. `beats` are sorted, in output time.
+ */
+export function snapPointer(
+  pointerMs: number,
+  grip: Grip,
+  grabMs: number,
+  lengthMs: number,
+  beats: readonly number[],
+  toleranceMs: number,
+): number {
+  const nearest = (ms: number): number | null => {
+    let low = 0;
+    let high = beats.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if ((beats[middle] ?? 0) < ms) low = middle + 1;
+      else high = middle;
+    }
+    let best: number | null = null;
+    for (const beat of [beats[low - 1], beats[low]]) {
+      if (beat === undefined || Math.abs(beat - ms) > toleranceMs) continue;
+      if (best === null || Math.abs(beat - ms) < Math.abs(best - ms)) best = beat;
+    }
+    return best;
+  };
+  if (grip !== "move") return nearest(pointerMs) ?? pointerMs;
+  const start = pointerMs - grabMs;
+  const onStart = nearest(start);
+  if (onStart !== null) return onStart + grabMs;
+  const onEnd = nearest(start + lengthMs);
+  return onEnd === null ? pointerMs : onEnd - lengthMs + grabMs;
+}
+
+/**
  * Moves the border between two subtitle blocks to the word boundary
  * nearest `pointerMs` (source time): words pass from one block to the
  * other (item 16). Each keeps at least one word. `null` when nothing moves.

@@ -127,7 +127,7 @@ fn project_with_music(dir: &Path) -> (ProjectStore, MediaAsset, PathBuf) {
     let file = ae_tracks::probe_file(Path::new("ffprobe"), &song)
         .unwrap()
         .file;
-    add_music(&mut store, &asset, file, 2_000_000).unwrap();
+    add_music(&mut store, &asset, file, None, 2_000_000).unwrap();
     (store, asset, song)
 }
 

@@ -127,7 +127,7 @@ test("the six tracks of a two hour project run at 60 fps", async ({ page }) => {
           targetLufs: null,
           preview: null,
         }),
-        // 30 pieces of music of 4 min, a ducking region every 8 s, and 120
+        // 30 pieces of music of 4 min at 120 BPM, a ducking region every 8 s, and 120
         // overlays on two layers (a B-roll each minute, a logo each 2 min).
         tracks_view: () => ({
           assetId: 1,
@@ -146,6 +146,8 @@ test("the six tracks of a two hour project run at 60 fps", async ({ page }) => {
             path: `C:\\músicas\\trilha ${index + 1}.mp3`,
             missing: false,
             url: `http://music/${index}`,
+            beatsMs: Array.from({ length: 300 }, (_, beat) => index * 160_000 + beat * 500),
+            bpm: 120,
           })),
           overlays: Array.from({ length: 120 }, (_, index) => {
             const logo = index % 2 === 1;

@@ -5,6 +5,7 @@ use ae_core::project::MediaAsset;
 use ae_store::{Applied, Change, ProjectStore};
 use serde::{Deserialize, Serialize};
 
+use crate::beats::BeatGrid;
 use crate::common::{self, TracksError};
 use crate::reference::FileRef;
 
@@ -36,6 +37,10 @@ pub struct MusicParams {
     /// Whether the music goes down under the speech.
     #[serde(default = "yes")]
     pub ducked: bool,
+    /// The beat of the file, found when it was added; absent when it has
+    /// no steady beat (ADR 0019, item 17).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beats: Option<BeatGrid>,
 }
 
 /// A piece of music as it plays: its place in output time and its settings.
@@ -108,6 +113,7 @@ pub fn add_music(
     store: &mut ProjectStore,
     asset: &MediaAsset,
     file: FileRef,
+    beats: Option<BeatGrid>,
     at_us: i64,
 ) -> Result<Applied, TracksError> {
     if !file.has_audio {
@@ -123,6 +129,7 @@ pub fn add_music(
         fade_in_ms: 0,
         fade_out_ms: 0,
         ducked: true,
+        beats,
     };
     let op = common::manual_on_timeline(asset, OpKind::Music, at_us, end_us, common::json(&params));
     Ok(store.apply("music.add", vec![Change::Insert { op }])?)

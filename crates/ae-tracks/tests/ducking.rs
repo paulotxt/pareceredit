@@ -238,6 +238,7 @@ fn measure(fixture: &str, cut: bool) -> Option<Measured> {
             fade_in_ms: 0,
             fade_out_ms: 0,
             ducked: true,
+            beats: None,
         },
     }];
     let mut bed = MusicBed::new(Path::new("ffmpeg"), &clips, &found).unwrap();

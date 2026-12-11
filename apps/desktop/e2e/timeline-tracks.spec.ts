@@ -12,7 +12,7 @@ interface Call {
 
 /**
  * A project of one minute without cuts, with one piece on every track: a
- * piece of music (5-25 s) with a ducking region (10-14 s), a logo (30-40 s),
+ * piece of music (5-25 s, a beat every 500 ms) with a ducking region (10-14 s), a logo (30-40 s),
  * an effect (45 s) and two subtitle blocks that touch (50-52 s and 52-54 s).
  * The simulated Rust side records every command it is asked for.
  */
@@ -71,6 +71,9 @@ async function open(page: Page): Promise<void> {
             path: "C:\\músicas\\trilha.mp3",
             missing: true,
             url: "http://music/21",
+            // 120 BPM: a beat every 500 ms of the piece.
+            beatsMs: Array.from({ length: 40 }, (_, beat) => 5000 + beat * 500),
+            bpm: 120,
           },
         ],
         overlays: [
@@ -201,6 +204,7 @@ async function open(page: Page): Promise<void> {
           peaks: [],
         }),
         set_music_span: recorded(tracks),
+        set_overlay_span: recorded(tracks),
         delete_overlay: recorded(tracks),
         adjust_duck_region: recorded(tracks),
         set_effect_timing: recorded(effects),
@@ -379,4 +383,30 @@ test("trimming the start of the video and deleting a marked stretch cut the sour
   expect(Math.abs((second.endMs ?? 0) - timeAt(view, xAt(view, 20_000) + 100))).toBeLessThanOrEqual(
     2,
   );
+});
+
+test("a dragged overlay lands on a beat of the music, unless Alt is held", async ({ page }) => {
+  await open(page);
+  const { lane, view, at } = await geometry(page);
+  const overlay = lane("overlay", 1);
+  // Its start, at 30 s, dragged to about 23.77 s: 230 ms from the beat at 24 s.
+  const pixels = Math.round((23_770 - 30_000) / view.msPerPixel);
+  const free = Math.round(timeAt(view, xAt(view, 35_000) + pixels) - 35_000);
+  expect(Math.abs(30_000 + free - 24_000)).toBeLessThan(8 * view.msPerPixel);
+  await drag(page, at(35_000, overlay), pixels);
+  await page.keyboard.down("Alt");
+  await drag(page, at(35_000, overlay), pixels);
+  await page.keyboard.up("Alt");
+  const recorded = await calls(page);
+  expect(recorded.map((call) => call.command)).toEqual(["set_overlay_span", "set_overlay_span"]);
+  expect(recorded[0]?.args).toEqual({
+    assetId: 1,
+    overlayId: 31,
+    startMs: 24_000,
+    endMs: 34_000,
+    trimMs: 0,
+  });
+  const loose = recorded[1]?.args as Record<string, number>;
+  expect(Math.abs((loose.startMs ?? 0) - (30_000 + free))).toBeLessThanOrEqual(2);
+  expect(loose.startMs).not.toBe(24_000);
 });

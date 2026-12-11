@@ -21,6 +21,7 @@ import { playhead } from "@/store/playhead";
 import {
   ENVELOPE_HEIGHT,
   dragSpan,
+  snapPointer,
   laneAt,
   layoutLanes,
   moveBorder,
@@ -60,6 +61,11 @@ const MAX_DEPTH_DB = 30;
 const DB_PER_PIXEL = 0.5;
 /** Pieces narrower than this get no name drawn. */
 const LABEL_MIN_WIDTH = 48;
+/** Beats closer than this are not drawn. */
+const BEAT_MIN_PIXELS = 4;
+const BEAT_TICK_HEIGHT = 4;
+/** How near a beat pulls a dragged piece onto it. */
+const SNAP_PIXELS = 8;
 
 /** A change made on the timeline: one command, sent at the end of the gesture. */
 export type TimelineEdit =
@@ -133,6 +139,8 @@ interface Layout {
   effects: Row<EffectView>;
   captions: Row<CaptionBlockView>;
   layers: number;
+  /** The beats of all the music, sorted, in output time. */
+  beats: number[];
 }
 
 function placeAll(
@@ -174,6 +182,7 @@ function placeAll(
     })),
     captions: row(captions, (block) => span(block.startMs, block.endMs, block.key)),
     layers: Math.max(0, ...(tracks?.overlays ?? []).map((clip) => clip.layer + 1)),
+    beats: (tracks?.music ?? []).flatMap((clip) => clip.beatsMs).sort((a, b) => a - b),
   };
 }
 
@@ -317,6 +326,33 @@ function drawPiece(
   if (label !== null && width >= LABEL_MIN_WIDTH) {
     context.fillStyle = colors.surface;
     context.fillText(label, Math.max(x, 0) + 3, top + 3, width - 6);
+  }
+}
+
+/**
+ * The beats of a piece of music, as ticks along the bottom of its box;
+ * none when they would be closer than a few pixels.
+ */
+function drawBeats(
+  context: CanvasRenderingContext2D,
+  view: TimelineView,
+  removed: Removed[],
+  beatsMs: readonly number[],
+  lane: { top: number; height: number },
+  width: number,
+  colors: Colors,
+): void {
+  const [first, second] = beatsMs;
+  if (first === undefined || second === undefined) return;
+  if ((second - first) / view.msPerPixel < BEAT_MIN_PIXELS) return;
+  const endMs = timeAt(view, width);
+  context.fillStyle = colors.surface;
+  const bottom = lane.top + lane.height - 1;
+  for (const beat of beatsMs) {
+    const at = toSource(removed, beat);
+    if (at < view.startMs) continue;
+    if (at > endMs) break;
+    context.fillRect(Math.round(xAt(view, at)), bottom - BEAT_TICK_HEIGHT, 1, BEAT_TICK_HEIGHT);
   }
 }
 
@@ -472,6 +508,7 @@ function draw(context: CanvasRenderingContext2D, scene: Scene, colors: Colors): 
         clip.name,
         colors,
       );
+      drawBeats(context, view, layout.removed, clip.beatsMs, clipsLane, scene.width, colors);
       if (selection?.lane === "music" && selection.id === clip.id) {
         outlined(context, view, placed, clipsLane, colors);
       }
@@ -1009,7 +1046,20 @@ export function Timeline({
           break;
         }
         case "piece": {
-          const span = dragSpan(drag.original, drag.grip, outputAt(x), drag.grabMs, drag.limits);
+          // Overlays and effects are pulled onto the beats of the music;
+          // Alt drags freely.
+          const pointer =
+            drag.lane === "music" || event.altKey
+              ? outputAt(x)
+              : snapPointer(
+                  outputAt(x),
+                  drag.grip,
+                  drag.grabMs,
+                  drag.original.endMs - drag.original.startMs,
+                  state.layout.beats,
+                  SNAP_PIXELS * state.view.msPerPixel,
+                );
+          const span = dragSpan(drag.original, drag.grip, pointer, drag.grabMs, drag.limits);
           state.drag = { ...drag, span, moved: true };
           break;
         }

@@ -376,7 +376,7 @@
     "zoomOut": "Afastar (−)",
     "fit": "Ver tudo",
     "canvas": "Linha do tempo de {{file}}: {{cuts}} cortes aceitos, {{suggested}} sugestões",
-    "help": "Clique para ir a um ponto ou escolher um item. Arraste um item para mover e a borda para aparar; Delete exclui o escolhido. Arraste a borda de um corte para ajustar; Shift + arrastar no vídeo marca um trecho para cortar. Na faixa de música, arraste o envelope para cima ou para baixo. Role para aproximar; Shift + rolar desloca.",
+    "help": "Clique para ir a um ponto ou escolher um item. Arraste um item para mover e a borda para aparar; sobreposições e efeitos param na batida da música (Alt solta). Delete exclui o escolhido. Arraste a borda de um corte para ajustar; Shift + arrastar no vídeo marca um trecho para cortar. Na faixa de música, arraste o envelope para cima ou para baixo. Role para aproximar; Shift + rolar desloca.",
     "tracks": "{{music}} músicas, {{overlays}} sobreposições, {{effects}} efeitos, {{blocks}} blocos de legenda"
   },
   "history": {
@@ -937,7 +937,8 @@
       "volume": "Volume",
       "fadeIn": "Entrada",
       "fadeOut": "Saída",
-      "ducked": "Abaixar sob a fala"
+      "ducked": "Abaixar sob a fala",
+      "bpm": "{{bpm}} BPM"
     },
     "ducking": {
       "title": "Ducking",

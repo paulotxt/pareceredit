@@ -20,6 +20,8 @@ function clip(overrides: Partial<MusicClip> = {}): MusicClip {
     path: "C:\\músicas\\trilha ação.mp3",
     missing: false,
     url: "http://music/1",
+    beatsMs: [],
+    bpm: null,
     ...overrides,
   };
 }

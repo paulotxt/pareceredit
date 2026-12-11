@@ -111,7 +111,7 @@ fn music_of(store: &ProjectStore, asset: &MediaAsset) -> Vec<MusicClip> {
 fn music_stays_on_the_timeline_when_the_cuts_change() {
     let dir = scratch("cortes");
     let (mut store, asset) = project(&dir);
-    add_music(&mut store, &asset, song(20), 2_000_000).unwrap();
+    add_music(&mut store, &asset, song(20), None, 2_000_000).unwrap();
     let cut = Operation {
         id: OpId(0),
         kind: OpKind::Cut,
@@ -146,12 +146,12 @@ fn music_stays_on_the_timeline_when_the_cuts_change() {
 fn pieces_of_music_do_not_overlap_and_stay_inside_their_file() {
     let dir = scratch("sobreposicao");
     let (mut store, asset) = project(&dir);
-    add_music(&mut store, &asset, song(20), 0).unwrap();
+    add_music(&mut store, &asset, song(20), None, 0).unwrap();
     assert!(matches!(
-        add_music(&mut store, &asset, song(20), 10_000_000),
+        add_music(&mut store, &asset, song(20), None, 10_000_000),
         Err(TracksError::Overlap)
     ));
-    add_music(&mut store, &asset, song(20), 20_000_000).unwrap();
+    add_music(&mut store, &asset, song(20), None, 20_000_000).unwrap();
     let [first, second] = music_of(&store, &asset).try_into().unwrap();
     assert!(matches!(
         set_music_span(&mut store, &asset, first.op, 0, 25_000_000, 0),
@@ -195,6 +195,7 @@ fn the_mix_plays_the_file_from_its_trim_with_its_volume_and_fades() {
             fade_in_ms: 200,
             fade_out_ms: 0,
             ducked: true,
+            beats: None,
         },
     };
     let clips = [clip.clone()];
@@ -250,6 +251,7 @@ fn a_missing_or_changed_file_is_an_error_that_names_it() {
             fade_in_ms: 0,
             fade_out_ms: 0,
             ducked: false,
+            beats: None,
         },
     };
     let changed = [clip(FileRef {

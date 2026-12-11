@@ -97,6 +97,9 @@ function MusicRow({ asset, clip }: { asset: AssetView; clip: MusicClip }) {
         <span className="min-w-0 flex-1 truncate" title={clip.path}>
           {clip.name}
         </span>
+        {clip.bpm !== null && (
+          <span className="text-muted">{t("tracks.music.bpm", { bpm: Math.round(clip.bpm) })}</span>
+        )}
         <span className="text-muted">{times(clip)}</span>
         <Button
           size="icon"

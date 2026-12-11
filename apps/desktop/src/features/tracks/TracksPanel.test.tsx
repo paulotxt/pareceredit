@@ -39,6 +39,8 @@ function tracks(overrides: Partial<Tracks> = {}): Tracks {
         path: "C:\\músicas\\trilha ação.mp3",
         missing: false,
         url: "http://music/21",
+        beatsMs: [],
+        bpm: null,
       },
     ],
     overlays: [

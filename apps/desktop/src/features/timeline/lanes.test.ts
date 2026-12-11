@@ -9,6 +9,7 @@ import {
   pieceAt,
   reachIndex,
   RULER_HEIGHT,
+  snapPointer,
   visibleSpan,
   type Placed,
 } from "./lanes";
@@ -99,5 +100,24 @@ describe("lanes", () => {
       right: [[5]],
     });
     expect(moveBorder([[1, 2, 3]], [[4, 5]], startOf, 1000)).toBeNull();
+  });
+});
+
+describe("snapPointer", () => {
+  const beats = [1000, 1500, 2000, 2500];
+
+  it("pulls the start of a moved piece onto a beat, else its end", () => {
+    // Grabbed 300 ms in: the start would be at 1460, 40 ms from a beat.
+    expect(snapPointer(1760, "move", 300, 800, beats, 50)).toBe(1800);
+    // The start is 230 ms off; the end (1230 + 800 = 2030) is 30 ms off.
+    expect(snapPointer(1530, "move", 300, 800, beats, 50)).toBe(1500);
+    // Nothing near: the pointer stays.
+    expect(snapPointer(1550, "move", 300, 1000, beats, 50)).toBe(1550);
+  });
+
+  it("pulls a trimmed edge onto the nearest beat", () => {
+    expect(snapPointer(1980, "end", 0, 0, beats, 50)).toBe(2000);
+    expect(snapPointer(1240, "start", 0, 0, beats, 50)).toBe(1240);
+    expect(snapPointer(1240, "start", 0, 0, [], 50)).toBe(1240);
   });
 });

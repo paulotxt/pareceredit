@@ -192,27 +192,27 @@ export const commands = {
 	 * clears its mark (absent).
 	 */
 	markWord: (assetId: number, wordId: number, level: string | null, options?: InvokeOptions) => __TAURI_INVOKE<EffectsView_Serialize>("mark_word", { assetId, wordId, level }, options),
-	tracksView: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView>("tracks_view", { assetId }, options),
+	tracksView: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("tracks_view", { assetId }, options),
 	/** Puts the whole of a sound file on the music track at `at_ms`. */
-	addMusic: (assetId: number, path: string, atMs: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView>("add_music", { assetId, path, atMs }, options),
+	addMusic: (assetId: number, path: string, atMs: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("add_music", { assetId, path, atMs }, options),
 	/** Moves or trims a piece of music. */
-	setMusicSpan: (assetId: number, musicId: number, startMs: number, endMs: number, trimMs: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView>("set_music_span", { assetId, musicId, startMs, endMs, trimMs }, options),
-	setMusicVolume: (assetId: number, musicId: number, volumeDb: number | null, options?: InvokeOptions) => __TAURI_INVOKE<TracksView>("set_music_volume", { assetId, musicId, volumeDb }, options),
-	setMusicFades: (assetId: number, musicId: number, fadeInMs: number, fadeOutMs: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView>("set_music_fades", { assetId, musicId, fadeInMs, fadeOutMs }, options),
-	setMusicDucked: (assetId: number, musicId: number, ducked: boolean, options?: InvokeOptions) => __TAURI_INVOKE<TracksView>("set_music_ducked", { assetId, musicId, ducked }, options),
-	deleteMusic: (assetId: number, musicId: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView>("delete_music", { assetId, musicId }, options),
+	setMusicSpan: (assetId: number, musicId: number, startMs: number, endMs: number, trimMs: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("set_music_span", { assetId, musicId, startMs, endMs, trimMs }, options),
+	setMusicVolume: (assetId: number, musicId: number, volumeDb: number | null, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("set_music_volume", { assetId, musicId, volumeDb }, options),
+	setMusicFades: (assetId: number, musicId: number, fadeInMs: number, fadeOutMs: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("set_music_fades", { assetId, musicId, fadeInMs, fadeOutMs }, options),
+	setMusicDucked: (assetId: number, musicId: number, ducked: boolean, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("set_music_ducked", { assetId, musicId, ducked }, options),
+	deleteMusic: (assetId: number, musicId: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("delete_music", { assetId, musicId }, options),
 	/** The settings of the ducking of the video. */
-	setDucking: (assetId: number, enabled: boolean, depthDb: number | null, attackMs: number, releaseMs: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView>("set_ducking", { assetId, enabled, depthDb, attackMs, releaseMs }, options),
+	setDucking: (assetId: number, enabled: boolean, depthDb: number | null, attackMs: number, releaseMs: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("set_ducking", { assetId, enabled, depthDb, attackMs, releaseMs }, options),
 	/**
 	 * Adjusts one region: `choice` is `depth` (with `depth_db`), `off`, or
 	 * `default` to take the adjustment away.
 	 */
-	adjustDuckRegion: (assetId: number, sourceAtUs: number | null, choice: string, depthDb: number | null, options?: InvokeOptions) => __TAURI_INVOKE<TracksView>("adjust_duck_region", { assetId, sourceAtUs, choice, depthDb }, options),
+	adjustDuckRegion: (assetId: number, sourceAtUs: number | null, choice: string, depthDb: number | null, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("adjust_duck_region", { assetId, sourceAtUs, choice, depthDb }, options),
 	/** Lays a video or a still picture over the video from `at_ms`. */
-	addOverlay: (assetId: number, path: string, atMs: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView>("add_overlay", { assetId, path, atMs }, options),
-	setOverlaySpan: (assetId: number, overlayId: number, startMs: number, endMs: number, trimMs: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView>("set_overlay_span", { assetId, overlayId, startMs, endMs, trimMs }, options),
-	setOverlayPlacement: (assetId: number, overlayId: number, x: number | null, y: number | null, width: number | null, opacity: number | null, layer: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView>("set_overlay_placement", { assetId, overlayId, x, y, width, opacity, layer }, options),
-	deleteOverlay: (assetId: number, overlayId: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView>("delete_overlay", { assetId, overlayId }, options),
+	addOverlay: (assetId: number, path: string, atMs: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("add_overlay", { assetId, path, atMs }, options),
+	setOverlaySpan: (assetId: number, overlayId: number, startMs: number, endMs: number, trimMs: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("set_overlay_span", { assetId, overlayId, startMs, endMs, trimMs }, options),
+	setOverlayPlacement: (assetId: number, overlayId: number, x: number | null, y: number | null, width: number | null, opacity: number | null, layer: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("set_overlay_placement", { assetId, overlayId, x, y, width, opacity, layer }, options),
+	deleteOverlay: (assetId: number, overlayId: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("delete_overlay", { assetId, overlayId }, options),
 	/** Turns the subtitles on with `template` (JSON), or changes the template. */
 	setCaptionTemplate: (assetId: number, template: string, options?: InvokeOptions) => __TAURI_INVOKE<CaptionsView_Serialize>("set_caption_template", { assetId, template }, options),
 	/** Turns the subtitles off. The edited blocks are kept. */
@@ -1238,7 +1238,10 @@ export type ModelsView_Serialize = {
 };
 
 /**  A piece of music as the interface shows it. Times in milliseconds. */
-export type MusicView = {
+export type MusicView = MusicView_Serialize | MusicView_Deserialize;
+
+/**  A piece of music as the interface shows it. Times in milliseconds. */
+export type MusicView_Deserialize = {
 	id: number,
 	startMs: number,
 	endMs: number,
@@ -1254,6 +1257,39 @@ export type MusicView = {
 	/**  The file is not where it was added. */
 	missing: boolean,
 	url: string,
+	/**
+	 *  The beats heard in the piece, in output milliseconds; empty when the
+	 *  music has no steady beat.
+	 */
+	beatsMs: number[],
+	/**  Its tempo, when it has a beat. */
+	bpm?: number | null,
+};
+
+/**  A piece of music as the interface shows it. Times in milliseconds. */
+export type MusicView_Serialize = {
+	id: number,
+	startMs: number,
+	endMs: number,
+	trimMs: number,
+	/**  Length of the whole file. */
+	fileMs: number,
+	volumeDb: number | null,
+	fadeInMs: number,
+	fadeOutMs: number,
+	ducked: boolean,
+	name: string,
+	path: string,
+	/**  The file is not where it was added. */
+	missing: boolean,
+	url: string,
+	/**
+	 *  The beats heard in the piece, in output milliseconds; empty when the
+	 *  music has no steady beat.
+	 */
+	beatsMs: number[],
+	/**  Its tempo, when it has a beat. */
+	bpm: number | null,
 };
 
 export type OperationKindView = "cut" | 
@@ -1671,10 +1707,28 @@ export type TaskView_Serialize = {
 
 export type ToolOriginView = "user" | "bundled" | "systemPath";
 
-export type TracksView = {
+export type TracksView = TracksView_Serialize | TracksView_Deserialize;
+
+export type TracksView_Deserialize = {
 	assetId: number,
 	revision: number,
-	music: MusicView[],
+	music: MusicView_Deserialize[],
+	overlays: OverlayView[],
+	ducking: DuckingView,
+	regions: DuckRegionView[],
+	/**
+	 *  The voice activity is not analysed yet: the music cannot go down
+	 *  under the speech until it is.
+	 */
+	waitingForAnalysis: boolean,
+	/**  A file just added lives in a folder that OneDrive synchronises. */
+	inOnedrive: boolean,
+};
+
+export type TracksView_Serialize = {
+	assetId: number,
+	revision: number,
+	music: MusicView_Serialize[],
 	overlays: OverlayView[],
 	ducking: DuckingView,
 	regions: DuckRegionView[],

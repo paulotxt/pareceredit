@@ -7,6 +7,7 @@ use std::path::Path;
 use ae_core::ops::OpId;
 use ae_core::project::MediaAsset;
 use ae_store::ProjectStore;
+use ae_tracks::beats;
 use ae_tracks::ducking::{self, DuckingParams, RegionChoice};
 use ae_tracks::music::{self, MusicClip};
 use ae_tracks::overlay::{self, OverlayClip, Placement};
@@ -63,6 +64,11 @@ pub struct MusicView {
     /// The file is not where it was added.
     pub missing: bool,
     pub url: String,
+    /// The beats heard in the piece, in output milliseconds; empty when the
+    /// music has no steady beat.
+    pub beats_ms: Vec<u32>,
+    /// Its tempo, when it has a beat.
+    pub bpm: Option<f32>,
 }
 
 /// An overlay as the interface shows it.
@@ -164,6 +170,14 @@ fn music_view(app: &AppHandle, clip: &MusicClip) -> MusicView {
         path: file.path.clone(),
         missing: !Path::new(&file.path).is_file(),
         url: file_url(app, format!("music-{}", clip.op.0), &file.path),
+        beats_ms: clip.params.beats.map_or_else(Vec::new, |grid| {
+            let trim = clip.params.trim_us;
+            grid.beats_in(trim, trim + clip.end_us - clip.start_us)
+                .into_iter()
+                .map(|at| ms(clip.start_us + at - trim))
+                .collect()
+        }),
+        bpm: clip.params.beats.map(|grid| grid.bpm),
     }
 }
 
@@ -282,9 +296,11 @@ pub async fn add_music(
     at_ms: u32,
 ) -> Result<TracksView, CommandError> {
     tracks_edit(app, asset_id, move |app, store, asset| {
-        let ffprobe = app.state::<AppState>().tools.ffprobe.clone();
-        let added = probe_file(&ffprobe, Path::new(&path))?;
-        music::add_music(store, asset, added.file, us(at_ms))?;
+        let tools = &app.state::<AppState>().tools;
+        let added = probe_file(&tools.ffprobe, Path::new(&path))?;
+        // A piece without a steady beat simply has no beat marks.
+        let beats = beats::detect(&tools.ffmpeg, Path::new(&path))?;
+        music::add_music(store, asset, added.file, beats, us(at_ms))?;
         Ok(added.in_onedrive)
     })
     .await
