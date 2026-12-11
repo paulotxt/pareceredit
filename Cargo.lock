@@ -209,6 +209,7 @@ dependencies = [
  "ae-effects",
  "ae-media",
  "ae-store",
+ "ae-tasks",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

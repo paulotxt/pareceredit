@@ -289,3 +289,73 @@ fn a_picture_is_an_image_and_a_song_is_not() {
     assert!(file.image && !file.has_audio);
     assert_eq!((file.width, file.height, file.duration_us), (64, 32, 0));
 }
+
+#[test]
+fn ducking_settings_and_region_adjustments_are_commands_that_follow_the_speech() {
+    use ae_core::timemap::TimeMap;
+    use ae_tracks::ducking::{
+        adjust_region, adjustments, regions, set_ducking, settings, DuckingParams, RegionChoice,
+    };
+
+    let dir = scratch("ajustes");
+    let (mut store, asset) = project(&dir);
+    assert_eq!(settings(&[]).unwrap(), DuckingParams::default());
+    let deeper = DuckingParams {
+        depth_db: 20.0,
+        ..DuckingParams::default()
+    };
+    set_ducking(&mut store, &asset, deeper).unwrap();
+    // A second change updates the same operation.
+    set_ducking(
+        &mut store,
+        &asset,
+        DuckingParams {
+            attack_ms: 400,
+            ..deeper
+        },
+    )
+    .unwrap();
+    assert!(matches!(
+        set_ducking(
+            &mut store,
+            &asset,
+            DuckingParams {
+                depth_db: 3.0,
+                ..deeper
+            }
+        ),
+        Err(TracksError::Invalid(_))
+    ));
+    adjust_region(&mut store, &asset, 20_000_000, Some(RegionChoice::Off)).unwrap();
+    let operations = store.operations(Some(asset.id)).unwrap();
+    let ducking: Vec<_> = operations
+        .iter()
+        .filter(|op| op.kind == OpKind::Ducking)
+        .collect();
+    assert_eq!(ducking.len(), 2);
+    let params = settings(&operations).unwrap();
+    assert_eq!((params.depth_db, params.attack_ms), (20.0, 400));
+    let adjusted = adjustments(&operations).unwrap();
+    assert_eq!(adjusted, [(20_000_000, RegionChoice::Off)]);
+
+    // The adjustment follows its speech when a cut moves it.
+    let ms = |a: i64, b: i64| SourceRange::new(Micros(a * 1000), Micros(b * 1000));
+    let speech = [ms(10_000, 12_000), ms(20_000, 22_000)];
+    let map = TimeMap::from_cuts(Micros(60_000_000), &[ms(0, 4000)]);
+    let found = regions(&map, &speech, &params, &adjusted);
+    assert_eq!((found[0].depth_db, found[1].depth_db), (20.0, 0.0));
+    assert_eq!(found[1].speech_start, 16_000_000);
+
+    // Taking the adjustment away is a command too, and undoing brings it back.
+    adjust_region(&mut store, &asset, 20_000_000, None).unwrap();
+    assert!(adjustments(&store.operations(Some(asset.id)).unwrap())
+        .unwrap()
+        .is_empty());
+    store.undo().unwrap();
+    assert_eq!(
+        adjustments(&store.operations(Some(asset.id)).unwrap())
+            .unwrap()
+            .len(),
+        1
+    );
+}

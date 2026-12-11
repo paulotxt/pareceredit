@@ -153,6 +153,11 @@ As regras de medição ficam escritas aqui antes da primeira medição, como na 
       - **Critério:** a janela **mais alta** de música durante a fala fica pelo menos 10 dB abaixo da **mediana** das janelas sem fala.
     - **Cliques:** o bus passa por um passa-altas Butterworth de 4ª ordem em 2 kHz. O pico do resíduo, em relação ao pico da senoide sem fala, fica em no máximo −50 dB.
       - **Controle:** o mesmo bus com o envelope em degraus (sem rampa) e com bordas de trecho sem fade **precisa** passar de −50 dB. Isso prova que a métrica vê um clique.
+    - **Nota de 2026-12-11, depois da primeira rodada.** Ela mostrou um caso que a regra não previa. Com os cortes Balanced, todo intervalo entre frases fica abaixo de `ataque + soltura + 300 ms`, então a fala inteira vira uma região só. A música só volta antes da primeira e depois da última frase, e ali sobram menos de 50 ms. Não existem janelas "sem fala" para medir.
+      - O nível "sem fala" passa a ser o da mesma música sem ducking (a mediana das janelas de 50 ms), medido nas mesmas condições e pelo mesmo caminho em FLAC. Com uma senoide constante, é o mesmo número que a mediana das janelas em que a música voltou.
+      - Cada fixture é medida duas vezes: sem cortes e com os cortes Balanced.
+      - Sem cortes, a música precisa voltar entre as frases: pelo menos 20 janelas, e a mediana delas a no máximo 0,5 dB do nível sem ducking. Isso exercita a soltura e as transições.
+      - O critério de 10 dB e o de −50 dB não mudam.
 20. **S8-A2.**
     - Um projeto com um B-roll ancorado na timeline em 10 s e uma legenda numa palavra da fonte.
     - Um corte de 3 s é acrescentado antes dos dois.
