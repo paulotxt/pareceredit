@@ -102,11 +102,11 @@ O CI no GitHub (windows-latest, FFmpeg do Chocolatey, só o encoder Media Founda
 
 | Critério | Situação | Evidência |
 |---|---|---|
-| C1 | cumprido | `cargo xtask verify` com exit code 0 no código final: 379 testes Rust, Vitest com 132 testes em 23 arquivos e 11 testes do Playwright |
+| C1 | pendente | `cargo xtask verify` sobre `378aaec`: todas as etapas ok menos `timeline-fps.spec.ts` (56,9 quadros por segundo, meta ≥ 58), pelo teto de quadros da máquina (ver Problemas); repetido quando o teto voltar a 60 |
 | C2 | cumprido | busca por `todo!(`, `unimplemented!(`, `TODO` e `FIXME` no código de produção sem resultado |
 | C3 | cumprido | `fixtures_unchanged: true` no `accept --sprint 6` |
-| C4 | cumprido | este relatório, `docs/PROGRESSO.md`, `docs/v1-pendencias.md` e `docs/usuario/` |
-| C5 | cumprido | textos novos em `pt-BR.json` (`settings.folders`, `settings.cache`, `settings.ffmpeg`, `settings.encoder`, `settings.update`, `batch.failure` e erros da interface) |
+| C4 | cumprido | este relatório (com "Arquivos criados e alterados"), `docs/PROGRESSO.md`, `docs/v1-pendencias.md` e `docs/usuario/` |
+| C5 | cumprido | textos novos em `pt-BR.json` (`settings.folders`, `settings.cache`, `settings.ffmpeg`, `settings.encoder`, `settings.update`, `settings.damaged`, `batch.failure`, `relink`, `player.marks`, `palette`, `tools.state`, `projectSettings` e erros da interface) |
 | S6-A1 [M] | cumprido | `S6-A1` (1074,2 MiB de 1536) |
 | S6-A2 [M] | cumprido | `S6-A2` (20 de 20) |
 | S6-A3 | cumprido | `S6-A3`, com o instalador 1.0.0 |
@@ -140,6 +140,159 @@ O CI no GitHub (windows-latest, FFmpeg do Chocolatey, só o encoder Media Founda
 - **Lacunas da especificação fora da tabela de pendências:** a tabela do S6-A5 só cobria o que os relatórios tinham registrado. A primeira auditoria achou itens da §5 e da §11 sem linha e sem implementação. A varredura completa e a implementação estão no item 10 acima.
 - **Strings com continuação de linha** foram colapsadas por um script de edição em `sprint06.rs`. Foi corrigido. Dois arquivos alterados por engano foram restaurados com `git restore` antes de qualquer commit.
 
+## Arquivos criados e alterados
+
+Gerado de `git diff --name-status main...HEAD` (129 arquivos: 47 criados, 82 alterados). A = criado, M = alterado.
+
+- **(raiz):**
+  - M `Cargo.lock`
+  - M `Cargo.toml`
+  - M `THIRD_PARTY.md`
+- **apps/desktop:**
+  - M `apps/desktop/package.json`
+- **apps/desktop/e2e:**
+  - M `apps/desktop/e2e/audio-bypass.spec.ts`
+  - A `apps/desktop/e2e/player-marks.spec.ts`
+  - A `apps/desktop/e2e/treated-voice.ts`
+  - A `apps/desktop/e2e/voice-cuts.spec.ts`
+- **apps/desktop/src:**
+  - M `apps/desktop/src/bindings.ts`
+  - M `apps/desktop/src/features/batch/RecipesView.test.tsx`
+  - M `apps/desktop/src/features/batch/RecipesView.tsx`
+  - M `apps/desktop/src/features/captions/CaptionLayer.tsx`
+  - M `apps/desktop/src/features/captions/CaptionsPanel.tsx`
+  - M `apps/desktop/src/features/captions/TemplateGallery.tsx`
+  - A `apps/desktop/src/features/captions/TemplatesView.test.tsx`
+  - M `apps/desktop/src/features/captions/TemplatesView.tsx`
+  - M `apps/desktop/src/features/layout/AppShell.test.tsx`
+  - M `apps/desktop/src/features/layout/AppShell.tsx`
+  - A `apps/desktop/src/features/layout/CommandPalette.test.tsx`
+  - A `apps/desktop/src/features/layout/CommandPalette.tsx`
+  - A `apps/desktop/src/features/layout/ErrorBoundary.test.tsx`
+  - A `apps/desktop/src/features/layout/ErrorBoundary.tsx`
+  - A `apps/desktop/src/features/layout/moduleState.ts`
+  - M `apps/desktop/src/features/media/InfoPanel.tsx`
+  - A `apps/desktop/src/features/media/Relink.test.tsx`
+  - A `apps/desktop/src/features/media/Relink.tsx`
+  - M `apps/desktop/src/features/player/Player.test.ts`
+  - M `apps/desktop/src/features/player/Player.tsx`
+  - A `apps/desktop/src/features/probe/stressProbe.ts`
+  - A `apps/desktop/src/features/project/ProjectSettings.test.tsx`
+  - A `apps/desktop/src/features/project/ProjectSettings.tsx`
+  - M `apps/desktop/src/features/review/ReviewQueue.test.tsx`
+  - M `apps/desktop/src/features/review/ReviewQueue.tsx`
+  - A `apps/desktop/src/features/settings/PreferencesSettings.test.tsx`
+  - A `apps/desktop/src/features/settings/PreferencesSettings.tsx`
+  - M `apps/desktop/src/features/settings/SettingsView.tsx`
+  - A `apps/desktop/src/features/settings/UpdateSettings.test.tsx`
+  - A `apps/desktop/src/features/settings/UpdateSettings.tsx`
+  - M `apps/desktop/src/features/transcript/TranscriptPanel.tsx`
+  - M `apps/desktop/src/i18n/locales/pt-BR.json`
+  - A `apps/desktop/src/lib/backend.errors.test.ts`
+  - M `apps/desktop/src/lib/backend.ts`
+  - A `apps/desktop/src/lib/keys.ts`
+  - M `apps/desktop/src/lib/types.ts`
+  - M `apps/desktop/src/main.tsx`
+  - M `apps/desktop/src/store/app.ts`
+  - M `apps/desktop/src/test/setup.ts`
+- **apps/desktop/src-tauri:**
+  - M `apps/desktop/src-tauri/Cargo.toml`
+  - M `apps/desktop/src-tauri/gen/schemas/acl-manifests.json`
+  - M `apps/desktop/src-tauri/gen/schemas/desktop-schema.json`
+  - M `apps/desktop/src-tauri/gen/schemas/windows-schema.json`
+  - A `apps/desktop/src-tauri/installer-hooks.nsh`
+  - M `apps/desktop/src-tauri/src/batch.rs`
+  - M `apps/desktop/src-tauri/src/captions.rs`
+  - M `apps/desktop/src-tauri/src/commands.rs`
+  - M `apps/desktop/src-tauri/src/diagnostics.rs`
+  - M `apps/desktop/src-tauri/src/dto.rs`
+  - M `apps/desktop/src-tauri/src/edits.rs`
+  - M `apps/desktop/src-tauri/src/lib.rs`
+  - A `apps/desktop/src-tauri/src/monitor.rs`
+  - A `apps/desktop/src-tauri/src/preferences.rs`
+  - M `apps/desktop/src-tauri/src/probe.rs`
+  - M `apps/desktop/src-tauri/src/recent.rs`
+  - M `apps/desktop/src-tauri/src/settings.rs`
+  - M `apps/desktop/src-tauri/src/state.rs`
+  - M `apps/desktop/src-tauri/src/stream.rs`
+  - M `apps/desktop/src-tauri/src/transcription.rs`
+  - A `apps/desktop/src-tauri/src/updater.rs`
+  - M `apps/desktop/src-tauri/tauri.conf.json`
+  - A `apps/desktop/src-tauri/tauri.installer.conf.json`
+  - A `apps/desktop/src-tauri/tauri.release.conf.json`
+- **crates/ae-audio:**
+  - M `crates/ae-audio/src/preview.rs`
+- **crates/ae-batch:**
+  - M `crates/ae-batch/src/batch.rs`
+  - M `crates/ae-batch/src/lib.rs`
+  - M `crates/ae-batch/src/pipeline.rs`
+  - M `crates/ae-batch/tests/batch.rs`
+- **crates/ae-cli:**
+  - M `crates/ae-cli/src/main.rs`
+- **crates/ae-cuts:**
+  - M `crates/ae-cuts/src/lib.rs`
+  - M `crates/ae-cuts/src/project.rs`
+  - M `crates/ae-cuts/tests/project.rs`
+- **crates/ae-export:**
+  - M `crates/ae-export/src/export.rs`
+  - M `crates/ae-export/tests/export.rs`
+- **crates/ae-media:**
+  - M `crates/ae-media/Cargo.toml`
+  - M `crates/ae-media/src/atomic.rs`
+  - M `crates/ae-media/src/decode.rs`
+  - M `crates/ae-media/src/discover.rs`
+  - M `crates/ae-media/src/ffmpeg.rs`
+  - M `crates/ae-media/src/lib.rs`
+  - M `crates/ae-media/src/platform/mod.rs`
+  - M `crates/ae-media/src/platform/windows.rs`
+  - M `crates/ae-media/src/probe.rs`
+  - A `crates/ae-media/src/tools.rs`
+  - M `crates/ae-media/tests/ffmpeg_process.rs`
+- **crates/ae-store:**
+  - M `crates/ae-store/Cargo.toml`
+  - M `crates/ae-store/src/cache.rs`
+  - M `crates/ae-store/src/lib.rs`
+  - M `crates/ae-store/src/project.rs`
+  - A `crates/ae-store/src/relink.rs`
+  - M `crates/ae-store/tests/project.rs`
+- **crates/ae-tasks:**
+  - M `crates/ae-tasks/Cargo.toml`
+  - M `crates/ae-tasks/src/manager.rs`
+- **crates/ae-transcribe:**
+  - M `crates/ae-transcribe/src/models.rs`
+- **docs:**
+  - M `docs/BLOQUEIOS.md`
+  - M `docs/DECISOES.md`
+  - M `docs/PROGRESSO.md`
+  - A `docs/distribuicao.md`
+  - A `docs/v1-pendencias.md`
+- **docs/adr:**
+  - A `docs/adr/0016-decisoes-da-sprint-6.md`
+- **docs/sprints:**
+  - A `docs/sprints/sprint-06-metricas.json`
+  - A `docs/sprints/sprint-06.md`
+- **docs/usuario:**
+  - A `docs/usuario/README.md`
+  - A `docs/usuario/atalhos.md`
+  - A `docs/usuario/audio.md`
+  - A `docs/usuario/configuracoes.md`
+  - A `docs/usuario/cortes.md`
+  - A `docs/usuario/exportacao.md`
+  - A `docs/usuario/legendas.md`
+  - A `docs/usuario/primeiros-passos.md`
+  - A `docs/usuario/problemas.md`
+  - A `docs/usuario/receitas-e-lote.md`
+  - A `docs/usuario/transcricao.md`
+- **xtask:**
+  - M `xtask/Cargo.toml`
+  - M `xtask/src/accept.rs`
+  - A `xtask/src/licenses.rs`
+  - M `xtask/src/main.rs`
+  - A `xtask/src/memory.rs`
+  - M `xtask/src/sprint00.rs`
+  - A `xtask/src/sprint06.rs`
+  - M `xtask/src/verify.rs`
+
 ## Pendências
 
 Todas estão em `docs/v1-pendencias.md`. As humanas abertas são:
@@ -154,4 +307,12 @@ Todas estão em `docs/v1-pendencias.md`. As humanas abertas são:
 
 ## Auditoria
 
-_A preencher._
+- **Ciclo 1: REPROVADA.** Único motivo de reprovação: C4, porque faltava a seção "Arquivos criados e alterados". Os outros apontamentos e as lacunas da especificação v1 que a varredura seguinte achou estão no item 10 de "O que foi feito" e nas linhas P40 a P55 de `docs/v1-pendencias.md`.
+  - Seção de arquivos: este relatório.
+  - Pendências da especificação fora da tabela: P40 a P55.
+  - Job Object do ffprobe e das checagens de versão; aviso do `TerminateJobObject`; `settings.json` danificado: `1ae897a`.
+  - Teste do glossário danificado; caminho inexistente na importação: `7ce745c`.
+  - Tabela de métricas diferente do JSON: tabela gerada do JSON.
+  - `RecipesView.test.tsx` com fim de linha trocado: arquivo restaurado.
+  - Situação do ADR 0016: muda para aceito no merge.
+- **Ciclo 2:** _a preencher._
