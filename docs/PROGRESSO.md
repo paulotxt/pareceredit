@@ -5,7 +5,7 @@
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
 - **Sprint atual:** 6
-- **Última verificação completa:** 2026-12-10, `verify` com exit code 0 e `accept --sprint 5` com exit code 1 (só `S5-A2-speech`, ressalva aceita na auditoria) no commit da46600 (segundo computador: i5-12400F, RTX 4060)
+- **Última verificação completa:** 2026-12-11, `verify` com exit code 0 (bfefc65, refeito pela auditoria) e `accept --sprint 6` com exit code 0, 8 de 8 (378aaec), na máquina principal
 
 ## Sprints
 
@@ -19,7 +19,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 3 | Transcrição e edição pelo texto | CONCLUÍDA | 2026-12-10 | 2026-12-10 | APROVADA (2ª auditoria) | [sprint-03.md](sprints/sprint-03.md) | sprint-03 |
 | 4 | Legendas | CONCLUÍDA | 2026-12-10 | 2026-12-10 | APROVADA (1ª auditoria) | [sprint-04.md](sprints/sprint-04.md) | sprint-04 |
 | 5 | Áudio essencial, receitas e lote | CONCLUÍDA COM RESSALVAS | 2026-12-10 | 2026-12-10 | APROVADA COM RESSALVAS (1ª auditoria) | [sprint-05.md](sprints/sprint-05.md) | sprint-05 |
-| 6 | Estabilidade e distribuição da v1 | EM ANDAMENTO | 2026-12-10 | | | | |
+| 6 | Estabilidade e distribuição da v1 | CONCLUÍDA | 2026-12-10 | 2026-12-11 | APROVADA (2ª auditoria) | [sprint-06.md](sprints/sprint-06.md) | sprint-06, v1.0.0 |
 | 7 | Sound effects (v2) | PENDENTE | | | | | |
 | 8 | Música, ducking e timeline multipista (v2) | PENDENTE | | | | | |
 | 9 | Reenquadramento, zoom e cor (v2) | PENDENTE | | | | | |
@@ -32,7 +32,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 Sprint 6 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- **Tarefa atual:** S6-T11
+- **Tarefa atual:** nenhuma (sprint concluída)
 - [x] S6-T01 — perfil de memória: importar, analisar e transcrever um arquivo sintético de 2 h (gerado em `target/`), medindo o pico de RAM sem o modelo; corrigir o que o perfil apontar (S6-A1) (e92c8a4)
 - [x] S6-T02 — ponta a ponta com 4K e com 2 h: proxy, cortes, legendas, cadeia da voz e exportação; cache da voz (11,5 MB/min) revisto (5528a29)
 - [x] S6-T03 — recuperação após travamento: processo morto em pontos aleatórios da edição, 20 reaberturas íntegras sem perder comando confirmado (S6-A2) (890f32f, e92c8a4)
@@ -43,11 +43,12 @@ Sprint 6 (as tarefas das sprints anteriores estão nos relatórios em `docs/spri
 - [x] S6-T08 — documentação do usuário em PT-BR em `docs/usuario/` (5f42d9b)
 - [x] S6-T09 — pendências das sprints anteriores (voz tratada por cortes no Playwright) e revisão de bloqueios: nenhum bloqueio técnico aberto na v1 (S6-A5) (ff534f3, a016e10, b1565b4, 07a1f42, 93191db, c94a487, c26b913, ab2a506)
 - [x] S6-T10 — `accept --sprint 6` (24887d4, 13b3572)
-- [x] S6-T12 — apontamentos da 1ª auditoria (REPROVADA por C4) e varredura da especificação v1 (§5 e §11): reencontrar mídia ausente, I/O e Delete, J/K/L, Ctrl+K, configurações do projeto, status de salvamento, estados dos módulos, teclas da revisão, Job Object do ffprobe, `settings.json` danificado, caminho inexistente, galeria sem leitura; P40 a P55 (1ae897a, 7ce745c, d682b80, a551c09, 5ac34ba, f603b85, 10d98d4)
-- [ ] S6-T11 — relatório, auditoria, merge, tags `sprint-06` e `v1.0.0`
+- [x] S6-T12 — apontamentos da 1ª auditoria (REPROVADA por C4) e varredura da especificação v1 (§5 e §11): reencontrar mídia ausente, I/O e Delete, J/K/L, Ctrl+K, configurações do projeto, status de salvamento, estados dos módulos, teclas da revisão, Job Object do ffprobe, `settings.json` danificado, caminho inexistente, galeria sem leitura; P40 a P55 (1ae897a, 7ce745c, d682b80, a551c09, 5ac34ba, f603b85, 10d98d4, 378aaec)
+- [x] S6-T11 — relatório, auditoria (ciclo 2 APROVADA), merge, tags `sprint-06` e `v1.0.0`
 
 ## Diário
 
+- 2026-12-11 — Sprint 6 CONCLUÍDA: auditoria APROVADA no ciclo 2, sem achado bloqueante; os achados menores foram tratados (ADR 0016, item 26). Merge em `main` e tags `sprint-06` e `v1.0.0`.
 - 2026-12-11 — B7 resolvido: com os programas do usuário fechados, a timeline voltou a 60,0 quadros por segundo e o `verify` completo terminou com exit code 0 (385 Rust, 149 Vitest, 13 Playwright). Auditoria, ciclo 2.
 - 2026-12-11 — `accept --sprint 6` sobre 378aaec: exit 0, 8 de 8. `verify` completo: tudo ok menos `timeline-fps.spec.ts` (56,9 de ≥ 58). A bisseção mostra que não é o código: o frontend que passou de manhã dá o mesmo número, e uma página vazia no Edge dá 55. Bloqueio B7: a auditoria final espera o `verify` completo passar. Relatório com a tabela gerada do JSON e a seção de arquivos.
 - 2026-12-11 — 1ª auditoria da Sprint 6: REPROVADA só por C4 (faltava "Arquivos criados e alterados" no relatório). Ela também achou itens da especificação v1 fora da tabela de pendências. Uma varredura da §5 e da §11 achou mais. Tudo implementado (S6-T12, ADR 0016 itens 24 e 25, P40 a P55), e não adiado. Um commit (f603b85) saiu depois de um `verify --quick` que falhou no clippy, por encadeamento com `;`; a correção veio em 10d98d4.

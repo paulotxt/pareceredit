@@ -1,6 +1,6 @@
 # ADR 0016 — Decisões da Sprint 6 (estabilidade e distribuição da v1)
 
-- **Status:** em elaboração (fecha com a sprint)
+- **Status:** aceito
 - **Data:** 2026-12-10
 - **Sprint:** 6
 
@@ -217,6 +217,12 @@ A Sprint 6 fecha a v1: memória em arquivos de 2 h (S6-A1), recuperação depois
     - **Informações do material** ficam no painel direito, com a mídia selecionada, e não na área central. A área central fica com o player e a timeline, que precisam do espaço. A especificação lista o que cada área contém, não o tamanho delas, e a informação está a um olhar do player.
     - **"Referências visuais" do painel direito** são as prévias da galeria de templates de legenda, desenhadas pelo mesmo motor da exportação. Nenhum outro módulo da v1 tem uma escolha visual a ilustrar.
     - **Miniaturas da timeline** vêm de uma folha única por mídia (sprite), lida uma vez e recortada por quadro visível, e não de arquivos por tile. A folha é pequena (12 quadros por minuto em 160×90) e o S4-A4 mediu a timeline sem queda de quadros com ela.
+
+### Segunda auditoria: duas exceções registradas
+
+26. **Exceções apontadas no ciclo 2 da auditoria (não bloqueantes):**
+    - **"Abrir pasta" sem Job Object.** O `explorer` aberto por `open_app_folder` fica fora de um Job Object. O `explorer.exe` repassa a pasta à instância do shell que já roda e termina em seguida. Matá-lo junto com o app fecharia a janela que a pessoa pediu para abrir. A regra do Job Object existe para FFmpeg e ffprobe, que gravam arquivos e não podem sobreviver ao app.
+    - **Busca de mídia movida numa pasta sem cancelamento.** `relink_from_folder` roda numa thread de bloqueio, sem progresso nem cancelamento. Ela só lê o conteúdo (`fast_hash`) dos arquivos com o mesmo nome ou o mesmo tamanho de uma mídia ausente, e o `fast_hash` lê poucos blocos de cada arquivo. Por isso, a busca termina em segundos mesmo numa pasta grande. Um arquivo que só existe no OneDrive e coincide no nome ou no tamanho é baixado para ser comparado. É a única forma de saber se é o mesmo vídeo.
 
 ## Consequências
 

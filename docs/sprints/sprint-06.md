@@ -2,7 +2,7 @@
 
 - **Período:** 2026-12-10 a 2026-12-11
 - **Branch:** `sprint/06-estabilidade-v1`
-- **Resultado:** _a preencher depois do accept e da auditoria._
+- **Resultado:** CONCLUÍDA. `accept --sprint 6` com exit code 0 (8 de 8), `verify` completo com exit code 0 e auditoria APROVADA no ciclo 2.
 
 ## O que foi feito
 
@@ -315,4 +315,12 @@ Todas estão em `docs/v1-pendencias.md`. As humanas abertas são:
   - Tabela de métricas diferente do JSON: tabela gerada do JSON.
   - `RecipesView.test.tsx` com fim de linha trocado: arquivo restaurado.
   - Situação do ADR 0016: muda para aceito no merge.
-- **Ciclo 2:** _a preencher._
+- **Ciclo 2: APROVADA**, sem achado bloqueante.
+  - O auditor conferiu os 10 apontamentos do ciclo 1 no código.
+  - Ele rodou o `cargo xtask verify` completo sobre `bfefc65`, com exit code 0 (`logs/auditoria-06-c2-verify.log`): 385 testes Rust, Vitest com 149 testes em 27 arquivos e 13 testes do Playwright, com a timeline incluída. Esse run sobrescreveu o `logs/verify.log` do desenvolvedor, do qual resta o resumo em `logs/s6-verify2.log`, também com tudo ok.
+  - Achados não bloqueantes, todos tratados antes do merge:
+    - resultado e ciclo 2 deste relatório: preenchidos;
+    - a nota do S6-A5 no JSON fala em 61 itens, e a tabela tem 62, porque o B7 (humano, resolvido) entrou depois da medição;
+    - o commit 378aaec faltava na tarefa S6-T12 de `PROGRESSO.md`: incluído;
+    - o `explorer` de "abrir pasta" fora do Job Object e a busca de mídia movida sem cancelamento: exceções registradas no ADR 0016, item 26;
+    - ADR 0016: aceito.
