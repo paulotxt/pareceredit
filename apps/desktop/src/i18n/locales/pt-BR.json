@@ -17,6 +17,7 @@
     "label": "Barra do projeto",
     "noProject": "Nenhum projeto aberto",
     "saved": "Salvo automaticamente",
+    "saving": "Salvando…",
     "export": "Exportar",
     "exportHint": "Exportar o vídeo selecionado (Ctrl+E)",
     "close": "Fechar projeto",
@@ -26,6 +27,22 @@
     "redoHint": "Refazer: {{action}} (Ctrl+Shift+Z)",
     "nothingToUndo": "Nada para desfazer (Ctrl+Z)",
     "nothingToRedo": "Nada para refazer (Ctrl+Shift+Z)"
+  },
+  "palette": {
+    "title": "Comandos",
+    "search": "Buscar um comando",
+    "placeholder": "Digite o que quer fazer…",
+    "empty": "Nenhum comando com esse nome.",
+    "export": "Exportar o vídeo",
+    "undo": "Desfazer",
+    "redo": "Refazer",
+    "tool": "Abrir a ferramenta: {{tool}}",
+    "importFiles": "Importar vídeos…",
+    "importFolder": "Importar uma pasta…",
+    "close": "Fechar o projeto",
+    "newProject": "Novo projeto…",
+    "openProject": "Abrir um projeto…",
+    "section": "Ir para: {{section}}"
   },
   "sections": {
     "home": {
@@ -452,7 +469,15 @@
     "text": "Texto",
     "review": "Revisão",
     "captions": "Legendas",
-    "audio": "Áudio"
+    "audio": "Áudio",
+    "state": {
+      "notAnalysed": "não analisado",
+      "analysing": "analisando",
+      "ready": "pronto",
+      "suggestions": "sugestões prontas",
+      "applied": "aplicado",
+      "off": "desligado"
+    }
   },
   "transcript": {
     "title": "Transcrição",

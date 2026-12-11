@@ -245,7 +245,7 @@ export function cancelTask(id: number): Promise<void> {
 /** Chooses the audio track that carries the voice. */
 export function setVoiceTrack(assetId: number, track: number): Promise<void> {
   return guarded(async () => {
-    useAppStore.getState().upsertAsset(await commands.setVoiceTrack(assetId, track));
+    useAppStore.getState().upsertAsset(await writing(() => commands.setVoiceTrack(assetId, track)));
   });
 }
 
@@ -310,15 +310,31 @@ export async function exportDiagnostics(): Promise<string | null> {
   }
 }
 
-/** Runs a command that answers with the edits of an asset and shows them. */
+/**
+ * Runs a command that writes to the project. Each command is saved by the
+ * Rust side before it answers (or not applied at all), so the project is
+ * saved again as soon as no write is waiting for its answer.
+ */
+async function writing<T>(call: () => Promise<T>): Promise<T> {
+  useAppStore.getState().saveStarted();
+  try {
+    return await call();
+  } finally {
+    useAppStore.getState().saveEnded();
+  }
+}
+
+/** Runs a command that changes the edits of an asset and shows them. */
 function editing(call: () => Promise<EditView>): Promise<void> {
   return guarded(async () => {
-    useAppStore.getState().setEdits(await call());
+    useAppStore.getState().setEdits(await writing(call));
   });
 }
 
 export function loadEdits(assetId: number): Promise<void> {
-  return editing(() => commands.editView(assetId));
+  return guarded(async () => {
+    useAppStore.getState().setEdits(await commands.editView(assetId));
+  });
 }
 
 export function suggestCuts(assetId: number, request: CutsRequest): Promise<void> {
@@ -394,7 +410,7 @@ export async function replaceText(
   replacement: string,
 ): Promise<number | null> {
   try {
-    const outcome = await commands.replaceText(assetId, find, replacement);
+    const outcome = await writing(() => commands.replaceText(assetId, find, replacement));
     useAppStore.getState().setEdits(outcome.edits);
     return outcome.replaced;
   } catch (error) {
@@ -416,7 +432,7 @@ export async function loadGlossary(): Promise<string[] | null> {
 /** Stores the glossary of the open project. Resolves to whether it was stored. */
 export async function saveGlossary(terms: string[]): Promise<boolean> {
   try {
-    await commands.setProjectGlossary(terms);
+    await writing(() => commands.setProjectGlossary(terms));
     return true;
   } catch (error) {
     reportError(error);
@@ -476,7 +492,7 @@ export function fetchWaveform(
 /** Runs a command that answers with the subtitles of an asset and shows them. */
 function captioning(assetId: number, call: () => Promise<CaptionsView>): Promise<void> {
   return guarded(async () => {
-    useAppStore.getState().setCaptions(await call());
+    useAppStore.getState().setCaptions(await writing(call));
     // The edit entered the history: undo and redo change.
     useAppStore.getState().setEdits(await commands.editView(assetId));
   });
@@ -536,7 +552,7 @@ export async function importFont(): Promise<FontView | null> {
 
 function audioChanging(assetId: number, call: () => Promise<AudioView>): Promise<void> {
   return guarded(async () => {
-    const audio = await call();
+    const audio = await writing(call);
     useAppStore.getState().setAudio(audio);
     // The change entered the history: undo and redo change.
     useAppStore.getState().setEdits(await commands.editView(assetId));

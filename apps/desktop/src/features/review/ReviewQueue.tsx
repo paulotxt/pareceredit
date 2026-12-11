@@ -1,11 +1,12 @@
 import { Check, Pencil, X } from "lucide-react";
-import { useMemo, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 import { LOW_CONFIDENCE } from "@/features/transcript/TranscriptPanel";
 import { correctWord, setOperationState } from "@/lib/backend";
 import { formatPrecise } from "@/lib/format";
+import { isTyping } from "@/lib/keys";
 import type { AssetView, OperationView, WordView } from "@/lib/types";
 import { useAppStore } from "@/store/app";
 
@@ -192,6 +193,31 @@ export function ReviewQueue({
     () => reviewItems(edits?.operations ?? [], transcript?.words ?? []),
     [edits, transcript],
   );
+  const list = useRef<HTMLUListElement>(null);
+
+  // A, R and the arrows work with the queue open even before an item has
+  // the focus: they go to the first item (the next one, after a decision).
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent): void => {
+      if (event.ctrlKey || event.altKey || event.metaKey || isTyping(event.target)) return;
+      const key = event.key.toLowerCase();
+      if (!["a", "r", "arrowdown", "arrowup", "enter"].includes(key)) return;
+      // An item with the focus handles its own keys.
+      if (list.current === null || list.current.contains(document.activeElement)) return;
+      if (key === "enter" && document.activeElement instanceof HTMLButtonElement) return;
+      const first =
+        key === "arrowup" ? list.current.lastElementChild : list.current.firstElementChild;
+      if (!(first instanceof HTMLElement)) return;
+      event.preventDefault();
+      first.focus();
+      if (key === "a" || key === "r" || key === "enter") {
+        first.dispatchEvent(new globalThis.KeyboardEvent("keydown", { key, bubbles: true }));
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   return (
     <section aria-labelledby="review-title" className="flex flex-col gap-3">
       <div className="flex items-baseline justify-between gap-2">
@@ -206,7 +232,7 @@ export function ReviewQueue({
         <p className="text-sm text-muted">{t("review.empty")}</p>
       ) : (
         <>
-          <ul aria-label={t("review.listLabel")} className="flex flex-col gap-1">
+          <ul ref={list} aria-label={t("review.listLabel")} className="flex flex-col gap-1">
             {items.map((item) => (
               <ItemRow key={item.key} assetId={asset.id} item={item} onSeek={onSeek} />
             ))}

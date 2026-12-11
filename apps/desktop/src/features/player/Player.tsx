@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { playMedia, reportMediaError } from "@/lib/backend";
 import { formatTimecode, framesPerSecond } from "@/lib/format";
+import { isTyping } from "@/lib/keys";
 import type { AssetView } from "@/lib/types";
 import { playhead } from "@/store/playhead";
 
@@ -117,12 +118,6 @@ export function withMark(marks: Marks, which: "in" | "out", seconds: number): Ma
 export function nextShuttleRate(rate: number): number {
   return Math.min(4, rate * 2);
 }
-
-const isTyping = (target: EventTarget | null): boolean =>
-  target instanceof HTMLInputElement ||
-  target instanceof HTMLTextAreaElement ||
-  target instanceof HTMLSelectElement ||
-  (target instanceof HTMLElement && target.isContentEditable);
 
 /**
  * Plays the proxy of one asset.

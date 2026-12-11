@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import i18n from "@/i18n";
@@ -265,6 +265,12 @@ describe("AppShell", () => {
     fireEvent.keyDown(window, { key: "Z", ctrlKey: true, shiftKey: true });
     fireEvent.keyDown(window, { key: "y", ctrlKey: true });
     expect(redoEdit).toHaveBeenCalledTimes(2);
+    // In a text field, Ctrl+Z is the field's own undo.
+    const field = document.createElement("input");
+    document.body.append(field);
+    fireEvent.keyDown(field, { key: "z", ctrlKey: true });
+    expect(undoEdit).toHaveBeenCalledTimes(2);
+    field.remove();
 
     // The timeline describes what it draws, and the cuts panel is there.
     expect(
@@ -274,6 +280,76 @@ describe("AppShell", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: ptBR.cuts.title })).toBeVisible();
     expect(screen.getByRole("button", { name: ptBR.timeline.fit })).toBeVisible();
+  });
+
+  it("shows the state of the cuts, subtitles and audio on their tabs", () => {
+    const asset = makeAsset({ analysed: true });
+    app().setProject(makeProject([asset]));
+    app().setEdits({
+      assetId: asset.id,
+      revision: 2,
+      operations: [
+        {
+          id: 1,
+          kind: "cut",
+          startMs: 1000,
+          endMs: 2000,
+          state: "suggested",
+          manual: false,
+          confidence: 80,
+          gainCdb: null,
+          reason: "silence",
+          text: null,
+        },
+      ],
+      sourceDurationMs: 15_000,
+      outputDurationMs: 15_000,
+      undo: null,
+      redo: null,
+    });
+    render(<AppShell />);
+    const tab = (name: string) => screen.getByRole("tab", { name: new RegExp(`^${name}`) });
+    expect(tab(ptBR.tools.cuts)).toHaveTextContent(ptBR.tools.state.suggestions);
+    expect(tab(ptBR.tools.captions)).toHaveTextContent(ptBR.tools.state.notAnalysed);
+    expect(tab(ptBR.tools.audio)).toHaveTextContent(ptBR.tools.state.off);
+    expect(tab(ptBR.tools.text)).toHaveTextContent(new RegExp(`^${ptBR.tools.text}$`));
+    act(() =>
+      app().upsertTask(
+        makeTask({ id: 9, kind: "voicePreview", subject: asset.fileName, status: "running" }),
+      ),
+    );
+    expect(tab(ptBR.tools.audio)).toHaveTextContent(ptBR.tools.state.analysing);
+  });
+
+  it("says when an edit is being saved", () => {
+    app().setProject(makeProject([makeAsset()]));
+    render(<AppShell />);
+    expect(screen.getByText(ptBR.topbar.saved)).toBeVisible();
+    act(() => app().saveStarted());
+    expect(screen.getByText(ptBR.topbar.saving)).toBeVisible();
+    act(() => app().saveEnded());
+    expect(screen.getByText(ptBR.topbar.saved)).toBeVisible();
+  });
+
+  it("opens the command palette with Ctrl+K and runs what is chosen", () => {
+    const asset = makeAsset();
+    app().setProject(makeProject([asset]));
+    render(<AppShell />);
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    const search = screen.getByRole("combobox", { name: ptBR.palette.search });
+    expect(search).toHaveFocus();
+    // Nothing to undo yet: not offered.
+    expect(screen.queryByRole("option", { name: ptBR.palette.undo })).toBeNull();
+    fireEvent.change(search, { target: { value: "biblioteca" } });
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(screen.queryByRole("dialog", { name: ptBR.palette.title })).toBeNull();
+    expect(useUiStore.getState().section).toBe("media");
+
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "exportar" } });
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    expect(screen.getByRole("dialog", { name: ptBR.export.title })).toBeVisible();
   });
 
   it("names an unknown command generically", () => {

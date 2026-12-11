@@ -35,6 +35,8 @@ interface AppState {
   recents: RecentProject[];
   notices: Notice[];
   importing: boolean;
+  /** Commands that write to the project and have not answered yet. */
+  saving: number;
   /** Cuts and gains of the selected asset; `null` until they are loaded. */
   edits: EditView | null;
   /** Words of the selected asset; `null` until they are loaded. */
@@ -56,6 +58,8 @@ interface AppState {
   dismissTask: (id: number) => void;
   setRecents: (recents: RecentProject[]) => void;
   setImporting: (importing: boolean) => void;
+  saveStarted: () => void;
+  saveEnded: () => void;
   setEdits: (edits: EditView | null) => void;
   setTranscript: (transcript: TranscriptView | null) => void;
   setCaptions: (captions: CaptionsView | null) => void;
@@ -77,6 +81,7 @@ export const useAppStore = create<AppState>((set) => ({
   recents: [],
   notices: [],
   importing: false,
+  saving: 0,
   edits: null,
   transcript: null,
   captions: null,
@@ -136,6 +141,8 @@ export const useAppStore = create<AppState>((set) => ({
     })),
   setRecents: (recents) => set({ recents }),
   setImporting: (importing) => set({ importing }),
+  saveStarted: () => set((state) => ({ saving: state.saving + 1 })),
+  saveEnded: () => set((state) => ({ saving: Math.max(0, state.saving - 1) })),
   // An answer for an asset that is no longer selected is dropped.
   setEdits: (edits) =>
     set((state) => (edits === null || edits.assetId === state.selectedAssetId ? { edits } : {})),

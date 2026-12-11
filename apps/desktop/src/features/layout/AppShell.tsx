@@ -27,6 +27,7 @@ import { Timeline } from "@/features/timeline/Timeline";
 import {
   adjustOperation,
   closeProject,
+  createProject,
   cutRange,
   exportAsset,
   loadAudio,
@@ -34,14 +35,21 @@ import {
   loadEdits,
   loadFonts,
   loadTranscript,
+  openProject,
+  pickFilesToImport,
+  pickFolderToImport,
   redoEdit,
   undoEdit,
 } from "@/lib/backend";
 import { cn } from "@/lib/cn";
+import { isTyping } from "@/lib/keys";
 import { useAppStore } from "@/store/app";
 import { playhead } from "@/store/playhead";
-import { TOOLS, useUiStore } from "@/store/ui";
+import type { AssetView } from "@/lib/types";
+import { SECTIONS, TOOLS, type Tool, useUiStore } from "@/store/ui";
 
+import { CommandPalette, type PaletteCommand } from "./CommandPalette";
+import { type StatefulTool, useModuleStates } from "./moduleState";
 import { Notices } from "./Notices";
 import { Sidebar } from "./Sidebar";
 
@@ -63,6 +71,55 @@ function useAppVersion(): string | null {
     };
   }, []);
   return version;
+}
+
+/** The tools of the panel; cuts, subtitles and audio say their state. */
+function ToolTabs({
+  asset,
+  tool,
+  onTool,
+}: {
+  asset: AssetView;
+  tool: Tool;
+  onTool: (tool: Tool) => void;
+}) {
+  const { t } = useTranslation();
+  const states = useModuleStates(asset);
+  return (
+    <div role="tablist" aria-label={t("tools.label")} className="flex gap-1">
+      {TOOLS.map((name) => {
+        const state = name in states ? states[name as StatefulTool] : null;
+        return (
+          <button
+            key={name}
+            type="button"
+            role="tab"
+            aria-selected={tool === name}
+            onClick={() => onTool(name)}
+            className={cn(
+              "flex flex-1 flex-col items-center rounded-md border px-1 py-1 text-xs transition-colors duration-150",
+              tool === name
+                ? "border-accent text-foreground"
+                : "border-border text-muted hover:text-foreground",
+            )}
+          >
+            <span>{t(`tools.${name}`)}</span>
+            {state !== null && (
+              <span
+                data-state={state}
+                className={cn(
+                  "text-[10px] leading-tight",
+                  state === "suggestions" ? "text-accent" : "text-muted",
+                )}
+              >
+                {t(`tools.state.${state}`)}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 export function AppShell() {
@@ -95,12 +152,14 @@ export function AppShell() {
     },
     [selectedAssetId],
   );
+  const saving = useAppStore((state) => state.saving);
   const allAudio = useAppStore((state) => state.audio);
   const audio = allAudio !== null && allAudio.assetId === selectedId ? allAudio : null;
   const bypass = useUiStore((state) => state.audioBypass);
   const exportOptions = useUiStore((state) => state.exportOptions);
   const setExportOptions = useUiStore((state) => state.setExportOptions);
   const [exporting, setExporting] = useState(false);
+  const [palette, setPalette] = useState(false);
   const voiceUrl = audio?.chain !== null ? (audio?.preview?.url ?? null) : null;
   const voice = useMemo(
     () => (voiceUrl === null ? null : { url: voiceUrl, bypass }),
@@ -144,13 +203,18 @@ export function AppShell() {
     player.current?.seek(seconds);
   };
 
-  // Ctrl+E exports the selected asset; Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y)
-  // undo and redo, from anywhere in the app.
+  // Ctrl+K opens the command palette; Ctrl+E exports the selected asset;
+  // Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y) undo and redo, from anywhere in the
+  // app but a text field.
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
-      if (!event.ctrlKey || event.altKey || selected === null) return;
+      if (!event.ctrlKey || event.altKey) return;
       const key = event.key.toLowerCase();
-      if (key === "e" && !event.shiftKey) setExporting(true);
+      if (key === "k" && !event.shiftKey) setPalette(true);
+      else if (selected === null) return;
+      else if (key === "e" && !event.shiftKey) setExporting(true);
+      // In a text field, undo and redo are the field's own.
+      else if (isTyping(event.target)) return;
       else if (key === "z" && !event.shiftKey) void undoEdit(selected.id);
       else if ((key === "z" && event.shiftKey) || key === "y") void redoEdit(selected.id);
       else return;
@@ -161,6 +225,40 @@ export function AppShell() {
   }, [selected]);
 
   const hasProject = project !== null && project !== undefined;
+
+  // What Ctrl+K offers: only what can be done now.
+  const paletteCommands = useMemo((): PaletteCommand[] => {
+    const list: PaletteCommand[] = [];
+    const add = (id: string, label: string, run: () => void, shortcut?: string): void => {
+      list.push(shortcut === undefined ? { id, label, run } : { id, label, run, shortcut });
+    };
+    if (selected !== null) {
+      add("export", t("palette.export"), () => setExporting(true), "Ctrl+E");
+      if (edits?.undo) add("undo", t("palette.undo"), () => void undoEdit(selected.id), "Ctrl+Z");
+      if (edits?.redo)
+        add("redo", t("palette.redo"), () => void redoEdit(selected.id), "Ctrl+Shift+Z");
+      for (const name of TOOLS) {
+        add(`tool-${name}`, t("palette.tool", { tool: t(`tools.${name}`) }), () => {
+          setSection("home");
+          setTool(name);
+        });
+      }
+    }
+    if (hasProject) {
+      add("import-files", t("palette.importFiles"), () => void pickFilesToImport());
+      add("import-folder", t("palette.importFolder"), () => void pickFolderToImport());
+      add("close", t("palette.close"), () => void closeProject());
+    }
+    add("new", t("palette.newProject"), () => void createProject());
+    add("open", t("palette.openProject"), () => void openProject());
+    for (const name of SECTIONS) {
+      add(`section-${name}`, t("palette.section", { section: t(`sections.${name}.title`) }), () =>
+        setSection(name),
+      );
+    }
+    return list;
+  }, [t, selected, edits, hasProject, setSection, setTool]);
+
   let content: ReactNode;
   if (section === "settings") {
     content = <SettingsView />;
@@ -232,7 +330,11 @@ export function AppShell() {
                 <span className="text-muted">{t("topbar.noProject")}</span>
               )}
             </span>
-            {hasProject && <span className="shrink-0 text-xs text-muted">{t("topbar.saved")}</span>}
+            {hasProject && (
+              <span role="status" className="shrink-0 text-xs text-muted">
+                {saving > 0 ? t("topbar.saving") : t("topbar.saved")}
+              </span>
+            )}
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {version !== null && (
@@ -326,25 +428,7 @@ export function AppShell() {
           >
             {selected !== null ? (
               <>
-                <div role="tablist" aria-label={t("tools.label")} className="flex gap-1">
-                  {TOOLS.map((name) => (
-                    <button
-                      key={name}
-                      type="button"
-                      role="tab"
-                      aria-selected={tool === name}
-                      onClick={() => setTool(name)}
-                      className={cn(
-                        "flex-1 rounded-md border px-2 py-1 text-xs transition-colors duration-150",
-                        tool === name
-                          ? "border-accent text-foreground"
-                          : "border-border text-muted hover:text-foreground",
-                      )}
-                    >
-                      {t(`tools.${name}`)}
-                    </button>
-                  ))}
-                </div>
+                <ToolTabs asset={selected} tool={tool} onTool={setTool} />
                 {tool === "cuts" && <CutsPanel asset={selected} onSeek={seek} />}
                 {tool === "text" && <TranscriptPanel asset={selected} onSeek={seek} />}
                 {tool === "captions" && <CaptionsPanel asset={selected} onSeek={seek} />}
@@ -363,6 +447,7 @@ export function AppShell() {
         </div>
       </div>
       <Notices />
+      {palette && <CommandPalette commands={paletteCommands} onClose={() => setPalette(false)} />}
       {exporting && selected !== null && (
         <ExportDialog
           options={exportOptions}
