@@ -82,6 +82,22 @@ A Sprint 6 fecha a v1: memória em arquivos de 2 h (S6-A1), recuperação depois
     - A chave pública, o endereço (`releases/latest/download/latest.json` do repositório no GitHub) e a geração das assinaturas ficam em `tauri.release.conf.json`. Assim, o build do `accept` e o de desenvolvimento não precisam da chave privada.
     - A chave não foi gerada pelo agente: ela é a identidade que assina as versões, e a chave privada e a senha ficam com o usuário. O procedimento está em `docs/distribuicao.md`, e o bloqueio é o B6.
 
+### Revisão dos estados de erro (S6-T04)
+
+17. **Nenhum erro some em silêncio.** Uma varredura do código de produção procurou erros descartados (`.ok()`, `let _ =`, `unwrap_or_default` em resultados, `catch` vazio, promessas sem tratamento). Correções:
+    - **Glossário ilegível:** é erro (projeto danificado) no app e no lote, não lista vazia. Uma lista vazia seria gravada por cima dele.
+    - **Modelo das configurações que esta versão não conhece:** continua caindo no modelo recomendado, agora com linha no log.
+    - **Pastas no import e no lote:** uma pasta que não pode ser lida, ou que passa de 16 níveis, vira aviso do import, falha do lote ou aviso da CLI. Antes, era deixada de fora.
+    - **Tarefa que entra em pânico:** a mensagem do pânico vai para o estado da tarefa e para o log. O app também registra todo pânico no log, porque o build distribuído não tem console.
+    - **Falha ao iniciar o app:** vai para o log, além da caixa de diálogo.
+    - **Arquivos do player:** quem os serve registra a falha de leitura. O vídeo e a voz da prévia mostram aviso quando não tocam. Um `play()` recusado vira aviso; um interrompido por pausa ou troca de fonte, não.
+    - **Lista de projetos recentes danificada:** fica guardada ao lado (`.damaged`) e é registrada antes de ser substituída.
+    - **Relatório de diagnóstico:** diz quando um arquivo de log não pôde ser lido.
+    - **Legendas de mídia só de áudio:** são detectadas pelo plano de transcodificação. Uma falha real da taxa de quadros não é mais confundida com "só som", e cada abertura da aba não gera mais uma linha falsa de "comando falhou".
+    - **Erros que nascem na interface** (diálogos, motor de legendas, worker que não carrega, erro ao desenhar, promessa rejeitada sem tratamento) são mostrados e gravados no log do app pelo comando `log_webview_error`. Erros de comando já eram gravados pelo Rust. Um `ErrorBoundary` evita a janela em branco.
+    - **Falhas do lote têm tipo:** incompleto, ilegível, modelo, glossário, exportação, disco, pasta ou outro. A tela mostra a frase em português e o detalhe técnico abaixo. O relatório JSON leva o tipo no campo `failure`.
+    - **Ficam só no log, de propósito:** gravar no projeto as análises e o proxy que já estavam no cache, ao abrir o projeto. O arquivo continua no cache, o registro é refeito na próxima abertura, e uma falha do banco do projeto aparece no próximo comando do usuário. Também ficam só no log as limpezas de arquivos temporários e a marcação de uso do cache.
+
 ## Consequências
 
 - O S6-A1 mede um caminho que inclui os processos filhos, mais exigente que só o processo principal.

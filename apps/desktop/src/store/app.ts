@@ -15,9 +15,12 @@ import type {
   TranscriptView,
 } from "@/lib/types";
 
+/** Failures that start in the interface, not in a command. */
+export type InterfaceErrorCode = "unexpected" | "captionEngine" | "playback";
+
 /** A message for the user. `key` and `params` go through i18n when shown. */
 export type Notice =
-  | { id: number; kind: "error"; code: ErrorCode | "unexpected" | "captionEngine"; detail: string }
+  | { id: number; kind: "error"; code: ErrorCode | InterfaceErrorCode; detail: string }
   | { id: number; kind: "import"; outcome: ImportOutcome };
 
 type NewNotice = Notice extends infer N ? (N extends Notice ? Omit<N, "id"> : never) : never;

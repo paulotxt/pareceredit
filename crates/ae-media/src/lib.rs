@@ -15,7 +15,7 @@ mod transcode;
 
 pub use atomic::write_atomically;
 pub use decode::{decode_mono_f32, decode_mono_f32_filtered, decode_mono_f32_stream};
-pub use discover::{expand_media_paths, is_media_file, MEDIA_EXTENSIONS};
+pub use discover::{expand_media_paths, is_media_file, MediaPaths, UnreadFolder, MEDIA_EXTENSIONS};
 pub use encoder::{available_h264_encoders, H264Encoder};
 pub use error::{classify_stderr, FfmpegErrorKind, MediaError};
 pub use ffmpeg::{capture_stdout, set_driver_cache_dir, Progress, RunningFfmpeg};

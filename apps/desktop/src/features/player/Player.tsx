@@ -11,6 +11,7 @@ import {
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
+import { playMedia, reportMediaError } from "@/lib/backend";
 import { formatTimecode, framesPerSecond } from "@/lib/format";
 import type { AssetView } from "@/lib/types";
 import { playhead } from "@/store/playhead";
@@ -310,13 +311,14 @@ export function Player({
         case " ":
           // A focused button already reacts to Space.
           if (event.target instanceof HTMLButtonElement) return;
-          void (element.paused ? element.play() : element.pause());
+          if (element.paused) playMedia(element);
+          else element.pause();
           break;
         case "k":
           element.pause();
           break;
         case "l":
-          void element.play();
+          playMedia(element);
           break;
         case "j":
           step(-5);
@@ -357,11 +359,11 @@ export function Player({
           className="max-h-full max-w-full"
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
-          onClick={(event) =>
-            void (event.currentTarget.paused
-              ? event.currentTarget.play()
-              : event.currentTarget.pause())
-          }
+          onClick={(event) => {
+            if (event.currentTarget.paused) playMedia(event.currentTarget);
+            else event.currentTarget.pause();
+          }}
+          onError={(event) => reportMediaError(event.currentTarget)}
         />
         {voiceUrl !== null && (
           <audio
@@ -370,6 +372,7 @@ export function Player({
             src={voiceUrl}
             preload="auto"
             data-testid="voice"
+            onError={(event) => reportMediaError(event.currentTarget)}
           />
         )}
         {overlay !== undefined && (
@@ -384,7 +387,9 @@ export function Player({
           aria-label={playing ? t("player.pause") : t("player.play")}
           onClick={() => {
             const element = video.current;
-            if (element !== null) void (element.paused ? element.play() : element.pause());
+            if (element === null) return;
+            if (element.paused) playMedia(element);
+            else element.pause();
           }}
         >
           {playing ? <Pause aria-hidden /> : <Play aria-hidden />}

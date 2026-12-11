@@ -142,7 +142,11 @@ fn import_command(args: &[String]) -> Result<()> {
     }
     // Folders are searched like in the app: recursively, media files only.
     let paths: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
-    let files = expand_media_paths(&paths);
+    let expanded = expand_media_paths(&paths);
+    for folder in &expanded.unread {
+        eprintln!("left out: `{}`: {}", folder.path.display(), folder.reason);
+    }
+    let files = expanded.files;
     if files.is_empty() {
         bail!("no media file found in what was given");
     }

@@ -81,7 +81,8 @@
       "alreadyImported": "Já está no projeto",
       "cloudOnly": "Só existe na nuvem. Baixe o arquivo antes de importar",
       "noVideo": "Não tem vídeo",
-      "unreadable": "Não foi possível ler o arquivo"
+      "unreadable": "Não foi possível ler o arquivo",
+      "unreadableFolder": "Não foi possível ler a pasta"
     }
   },
   "media": {
@@ -286,7 +287,10 @@
     "cacheInUse": "Feche o projeto e espere as tarefas terminarem para limpar o cache.",
     "invalidFfmpeg": "Essa pasta não tem um FFmpeg e um FFprobe que funcionem.",
     "updateCheck": "Não foi possível procurar a atualização. Confira a conexão com a internet; se continuar, ainda não há versão publicada.",
-    "tasksRunning": "Espere as tarefas em andamento terminarem e tente de novo."
+    "tasksRunning": "Espere as tarefas em andamento terminarem e tente de novo.",
+    "playback": "Não foi possível reproduzir a prévia. Se continuar, exporte o diagnóstico em Configurações.",
+    "render": "Uma parte da tela falhou ao ser desenhada. Os projetos estão salvos. Tente de novo; se continuar, reabra o ParecerEdit e exporte o diagnóstico em Configurações.",
+    "retry": "Tentar de novo"
   },
   "notices": {
     "label": "Avisos",
@@ -744,6 +748,16 @@
       "done": "Exportado",
       "failed": "Falhou",
       "cancelled": "Cancelado"
+    },
+    "failure": {
+      "truncated": "O arquivo está incompleto ou danificado.",
+      "unreadable": "Não foi possível ler o arquivo.",
+      "model": "O modelo de transcrição da receita não está disponível. Baixe ou importe o modelo em Configurações.",
+      "glossary": "O glossário do projeto do lote não pôde ser lido.",
+      "export": "A exportação falhou.",
+      "disk": "Erro ao ler ou gravar um arquivo. Confira o espaço livre e a permissão da pasta de saída.",
+      "folder": "Não foi possível ler a pasta.",
+      "other": "Não foi possível editar este arquivo."
     }
   }
 }

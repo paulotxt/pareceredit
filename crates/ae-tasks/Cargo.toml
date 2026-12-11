@@ -9,6 +9,8 @@ publish.workspace = true
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
+# Already in the workspace: a task that panics is written to the log.
+tracing = "0.1.44"
 
 [lints]
 workspace = true

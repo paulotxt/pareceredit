@@ -20,16 +20,54 @@ pub fn is_media_file(path: &Path) -> bool {
         })
 }
 
-fn collect(path: &Path, depth: usize, found: &mut BTreeSet<PathBuf>) {
+/// A folder whose files could not all be listed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnreadFolder {
+    pub path: PathBuf,
+    pub reason: String,
+}
+
+/// What [`expand_media_paths`] found.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MediaPaths {
+    /// Sorted, without duplicates.
+    pub files: Vec<PathBuf>,
+    /// Folders left out, so that the caller tells the user.
+    pub unread: Vec<UnreadFolder>,
+}
+
+fn collect(
+    path: &Path,
+    depth: usize,
+    found: &mut BTreeSet<PathBuf>,
+    unread: &mut Vec<UnreadFolder>,
+) {
     if path.is_dir() {
         if depth >= MAX_DEPTH {
+            unread.push(UnreadFolder {
+                path: path.to_path_buf(),
+                reason: format!("more than {MAX_DEPTH} folders deep"),
+            });
             return;
         }
-        let Ok(entries) = std::fs::read_dir(path) else {
-            return;
+        let entries = match std::fs::read_dir(path) {
+            Ok(entries) => entries,
+            Err(error) => {
+                unread.push(UnreadFolder {
+                    path: path.to_path_buf(),
+                    reason: error.to_string(),
+                });
+                return;
+            }
         };
-        for entry in entries.filter_map(Result::ok) {
-            collect(&entry.path(), depth + 1, found);
+        for entry in entries {
+            match entry {
+                Ok(entry) => collect(&entry.path(), depth + 1, found, unread),
+                Err(error) => unread.push(UnreadFolder {
+                    path: path.to_path_buf(),
+                    reason: error.to_string(),
+                }),
+            }
         }
     } else if is_media_file(path) {
         found.insert(path.to_path_buf());
@@ -37,13 +75,18 @@ fn collect(path: &Path, depth: usize, found: &mut BTreeSet<PathBuf>) {
 }
 
 /// Media files among `paths`: files are taken as given when they have a media
-/// extension, folders are searched recursively. Sorted, without duplicates.
-pub fn expand_media_paths(paths: &[PathBuf]) -> Vec<PathBuf> {
+/// extension, folders are searched recursively. Folders that cannot be read
+/// are listed apart.
+pub fn expand_media_paths(paths: &[PathBuf]) -> MediaPaths {
     let mut found = BTreeSet::new();
+    let mut unread = Vec::new();
     for path in paths {
-        collect(path, 0, &mut found);
+        collect(path, 0, &mut found, &mut unread);
     }
-    found.into_iter().collect()
+    MediaPaths {
+        files: found.into_iter().collect(),
+        unread,
+    }
 }
 
 #[cfg(test)]
@@ -65,16 +108,31 @@ mod tests {
         let found = expand_media_paths(&[root.clone(), root.join("a.mp4"), root.join("notas.txt")]);
         // Sorted by path components: "a.mp4" comes before the accented folder.
         assert_eq!(
-            found,
+            found.files,
             [root.join("a.mp4"), nested.join("c.mkv"), root.join("b.MOV")]
         );
-        assert!(expand_media_paths(&[root.join("não existe")]).is_empty());
+        assert!(found.unread.is_empty());
+        assert!(expand_media_paths(&[root.join("não existe")])
+            .files
+            .is_empty());
         // A file named by hand is taken even if it does not exist: reading it
         // is what reports the problem.
         assert_eq!(
-            expand_media_paths(&[root.join("sumiu.mp4")]),
+            expand_media_paths(&[root.join("sumiu.mp4")]).files,
             [root.join("sumiu.mp4")]
         );
+
+        // Too deep a folder is reported, not silently left out.
+        let mut deep = root.join("fundo");
+        for level in 0..MAX_DEPTH {
+            deep = deep.join(level.to_string());
+        }
+        std::fs::create_dir_all(&deep).unwrap();
+        std::fs::write(deep.join("d.mp4"), b"x").unwrap();
+        let found = expand_media_paths(&[root.join("fundo")]);
+        assert!(found.files.is_empty());
+        assert_eq!(found.unread.len(), 1);
+        assert!(found.unread[0].reason.contains("deep"));
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

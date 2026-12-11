@@ -213,6 +213,11 @@ export const commands = {
 	 * the task id.
 	 */
 	installUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<number>("install_update", undefined, options),
+	/**
+	 * Writes an error of the interface to the log: the webview has no log of
+	 * its own, and a failure that starts there must be found in the report.
+	 */
+	logWebviewError: (message: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("log_webview_error", { message }, options),
 };
 
 /** Built-in Tauri events */
@@ -436,6 +441,11 @@ export type BatchFileView_Deserialize = {
 	/**  `done`, `failed` or `cancelled`. */
 	status: string,
 	output?: string | null,
+	/**
+	 *  The kind of failure (`truncated`, `unreadable`, `model`, `glossary`,
+	 *  `export`, `disk`, `folder` or `other`), for the user's message.
+	 */
+	failure?: string | null,
 	error?: string | null,
 };
 
@@ -450,6 +460,11 @@ export type BatchFileView_Serialize = {
 	/**  `done`, `failed` or `cancelled`. */
 	status: string,
 	output: string | null,
+	/**
+	 *  The kind of failure (`truncated`, `unreadable`, `model`, `glossary`,
+	 *  `export`, `disk`, `folder` or `other`), for the user's message.
+	 */
+	failure: string | null,
 	error: string | null,
 };
 
@@ -918,7 +933,9 @@ export type ImportIssue = {
 
 export type ImportIssueKind = "alreadyImported" | 
 /**  The content is only in the cloud: reading it would download it. */
-"cloudOnly" | "noVideo" | "unreadable";
+"cloudOnly" | "noVideo" | "unreadable" | 
+/**  A folder whose files could not be listed. */
+"unreadableFolder";
 
 export type ImportOutcome = {
 	/**  Media files found among what was given. */

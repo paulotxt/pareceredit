@@ -59,8 +59,47 @@ pub enum BatchError {
         "the file is cut short or damaged: only {readable_s:.1} s of its {stated_s:.1} s can be read"
     )]
     Truncated { readable_s: f64, stated_s: f64 },
+    #[error("the glossary of the project cannot be read: {0}")]
+    Glossary(String),
     #[error("cancelled")]
     Cancelled,
+}
+
+/// What kind of failure stopped a file, so the interface can explain it in
+/// the user's language; the text of the error stays as the detail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Failure {
+    /// The file is cut short or damaged.
+    Truncated,
+    /// The media could not be read.
+    Unreadable,
+    /// The transcription model is missing or cannot be used.
+    Model,
+    /// The glossary of the batch project cannot be read.
+    Glossary,
+    /// The export failed.
+    Export,
+    /// Reading or writing a file failed (disk full, no permission).
+    Disk,
+    /// A folder given to the batch could not be read.
+    Folder,
+    /// Anything else.
+    Other,
+}
+
+impl BatchError {
+    pub fn failure(&self) -> Failure {
+        match self {
+            Self::Truncated { .. } => Failure::Truncated,
+            Self::Media(_) => Failure::Unreadable,
+            Self::MissingModel(_) | Self::Model(_) => Failure::Model,
+            Self::Glossary(_) => Failure::Glossary,
+            Self::Export(_) => Failure::Export,
+            Self::Io(_) => Failure::Disk,
+            _ => Failure::Other,
+        }
+    }
 }
 
 /// What the edit runs with.
@@ -215,10 +254,11 @@ pub fn transcribe_asset(
         return Err(BatchError::MissingModel(spec.id.clone()));
     }
     let (speech, _) = detected(asset, env.cache, &VadParams::default())?;
-    let glossary: Vec<String> = store
-        .setting("glossary")?
-        .and_then(|value| serde_json::from_value(value).ok())
-        .unwrap_or_default();
+    let glossary: Vec<String> = match store.setting("glossary")? {
+        None => Vec::new(),
+        Some(value) => serde_json::from_value(value)
+            .map_err(|error| BatchError::Glossary(error.to_string()))?,
+    };
     let threads = std::thread::available_parallelism()
         .map_or(4, |count| count.get() / 2)
         .max(1);

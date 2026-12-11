@@ -41,22 +41,36 @@ pub fn init_logging(dir: &Path) -> Result<WorkerGuard, String> {
     Ok(guard)
 }
 
-/// The last `limit` lines of the log files in `dir`, oldest first.
+/// The last `limit` lines of the log files in `dir`, oldest first. What
+/// cannot be read is said in the lines, so the report is never silently
+/// short.
 fn tail_logs(dir: &Path, limit: usize) -> Vec<String> {
-    let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
-        .map(|entries| {
-            entries
-                .filter_map(Result::ok)
-                .map(|entry| entry.path())
-                .collect()
-        })
-        .unwrap_or_default();
+    let mut problems: Vec<String> = Vec::new();
+    let mut files: Vec<PathBuf> = match std::fs::read_dir(dir) {
+        Ok(entries) => entries
+            .filter_map(|entry| match entry {
+                Ok(entry) => Some(entry.path()),
+                Err(error) => {
+                    problems.push(format!("(a log file could not be listed: {error})"));
+                    None
+                }
+            })
+            .collect(),
+        Err(error) => {
+            problems.push(format!("(the log folder could not be read: {error})"));
+            Vec::new()
+        }
+    };
     files.retain(|path| path.extension().is_some_and(|extension| extension == "log"));
     // The date is part of the name, so the names sort by time.
     files.sort();
     let mut lines: Vec<String> = Vec::new();
     for file in files.iter().rev() {
-        let text = String::from_utf8_lossy(&std::fs::read(file).unwrap_or_default()).into_owned();
+        let bytes = std::fs::read(file).unwrap_or_else(|error| {
+            problems.push(format!("({} could not be read: {error})", file.display()));
+            Vec::new()
+        });
+        let text = String::from_utf8_lossy(&bytes).into_owned();
         let mut chunk: Vec<String> = text.lines().map(str::to_owned).collect();
         chunk.append(&mut lines);
         lines = chunk;
@@ -64,7 +78,9 @@ fn tail_logs(dir: &Path, limit: usize) -> Vec<String> {
             break;
         }
     }
-    lines.split_off(lines.len().saturating_sub(limit))
+    let mut tail = lines.split_off(lines.len().saturating_sub(limit));
+    tail.extend(problems);
+    tail
 }
 
 /// `YYYY-MM-DD HH:MM:SS` (UTC) for milliseconds since the Unix epoch.
@@ -185,7 +201,13 @@ mod tests {
         );
         assert_eq!(tail_logs(&dir, 4), ["old4", "new0", "new1", "new2"]);
         assert_eq!(tail_logs(&dir, 100).len(), 8);
-        assert!(tail_logs(&dir.join("missing"), 10).is_empty());
+        // A folder that cannot be read is said in the report, not left out.
+        let missing = tail_logs(&dir.join("missing"), 10);
+        assert_eq!(missing.len(), 1);
+        assert!(
+            missing[0].contains("the log folder could not be read"),
+            "{missing:?}"
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

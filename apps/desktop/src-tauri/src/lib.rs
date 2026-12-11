@@ -119,7 +119,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
         preferences::open_app_folder,
         updater::updater_view,
         updater::check_for_update,
-        updater::install_update
+        updater::install_update,
+        commands::log_webview_error
     ])
 }
 
@@ -189,6 +190,12 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     // Dropping the guard flushes the log file.
     let mut log_guard = Some(diagnostics::init_logging(&paths.logs)?);
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "starting");
+    // A release build has no console: a panic anywhere goes to the log.
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        tracing::error!(%info, "panic");
+        default_hook(info);
+    }));
 
     let preferences = settings::load(&paths.config.join("settings.json"));
     let tools = ae_media::locate_tools(
@@ -223,7 +230,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     if updates {
         app = app.plugin(tauri_plugin_updater::Builder::new().build());
     }
-    app.manage(updater::UpdaterReady(updates))
+    let built = app
+        .manage(updater::UpdaterReady(updates))
         .manage(MediaRegistry::default())
         .manage(AppState::new(paths, tools, preferences.encoder))
         .register_asynchronous_uri_scheme_protocol(stream::SCHEME, |context, request, responder| {
@@ -245,15 +253,22 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             });
             Ok(())
         })
-        .build(context)?
-        // The event loop ends the process without returning, so the log is
-        // closed here and not after `run`.
-        .run(move |_app, event| {
-            if let tauri::RunEvent::Exit = event {
-                tracing::info!("closed");
-                drop(log_guard.take());
-            }
-        });
+        .build(context);
+    let app = match built {
+        Ok(app) => app,
+        Err(error) => {
+            tracing::error!(%error, "the app could not start");
+            return Err(error.into());
+        }
+    };
+    // The event loop ends the process without returning, so the log is
+    // closed here and not after `run`.
+    app.run(move |_app, event| {
+        if let tauri::RunEvent::Exit = event {
+            tracing::info!("closed");
+            drop(log_guard.take());
+        }
+    });
     Ok(())
 }
 

@@ -55,10 +55,17 @@ impl From<ModelError> for CommandError {
 /// the hardware profile recommends.
 fn chosen(paths: &AppPaths) -> Result<&'static ModelSpec, CommandError> {
     let picked = settings::load(&settings_file(paths)).transcription_model;
-    match picked.and_then(|id| model(&id).ok()) {
-        Some(spec) => Ok(spec),
-        None => Ok(recommended(&detect_hardware())?.model),
+    if let Some(id) = picked {
+        match model(&id) {
+            Ok(spec) => return Ok(spec),
+            // A model of an older version that this one no longer knows:
+            // the recommended one is used, and the settings screen shows it.
+            Err(error) => {
+                tracing::warn!(%id, %error, "the chosen model is unknown; using the recommended one")
+            }
+        }
     }
+    Ok(recommended(&detect_hardware())?.model)
 }
 
 /// The models folder, the model to transcribe with and whether it runs on
@@ -249,11 +256,18 @@ fn speech_of(paths: &AppPaths, asset: &MediaAsset) -> Result<Vec<SourceRange>, C
     Ok(activity.speech_ranges(&VadParams::default()))
 }
 
+/// The glossary of the project. One that cannot be read is an error, not an
+/// empty list: an empty one would be saved over it.
 fn glossary_of(store: &ae_store::ProjectStore) -> Result<Vec<String>, CommandError> {
-    Ok(store
-        .setting(GLOSSARY)?
-        .and_then(|value| serde_json::from_value(value).ok())
-        .unwrap_or_default())
+    match store.setting(GLOSSARY)? {
+        None => Ok(Vec::new()),
+        Some(value) => serde_json::from_value(value).map_err(|error| {
+            CommandError::new(
+                ErrorCode::Corrupt,
+                format!("the glossary of the project cannot be read: {error}"),
+            )
+        }),
+    }
 }
 
 fn transcribe_error(error: TranscribeError) -> TaskError {

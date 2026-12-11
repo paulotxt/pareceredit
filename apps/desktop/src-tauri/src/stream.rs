@@ -113,8 +113,12 @@ pub fn respond(registry: &MediaRegistry, request: &Request<Vec<u8>>) -> Response
     let Some(path) = registry.resolve(id) else {
         return status_only(StatusCode::NOT_FOUND);
     };
-    let Ok(len) = std::fs::metadata(&path).map(|metadata| metadata.len()) else {
-        return status_only(StatusCode::NOT_FOUND);
+    let len = match std::fs::metadata(&path) {
+        Ok(metadata) => metadata.len(),
+        Err(error) => {
+            tracing::warn!(%error, file = %path.display(), "a media file of the player cannot be read");
+            return status_only(StatusCode::NOT_FOUND);
+        }
     };
 
     let range = request
@@ -143,8 +147,12 @@ pub fn respond(registry: &MediaRegistry, request: &Request<Vec<u8>>) -> Response
     } else {
         (last - first + 1).min(MAX_CHUNK)
     };
-    let Ok(body) = read_range(&path, first, count) else {
-        return status_only(StatusCode::INTERNAL_SERVER_ERROR);
+    let body = match read_range(&path, first, count) {
+        Ok(body) => body,
+        Err(error) => {
+            tracing::warn!(%error, file = %path.display(), first, count, "a media file of the player cannot be read");
+            return status_only(StatusCode::INTERNAL_SERVER_ERROR);
+        }
     };
 
     let mut builder = Response::builder()

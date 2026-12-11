@@ -258,11 +258,23 @@ pub async fn import_paths(
             Ok((open.path.clone(), known))
         })?;
         let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
-        let files = expand_media_paths(&paths);
+        let expanded = expand_media_paths(&paths);
+        let files = expanded.files;
         let mut outcome = ImportOutcome {
             found: files.len() as u32,
             imported: 0,
-            issues: Vec::new(),
+            issues: expanded
+                .unread
+                .into_iter()
+                .map(|folder| {
+                    tracing::warn!(folder = %folder.path.display(), reason = %folder.reason, "folder left out of the import");
+                    ImportIssue {
+                        path: folder.path.display().to_string(),
+                        kind: ImportIssueKind::UnreadableFolder,
+                        detail: folder.reason,
+                    }
+                })
+                .collect(),
         };
         for file in &files {
             match import_file(&app, &project_path, file, &mut known) {
@@ -492,6 +504,13 @@ fn os_description() -> String {
     tool_version(Path::new("cmd"), &["/C", "ver"])
         .and_then(|line| windows_build(&line))
         .unwrap_or_else(fallback)
+}
+
+/// Writes an error of the interface to the log: the webview has no log of
+/// its own, and a failure that starts there must be found in the report.
+#[tauri::command]
+pub fn log_webview_error(message: String) {
+    tracing::error!(target: "webview", "{message}");
 }
 
 /// Writes the diagnostics report to `output_path`.

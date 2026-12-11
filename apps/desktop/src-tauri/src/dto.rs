@@ -307,6 +307,8 @@ pub enum ImportIssueKind {
     CloudOnly,
     NoVideo,
     Unreadable,
+    /// A folder whose files could not be listed.
+    UnreadableFolder,
 }
 
 #[derive(Debug, Clone, Serialize, Type)]

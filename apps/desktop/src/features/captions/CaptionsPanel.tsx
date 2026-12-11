@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import {
   disableCaptions,
   fetchCaptionTemplates,
+  reportError,
   setCaptionTemplate,
   transcribeAsset,
 } from "@/lib/backend";
@@ -37,11 +38,7 @@ export function useCaptionTemplates(): string[] | null {
         if (!cancelled) setTemplates(list);
       })
       .catch((error: unknown) => {
-        useAppStore.getState().notify({
-          kind: "error",
-          code: "unexpected",
-          detail: error instanceof Error ? error.message : String(error),
-        });
+        reportError(error);
       });
     return () => {
       cancelled = true;

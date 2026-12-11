@@ -6,13 +6,29 @@ use crate::dto::RecentProject;
 
 const MAX_RECENT: usize = 10;
 
-/// Reads the list. A missing or unreadable file is an empty list: losing the
-/// shortcuts must never stop the app from starting.
+/// Reads the list. A missing file is an empty list. An unreadable one is too,
+/// so that losing the shortcuts never stops the app from starting, but it is
+/// logged and kept beside as `.damaged`, since the next save replaces it.
 pub fn load(file: &Path) -> Vec<RecentProject> {
-    std::fs::read_to_string(file)
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
+    let text = match std::fs::read_to_string(file) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
+        Err(error) => {
+            tracing::warn!(%error, file = %file.display(), "the recent projects cannot be read");
+            return Vec::new();
+        }
+    };
+    match serde_json::from_str(&text) {
+        Ok(list) => list,
+        Err(error) => {
+            tracing::warn!(%error, file = %file.display(), "the recent projects are damaged");
+            let kept = file.with_extension("json.damaged");
+            if let Err(error) = std::fs::copy(file, &kept) {
+                tracing::warn!(%error, "the damaged recent projects could not be kept");
+            }
+            Vec::new()
+        }
+    }
 }
 
 /// `list` with `entry` first, without older entries for the same file.

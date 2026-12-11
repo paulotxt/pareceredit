@@ -22,7 +22,6 @@ import type {
   CommandError,
   CutsRequest,
   EditView,
-  ErrorCode,
   FontView,
   HistoryEntryView,
   ModelsView,
@@ -32,7 +31,7 @@ import type {
   ProjectView,
   WaveformWindow,
 } from "@/lib/types";
-import { useAppStore } from "@/store/app";
+import { type InterfaceErrorCode, useAppStore } from "@/store/app";
 
 const PROJECT_FILTER = { name: "ParecerEdit", extensions: ["autoedit"] };
 const MEDIA_EXTENSIONS = ["mp4", "mov", "m4v", "mkv", "webm", "avi", "mts", "m2ts", "mxf"];
@@ -41,16 +40,62 @@ function isCommandError(error: unknown): error is CommandError {
   return typeof error === "object" && error !== null && "code" in error && "detail" in error;
 }
 
-/** Shows a failure to the user and keeps the technical detail in the console. */
+/** Whether the interface runs inside the app, with the Rust side to talk to. */
+function inApp(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+/**
+ * Writes a failure of the interface to the app's log. Command errors are not
+ * sent: the Rust side already wrote them.
+ */
+export function logInterfaceError(text: string): void {
+  if (!inApp()) return;
+  commands.logWebviewError(text).catch((error: unknown) => {
+    console.error("the log did not take the error", error);
+  });
+}
+
+function describe(error: unknown): string {
+  if (error instanceof Error) return `${error.name}: ${error.message}`;
+  return String(error);
+}
+
+/** Shows a failure that started in the interface and writes it to the log. */
+export function reportFailure(code: InterfaceErrorCode, detail: string): void {
+  console.error(code, detail);
+  logInterfaceError(`${code}: ${detail}`);
+  useAppStore.getState().notify({ kind: "error", code, detail });
+}
+
+/** Shows a failure to the user; one that started in the interface is also logged. */
 export function reportError(error: unknown): void {
-  console.error(error);
-  const { notify } = useAppStore.getState();
   if (isCommandError(error)) {
-    notify({ kind: "error", code: error.code, detail: error.detail });
+    console.error(error);
+    useAppStore.getState().notify({ kind: "error", code: error.code, detail: error.detail });
   } else {
-    const code: ErrorCode | "unexpected" = "unexpected";
-    notify({ kind: "error", code, detail: error instanceof Error ? error.message : String(error) });
+    reportFailure("unexpected", describe(error));
   }
+}
+
+/**
+ * Starts playing `element`. A play interrupted by a pause or a new source is
+ * not a failure; any other refusal is.
+ */
+export function playMedia(element: HTMLMediaElement): void {
+  element.play().catch((error: unknown) => {
+    if (error instanceof DOMException && error.name === "AbortError") return;
+    reportFailure("playback", describe(error));
+  });
+}
+
+/** Turns the error of a media element into a notice. */
+export function reportMediaError(element: HTMLMediaElement): void {
+  const error = element.error;
+  reportFailure(
+    "playback",
+    error === null ? "unknown media error" : `media error ${error.code}: ${error.message}`,
+  );
 }
 
 /** Runs an action that talks to the Rust side; a failure becomes a notice. */
@@ -112,7 +157,10 @@ export async function connect(): Promise<void> {
       if (event.payload.type === "drop") void importPaths(event.payload.paths);
     });
   } catch (error) {
-    console.warn("backend not available", error);
+    // In the app this is a real failure; in the web build there is simply no
+    // backend, and the interface starts empty.
+    if (inApp()) reportError(error);
+    else console.warn("backend not available", error);
     if (useAppStore.getState().project === undefined) store.setProject(null);
   }
 }

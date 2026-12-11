@@ -135,6 +135,7 @@ fn a_damaged_file_fails_alone() {
     assert!(failed.input.ends_with("cortado.mp4"));
     let message = failed.error.as_deref().unwrap();
     assert!(message.contains("cut short or damaged"), "{message}");
+    assert_eq!(failed.failure, Some(ae_batch::Failure::Truncated));
     for file in report
         .files
         .iter()

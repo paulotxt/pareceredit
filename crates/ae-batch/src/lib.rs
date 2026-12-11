@@ -9,6 +9,6 @@ mod recipe;
 pub use batch::{describe, run_batch, BatchReport, FileReport, FileStatus};
 pub use pipeline::{
     analyse, export_asset, export_edits, find_voice, process_asset, read_edits, transcribe_asset,
-    AssetEdits, BatchError, Environment, Exported, Processed, Steps,
+    AssetEdits, BatchError, Environment, Exported, Failure, Processed, Steps,
 };
 pub use recipe::{Listed, Recipe, RecipeError, RecipeStore, RECIPE_VERSION};

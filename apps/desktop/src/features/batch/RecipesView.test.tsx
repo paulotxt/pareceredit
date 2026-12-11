@@ -116,9 +116,11 @@ describe("RecipesView", () => {
       input: "C:\\vídeos\\aulas\\cortado.mp4",
       status: "failed",
       output: null,
+      failure: "truncated",
       error: "the file is cut short or damaged",
     });
     expect(await screen.findByText("Processando: 1 de 2 arquivos")).toBeVisible();
+    expect(screen.getByText("O arquivo está incompleto ou danificado.")).toBeVisible();
     expect(screen.getByText("Detalhe técnico: the file is cut short or damaged")).toBeVisible();
     store.addBatchFile({
       task: 9,
@@ -127,6 +129,7 @@ describe("RecipesView", () => {
       input: "C:\\vídeos\\aulas\\aula 1.mp4",
       status: "done",
       output: "C:\\vídeos\\aulas\\editados\\aula 1 - Reels.mp4",
+      failure: null,
       error: null,
     });
     store.upsertTask(
