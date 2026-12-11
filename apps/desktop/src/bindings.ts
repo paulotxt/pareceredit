@@ -148,6 +148,50 @@ export const commands = {
 	waveformWindow: (assetId: number, startMs: number, endMs: number, pixels: number, options?: InvokeOptions) => __TAURI_INVOKE<WaveformWindow>("waveform_window", { assetId, startMs, endMs, pixels }, options),
 	/** The subtitles of one asset. */
 	captionsView: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<CaptionsView_Serialize>("captions_view", { assetId }, options),
+	/**
+	 * Every sound of the library: the built-in ones, written on first use,
+	 * then the imported ones.
+	 */
+	effectsLibrary: (options?: InvokeOptions) => __TAURI_INVOKE<SoundView_Serialize[]>("effects_library", undefined, options),
+	/**
+	 * Imports the sound at `path` as an effect of `category`, with the license
+	 * the user declared. The file is only read: a normalised copy is kept.
+	 */
+	importEffect: (path: string, name: string, category: string, license: string, options?: InvokeOptions) => __TAURI_INVOKE<SoundView_Serialize>("import_effect", { path, name, category, license }, options),
+	/** The effects and marked words of one asset. */
+	effectsView: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<EffectsView_Serialize>("effects_view", { assetId }, options),
+	/**
+	 * Runs the engine with `mode` and `intensity` (kept as the user's choice)
+	 * over one asset: one undoable step.
+	 */
+	suggestEffects: (assetId: number, mode: string, intensity: string, options?: InvokeOptions) => __TAURI_INVOKE<EffectsView_Serialize>("suggest_effects", { assetId, mode, intensity }, options),
+	/** Places `sound` by hand on a word, or at a moment of the source. */
+	addEffect: (assetId: number, wordId: number | null, atMs: number | null, sound: string, options?: InvokeOptions) => __TAURI_INVOKE<EffectsView_Serialize>("add_effect", { assetId, wordId, atMs, sound }, options),
+	/**
+	 * Accepts a suggested effect, refuses it or puts it back to undecided:
+	 * `accepted`, `rejected` or `suggested`.
+	 */
+	setEffectState: (assetId: number, effectId: number, state: string, options?: InvokeOptions) => __TAURI_INVOKE<EffectsView_Serialize>("set_effect_state", { assetId, effectId, state }, options),
+	setEffectEnabled: (assetId: number, effectId: number, enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<EffectsView_Serialize>("set_effect_enabled", { assetId, effectId, enabled }, options),
+	/** Plays another sound of the library in the same place. */
+	replaceEffectSound: (assetId: number, effectId: number, sound: string, options?: InvokeOptions) => __TAURI_INVOKE<EffectsView_Serialize>("replace_effect_sound", { assetId, effectId, sound }, options),
+	/** Volume in dB relative to the library, from −40 to +6. */
+	setEffectVolume: (assetId: number, effectId: number, volumeDb: number | null, options?: InvokeOptions) => __TAURI_INVOKE<EffectsView_Serialize>("set_effect_volume", { assetId, effectId, volumeDb }, options),
+	/**
+	 * Moves an effect by `offset_ms` from its anchor and trims the sound it
+	 * plays: from `trim_start_ms`, for `length_ms` (the rest when absent).
+	 */
+	setEffectTiming: (assetId: number, effectId: number, offsetMs: number, trimStartMs: number, lengthMs: number | null, options?: InvokeOptions) => __TAURI_INVOKE<EffectsView_Serialize>("set_effect_timing", { assetId, effectId, offsetMs, trimStartMs, lengthMs }, options),
+	/**
+	 * Deletes an effect placed by hand; a suggestion is refused instead, so
+	 * the engine does not suggest it again.
+	 */
+	deleteEffect: (assetId: number, effectId: number, options?: InvokeOptions) => __TAURI_INVOKE<EffectsView_Serialize>("delete_effect", { assetId, effectId }, options),
+	/**
+	 * Marks a word as a highlight (`highlight`) or an impact (`impact`), or
+	 * clears its mark (absent).
+	 */
+	markWord: (assetId: number, wordId: number, level: string | null, options?: InvokeOptions) => __TAURI_INVOKE<EffectsView_Serialize>("mark_word", { assetId, wordId, level }, options),
 	/** Turns the subtitles on with `template` (JSON), or changes the template. */
 	setCaptionTemplate: (assetId: number, template: string, options?: InvokeOptions) => __TAURI_INVOKE<CaptionsView_Serialize>("set_caption_template", { assetId, template }, options),
 	/** Turns the subtitles off. The edited blocks are kept. */
@@ -698,6 +742,95 @@ export type EditView_Serialize = {
 	redo: string | null,
 };
 
+/**  One effect of the edit, where it plays in the output. */
+export type EffectView = EffectView_Serialize | EffectView_Deserialize;
+
+/**  One effect of the edit, where it plays in the output. */
+export type EffectView_Deserialize = {
+	/**  The operation. */
+	id: number,
+	/**  `accepted` or `suggested`. */
+	state: string,
+	/**  Placed by the user (or changed by the user: no longer replaced). */
+	manual: boolean,
+	sound: string,
+	/**  Output time where it starts. */
+	startMs: number,
+	lengthMs: number,
+	/**  Part of the sound skipped at its start. */
+	trimStartMs: number,
+	volumeDb: number | null,
+	enabled: boolean,
+	/**  The sound is not in the library. */
+	missing: boolean,
+	/**
+	 *  What suggested it: `scene`, `block` or `word`; absent for an effect
+	 *  placed by hand.
+	 */
+	cause?: string | null,
+	/**  The word it is anchored on, if any. */
+	wordId?: number | null,
+	/**  Where the player reads its sound; absent when it is missing. */
+	url?: string | null,
+};
+
+/**  One effect of the edit, where it plays in the output. */
+export type EffectView_Serialize = {
+	/**  The operation. */
+	id: number,
+	/**  `accepted` or `suggested`. */
+	state: string,
+	/**  Placed by the user (or changed by the user: no longer replaced). */
+	manual: boolean,
+	sound: string,
+	/**  Output time where it starts. */
+	startMs: number,
+	lengthMs: number,
+	/**  Part of the sound skipped at its start. */
+	trimStartMs: number,
+	volumeDb: number | null,
+	enabled: boolean,
+	/**  The sound is not in the library. */
+	missing: boolean,
+	/**
+	 *  What suggested it: `scene`, `block` or `word`; absent for an effect
+	 *  placed by hand.
+	 */
+	cause: string | null,
+	/**  The word it is anchored on, if any. */
+	wordId: number | null,
+	/**  Where the player reads its sound; absent when it is missing. */
+	url: string | null,
+};
+
+export type EffectsView = EffectsView_Serialize | EffectsView_Deserialize;
+
+export type EffectsView_Deserialize = {
+	assetId: number,
+	revision: number,
+	effects: EffectView_Deserialize[],
+	marks: MarkView[],
+	/**
+	 *  The last mode and intensity used: `automatic`, `suggestions` or
+	 *  `manual`; `low`, `medium` or `high`.
+	 */
+	mode: string,
+	intensity: string,
+};
+
+export type EffectsView_Serialize = {
+	assetId: number,
+	revision: number,
+	effects: EffectView_Serialize[],
+	marks: MarkView[],
+	/**
+	 *  The last mode and intensity used: `automatic`, `suggestions` or
+	 *  `manual`; `low`, `medium` or `high`.
+	 */
+	mode: string,
+	intensity: string,
+};
+
 export type EmbeddingView = "installable" | "editable" | "previewAndPrint" | "restricted" | "unknown";
 
 export type EncoderView = {
@@ -981,6 +1114,12 @@ export type LayoutReport = {
 	heading: string,
 	panelLabel: string,
 	timelineLabel: string,
+};
+
+export type MarkView = {
+	wordId: number,
+	/**  `highlight` or `impact`. */
+	level: string,
 };
 
 export type ModelView = {
@@ -1289,6 +1428,53 @@ export type ReplaceOutcome_Serialize = {
 	edits: EditView_Serialize,
 	/**  How many words changed. */
 	replaced: number,
+};
+
+/**  One sound of the library, built-in or imported. */
+export type SoundView = SoundView_Serialize | SoundView_Deserialize;
+
+/**  One sound of the library, built-in or imported. */
+export type SoundView_Deserialize = {
+	/**  `whoosh-2`, or `user-<hash>` for an imported one. */
+	id: string,
+	/**
+	 *  The user's name for an imported sound; empty for a built-in one (the
+	 *  interface names it from its category and variant).
+	 */
+	name: string,
+	/**
+	 *  `whoosh`, `impact`, `pop`, `click`, `glitch`, `riser`, `bass_hit`,
+	 *  `transition`, `cinematic` or `ambient`.
+	 */
+	category: string,
+	durationMs: number,
+	/**  Where the player reads it. */
+	url: string,
+	imported: boolean,
+	/**  What the user declared on import. */
+	license?: string | null,
+};
+
+/**  One sound of the library, built-in or imported. */
+export type SoundView_Serialize = {
+	/**  `whoosh-2`, or `user-<hash>` for an imported one. */
+	id: string,
+	/**
+	 *  The user's name for an imported sound; empty for a built-in one (the
+	 *  interface names it from its category and variant).
+	 */
+	name: string,
+	/**
+	 *  `whoosh`, `impact`, `pop`, `click`, `glitch`, `riser`, `bass_hit`,
+	 *  `transition`, `cinematic` or `ambient`.
+	 */
+	category: string,
+	durationMs: number,
+	/**  Where the player reads it. */
+	url: string,
+	imported: boolean,
+	/**  What the user declared on import. */
+	license: string | null,
 };
 
 export type SpriteView = {

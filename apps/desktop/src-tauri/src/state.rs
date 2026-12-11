@@ -350,7 +350,7 @@ fn publish(registry: &MediaRegistry, files: &DerivedFiles) -> Derived {
 
 /// The analyses that apply to `asset`, with their place in the cache. The
 /// app looks for the scenes in the proxy.
-fn analysis_jobs(paths: &AppPaths, asset: &MediaAsset) -> Vec<Job> {
+pub(crate) fn analysis_jobs(paths: &AppPaths, asset: &MediaAsset) -> Vec<Job> {
     let subject = Subject {
         picture: Picture::Proxy {
             height: PROXY_HEIGHT,

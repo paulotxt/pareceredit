@@ -108,6 +108,8 @@ A Sprint 7 traz os sound effects (§10): biblioteca procedural, importação do 
       - o efeito de palavra e o de entrada de bloco ficam ancorados na palavra (a primeira do bloco);
       - o de cena fica ancorado no instante da fonte;
       - o deslocamento até a pausa, ou até o início do bloco quando ele aparece antes da palavra, fica guardado como `offset_us`, e o efeito segue os cortes feitos depois.
+    - **Modo e intensidade** são preferências do app (`settings.json`), a última escolha do usuário, enviadas a cada rodada. O que fica no projeto são os efeitos, com os estados deles. Por isso um projeto aberto em outra máquina não muda.
+    - **Lote e CLI** exportam os efeitos que o projeto já tem. A receita do lote não roda o motor nesta sprint.
     - **Som ausente:** um efeito cujo som não está na biblioteca (cópia importada apagada, projeto aberto em outra máquina) continua no projeto, marcado como ausente. Exportá-lo ativo e aceito é um erro que nomeia o som (invariante 9), nunca um silêncio.
 
 ### Exportação e prévia (S7-A4)
