@@ -8,6 +8,7 @@ import { commands, type ProbeRequest } from "./bindings";
 import { AppShell } from "./features/layout/AppShell";
 import { runFlowProbe } from "./features/probe/flowProbe";
 import { reportLayout } from "./features/probe/layoutProbe";
+import { runStressProbe } from "./features/probe/stressProbe";
 import { CaptionsProbe } from "./features/probe/CaptionsProbe";
 import { PreviewProbe } from "./features/probe/PreviewProbe";
 import { connect } from "./lib/backend";
@@ -35,4 +36,5 @@ if (probe.kind === "preview") {
   await connect();
   if (probe.kind === "layout") reportLayout();
   if (probe.kind === "flow") await runFlowProbe(probe);
+  if (probe.kind === "stress") await runStressProbe(probe);
 }

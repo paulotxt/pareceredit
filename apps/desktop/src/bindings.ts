@@ -168,6 +168,12 @@ export const commands = {
 	 * closes the app. Does nothing outside a probe.
 	 */
 	captionsProbeReport: (report: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("captions_probe_report", { report }, options),
+	/**
+	 * Appends `line` to the report of the crash probe and waits until it is on
+	 * the disk: a line there means the command before it was confirmed. Does
+	 * nothing outside that probe.
+	 */
+	stressProbeJournal: (line: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("stress_probe_journal", { line }, options),
 };
 
 /** Built-in Tauri events */
@@ -963,6 +969,10 @@ export type ProbeRequest_Deserialize =
 {
 	kind: "captions",
 } & CaptionsProbeConfig_Deserialize | 
+/**  Render the app as usual, then edit a project until killed. */
+{
+	kind: "stress",
+} & StressProbeConfig | 
 /**
  *  Render the app as usual, then create a project, import the media
  *  file, wait for its proxy, play it, export it and reopen the project;
@@ -987,6 +997,10 @@ export type ProbeRequest_Serialize =
 {
 	kind: "captions",
 } & CaptionsProbeConfig_Serialize | 
+/**  Render the app as usual, then edit a project until killed. */
+{
+	kind: "stress",
+} & StressProbeConfig | 
 /**
  *  Render the app as usual, then create a project, import the media
  *  file, wait for its proxy, play it, export it and reopen the project;
@@ -1089,6 +1103,20 @@ export type SpriteView = {
 	tileHeight: number,
 	intervalMs: number,
 	count: number,
+};
+
+/**
+ *  The crash probe (ADR 0016, items 7 to 9): the app opens (or creates) the
+ *  project and edits it without pause, appending a line to the report for
+ *  each command it confirmed, until `cargo xtask` kills it.
+ */
+export type StressProbeConfig = {
+	mediaPath: string,
+	projectPath: string,
+	/**  Seed of the commands of this launch. */
+	seed: number,
+	/**  How many times the app was started on this project before. */
+	launch: number,
 };
 
 /**  What a background task is doing; the webview turns it into a sentence. */

@@ -294,6 +294,17 @@ impl ProjectStore {
         Ok(Self { conn })
     }
 
+    /// The full SQLite check of the file (`PRAGMA integrity_check`): `ok`,
+    /// or the problems found. Slower than the `quick_check` of `open`, which
+    /// skips the indexes; for the crash measurements (ADR 0016, item 9).
+    pub fn integrity_check(&self) -> Result<String, StoreError> {
+        let mut statement = self.conn.prepare("PRAGMA integrity_check")?;
+        let lines = statement
+            .query_map([], |row| row.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(lines.join("; "))
+    }
+
     pub fn project(&self) -> Result<Project, StoreError> {
         let schema_version = schema_version(&self.conn)?;
         let project = self

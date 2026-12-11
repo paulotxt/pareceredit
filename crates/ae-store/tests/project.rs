@@ -112,6 +112,16 @@ fn closing_and_reopening_restores_everything() {
 }
 
 #[test]
+fn a_new_project_passes_the_full_check() {
+    let path = scratch("integrity");
+    let store = ProjectStore::create(&path, "Íntegro", "0.1.0").unwrap();
+    store
+        .add_asset(new_asset("C:/vídeos/ação.mp4", &info()))
+        .unwrap();
+    assert_eq!(store.integrity_check().unwrap(), "ok");
+}
+
+#[test]
 fn create_never_overwrites() {
     let path = scratch("no_overwrite");
     std::fs::write(&path, b"algo importante").unwrap();
