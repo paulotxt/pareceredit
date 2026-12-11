@@ -72,6 +72,8 @@ pub enum OpKind {
     Volume,
     Ducking,
     Sfx,
+    /// A word the user marked as a highlight or an impact (ADR 0017).
+    Emphasis,
     Music,
     Overlay,
     Zoom,

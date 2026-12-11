@@ -10,6 +10,9 @@ publish.workspace = true
 [lints]
 workspace = true
 [dependencies]
+ae-core = { path = "../ae-core" }
+ae-cuts = { path = "../ae-cuts" }
+ae-store = { path = "../ae-store" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"

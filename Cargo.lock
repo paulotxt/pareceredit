@@ -121,6 +121,9 @@ dependencies = [
 name = "ae-effects"
 version = "1.0.0"
 dependencies = [
+ "ae-core",
+ "ae-cuts",
+ "ae-store",
  "proptest",
  "serde",
  "serde_json",
