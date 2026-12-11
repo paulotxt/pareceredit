@@ -201,6 +201,18 @@ export const commands = {
 	setPreferredEncoder: (name: string | null, options?: InvokeOptions) => __TAURI_INVOKE<PreferencesView_Serialize>("set_preferred_encoder", { name }, options),
 	/** Opens one of the folders of the app in the Explorer. */
 	openAppFolder: (kind: FolderKind, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_app_folder", { kind }, options),
+	updaterView: (options?: InvokeOptions) => __TAURI_INVOKE<UpdaterView>("updater_view", undefined, options),
+	/**
+	 * Asks the update server for a newer version; `None` when this one is the
+	 * newest.
+	 */
+	checkForUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateView_Serialize | null>("check_for_update", undefined, options),
+	/**
+	 * Downloads the newer version as a task and installs it, which closes the
+	 * app. Refused while other tasks run, so that none is cut short. Returns
+	 * the task id.
+	 */
+	installUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<number>("install_update", undefined, options),
 };
 
 /** Built-in Tauri events */
@@ -695,7 +707,11 @@ export type ErrorCode = "noProject" | "alreadyExists" | "notAProject" | "newerVe
 /**  The cache cannot be emptied while a project is open or a task runs. */
 "cacheInUse" | 
 /**  A folder without a working FFmpeg and FFprobe. */
-"invalidFfmpeg" | "io" | "internal";
+"invalidFfmpeg" | 
+/**  The update server could not be asked, or has no newer version. */
+"updateCheck" | 
+/**  Refused while tasks run. */
+"tasksRunning" | "io" | "internal";
 
 /**  How to export, as the interface sends it. */
 export type ExportOptionsView = ExportOptionsView_Serialize | ExportOptionsView_Deserialize;
@@ -1231,7 +1247,9 @@ export type TaskKind = "proxy" | "analysis" | "export" |
 /**  The treated voice of the preview. */
 "voicePreview" | 
 /**  A recipe applied to many files; the subject is the recipe's name. */
-"batch";
+"batch" | 
+/**  A new version of the app; the subject is its number. */
+"update";
 
 export type TaskStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled";
 
@@ -1283,6 +1301,25 @@ export type TranscriptView_Serialize = {
 	/**  Model that made the transcript; `None` before there is one. */
 	model: string | null,
 	words: WordView_Serialize[],
+};
+
+export type UpdateView = UpdateView_Serialize | UpdateView_Deserialize;
+
+export type UpdateView_Deserialize = {
+	version: string,
+	/**  What changed, as published with the release. */
+	notes?: string | null,
+};
+
+export type UpdateView_Serialize = {
+	version: string,
+	/**  What changed, as published with the release. */
+	notes: string | null,
+};
+
+export type UpdaterView = {
+	available: boolean,
+	currentVersion: string,
 };
 
 /**  How the voice track was decided. */

@@ -15,6 +15,7 @@ mod settings;
 mod state;
 mod stream;
 mod transcription;
+mod updater;
 
 use std::path::Path;
 
@@ -115,7 +116,10 @@ fn specta_builder() -> Builder<tauri::Wry> {
         preferences::clear_cache,
         preferences::set_ffmpeg_folder,
         preferences::set_preferred_encoder,
-        preferences::open_app_folder
+        preferences::open_app_folder,
+        updater::updater_view,
+        updater::check_for_update,
+        updater::install_update
     ])
 }
 
@@ -210,9 +214,16 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         Err(error) => tracing::warn!(%error, "the cache could not be pruned"),
     }
 
+    let context = tauri::generate_context!();
+    // The updater plugin refuses to start without a public key: a build with
+    // none does not offer updates (docs/adr/0016, item 16).
+    let updates = updater::configured(context.config());
     let builder = specta_builder();
-    tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
+    let mut app = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
+    if updates {
+        app = app.plugin(tauri_plugin_updater::Builder::new().build());
+    }
+    app.manage(updater::UpdaterReady(updates))
         .manage(MediaRegistry::default())
         .manage(AppState::new(paths, tools, preferences.encoder))
         .register_asynchronous_uri_scheme_protocol(stream::SCHEME, |context, request, responder| {
@@ -234,7 +245,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             });
             Ok(())
         })
-        .build(tauri::generate_context!())?
+        .build(context)?
         // The event loop ends the process without returning, so the log is
         // closed here and not after `run`.
         .run(move |_app, event| {

@@ -188,6 +188,8 @@ pub enum TaskKind {
     VoicePreview,
     /// A recipe applied to many files; the subject is the recipe's name.
     Batch,
+    /// A new version of the app; the subject is its number.
+    Update,
 }
 
 impl TaskKind {
@@ -200,6 +202,7 @@ impl TaskKind {
             Self::Transcription => "transcription",
             Self::VoicePreview => "voice",
             Self::Batch => "batch",
+            Self::Update => "update",
         }
     }
 
@@ -218,6 +221,7 @@ impl TaskKind {
             Self::Transcription,
             Self::VoicePreview,
             Self::Batch,
+            Self::Update,
         ]
         .into_iter()
         .find(|kind| kind.tag() == tag)
@@ -374,6 +378,10 @@ pub enum ErrorCode {
     CacheInUse,
     /// A folder without a working FFmpeg and FFprobe.
     InvalidFfmpeg,
+    /// The update server could not be asked, or has no newer version.
+    UpdateCheck,
+    /// Refused while tasks run.
+    TasksRunning,
     Io,
     Internal,
 }

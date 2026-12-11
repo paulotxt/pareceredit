@@ -73,7 +73,7 @@ Os modelos do Whisper são baixados sob demanda e não ficam no repositório; a 
 <!-- dependencias:inicio -->
 Gerado por `cargo xtask licenses` a partir do grafo de dependências; o `cargo xtask verify` falha se esta lista não cobrir todos os pacotes.
 
-### Crates Rust (306 pacotes, alvo x86_64-pc-windows-msvc, só o que entra nos binários)
+### Crates Rust (334 pacotes, alvo x86_64-pc-windows-msvc, só o que entra nos binários)
 
 | Pacote | Versão | Licença |
 |---|---|---|
@@ -84,6 +84,7 @@ Gerado por `cargo xtask licenses` a partir do grafo de dependências; o `cargo x
 | anyhow | 1.0.105 | MIT OR Apache-2.0 |
 | anymap3 | 1.1.0 | BlueOak-1.0.0 OR MIT OR Apache-2.0 |
 | arrayvec | 0.7.9 | MIT OR Apache-2.0 |
+| atomic-waker | 1.1.2 | Apache-2.0 OR MIT |
 | base64 | 0.23.1 | MIT OR Apache-2.0 |
 | base64ct | 1.8.3 | Apache-2.0 OR MIT |
 | bit-set | 0.11.1 | Apache-2.0 OR MIT |
@@ -148,6 +149,11 @@ Gerado por `cargo xtask licenses` a partir do grafo de dependências; o `cargo x
 | font-types | 0.12.7 | MIT OR Apache-2.0 |
 | fontdb | 0.23.0 | MIT |
 | form_urlencoded | 1.2.3 | MIT OR Apache-2.0 |
+| futures-channel | 0.3.34 | MIT OR Apache-2.0 |
+| futures-core | 0.3.34 | MIT OR Apache-2.0 |
+| futures-sink | 0.3.34 | MIT OR Apache-2.0 |
+| futures-task | 0.3.34 | MIT OR Apache-2.0 |
+| futures-util | 0.3.34 | MIT OR Apache-2.0 |
 | getrandom | 0.3.4 | MIT OR Apache-2.0 |
 | getrandom | 0.4.4 | MIT OR Apache-2.0 |
 | glob | 0.3.4 | MIT OR Apache-2.0 |
@@ -160,8 +166,13 @@ Gerado por `cargo xtask licenses` a partir do grafo de dependências; o `cargo x
 | heck | 0.5.0 | MIT OR Apache-2.0 |
 | html5ever | 0.40.1 | MIT OR Apache-2.0 |
 | http | 1.6.0 | MIT OR Apache-2.0 |
+| http-body | 1.1.0 | MIT |
+| http-body-util | 0.1.5 | MIT |
 | httparse | 1.10.1 | MIT OR Apache-2.0 |
 | hybrid-array | 0.4.15 | MIT OR Apache-2.0 |
+| hyper | 1.13.1 | MIT |
+| hyper-tls | 0.6.0 | MIT/Apache-2.0 |
+| hyper-util | 0.1.21 | MIT |
 | ico | 0.6.0 | MIT |
 | icu_collections | 2.4.0 | Unicode-3.0 |
 | icu_locale_core | 2.4.0 | Unicode-3.0 |
@@ -177,6 +188,7 @@ Gerado por `cargo xtask licenses` a partir do grafo de dependências; o `cargo x
 | indexmap | 2.14.2 | Apache-2.0 OR MIT |
 | infer | 0.22.0 | MIT |
 | inventory | 0.3.25 | MIT OR Apache-2.0 |
+| ipnet | 2.12.3 | MIT OR Apache-2.0 |
 | itertools | 0.10.5 | MIT/Apache-2.0 |
 | itertools | 0.15.0 | MIT OR Apache-2.0 |
 | itoa | 1.0.19 | MIT OR Apache-2.0 |
@@ -198,8 +210,10 @@ Gerado por `cargo xtask licenses` a partir do grafo de dependências; o `cargo x
 | memmap2 | 0.9.12 | MIT OR Apache-2.0 |
 | metrics | 0.24.6 | MIT |
 | mime | 0.3.18 | MIT OR Apache-2.0 |
+| minisign-verify | 0.3.2 | MIT |
 | miniz_oxide | 0.8.9 | MIT OR Zlib OR Apache-2.0 |
 | miniz_oxide | 0.9.1 | MIT OR Zlib OR Apache-2.0 |
+| mio | 1.2.5 | MIT |
 | muda | 0.22.2 | Apache-2.0 OR MIT |
 | native-tls | 0.2.18 | MIT OR Apache-2.0 |
 | ndarray | 0.17.2 | MIT OR Apache-2.0 |
@@ -248,6 +262,7 @@ Gerado por `cargo xtask licenses` a partir do grafo de dependências; o `cargo x
 | regex | 1.13.2 | MIT OR Apache-2.0 |
 | regex-automata | 0.4.19 | MIT OR Apache-2.0 |
 | regex-syntax | 0.8.12 | MIT OR Apache-2.0 |
+| reqwest | 0.13.5 | MIT OR Apache-2.0 |
 | rfd | 0.18.0 | MIT |
 | rusqlite | 0.43.0 | MIT |
 | rustc-hash | 2.1.4 | Apache-2.0 OR MIT |
@@ -275,9 +290,11 @@ Gerado por `cargo xtask licenses` a partir do grafo de dependências; o `cargo x
 | siphasher | 1.0.4 | MIT OR Apache-2.0 |
 | skrifa | 0.40.0 | MIT OR Apache-2.0 |
 | skrifa | 0.44.0 | MIT OR Apache-2.0 |
+| slab | 0.4.12 | MIT |
 | slotmap | 1.1.1 | Zlib |
 | smallvec | 1.16.6 | MIT OR Apache-2.0 |
 | smol_str | 0.3.7 | MIT OR Apache-2.0 |
+| socket2 | 0.6.5 | MIT OR Apache-2.0 |
 | softbuffer | 0.4.8 | MIT OR Apache-2.0 |
 | specta | 2.0.0-rc.29 | MIT |
 | specta-serde | 0.0.16 | MIT |
@@ -291,6 +308,7 @@ Gerado por `cargo xtask licenses` a partir do grafo de dependências; o `cargo x
 | symlink | 0.1.0 | MIT/Apache-2.0 |
 | syn | 2.0.119 | MIT OR Apache-2.0 |
 | syn | 3.0.10 | MIT OR Apache-2.0 |
+| sync_wrapper | 1.0.3 | Apache-2.0 |
 | synstructure | 0.14.0 | MIT |
 | sys-locale | 0.3.2 | MIT OR Apache-2.0 |
 | tao | 0.38.0 | Apache-2.0 |
@@ -299,11 +317,13 @@ Gerado por `cargo xtask licenses` a partir do grafo de dependências; o `cargo x
 | tauri-codegen | 2.8.0 | Apache-2.0 OR MIT |
 | tauri-plugin-dialog | 2.9.0 | Apache-2.0 OR MIT |
 | tauri-plugin-fs | 2.8.0 | Apache-2.0 OR MIT |
+| tauri-plugin-updater | 2.14.1 | Apache-2.0 OR MIT |
 | tauri-runtime | 2.13.0 | Apache-2.0 OR MIT |
 | tauri-runtime-wry | 2.13.0 | Apache-2.0 OR MIT |
 | tauri-specta | 2.0.0-rc.30 | MIT |
 | tauri-specta-pin | 0.1.1 | MIT |
 | tauri-utils | 2.11.0 | Apache-2.0 OR MIT |
+| tempfile | 3.27.0 | MIT OR Apache-2.0 |
 | tendril | 0.5.1 | MIT OR Apache-2.0 |
 | thiserror | 2.0.21 | MIT OR Apache-2.0 |
 | thread_local | 1.1.10 | MIT OR Apache-2.0 |
@@ -312,10 +332,16 @@ Gerado por `cargo xtask licenses` a partir do grafo de dependências; o `cargo x
 | tinystr | 0.8.5 | Unicode-3.0 |
 | tinyvec | 1.13.3 | Zlib OR Apache-2.0 OR MIT |
 | tokio | 1.54.1 | MIT |
+| tokio-native-tls | 0.3.1 | MIT |
+| tokio-util | 0.7.20 | MIT |
 | toml | 1.2.3+spec-1.1.0 | MIT OR Apache-2.0 |
 | toml_datetime | 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 |
 | toml_parser | 1.1.7+spec-1.1.0 | MIT OR Apache-2.0 |
 | toml_writer | 1.2.0+spec-1.1.0 | MIT OR Apache-2.0 |
+| tower | 0.5.3 | MIT |
+| tower-http | 0.6.11 | MIT |
+| tower-layer | 0.3.3 | MIT |
+| tower-service | 0.3.3 | MIT |
 | tracing | 0.1.44 | MIT |
 | tracing-appender | 0.2.5 | MIT |
 | tracing-core | 0.1.36 | MIT |
@@ -333,6 +359,7 @@ Gerado por `cargo xtask licenses` a partir do grafo de dependências; o `cargo x
 | tract-pulse-opl | 0.23.11 | MIT OR Apache-2.0 |
 | tract-transformers | 0.23.11 | MIT OR Apache-2.0 |
 | transpose | 0.2.3 | MIT OR Apache-2.0 |
+| try-lock | 0.2.5 | MIT |
 | ttf-parser | 0.25.1 | MIT OR Apache-2.0 |
 | typeid | 1.0.3 | MIT OR Apache-2.0 |
 | typenum | 1.20.1 | MIT OR Apache-2.0 |
@@ -350,6 +377,7 @@ Gerado por `cargo xtask licenses` a partir do grafo de dependências; o `cargo x
 | utf_types | 1.0.0 | Apache-2.0 OR MIT |
 | uuid | 1.29.3 | Apache-2.0 OR MIT |
 | walkdir | 2.5.1 | Unlicense/MIT |
+| want | 0.3.2 | MIT |
 | web-time | 1.1.0 | MIT OR Apache-2.0 |
 | web_atoms | 0.3.0 | MIT OR Apache-2.0 |
 | webview2-com | 0.39.1 | MIT |

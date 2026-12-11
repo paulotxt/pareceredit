@@ -6,7 +6,7 @@ import { Channel } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
 
-import { commands, type FolderKind } from "@/bindings";
+import { commands, type FolderKind, type UpdaterView } from "@/bindings";
 import i18n from "@/i18n";
 import { fileStem } from "@/lib/format";
 import type {
@@ -27,6 +27,7 @@ import type {
   HistoryEntryView,
   ModelsView,
   PreferencesView,
+  UpdateView,
   OperationStateView,
   ProjectView,
   WaveformWindow,
@@ -598,5 +599,34 @@ export function setPreferredEncoder(name: string | null): Promise<PreferencesVie
 export function openAppFolder(kind: FolderKind): Promise<void> {
   return guarded(async () => {
     await commands.openAppFolder(kind);
+  });
+}
+
+export type { UpdateView };
+
+/** Whether this build updates itself; `null` when it could not be asked (reported). */
+export async function fetchUpdater(): Promise<UpdaterView | null> {
+  try {
+    return await commands.updaterView();
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
+}
+
+/** The newer version, `null` when this is the newest, `undefined` on failure (reported). */
+export async function checkForUpdate(): Promise<UpdateView | null | undefined> {
+  try {
+    return await commands.checkForUpdate();
+  } catch (error) {
+    reportError(error);
+    return undefined;
+  }
+}
+
+/** Downloads and installs the newer version as a task; the app closes at the end. */
+export function installUpdate(): Promise<void> {
+  return guarded(async () => {
+    await commands.installUpdate();
   });
 }

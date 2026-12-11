@@ -149,7 +149,8 @@
       "model": "Modelo {{subject}}",
       "transcription": "Transcrição de {{subject}}",
       "voicePreview": "Voz tratada de {{subject}}",
-      "batch": "Lote com a receita {{subject}}"
+      "batch": "Lote com a receita {{subject}}",
+      "update": "Atualização para a versão {{subject}}"
     },
     "status": {
       "queued": "Na fila",
@@ -172,7 +173,8 @@
       "voice": "Procurando a faixa de voz",
       "denoise": "Reduzindo o ruído da voz",
       "render": "Aplicando o tratamento",
-      "batch": "Processando os arquivos"
+      "batch": "Processando os arquivos",
+      "installing": "Instalando"
     },
     "elapsed": "{{time}} decorridos",
     "remaining": "cerca de {{time}} restantes",
@@ -231,6 +233,16 @@
       "hardware": "{{name}} (placa de vídeo)",
       "software": "{{name}} (processador)",
       "none": "Nenhum encoder H.264 funciona neste computador: a exportação não vai funcionar."
+    },
+    "update": {
+      "title": "Atualizações",
+      "current": "Versão instalada: {{version}}",
+      "check": "Procurar atualização",
+      "checking": "Procurando…",
+      "newest": "Esta é a versão mais recente.",
+      "newer": "A versão {{version}} está disponível.",
+      "closes": "O ParecerEdit fecha para instalar a nova versão. Os projetos já estão salvos.",
+      "install": "Baixar e instalar"
     }
   },
   "dialogs": {
@@ -272,7 +284,9 @@
     "invalidExportSettings": "Essas opções de exportação não podem ser usadas. Confira a taxa de quadros (até 120 por segundo) e escolha qualidade ou bitrate, não os dois.",
     "invalidSettings": "Essa configuração não pode ser usada aqui.",
     "cacheInUse": "Feche o projeto e espere as tarefas terminarem para limpar o cache.",
-    "invalidFfmpeg": "Essa pasta não tem um FFmpeg e um FFprobe que funcionem."
+    "invalidFfmpeg": "Essa pasta não tem um FFmpeg e um FFprobe que funcionem.",
+    "updateCheck": "Não foi possível procurar a atualização. Confira a conexão com a internet; se continuar, ainda não há versão publicada.",
+    "tasksRunning": "Espere as tarefas em andamento terminarem e tente de novo."
   },
   "notices": {
     "label": "Avisos",

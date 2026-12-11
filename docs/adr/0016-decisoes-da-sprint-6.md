@@ -72,6 +72,16 @@ A Sprint 6 fecha a v1: memória em arquivos de 2 h (S6-A1), recuperação depois
     - O desinstalador do Tauri só apaga a chave `HKCU\Software\pareceredit\ParecerEdit` junto com os dados do app (`/DELETEAPPDATA`). Um hook do NSIS (`installer-hooks.nsh`) passa a apagá-la em toda desinstalação que não seja atualização. O `/DELETEAPPDATA` não é usado no teste, porque apagaria pastas reais fora do projeto.
     - Enquanto o B5 estiver aberto, o instalador não leva FFmpeg, e o app e a CLI instalados usam o do `PATH`. O `ae version` informa de onde vem o FFmpeg, e a métrica registra isso.
 
+### Atualizador
+
+16. **O atualizador oficial do Tauri (`tauri-plugin-updater`), com TLS nativo do Windows.**
+    - TLS nativo é o mesmo do download de modelos (`native-tls`), sem um segundo conjunto de TLS e certificados raiz no programa.
+    - A verificação roda só quando o usuário pede, em Configurações. Nenhuma chamada de rede é obrigatória.
+    - O download é uma tarefa com progresso e cancelamento. No fim, o instalador novo roda e fecha o app. É recusado enquanto outra tarefa roda, para não cortar nenhuma no meio. Os projetos não perdem nada, porque cada comando já está gravado (S6-A2).
+    - O plugin só é registrado quando a configuração tem a chave pública, porque sem ela ele impede o app de abrir. Sem a chave, a seção de atualizações não aparece (invariante 8).
+    - A chave pública, o endereço (`releases/latest/download/latest.json` do repositório no GitHub) e a geração das assinaturas ficam em `tauri.release.conf.json`. Assim, o build do `accept` e o de desenvolvimento não precisam da chave privada.
+    - A chave não foi gerada pelo agente: ela é a identidade que assina as versões, e a chave privada e a senha ficam com o usuário. O procedimento está em `docs/distribuicao.md`, e o bloqueio é o B6.
+
 ## Consequências
 
 - O S6-A1 mede um caminho que inclui os processos filhos, mais exigente que só o processo principal.
