@@ -1,4 +1,4 @@
-import { Check, FileAudio, Play, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { Check, FileAudio, Pin, Play, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -11,8 +11,8 @@ import {
   fetchSoundLibrary,
   importSound,
   pickSoundFile,
-  playMedia,
   replaceEffectSound,
+  reportFailure,
   reportMediaError,
   setEffectEnabled,
   setEffectState,
@@ -62,7 +62,10 @@ export function nearestVolume(volumeDb: number): number {
   );
 }
 
-/** Plays one sound at a time, for listening in the panel. */
+/**
+ * Plays one sound at a time, for listening in the panel. A failure is shown
+ * once: a file that cannot be read both fails the play and fires `error`.
+ */
 function useListen(): (url: string, offsetMs?: number) => void {
   const current = useRef<HTMLAudioElement | null>(null);
   useEffect(() => () => current.current?.pause(), []);
@@ -71,9 +74,20 @@ function useListen(): (url: string, offsetMs?: number) => void {
     if (typeof Audio === "undefined") return;
     const audio = new Audio(url);
     audio.currentTime = offsetMs / 1000;
-    audio.addEventListener("error", () => reportMediaError(audio));
+    let shown = false;
+    const once = (show: () => void): void => {
+      if (shown) return;
+      shown = true;
+      show();
+    };
+    audio.addEventListener("error", () => once(() => reportMediaError(audio)));
     current.current = audio;
-    playMedia(audio);
+    audio.play().catch((error: unknown) => {
+      // Stopped by the next sound: not a failure.
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+      once(() => reportFailure("playback", `${url}: ${detail}`));
+    });
   };
 }
 
@@ -154,16 +168,29 @@ function EffectRow({
             </Button>
           </>
         ) : (
-          <label className="flex items-center gap-1">
-            <input
-              type="checkbox"
-              checked={effect.enabled}
-              onChange={(event) =>
-                void setEffectEnabled(asset.id, effect.id, event.currentTarget.checked)
-              }
-            />
-            {t("effects.enabled")}
-          </label>
+          <>
+            {effect.state === "accepted" && !effect.manual && (
+              <Button
+                size="sm"
+                variant="ghost"
+                title={t("effects.keepHint")}
+                onClick={() => void setEffectState(asset.id, effect.id, "accepted")}
+              >
+                <Pin aria-hidden />
+                {t("effects.keep")}
+              </Button>
+            )}
+            <label className="flex items-center gap-1">
+              <input
+                type="checkbox"
+                checked={effect.enabled}
+                onChange={(event) =>
+                  void setEffectEnabled(asset.id, effect.id, event.currentTarget.checked)
+                }
+              />
+              {t("effects.enabled")}
+            </label>
+          </>
         )}
         <Button
           size="icon"

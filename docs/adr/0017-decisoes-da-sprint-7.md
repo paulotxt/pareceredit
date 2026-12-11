@@ -102,10 +102,12 @@ A Sprint 7 traz os sound effects (§10): biblioteca procedural, importação do 
     - **Sugestões (padrão):** entram como `Suggested`, para aceitar ou recusar;
     - **Manual:** o motor não roda, e os efeitos são postos à mão. Passar para Manual tira só as sugestões pendentes. Os efeitos aceitos ficam, porque apagá-los perderia decisões do usuário (invariante 3).
 
-    Reprocessar substitui só as sugestões `Auto` pendentes e não fixadas.
+    Reprocessar segue a `ESPECIFICACAO.md` §5: substitui as operações `Auto` com `pinned = false`, tanto `Suggested` quanto `Accepted`. Assim, rodar o modo Automático de novo com outra intensidade muda de fato o resultado.
+    - **Aceitar é uma decisão do usuário e fixa o efeito** (`pinned = true`). O efeito aceito fica como está nas rodadas seguintes e conta como espaço fixo no orçamento, no intervalo e na repetição. O que o modo Automático aceitou não é fixo e é substituído. O botão **Manter** do painel fixa um desses efeitos. Voltar um efeito a pendente desfaz a fixação.
     - Uma recusada é lembrada pelo gatilho (a mesma palavra, ou o mesmo instante de cena), e o motor não a sugere de novo.
-    - Uma aceita fica como está em qualquer modo e em qualquer intensidade, e conta como efeito fixo no orçamento, no intervalo e na repetição. Antes ela era substituída e só voltava aceita se o mesmo gatilho fosse posicionado de novo, então uma rodada com intensidade menor podia apagar uma decisão do usuário (auditoria da sprint, ciclo 1).
-    - Um efeito que fica e não pode ser lido (parâmetros corrompidos) interrompe a rodada com erro antes de gravar qualquer coisa.
+    - Uma rodada no modo Sugestões depois de uma no Automático troca os efeitos automáticos por sugestões, para revisão.
+    - Um efeito que fica, uma recusa ou uma marca que não podem ser lidos (parâmetros corrompidos) interrompem a rodada com erro antes de gravar qualquer coisa.
+    - **Histórico (auditoria da sprint):** no ciclo 1, uma rodada com intensidade menor podia apagar efeitos que o usuário aceitara. A primeira correção manteve todo efeito aceito, mas isso tornou permanente o que o modo Automático aceitara e contrariou a §5 (ciclo 2). A regra acima separa as duas coisas pela fixação.
 
     - **Âncoras:**
       - o efeito de palavra e o de entrada de bloco ficam ancorados na palavra (a primeira do bloco);

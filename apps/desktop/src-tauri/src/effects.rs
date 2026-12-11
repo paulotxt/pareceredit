@@ -201,20 +201,62 @@ fn settings_file(paths: &AppPaths) -> std::path::PathBuf {
     paths.config.join("settings.json")
 }
 
-/// The mode and intensity the user last ran the engine with.
+/// The mode and intensity the user last ran the engine with. A value that
+/// cannot be read falls back to the default, and the log says so: it is a
+/// preference shown in the panel, which the next run writes again.
 fn chosen(paths: &AppPaths) -> (Mode, Intensity) {
     let current = settings::load(&settings_file(paths));
-    let mode = current
-        .effects_mode
-        .as_deref()
-        .and_then(|text| parse_mode(text).ok())
-        .unwrap_or_default();
-    let intensity = current
-        .effects_intensity
-        .as_deref()
-        .and_then(|text| parse_intensity(text).ok())
-        .unwrap_or(Intensity::Medium);
+    chosen_from(
+        current.effects_mode.as_deref(),
+        current.effects_intensity.as_deref(),
+    )
+}
+
+fn chosen_from(mode: Option<&str>, intensity: Option<&str>) -> (Mode, Intensity) {
+    let mode = match mode.map(parse_mode) {
+        None => Mode::default(),
+        Some(Ok(mode)) => mode,
+        Some(Err(_)) => {
+            tracing::warn!(
+                value = mode,
+                "unknown effects mode in the settings; the default is used"
+            );
+            Mode::default()
+        }
+    };
+    let intensity = match intensity.map(parse_intensity) {
+        None => Intensity::Medium,
+        Some(Ok(intensity)) => intensity,
+        Some(Err(_)) => {
+            tracing::warn!(
+                value = intensity,
+                "unknown effects intensity in the settings; the default is used"
+            );
+            Intensity::Medium
+        }
+    };
     (mode, intensity)
+}
+
+/// What caused an effect (`scene`, `block`, `word`), from the trigger the
+/// engine stored; `None` for one placed by hand. Parameters that cannot be
+/// read are an error, never a missing cause.
+fn cause_of(operation: Option<&ae_core::ops::Operation>) -> Result<Option<String>, CommandError> {
+    let Some(operation) = operation else {
+        return Ok(None);
+    };
+    let params =
+        serde_json::from_value::<SfxParams>(operation.params.clone()).map_err(|error| {
+            CommandError::new(
+                ErrorCode::Corrupt,
+                format!("effect {}: {error}", operation.id.0),
+            )
+        })?;
+    Ok(params
+        .trigger
+        .as_deref()
+        .and_then(|key| key.split(':').next())
+        .map(str::to_owned))
 }
 
 fn view(
@@ -240,21 +282,8 @@ fn view(
     let list = projected
         .into_iter()
         .map(|effect| {
-            let operation = by_id.get(&effect.op);
-            let params = operation
-                .map(|operation| serde_json::from_value::<SfxParams>(operation.params.clone()))
-                .transpose()
-                .map_err(|error| {
-                    CommandError::new(
-                        ErrorCode::Corrupt,
-                        format!("effect {}: {error}", effect.op.0),
-                    )
-                })?;
-            let trigger = params.and_then(|params| params.trigger);
-            let cause = trigger
-                .as_deref()
-                .and_then(|key| key.split(':').next())
-                .map(str::to_owned);
+            let operation = by_id.get(&effect.op).copied();
+            let cause = cause_of(operation)?;
             let word_id = operation.and_then(|operation| match operation.anchor {
                 Anchor::Word { word_id, .. } => Some(small(word_id)),
                 _ => None,
@@ -282,7 +311,7 @@ fn view(
             })
         })
         .collect::<Result<Vec<_>, CommandError>>()?;
-    let marks = effects::marks(&operations)
+    let marks = effects::marks(&operations)?
         .into_iter()
         .map(|(word_id, level)| MarkView {
             word_id: small(word_id),
@@ -688,6 +717,58 @@ pub async fn mark_word(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn effect_with(params: serde_json::Value) -> ae_core::ops::Operation {
+        ae_core::ops::Operation {
+            id: OpId(9),
+            kind: ae_core::ops::OpKind::Sfx,
+            anchor: Anchor::Source {
+                asset_id: ae_core::project::AssetId(1),
+                at: Micros(1_000_000),
+            },
+            range: ae_core::ops::SourceRange::new(Micros(1_000_000), Micros(1_000_001)),
+            params,
+            origin: ae_core::ops::Origin::Auto {
+                run_id: 1,
+                module: "effects".to_owned(),
+            },
+            state: OpState::Suggested,
+            pinned: false,
+            confidence: None,
+            revision: 0,
+        }
+    }
+
+    #[test]
+    fn the_cause_comes_from_the_trigger_and_unreadable_parameters_are_an_error() {
+        let scene = effect_with(serde_json::json!({
+            "sound": "transition-1", "volume_db": 0.0, "offset_us": 0,
+            "trim_start_us": 0, "length_us": null, "enabled": true,
+            "trigger": "scene:1000000"
+        }));
+        assert_eq!(cause_of(Some(&scene)).unwrap().as_deref(), Some("scene"));
+        assert_eq!(cause_of(None).unwrap(), None);
+        let broken = effect_with(serde_json::json!({ "sound": 7 }));
+        let error = cause_of(Some(&broken)).unwrap_err();
+        assert!(matches!(error.code, ErrorCode::Corrupt));
+        assert!(error.detail.contains("effect 9"), "{}", error.detail);
+    }
+
+    #[test]
+    fn unreadable_preferences_fall_back_to_the_defaults() {
+        assert!(matches!(
+            chosen_from(None, None),
+            (Mode::Suggestions, Intensity::Medium)
+        ));
+        assert!(matches!(
+            chosen_from(Some("automatic"), Some("high")),
+            (Mode::Automatic, Intensity::High)
+        ));
+        assert!(matches!(
+            chosen_from(Some("loud"), Some("max")),
+            (Mode::Suggestions, Intensity::Medium)
+        ));
+    }
 
     #[test]
     fn a_whoosh_goes_with_a_plain_entry_and_a_click_with_an_animation() {

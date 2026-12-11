@@ -66,7 +66,7 @@ pub struct EmphasisParams {
     pub level: EmphasisLevel,
 }
 
-fn params_of(operation: &Operation) -> Result<SfxParams, EffectsError> {
+pub(crate) fn params_of(operation: &Operation) -> Result<SfxParams, EffectsError> {
     serde_json::from_value(operation.params.clone())
         .map_err(|error| EffectsError::Corrupt(format!("effect {}: {error}", operation.id.0)))
 }
@@ -242,10 +242,14 @@ pub fn set_timing(
     })
 }
 
-/// Accepts a suggested effect, refuses it, or puts it back to undecided. It
-/// is not pinned: the next run of the engine replaces it, and keeps the
-/// decision for the same trigger (an accepted one comes back accepted, a
-/// refused one does not come back).
+/// Accepts a suggested effect, refuses it, or puts it back to undecided.
+///
+/// Accepting is a decision of the user, so it pins the effect: the next run
+/// of the engine keeps it as it is (docs/ESPECIFICACAO.md §5, reprocessing
+/// replaces only what is not pinned). What the automatic mode accepted is
+/// not pinned and is replaced by the next run. A refused effect is not
+/// replaced either, and its trigger is not suggested again; putting an
+/// effect back to undecided unpins it.
 pub fn set_state(
     store: &mut ProjectStore,
     asset: &MediaAsset,
@@ -253,11 +257,15 @@ pub fn set_state(
     state: OpState,
 ) -> Result<Applied, EffectsError> {
     let before = effect(store, asset, id)?;
-    if before.state == state {
+    let pinned = state == OpState::Accepted;
+    // Accepting what the automatic mode accepted still pins it: the user
+    // keeps it.
+    if before.state == state && before.pinned == pinned {
         return Ok(store.apply("effects.state", Vec::new())?);
     }
     let after = Operation {
         state,
+        pinned,
         ..before.clone()
     };
     Ok(store.apply("effects.state", vec![Change::Update { before, after }])?)
@@ -324,21 +332,24 @@ pub fn mark_word(
     Ok(store.apply("effects.mark", vec![change])?)
 }
 
-/// The marked words of an edit: word id and level.
-pub fn marks(operations: &[Operation]) -> Vec<(i64, EmphasisLevel)> {
-    operations
-        .iter()
-        .filter(|operation| {
-            operation.kind == OpKind::Emphasis && operation.state == OpState::Accepted
-        })
-        .filter_map(|operation| {
-            let Anchor::Word { word_id, .. } = operation.anchor else {
-                return None;
-            };
-            let params: EmphasisParams = serde_json::from_value(operation.params.clone()).ok()?;
-            Some((word_id, params.level))
-        })
-        .collect()
+/// The marked words of an edit: word id and level. Fails on a mark that
+/// cannot be read: dropping it would lose the user's mark in silence.
+pub fn marks(operations: &[Operation]) -> Result<Vec<(i64, EmphasisLevel)>, EffectsError> {
+    let mut out = Vec::new();
+    for operation in operations.iter().filter(|operation| {
+        operation.kind == OpKind::Emphasis && operation.state == OpState::Accepted
+    }) {
+        let Anchor::Word { word_id, .. } = operation.anchor else {
+            return Err(EffectsError::Corrupt(format!(
+                "mark {}: not anchored on a word",
+                operation.id.0
+            )));
+        };
+        let params: EmphasisParams = serde_json::from_value(operation.params.clone())
+            .map_err(|error| EffectsError::Corrupt(format!("mark {}: {error}", operation.id.0)))?;
+        out.push((word_id, params.level));
+    }
+    Ok(out)
 }
 
 /// An effect of the edit, in output time.

@@ -908,6 +908,8 @@
       "licenseHint": "Ex.: CC0, comprado em…, gravação própria",
       "submit": "Importar",
       "cancel": "Cancelar"
-    }
+    },
+    "keep": "Manter",
+    "keepHint": "Fixa o efeito: sugerir de novo não o troca nem o tira."
   }
 }

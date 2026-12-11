@@ -223,8 +223,37 @@ fn words_are_marked_changed_and_cleared() {
     mark_word(&mut store, &asset, word, Some(EmphasisLevel::Highlight)).unwrap();
     mark_word(&mut store, &asset, word, Some(EmphasisLevel::Impact)).unwrap();
     let operations = store.operations(Some(asset.id)).unwrap();
-    assert_eq!(marks(&operations), [(word, EmphasisLevel::Impact)]);
+    assert_eq!(marks(&operations).unwrap(), [(word, EmphasisLevel::Impact)]);
     mark_word(&mut store, &asset, word, None).unwrap();
-    assert!(marks(&store.operations(Some(asset.id)).unwrap()).is_empty());
+    assert!(marks(&store.operations(Some(asset.id)).unwrap())
+        .unwrap()
+        .is_empty());
     assert!(mark_word(&mut store, &asset, 999, Some(EmphasisLevel::Highlight)).is_err());
+}
+
+/// A mark that cannot be read is an error, not a mark lost in silence.
+#[test]
+fn an_unreadable_mark_is_an_error() {
+    let (mut store, asset) = project_with_words("marca-corrompida");
+    let words = store.words(asset.id).unwrap();
+    mark_word(
+        &mut store,
+        &asset,
+        words[2].id.0,
+        Some(EmphasisLevel::Highlight),
+    )
+    .unwrap();
+    let before = store
+        .operations(Some(asset.id))
+        .unwrap()
+        .into_iter()
+        .find(|op| op.kind == OpKind::Emphasis)
+        .unwrap();
+    let mut after = before.clone();
+    after.params = serde_json::json!({ "level": "loud" });
+    store
+        .apply("test.corrupt", vec![Change::Update { before, after }])
+        .unwrap();
+    let error = marks(&store.operations(Some(asset.id)).unwrap()).unwrap_err();
+    assert!(error.to_string().contains("mark"), "{error}");
 }

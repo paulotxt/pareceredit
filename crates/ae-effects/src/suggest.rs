@@ -15,7 +15,7 @@ use ae_store::{Applied, Change, ProjectStore};
 use serde::{Deserialize, Serialize};
 
 use crate::place::{place, Fixed, Intensity, Placement, Sound, Trigger, TriggerKind};
-use crate::project::{marks, project, EffectsError, EmphasisLevel, SfxParams};
+use crate::project::{marks, params_of, project, EffectsError, EmphasisLevel, SfxParams};
 
 /// The `module` of the operations the engine makes.
 pub const EFFECTS_MODULE: &str = "effects";
@@ -108,10 +108,9 @@ struct Anchored {
     output_us: i64,
 }
 
-fn trigger_key_of(operation: &Operation) -> Option<String> {
-    serde_json::from_value::<SfxParams>(operation.params.clone())
-        .ok()
-        .and_then(|params| params.trigger)
+/// The trigger an effect was placed for; `None` for one placed by hand.
+fn trigger_key_of(operation: &Operation) -> Result<Option<String>, EffectsError> {
+    Ok(params_of(operation)?.trigger)
 }
 
 /// One video of the project, as the engine sees it.
@@ -125,7 +124,11 @@ pub struct Video<'a> {
 }
 
 /// The triggers of the edit, in output time, with where each one is anchored.
-fn triggers(video: &Video<'_>, context: &Context<'_>, map: &TimeMap) -> Vec<(Trigger, Anchored)> {
+fn triggers(
+    video: &Video<'_>,
+    context: &Context<'_>,
+    map: &TimeMap,
+) -> Result<Vec<(Trigger, Anchored)>, EffectsError> {
     let input = video;
     let removed = removed_words(input.words, input.operations);
     let kept_word = |word_id: i64| {
@@ -148,7 +151,7 @@ fn triggers(video: &Video<'_>, context: &Context<'_>, map: &TimeMap) -> Vec<(Tri
         })
     };
     let mut out = Vec::new();
-    for (word_id, level) in marks(input.operations) {
+    for (word_id, level) in marks(input.operations)? {
         let Some(origin) = kept_word(word_id).and_then(on_word) else {
             continue;
         };
@@ -208,26 +211,28 @@ fn triggers(video: &Video<'_>, context: &Context<'_>, map: &TimeMap) -> Vec<(Tri
             origin,
         ));
     }
-    out
+    Ok(out)
 }
 
 /// The engine over one video: which old results of the engine go, and which
 /// new effects come in.
 ///
-/// - Old suggestions the user did not answer (automatic, not pinned, still
-///   suggested) are replaced.
-/// - An accepted effect is a decision of the user and stays as it is, in
-///   every mode: a run with a lower intensity never takes it away
-///   (invariant 3). A refused effect is remembered by its trigger: that
-///   trigger is not suggested again. Accepted and pinned effects keep their
+/// - Old results of the engine (automatic and not pinned, suggested or
+///   accepted by the automatic mode) are replaced, as docs/ESPECIFICACAO.md
+///   §5 asks of reprocessing: another intensity or mode really changes them.
+/// - What the user decided stays: an effect the user accepted is pinned
+///   ([`crate::project::set_state`]), and a refused one is remembered by its
+///   trigger, which is not suggested again. Pinned effects keep their
 ///   triggers too.
-/// - The effects that stay (placed by hand, accepted, pinned) are room the
+/// - The effects that stay (placed by hand, pinned, refused) are room the
 ///   new ones must respect: budget, interval and repetition count them.
-/// - In [`Mode::Manual`] the engine does not run: nothing is suggested and
-///   the pending suggestions are taken away.
+/// - In [`Mode::Manual`] the engine does not run: nothing is suggested, the
+///   pending suggestions are taken away and what the automatic mode
+///   accepted stays.
 ///
-/// Fails when an effect that stays cannot be read: placing around effects
-/// that were left out would break the rules the moment they are read again.
+/// Fails when an effect that stays, or a mark, cannot be read: placing
+/// around effects that were left out would break the rules, and a refusal
+/// that cannot be read would let its trigger come back.
 pub fn suggestions(
     video: &Video<'_>,
     context: &Context<'_>,
@@ -239,20 +244,30 @@ pub fn suggestions(
         .iter()
         .filter(|operation| operation.kind == OpKind::Sfx)
         .collect();
-    let pending = |operation: &Operation| {
-        operation.is_replaceable_by(EFFECTS_MODULE) && operation.state == OpState::Suggested
-    };
-    let (replaceable, kept): (Vec<&Operation>, Vec<&Operation>) =
-        own.iter().partition(|operation| pending(operation));
-    let delete: Vec<Operation> = replaceable.iter().map(|op| (*op).clone()).collect();
     if context.mode == Mode::Manual {
         return Ok(Replacement {
-            delete,
+            delete: own
+                .iter()
+                .filter(|operation| {
+                    operation.is_replaceable_by(EFFECTS_MODULE)
+                        && operation.state == OpState::Suggested
+                })
+                .map(|operation| (*operation).clone())
+                .collect(),
             insert: Vec::new(),
         });
     }
-    // Triggers the user already answered: refused, accepted or pinned.
-    let taken: BTreeSet<String> = kept.iter().filter_map(|op| trigger_key_of(op)).collect();
+    let replaceable = |operation: &Operation| operation.is_replaceable_by(EFFECTS_MODULE);
+    let (old, kept): (Vec<&Operation>, Vec<&Operation>) =
+        own.iter().partition(|operation| replaceable(operation));
+    let delete: Vec<Operation> = old.iter().map(|op| (*op).clone()).collect();
+    // Triggers the user already answered: refused or pinned.
+    let mut taken = BTreeSet::new();
+    for operation in &kept {
+        if let Some(key) = trigger_key_of(operation)? {
+            taken.insert(key);
+        }
+    }
 
     let map = accepted_cuts(input.operations, input.duration);
     let speech = speech_in_output(&map, context.speech);
@@ -260,7 +275,7 @@ pub fn suggestions(
     let staying: Vec<Operation> = input
         .operations
         .iter()
-        .filter(|operation| !(operation.kind == OpKind::Sfx && pending(operation)))
+        .filter(|operation| !(operation.kind == OpKind::Sfx && replaceable(operation)))
         .cloned()
         .collect();
     let fixed: Vec<Fixed> = project(input.words, &staying, input.duration, context.durations)?
@@ -272,7 +287,7 @@ pub fn suggestions(
         })
         .collect();
 
-    let found = triggers(video, context, &map);
+    let found = triggers(video, context, &map)?;
     let (plain, origins): (Vec<Trigger>, Vec<Anchored>) = found.into_iter().unzip();
     let origin_of: HashMap<&str, Anchored> = plain
         .iter()

@@ -236,28 +236,108 @@ fn the_mode_decides_the_state_and_manual_only_takes_pending_suggestions_away() {
     assert_eq!(found.len(), 4, "the old results are replaced, not added to");
     assert!(found.iter().all(|(op, _)| op.state == OpState::Accepted));
 
-    // Manual keeps what was accepted.
+    // Manual keeps what the automatic mode accepted.
     setup.mode = Mode::Manual;
     run(&mut store, &asset, &setup);
     assert_eq!(effects(&store, &asset).len(), 4);
 
-    // Pending suggestions go: one is accepted first and stays.
+    // What the automatic mode accepted is a result of the engine, not a
+    // decision of the user: a run in Suggestions mode replaces it.
     setup.mode = Mode::Suggestions;
     run(&mut store, &asset, &setup);
-    let first = effects(&store, &asset)[0].0.id;
-    assert!(effects(&store, &asset)
-        .iter()
-        .all(|(op, _)| op.state == OpState::Accepted));
-    // Accepted before, they come back accepted; put one back to pending.
-    set_state(&mut store, &asset, first, OpState::Suggested).unwrap();
+    let found = effects(&store, &asset);
+    assert_eq!(found.len(), 4);
+    assert!(found.iter().all(|(op, _)| op.state == OpState::Suggested));
+    // The user accepts one: it is pinned. Manual takes the pending ones away.
+    let first = found[0].0.id;
+    set_state(&mut store, &asset, first, OpState::Accepted).unwrap();
     setup.mode = Mode::Manual;
     run(&mut store, &asset, &setup);
     let left = effects(&store, &asset);
-    assert_eq!(left.len(), 3);
-    assert!(left.iter().all(|(op, _)| op.id != first));
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].0.id, first);
+    assert!(left[0].0.pinned);
     // One undo brings the run back.
     store.undo().unwrap();
     assert_eq!(effects(&store, &asset).len(), 4);
+}
+
+/// Audit of the sprint, cycle 2: the automatic mode can be run again with
+/// another intensity, and its results really change. What the user
+/// accepted survives it.
+#[test]
+fn the_automatic_mode_is_replaced_by_a_run_with_a_lower_intensity() {
+    let (mut store, asset) = project_with_words("automatico");
+    let scenes: Vec<Micros> = (1..12).map(|n| s(f64::from(n) * 5.0)).collect();
+    let (sounds, durations) = library();
+    let mut context = Context {
+        scenes: &scenes,
+        speech: &[],
+        blocks: &[],
+        animated_entry: false,
+        library: &sounds,
+        durations: &durations,
+        intensity: Intensity::High,
+        mode: Mode::Automatic,
+    };
+    suggest_effects(&mut store, &asset, &context).unwrap();
+    let high = effects(&store, &asset);
+    assert!(high.len() >= 4, "high intensity placed {}", high.len());
+    assert!(high
+        .iter()
+        .all(|(op, _)| op.state == OpState::Accepted && !op.pinned));
+
+    context.intensity = Intensity::Low;
+    suggest_effects(&mut store, &asset, &context).unwrap();
+    let low = effects(&store, &asset);
+    assert!(
+        !low.is_empty() && low.len() < high.len(),
+        "low intensity left {} of {}",
+        low.len(),
+        high.len()
+    );
+    assert!(low
+        .iter()
+        .all(|(op, _)| high.iter().all(|(old, _)| old.id != op.id)));
+
+    // One the user accepts is pinned and outlives the next run.
+    let mine = low[0].0.id;
+    set_state(&mut store, &asset, mine, OpState::Accepted).unwrap();
+    suggest_effects(&mut store, &asset, &context).unwrap();
+    let after = effects(&store, &asset);
+    let (op, _) = after.iter().find(|(op, _)| op.id == mine).unwrap();
+    assert!(op.pinned && op.state == OpState::Accepted);
+}
+
+/// A refusal that cannot be read stops the run: its trigger would come back.
+#[test]
+fn an_unreadable_refusal_stops_the_run() {
+    let (mut store, asset) = project_with_words("recusa-corrompida");
+    let scenes = [s(20.0)];
+    run_at(&mut store, &asset, &scenes, Intensity::Medium);
+    let (op, _) = effects(&store, &asset).remove(0);
+    delete_effect(&mut store, &asset, op.id).unwrap();
+    let (before, _) = effects(&store, &asset).remove(0);
+    assert_eq!(before.state, OpState::Rejected);
+    let mut after = before.clone();
+    after.params = serde_json::json!({ "trigger": 3 });
+    store
+        .apply("test.corrupt", vec![Change::Update { before, after }])
+        .unwrap();
+    let (sounds, durations) = library();
+    let context = Context {
+        scenes: &scenes,
+        speech: &[],
+        blocks: &[],
+        animated_entry: false,
+        library: &sounds,
+        durations: &durations,
+        intensity: Intensity::Medium,
+        mode: Mode::Suggestions,
+    };
+    let revision = store.revision().unwrap();
+    assert!(suggest_effects(&mut store, &asset, &context).is_err());
+    assert_eq!(store.revision().unwrap(), revision);
 }
 
 #[test]

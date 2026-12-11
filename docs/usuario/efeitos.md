@@ -42,13 +42,14 @@ O programa precisa da análise do vídeo (cenas e fala) antes de sugerir. As reg
 - **Automático:** os efeitos já entram aceitos. Você pode desativar, trocar ou excluir cada um.
 - **Manual:** nada é sugerido. O botão passa a tirar as sugestões pendentes, e você põe os efeitos pela biblioteca.
 
-Sugerir de novo só refaz as sugestões automáticas que você não mexeu. Efeitos que você pôs, aceitou ou alterou ficam como estão.
+Sugerir de novo refaz os resultados automáticos: as sugestões pendentes e o que o modo Automático aceitou. Assim, mudar a intensidade muda de fato os efeitos. Ficam como estão os efeitos que você pôs, aceitou, manteve ou alterou. Para guardar um efeito que o modo Automático aceitou, use **Manter**.
 
 ## Cada efeito
 
 Na lista da ferramenta, cada efeito mostra o tempo no vídeo editado, o som e a origem (cena, legenda, palavra ou manual). Clique no tempo para levar o player até lá. Em cada efeito você pode:
 
 - aceitar ou recusar a sugestão;
+- manter um efeito que o modo Automático aceitou, para que sugerir de novo não o troque;
 - desativar e reativar o efeito;
 - trocar o som;
 - mudar o volume, de −40 a +6 dB em relação à biblioteca;

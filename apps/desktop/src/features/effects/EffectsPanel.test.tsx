@@ -7,7 +7,8 @@ import {
   fetchSoundLibrary,
   importSound,
   pickSoundFile,
-  playMedia,
+  reportFailure,
+  reportMediaError,
   setEffectState,
   setEffectVolume,
   suggestEffects,
@@ -130,12 +131,35 @@ describe("EffectsPanel", () => {
     expect(deleteEffect).toHaveBeenCalledWith(1, 7);
   });
 
-  it("plays a sound through the player that reports its failures", async () => {
+  it("shows one notice when a sound cannot be played", async () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (
+      this: HTMLMediaElement,
+    ) {
+      // The file cannot be read: the element fires error and play fails.
+      this.dispatchEvent(new Event("error"));
+      return Promise.reject(new DOMException("no source", "NotSupportedError"));
+    });
     useAppStore.getState().setEffects(view([]));
     render(<EffectsPanel asset={asset} onSeek={vi.fn()} />);
     fireEvent.click(await screen.findByRole("button", { name: "Ouvir Pop 1" }));
-    expect(playMedia).toHaveBeenCalledOnce();
-    expect(vi.mocked(playMedia).mock.calls[0]?.[0].src).toBe("http://sfx/pop-1");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(play).toHaveBeenCalledOnce();
+    expect(reportMediaError).toHaveBeenCalledOnce();
+    expect(reportFailure).not.toHaveBeenCalled();
+    play.mockRestore();
+  });
+
+  it("keeps an effect the automatic mode accepted", () => {
+    useAppStore.getState().setEffects(view([effect({ state: "accepted" })]));
+    render(<EffectsPanel asset={asset} onSeek={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /Manter/ }));
+    expect(setEffectState).toHaveBeenCalledWith(1, 7, "accepted");
+  });
+
+  it("offers no keep for an effect already kept", () => {
+    useAppStore.getState().setEffects(view([effect({ state: "accepted", manual: true })]));
+    render(<EffectsPanel asset={asset} onSeek={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: /Manter/ })).toBeNull();
   });
 
   it("places a library sound at the playhead", async () => {
