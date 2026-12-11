@@ -4,7 +4,7 @@
 
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
-- **Sprint atual:** 6
+- **Sprint atual:** 7
 - **Última verificação completa:** 2026-12-11, `verify` com exit code 0 (bfefc65, refeito pela auditoria) e `accept --sprint 6` com exit code 0, 8 de 8 (378aaec), na máquina principal
 
 ## Sprints
@@ -20,7 +20,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 4 | Legendas | CONCLUÍDA | 2026-12-10 | 2026-12-10 | APROVADA (1ª auditoria) | [sprint-04.md](sprints/sprint-04.md) | sprint-04 |
 | 5 | Áudio essencial, receitas e lote | CONCLUÍDA COM RESSALVAS | 2026-12-10 | 2026-12-10 | APROVADA COM RESSALVAS (1ª auditoria) | [sprint-05.md](sprints/sprint-05.md) | sprint-05 |
 | 6 | Estabilidade e distribuição da v1 | CONCLUÍDA | 2026-12-10 | 2026-12-11 | APROVADA (2ª auditoria) | [sprint-06.md](sprints/sprint-06.md) | sprint-06, v1.0.0 |
-| 7 | Sound effects (v2) | PENDENTE | | | | | |
+| 7 | Sound effects (v2) | EM ANDAMENTO | 2026-12-11 | | | | |
 | 8 | Música, ducking e timeline multipista (v2) | PENDENTE | | | | | |
 | 9 | Reenquadramento, zoom e cor (v2) | PENDENTE | | | | | |
 | 10 | Kit de marca e interoperabilidade (v2) | PENDENTE | | | | | |
@@ -30,21 +30,18 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 (O agente lista aqui as tarefas da sprint em andamento: `- [ ]` pendente, `- [x]` feita com o hash do commit.)
 
-Sprint 6 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
+Sprint 7 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- **Tarefa atual:** nenhuma (sprint concluída)
-- [x] S6-T01 — perfil de memória: importar, analisar e transcrever um arquivo sintético de 2 h (gerado em `target/`), medindo o pico de RAM sem o modelo; corrigir o que o perfil apontar (S6-A1) (e92c8a4)
-- [x] S6-T02 — ponta a ponta com 4K e com 2 h: proxy, cortes, legendas, cadeia da voz e exportação; cache da voz (11,5 MB/min) revisto (5528a29)
-- [x] S6-T03 — recuperação após travamento: processo morto em pontos aleatórios da edição, 20 reaberturas íntegras sem perder comando confirmado (S6-A2) (890f32f, e92c8a4)
-- [x] S6-T04 — revisão de todos os estados de erro (backend e interface); pendências: erro do lote por código, glossário ilegível no log e no relatório (aa37f25)
-- [x] S6-T05 — configurações completas: modelos, cache (tamanho e limpeza), pastas, encoder e "usar meu FFmpeg" (5041232)
-- [x] S6-T06 — `THIRD_PARTY.md` completo e script que confere 100% das dependências (S6-A4) (e92c8a4)
-- [x] S6-T07 — instalador NSIS e atualizador configurado (assinatura pendente, em BLOQUEIOS); smoke test pela CLI instalada (S6-A3) (e9d2cad, 26f7a38, 9c23e16; chave do atualizador em B6)
-- [x] S6-T08 — documentação do usuário em PT-BR em `docs/usuario/` (5f42d9b)
-- [x] S6-T09 — pendências das sprints anteriores (voz tratada por cortes no Playwright) e revisão de bloqueios: nenhum bloqueio técnico aberto na v1 (S6-A5) (ff534f3, a016e10, b1565b4, 07a1f42, 93191db, c94a487, c26b913, ab2a506)
-- [x] S6-T10 — `accept --sprint 6` (24887d4, 13b3572)
-- [x] S6-T12 — apontamentos da 1ª auditoria (REPROVADA por C4) e varredura da especificação v1 (§5 e §11): reencontrar mídia ausente, I/O e Delete, J/K/L, Ctrl+K, configurações do projeto, status de salvamento, estados dos módulos, teclas da revisão, Job Object do ffprobe, `settings.json` danificado, caminho inexistente, galeria sem leitura; P40 a P55 (1ae897a, 7ce745c, d682b80, a551c09, 5ac34ba, f603b85, 10d98d4, 378aaec)
-- [x] S6-T11 — relatório, auditoria (ciclo 2 APROVADA), merge, tags `sprint-06` e `v1.0.0`
+- **Tarefa atual:** S7-T01
+- [ ] S7-T01 — ADR 0017: síntese, alvo de loudness, regras de posicionamento e mistura na exportação, com as medições de sondagem (bus em FLAC e o gerador de pico mais alto)
+- [ ] S7-T02 — geradores procedurais das 10 categorias, com sementes fixas e versão, normalizados em loudness, gravados em `%LOCALAPPDATA%` (S7-A3)
+- [ ] S7-T03 — importação de efeitos do usuário, com licença registrada e cópia normalizada
+- [ ] S7-T04 — operações `Sfx` no projeto: âncoras em palavra e na mídia, mapeamento pelos cortes, desativar, substituir e excluir (S7-A2)
+- [ ] S7-T05 — motor de sugestões (cenas, entradas de legenda, palavras destacadas) com orçamento, intervalo, sem repetição e fala; modos Automático, Sugestões e Manual (S7-A1)
+- [ ] S7-T06 — bus de efeitos na exportação, antes do ganho final e do limitador, nas medições de loudness (S7-A4)
+- [ ] S7-T07 — interface: botão [SOUND EFFECTS], navegador da biblioteca com player, faixa de efeitos na timeline, prévia sincronizada
+- [ ] S7-T08 — integração legendas × efeitos (pop no destaque, whoosh na entrada, bass hit no impacto, click na animação)
+- [ ] S7-T09 — `accept --sprint 7`, documentação do usuário, relatório e auditoria
 
 ## Diário
 
