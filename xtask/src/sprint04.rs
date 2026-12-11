@@ -498,6 +498,7 @@ fn preview_metrics(ae: &Path, root: &Path, data: &Path, work: &Path) -> Result<V
         flags: &flags,
         voice_track: 0,
         encoders: &encoders,
+        settings: ae_export::ExportSettings::default(),
     };
     let edits = Edits {
         cuts: &map,
@@ -826,6 +827,7 @@ fn long_export_metric(root: &Path, work: &Path) -> Result<Metric> {
         flags: &flags,
         voice_track: 0,
         encoders: &encoders,
+        settings: ae_export::ExportSettings::default(),
     };
     let edits = Edits {
         cuts: &map,

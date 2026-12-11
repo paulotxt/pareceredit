@@ -65,6 +65,13 @@ A Sprint 5 traz a cadeia de áudio da voz (§9.5), com redução de ruído pelo 
 19. **Alinhamento conferido por teste:** uma fonte cujo áudio começa 0,2 s depois da imagem é exportada com e sem a cadeia. A correlação cruzada dá até 2 amostras (42 µs), o atraso de grupo dos filtros de fase mínima. O look-ahead do limitador sem compensação daria 48 amostras; o início atrasado do áudio, 9600. A voz preparada com e sem o DeepFilterNet tem o mesmo comprimento e atraso 0.
 20. **Tamanho do cache:** 11,5 MB por minuto de voz (float de 32 bits); 1,4 GB para 2 horas. A Sprint 6 revê isso com o perfil de memória e disco.
 
+### Presets de exportação
+
+21. **Tamanho pelo lado menor:** 1080p, 4K e Teste rápido limitam o lado menor (1080, 2160, 540 pixels), para fontes horizontais e verticais, sem nunca ampliar. Original mantém o tamanho da fonte, já em pé. Teste rápido usa qualidade constante 28 (os outros, 20).
+22. **Vertical 1080×1920 com o centro da imagem:** a imagem é escalada até cobrir o quadro e o meio é mantido (`force_original_aspect_ratio=increase` e `crop`). Uma fonte menor é ampliada, porque as plataformas pedem esse tamanho exato. O enquadramento que segue o rosto é o reenquadramento da v2 e vai substituir o centro fixo.
+23. **FPS escolhido** substitui o da fonte (até 120 quadros por segundo); fora da faixa, a exportação recusa com uma mensagem. **Bitrate** é uma alternativa à qualidade constante: média escolhida, picos até 1,5 vez a média e buffer de 2 vezes a média, em todos os codificadores. A pasta de destino é de quem chama, a CLI ou o app.
+24. **O alvo de −14 LUFS não pertence ao preset de exportação:** fica na cadeia da voz (item 16). Assim, um vídeo vertical que não é para redes sociais não muda de volume, e uma receita junta os dois.
+
 ## Alternativas consideradas
 
 - **Dependência `deep_filter` com a feature `tract` (tract 0.19):** funciona e foi a prova inicial, mas traz a RUSTSEC-2026-0217 e uma segunda linha do tract, congelada desde 2023. Exigiria uma exceção de vulnerabilidade no `cargo deny`.

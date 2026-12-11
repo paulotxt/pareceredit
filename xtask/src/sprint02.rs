@@ -692,6 +692,7 @@ fn joins_metric(fixtures: &Path, work: &Path, known: &Known) -> Result<Metric> {
         flags: &flags,
         voice_track: 0,
         encoders: &encoders,
+        settings: ae_export::ExportSettings::default(),
     };
     let edits = Edits {
         cuts: &map,

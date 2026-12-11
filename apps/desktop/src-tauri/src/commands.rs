@@ -430,6 +430,7 @@ pub async fn export_asset(
                 flags: &asset.flags,
                 voice_track: asset.voice_track,
                 encoders: state.encoders(),
+                settings: ae_export::ExportSettings::default(),
             };
             let edits = Edits {
                 cuts: &cuts,

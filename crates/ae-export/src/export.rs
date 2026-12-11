@@ -14,8 +14,8 @@ use ae_core::ops::SourceRange;
 use ae_core::time::{FrameRate, Micros, Rational};
 use ae_core::timemap::TimeMap;
 use ae_media::{
-    encode_h264_mp4, plan_transcode, write_atomically, EncodeSpec, GraphArgs, H264Encoder,
-    MediaError, OverlayInput,
+    encode_h264_mp4, write_atomically, EncodeSpec, GraphArgs, H264Encoder, MediaError,
+    OverlayInput, TranscodePlan,
 };
 use ae_subtitles::{Canvas, Engine, Scene};
 use ae_tasks::CancelToken;
@@ -24,6 +24,7 @@ use thiserror::Error;
 use crate::cut_graph::{
     build_cut_graph_from, CutGraphError, FrameRange, GraphSources, AUDIO_LABEL, VIDEO_LABEL,
 };
+use crate::presets::{ExportSettings, MAX_FRAME_RATE};
 use crate::validate::{validate_export, ExpectedLoudness, ExpectedOutput};
 
 #[derive(Debug, Error)]
@@ -42,6 +43,19 @@ pub enum ExportError {
     Graph(#[from] CutGraphError),
     #[error("the subtitle font \"{0}\" is not available: import it or choose another template")]
     MissingFont(String),
+    #[error("the frame rate must be above 0 and at most {MAX_FRAME_RATE} frames per second")]
+    InvalidFrameRate,
+}
+
+/// The picture `request` asks for.
+fn plan(request: &ExportRequest<'_>) -> Result<TranscodePlan, ExportError> {
+    if request.info.video.is_none() {
+        return Err(MediaError::NoVideo.into());
+    }
+    request
+        .settings
+        .plan(request.info, request.flags)
+        .ok_or(ExportError::InvalidFrameRate)
 }
 
 /// The edits to apply to the source.
@@ -178,6 +192,8 @@ pub struct ExportRequest<'a> {
     pub voice_track: u32,
     /// Encoders to try, best first.
     pub encoders: &'a [H264Encoder],
+    /// Size, frame rate and quality of the picture.
+    pub settings: ExportSettings,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -254,7 +270,8 @@ pub fn export_unedited(
     if is_same_file(request.input, request.output)? {
         return Err(ExportError::WouldOverwriteSource);
     }
-    let plan = plan_transcode(request.info, request.flags, u32::MAX).ok_or(MediaError::NoVideo)?;
+    let plan = plan(request)?;
+    let (quality, bitrate_kbps) = request.settings.encoder_quality();
     let has_audio = request
         .info
         .audio
@@ -267,7 +284,7 @@ pub fn export_unedited(
         plan: &plan,
         voice_track: request.voice_track,
         encoders: request.encoders,
-        quality: 20,
+        quality,
         // About 9 Mbit/s at 1080p30.
         bits_per_pixel: 0.145,
         gop_seconds: 2.0,
@@ -276,6 +293,7 @@ pub fn export_unedited(
         graph: None,
         overlay: None,
         audio_input: None,
+        bitrate_kbps,
     };
     let expected = ExpectedOutput {
         width: plan.width,
@@ -420,7 +438,8 @@ pub fn export_edited(
     if is_same_file(request.input, request.output)? {
         return Err(ExportError::WouldOverwriteSource);
     }
-    let plan = plan_transcode(request.info, request.flags, u32::MAX).ok_or(MediaError::NoVideo)?;
+    let plan = plan(request)?;
+    let (quality, bitrate_kbps) = request.settings.encoder_quality();
     let video = request.info.video.as_ref().ok_or(MediaError::NoVideo)?;
     let audio = request.info.audio.get(request.voice_track as usize);
     let rate = FrameRate::try_from(plan.frame_rate)
@@ -508,7 +527,7 @@ pub fn export_edited(
         plan: &plan,
         voice_track: request.voice_track,
         encoders: request.encoders,
-        quality: 20,
+        quality,
         // About 9 Mbit/s at 1080p30.
         bits_per_pixel: 0.145,
         gop_seconds: 2.0,
@@ -522,6 +541,7 @@ pub fn export_edited(
         }),
         overlay,
         audio_input: voice.map(|voice| voice.prepared),
+        bitrate_kbps,
     };
     let expected = ExpectedOutput {
         width: plan.width,

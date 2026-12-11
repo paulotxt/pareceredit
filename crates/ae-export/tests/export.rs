@@ -109,6 +109,7 @@ fn exports_a_validated_upright_file() {
         flags: &flags,
         voice_track: 0,
         encoders: &encoders,
+        settings: ae_export::ExportSettings::default(),
     };
     let mut last = 0.0;
     let report =
@@ -157,6 +158,7 @@ fn never_overwrites_the_source() {
         flags: &flags,
         voice_track: 0,
         encoders: &[H264Encoder::MediaFoundation],
+        settings: ae_export::ExportSettings::default(),
     };
     let result = export_unedited(&request, &CancelToken::new(), |_| {});
     if cfg!(windows) {
@@ -183,6 +185,7 @@ fn a_failed_export_leaves_no_file() {
         flags: &flags,
         voice_track: 0,
         encoders: &[],
+        settings: ae_export::ExportSettings::default(),
     };
     let result = export_unedited(&request, &CancelToken::new(), |_| {});
     assert!(
@@ -311,6 +314,7 @@ fn exports_with_cuts_and_gains() {
         flags: &flags,
         voice_track: 0,
         encoders: &encoders,
+        settings: ae_export::ExportSettings::default(),
     };
 
     // 3 s at 25 fps. Cut 0.4-1.0 s and 2.0-2.4 s: frames 0-10, 25-50 and
@@ -389,6 +393,7 @@ fn edits_that_change_nothing_or_remove_everything() {
         flags: &flags,
         voice_track: 0,
         encoders: &encoders,
+        settings: ae_export::ExportSettings::default(),
     };
 
     // No cuts, no gains: the plain export, with the length of the source.
@@ -586,6 +591,7 @@ fn burns_the_subtitles_in_output_time_through_the_cuts() {
         flags: &flags,
         voice_track: 0,
         encoders: &encoders,
+        settings: ae_export::ExportSettings::default(),
     };
     // 0.4-1.0 s of the source cut: 2.4 s of output.
     let cuts = TimeMap::from_cuts(Micros::from_millis(3000), &[ms(400, 1000)]);
@@ -639,6 +645,7 @@ fn a_missing_subtitle_font_is_an_error_before_encoding() {
         flags: &flags,
         voice_track: 0,
         encoders: &encoders,
+        settings: ae_export::ExportSettings::default(),
     };
     let scene = boxed_scene("Fonte Que Não Existe");
     let fonts = ae_subtitles::builtin_fonts();
@@ -681,6 +688,7 @@ fn cancelling_an_export_with_subtitles_stops_the_frame_writer() {
         flags: &flags,
         voice_track: 0,
         encoders: &encoders,
+        settings: ae_export::ExportSettings::default(),
     };
     let scene = boxed_scene("Poppins");
     let fonts = ae_subtitles::builtin_fonts();
@@ -903,6 +911,7 @@ fn the_voice_chain_normalises_and_keeps_the_sound_on_the_picture() {
             flags: &flags,
             voice_track: 0,
             encoders: &encoders,
+            settings: ae_export::ExportSettings::default(),
         };
         let edits = Edits {
             cuts: &cuts,
@@ -944,4 +953,49 @@ fn the_voice_chain_normalises_and_keeps_the_sound_on_the_picture() {
     // the sound track 9600.
     let shift = lag(&untreated, &treated, 960);
     assert!(shift.abs() <= 2, "the treated sound is {shift} samples off");
+}
+
+#[test]
+fn the_vertical_preset_fills_1080_by_1920_at_the_chosen_rate() {
+    use ae_export::{ExportPreset, ExportSettings, Quality};
+
+    let Some(encoders) = encoders() else { return };
+    let input = source("fonte vertical.mp4");
+    let info = probe(ffprobe(), &input).unwrap();
+    let flags = classify(&info, &input);
+    let output = scratch("exportado vertical.mp4");
+    let _ = std::fs::remove_file(&output);
+    let request = ExportRequest {
+        ffmpeg: ffmpeg(),
+        ffprobe: ffprobe(),
+        input: &input,
+        output: &output,
+        info: &info,
+        flags: &flags,
+        voice_track: 0,
+        encoders: &encoders,
+        settings: ExportSettings {
+            preset: ExportPreset::Vertical,
+            frame_rate: Some(Rational::new(30, 1).unwrap()),
+            quality: Some(Quality::Bitrate(3000)),
+        },
+    };
+    let cuts = TimeMap::from_cuts(Micros::from_millis(3000), &[ms(1000, 2000)]);
+    let report = export_edited(
+        &request,
+        &Edits {
+            cuts: &cuts,
+            gains: &[],
+            subtitles: None,
+            voice: None,
+        },
+        &CancelToken::new(),
+        |_| {},
+    )
+    .unwrap();
+    assert_eq!((report.width, report.height), (1080, 1920));
+    assert_eq!(report.frame_rate, Rational::new(30, 1).unwrap());
+    let video = probe(ffprobe(), &output).unwrap().video.unwrap();
+    assert_eq!((video.width, video.height), (1080, 1920));
+    assert_eq!(video.frame_rate, Some(Rational::new(30, 1).unwrap()));
 }

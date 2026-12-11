@@ -88,6 +88,19 @@ fn even(value: u32) -> u32 {
     (value.max(2) / 2) * 2
 }
 
+/// The size of the output picture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Frame {
+    /// The source shape, at most this tall, never enlarged.
+    MaxHeight(u32),
+    /// The source shape, with its shorter side at most this long, never
+    /// enlarged: "1080p" for landscape and portrait sources alike.
+    MaxShortSide(u32),
+    /// Exactly this size: the picture is scaled to cover it and the middle
+    /// is kept (vertical video from a landscape source, for example).
+    Fill { width: u32, height: u32 },
+}
+
 /// Plans the re-encode of a source, or `None` when it has no picture.
 ///
 /// The output is upright (rotation applied), at most `max_height` tall, never
@@ -97,18 +110,75 @@ pub fn plan_transcode(
     flags: &MediaFlags,
     max_height: u32,
 ) -> Option<TranscodePlan> {
+    plan_frame(info, flags, Frame::MaxHeight(max_height), None)
+}
+
+/// Like [`plan_transcode`], for any [`Frame`], and at `frame_rate` when one
+/// is given instead of the source's.
+pub fn plan_frame(
+    info: &MediaInfo,
+    flags: &MediaFlags,
+    frame: Frame,
+    frame_rate: Option<Rational>,
+) -> Option<TranscodePlan> {
     let video = info.video.as_ref()?;
     let (display_width, display_height) = video.display_size();
     if display_width == 0 || display_height == 0 {
         return None;
     }
-    let height = even(display_height.min(max_height));
-    let scaled = u64::from(display_width) * u64::from(height) / u64::from(display_height);
-    let width = even(u32::try_from(scaled).ok()?);
-    let frame_rate = constant_rate(video.frame_rate, video.avg_frame_rate, flags.vfr)?;
+    let scale_to_height = |height: u32| -> Option<(u32, u32)> {
+        let height = even(height);
+        let scaled = u64::from(display_width) * u64::from(height) / u64::from(display_height);
+        Some((even(u32::try_from(scaled).ok()?), height))
+    };
+    let scale_to_width = |width: u32| -> Option<(u32, u32)> {
+        let width = even(width);
+        let scaled = u64::from(display_height) * u64::from(width) / u64::from(display_width);
+        Some((width, even(u32::try_from(scaled).ok()?)))
+    };
+    let (width, height, mut filter) = match frame {
+        Frame::MaxHeight(max_height) => {
+            let (width, height) = scale_to_height(display_height.min(max_height))?;
+            (
+                width,
+                height,
+                format!("scale={width}:{height}:flags=bicubic"),
+            )
+        }
+        Frame::MaxShortSide(side) => {
+            let (width, height) = if display_width >= display_height {
+                scale_to_height(display_height.min(side))?
+            } else {
+                scale_to_width(display_width.min(side))?
+            };
+            (
+                width,
+                height,
+                format!("scale={width}:{height}:flags=bicubic"),
+            )
+        }
+        Frame::Fill { width, height } => {
+            let (width, height) = (even(width), even(height));
+            if width == 0 || height == 0 {
+                return None;
+            }
+            (
+                width,
+                height,
+                format!(
+                    "scale={width}:{height}:force_original_aspect_ratio=increase:flags=bicubic,\
+                     crop={width}:{height}"
+                ),
+            )
+        }
+    };
+    let frame_rate = match frame_rate {
+        Some(rate) if rate.num() > 0 && rate.den() > 0 => rate,
+        Some(_) => return None,
+        None => constant_rate(video.frame_rate, video.avg_frame_rate, flags.vfr)?,
+    };
 
     // Scaling comes first so the costly tone mapping runs on fewer pixels.
-    let mut filter = format!("scale={width}:{height}:flags=bicubic");
     if flags.hdr.is_some() {
         filter.push(',');
         filter.push_str(TONEMAP);
@@ -141,6 +211,8 @@ pub struct EncodeSpec<'a> {
     pub quality: u8,
     /// Bits per pixel per frame for the encoders without a quality mode.
     pub bits_per_pixel: f32,
+    /// A fixed bitrate, in kbit/s, instead of the constant quality.
+    pub bitrate_kbps: Option<u32>,
     /// Keyframe interval in seconds.
     pub gop_seconds: f64,
     pub b_frames: bool,
@@ -253,7 +325,10 @@ fn encode_args(spec: &EncodeSpec<'_>, encoder: H264Encoder, output: &Path) -> Ve
     let pixels_per_second =
         f64::from(plan.width) * f64::from(plan.height) * as_f64(plan.frame_rate);
     let bitrate_kbps = (pixels_per_second * f64::from(spec.bits_per_pixel) / 1000.0) as u32;
-    let quality = encoder.quality_args(spec.quality, bitrate_kbps.clamp(300, 60_000));
+    let quality = match spec.bitrate_kbps {
+        Some(kbps) => encoder.bitrate_args(kbps),
+        None => encoder.quality_args(spec.quality, bitrate_kbps.clamp(300, 60_000)),
+    };
     push(&quality.iter().map(String::as_str).collect::<Vec<_>>());
     push(&["-g", &plan.frames_in(spec.gop_seconds).to_string()]);
     if !spec.b_frames {

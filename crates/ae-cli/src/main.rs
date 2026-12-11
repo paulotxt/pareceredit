@@ -13,12 +13,14 @@ use ae_core::analysis::AnalysisStatus;
 use ae_core::media::{MediaFlags, MediaInfo};
 use ae_core::ops::{OpKind, OpState};
 use ae_core::project::{MediaAsset, VoiceChoice};
+use ae_core::time::Rational;
 use ae_cuts::{
     accept_all, adopt_transcript, detected, edits, removed_words, subject, suggest_cuts,
     words_from, CutParams, Intensity,
 };
 use ae_export::{
-    export_edited, export_unedited, write_subtitle_files, Edits, ExportRequest, Subtitles, Voice,
+    export_edited, export_unedited, write_subtitle_files, Edits, ExportPreset, ExportRequest,
+    ExportSettings, Quality, Subtitles, Voice,
 };
 use ae_media::{
     available_h264_encoders, classify, expand_media_paths, generate_proxy, probe, H264Encoder,
@@ -46,7 +48,8 @@ commands:
   process <project> [--cuts <soft|balanced|dynamic>] [--transcribe] [--model <id>]
           [--captions <template>] [--fonts <folder>]
           [--audio <preset> [--denoise <dB>] [--loudness <LUFS>]]
-          [--models <folder>] [--export <folder>] [--cache <folder>]
+          [--models <folder>] [--export <folder> [--export-preset <name>] [--fps <rate>]
+          [--quality <0-51> | --bitrate <kbit/s>]] [--cache <folder>]
                               analyse every media file of a project; with --transcribe,
                               write down its words and look for fillers and repeated
                               takes; with --cuts, cut its silences and accept every
@@ -64,7 +67,11 @@ commands:
   models import <file> [--models <folder>]
                               copy a model file into the models folder, checking it
   proxy <input> <output>      generate the editing proxy of a media file
-  export <input> <output>     export a media file without edits and validate the result
+  export <input> <output> [--export-preset <name>] [--fps <rate>]
+         [--quality <0-51> | --bitrate <kbit/s>]
+                              export a media file without edits and validate the result;
+                              presets: original, 1080p, 4k, vertical (1080x1920, the
+                              middle of the picture), quick_test (540p)
   encoders                    H.264 encoders that work on this machine, best first
   version                     print the version";
 
@@ -441,10 +448,12 @@ fn analyse(store: &ProjectStore, asset: &MediaAsset, cache: &Path) -> Result<Vec
 }
 
 fn process_command(args: &[String]) -> Result<()> {
-    let usage = "usage: ae process <project> [--cuts <soft|balanced|dynamic>] [--transcribe] \
-                 [--model <id>] [--captions <template>] [--fonts <folder>] [--models <folder>] \
-                 [--audio <preset> [--denoise <dB>] [--loudness <LUFS>]] \
-                 [--export <folder>] [--cache <folder>]";
+    let usage = format!(
+        "usage: ae process <project> [--cuts <soft|balanced|dynamic>] [--transcribe] \
+         [--model <id>] [--captions <template>] [--fonts <folder>] [--models <folder>] \
+         [--audio <preset> [--denoise <dB>] [--loudness <LUFS>]] \
+         [--export <folder> {EXPORT_OPTIONS}] [--cache <folder>]"
+    );
     let Some(project) = args.first().filter(|arg| !arg.starts_with("--")) else {
         bail!("{usage}");
     };
@@ -506,6 +515,7 @@ fn process_command(args: &[String]) -> Result<()> {
         None => default_cache()?,
     };
     let export_to = option(args, "--export")?.map(PathBuf::from);
+    let export = export_settings(args)?;
 
     let mut store = ProjectStore::open(Path::new(project))
         .with_context(|| format!("cannot open the project `{project}`"))?;
@@ -562,6 +572,7 @@ fn process_command(args: &[String]) -> Result<()> {
                 flags: &asset.flags,
                 voice_track: asset.voice_track,
                 encoders: &encoders,
+                settings: export,
             };
             // The voice chain starts from the voice after the high-pass
             // filter and DeepFilterNet, kept in the cache.
@@ -666,10 +677,63 @@ fn proxy_command(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-fn export_command(args: &[String]) -> Result<()> {
-    let [input, output] = args else {
-        bail!("usage: ae export <input> <output>");
+/// Options shared by the commands that export.
+const EXPORT_OPTIONS: &str =
+    "[--export-preset <original|1080p|4k|vertical|quick_test>] [--fps <rate>] \
+     [--quality <0-51> | --bitrate <kbit/s>]";
+
+/// Reads the export options; the defaults are those of the "original" preset.
+fn export_settings(args: &[String]) -> Result<ExportSettings> {
+    let preset = match option(args, "--export-preset")? {
+        Some(name) => ExportPreset::parse(name)
+            .with_context(|| format!("unknown export preset `{name}`\n{EXPORT_OPTIONS}"))?,
+        None => ExportPreset::default(),
     };
+    let frame_rate = match option(args, "--fps")? {
+        Some(text) => {
+            let (num, den) = text.split_once('/').unwrap_or((text, "1"));
+            let rate = num
+                .parse()
+                .ok()
+                .zip(den.parse().ok())
+                .and_then(|(num, den)| Rational::new(num, den).ok())
+                .with_context(|| {
+                    format!("--fps takes a rate like 30 or 30000/1001, not `{text}`")
+                })?;
+            Some(rate)
+        }
+        None => None,
+    };
+    let quality = match (option(args, "--quality")?, option(args, "--bitrate")?) {
+        (Some(_), Some(_)) => bail!("choose --quality or --bitrate, not both"),
+        (Some(text), None) => Some(Quality::Constant(
+            text.parse()
+                .ok()
+                .filter(|quality: &u8| *quality <= 51)
+                .with_context(|| format!("--quality goes from 0 to 51, not `{text}`"))?,
+        )),
+        (None, Some(text)) => {
+            Some(Quality::Bitrate(text.parse().with_context(|| {
+                format!("--bitrate takes kbit/s, not `{text}`")
+            })?))
+        }
+        (None, None) => None,
+    };
+    Ok(ExportSettings {
+        preset,
+        frame_rate,
+        quality,
+    })
+}
+
+fn export_command(args: &[String]) -> Result<()> {
+    let (Some(input), Some(output)) = (
+        args.first().filter(|arg| !arg.starts_with("--")),
+        args.get(1).filter(|arg| !arg.starts_with("--")),
+    ) else {
+        bail!("usage: ae export <input> <output> {EXPORT_OPTIONS}");
+    };
+    let settings = export_settings(&args[2..])?;
     let (input, output) = (Path::new(input), Path::new(output));
     let (info, flags) = inspect(input)?;
     let encoders = working_encoders()?;
@@ -682,6 +746,7 @@ fn export_command(args: &[String]) -> Result<()> {
         flags: &flags,
         voice_track: 0,
         encoders: &encoders,
+        settings,
     };
     let report = export_unedited(&request, &CancelToken::new(), |_| {})?;
     println!(
