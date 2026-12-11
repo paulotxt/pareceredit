@@ -122,6 +122,24 @@ describe("ReviewQueue", () => {
     expect(onSeek).toHaveBeenLastCalledWith(6);
   });
 
+  it("takes A, R and the arrows with the queue open, before any item has the focus", () => {
+    render(<ReviewQueue asset={makeAsset({ analysed: true })} onSeek={vi.fn()} />);
+    fireEvent.keyDown(document.body, { key: "a" });
+    expect(setOperationState).toHaveBeenLastCalledWith(1, 3, "accepted");
+    expect(rows()[0]).toHaveFocus();
+    (document.activeElement as HTMLElement).blur();
+    fireEvent.keyDown(document.body, { key: "ArrowUp" });
+    expect(rows().at(-1)).toHaveFocus();
+    // Typing elsewhere is left alone.
+    (document.activeElement as HTMLElement).blur();
+    const field = document.createElement("input");
+    document.body.append(field);
+    vi.mocked(setOperationState).mockClear();
+    fireEvent.keyDown(field, { key: "r" });
+    expect(setOperationState).not.toHaveBeenCalled();
+    field.remove();
+  });
+
   it("confirms a doubtful word with A, or corrects it with R", () => {
     render(<ReviewQueue asset={makeAsset({ analysed: true })} onSeek={vi.fn()} />);
     const row = rows()[1];

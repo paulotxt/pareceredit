@@ -11,7 +11,9 @@ import {
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
+import { playMedia, reportMediaError } from "@/lib/backend";
 import { formatTimecode, framesPerSecond } from "@/lib/format";
+import { isTyping } from "@/lib/keys";
 import type { AssetView } from "@/lib/types";
 import { playhead } from "@/store/playhead";
 
@@ -92,11 +94,30 @@ export interface Voice {
   bypass: boolean;
 }
 
-const isTyping = (target: EventTarget | null): boolean =>
-  target instanceof HTMLInputElement ||
-  target instanceof HTMLTextAreaElement ||
-  target instanceof HTMLSelectElement ||
-  (target instanceof HTMLElement && target.isContentEditable);
+/** The I and O marks of the player, in seconds of the media. */
+export interface Marks {
+  in: number | null;
+  out: number | null;
+}
+
+const NO_MARKS: Marks = { in: null, out: null };
+
+/**
+ * `marks` with one of them set at `seconds`. A mark that would end up on the
+ * wrong side of the other one clears that other one: the stretch is always
+ * from the in mark forward.
+ */
+export function withMark(marks: Marks, which: "in" | "out", seconds: number): Marks {
+  if (which === "in") {
+    return { in: seconds, out: marks.out !== null && marks.out > seconds ? marks.out : null };
+  }
+  return { out: seconds, in: marks.in !== null && marks.in < seconds ? marks.in : null };
+}
+
+/** The next speed of J or L pressed again: 1×, 2×, 4× and no faster. */
+export function nextShuttleRate(rate: number): number {
+  return Math.min(4, rate * 2);
+}
 
 /**
  * Plays the proxy of one asset.
@@ -122,6 +143,7 @@ export function Player({
   overlay,
   onFrame,
   voice = null,
+  onCutRange,
   ref,
 }: {
   asset: Pick<AssetView, "proxyUrl" | "proxyFrameRate" | "durationMs">;
@@ -131,6 +153,12 @@ export function Player({
   /** Told the media time of every frame shown, playing, paused or seeking. */
   onFrame?: (mediaTime: number) => void;
   voice?: Voice | null;
+  /**
+   * Cuts the stretch between the I and O marks, in seconds of the media, when
+   * Delete is pressed. Without it the marks are not offered. The marks belong
+   * to one media: give the player a `key` per media to start without them.
+   */
+  onCutRange?: (start: number, end: number) => void;
   ref?: Ref<PlayerHandle>;
 }) {
   const { t } = useTranslation();
@@ -146,6 +174,18 @@ export function Player({
   const timecode = useRef<HTMLSpanElement>(null);
   const position = useRef<HTMLInputElement>(null);
   const [playing, setPlaying] = useState(false);
+  const [marks, setMarks] = useState<Marks>(NO_MARKS);
+  // Read by the key handler, which is not re-attached for every mark.
+  const marksNow = useRef(marks);
+  useEffect(() => {
+    marksNow.current = marks;
+  }, [marks]);
+  const cutRange = useRef(onCutRange);
+  useEffect(() => {
+    cutRange.current = onCutRange;
+  }, [onCutRange]);
+  /** Playing backwards (J): the speed, and the frame request that drives it. */
+  const reverse = useRef<{ rate: number; handle: number; last: number } | null>(null);
   const fps = framesPerSecond(asset.proxyFrameRate) ?? 30;
   // Read by the frame callback, which must not restart when the cuts change.
   const skipList = useRef(skips);
@@ -214,7 +254,7 @@ export function Player({
     const drifts: number[] = [];
     const align = (): void => {
       drifts.length = 0;
-      sound.playbackRate = 1;
+      sound.playbackRate = picture.playbackRate;
       sound.currentTime = picture.currentTime;
     };
     const start = (): void => {
@@ -238,7 +278,7 @@ export function Player({
           const drift = drifts.reduce((sum, value) => sum + value, 0) / drifts.length;
           const rate = drifts.length < DRIFT_WINDOW ? 1 : catchUpRate(drift);
           if (rate === null) align();
-          else sound.playbackRate = rate;
+          else sound.playbackRate = rate * picture.playbackRate;
         }
       }
       handle = picture.requestVideoFrameCallback(check);
@@ -246,6 +286,7 @@ export function Player({
     picture.addEventListener("play", start);
     picture.addEventListener("pause", stop);
     picture.addEventListener("seeking", align);
+    picture.addEventListener("ratechange", align);
     handle = picture.requestVideoFrameCallback(check);
     // A voice that arrives while playing joins in.
     if (picture.paused) align();
@@ -255,6 +296,7 @@ export function Player({
       picture.removeEventListener("play", start);
       picture.removeEventListener("pause", stop);
       picture.removeEventListener("seeking", align);
+      picture.removeEventListener("ratechange", align);
       sound.pause();
     };
   }, [asset.proxyUrl, voiceUrl]);
@@ -289,8 +331,31 @@ export function Player({
     };
   }, [asset.proxyUrl]);
 
-  // Space, arrows and J/K/L, as in every editor.
+  // Space, arrows, J/K/L, I/O and Delete, as in every editor.
   useEffect(() => {
+    const stopReverse = (): void => {
+      if (reverse.current === null) return;
+      cancelAnimationFrame(reverse.current.handle);
+      reverse.current = null;
+    };
+    /** Plays backwards at `rate` by moving the picture back every frame. */
+    const playBackwards = (element: HTMLVideoElement, rate: number): void => {
+      stopReverse();
+      element.pause();
+      const step = (now: number): void => {
+        const state = reverse.current;
+        if (state === null) return;
+        const back = ((now - state.last) / 1000) * state.rate;
+        state.last = now;
+        element.currentTime = Math.max(0, element.currentTime - back);
+        if (element.currentTime <= 0) {
+          reverse.current = null;
+          return;
+        }
+        state.handle = requestAnimationFrame(step);
+      };
+      reverse.current = { rate, last: performance.now(), handle: requestAnimationFrame(step) };
+    };
     const onKey = (event: KeyboardEvent): void => {
       const element = video.current;
       if (
@@ -303,23 +368,42 @@ export function Player({
         return;
       }
       const step = (seconds: number): void => {
+        stopReverse();
         element.pause();
         element.currentTime = Math.min(duration, Math.max(0, element.currentTime + seconds));
       };
+      const marking = cutRange.current !== undefined;
       switch (event.key) {
         case " ":
           // A focused button already reacts to Space.
           if (event.target instanceof HTMLButtonElement) return;
-          void (element.paused ? element.play() : element.pause());
+          stopReverse();
+          element.playbackRate = 1;
+          if (element.paused) playMedia(element);
+          else element.pause();
           break;
         case "k":
+          stopReverse();
           element.pause();
+          element.playbackRate = 1;
           break;
         case "l":
-          void element.play();
+          if (reverse.current !== null) {
+            stopReverse();
+            element.playbackRate = 1;
+          } else if (!element.paused) {
+            element.playbackRate = nextShuttleRate(element.playbackRate);
+          } else {
+            element.playbackRate = 1;
+          }
+          playMedia(element);
           break;
         case "j":
-          step(-5);
+          element.playbackRate = 1;
+          playBackwards(
+            element,
+            reverse.current === null ? 1 : nextShuttleRate(reverse.current.rate),
+          );
           break;
         case "ArrowLeft":
           step(event.shiftKey ? -1 : -1 / fps);
@@ -327,13 +411,36 @@ export function Player({
         case "ArrowRight":
           step(event.shiftKey ? 1 : 1 / fps);
           break;
+        case "i":
+          if (!marking) return;
+          setMarks((now) => withMark(now, "in", element.currentTime));
+          break;
+        case "o":
+          if (!marking) return;
+          setMarks((now) => withMark(now, "out", element.currentTime));
+          break;
+        case "Escape":
+          if (!marking) return;
+          setMarks(NO_MARKS);
+          break;
+        case "Delete":
+        case "Backspace": {
+          const marked = marksNow.current;
+          if (!marking || marked.in === null || marked.out === null) return;
+          cutRange.current?.(marked.in, marked.out);
+          setMarks(NO_MARKS);
+          break;
+        }
         default:
           return;
       }
       event.preventDefault();
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      stopReverse();
+    };
   }, [duration, fps]);
 
   if (asset.proxyUrl === null) {
@@ -357,11 +464,11 @@ export function Player({
           className="max-h-full max-w-full"
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
-          onClick={(event) =>
-            void (event.currentTarget.paused
-              ? event.currentTarget.play()
-              : event.currentTarget.pause())
-          }
+          onClick={(event) => {
+            if (event.currentTarget.paused) playMedia(event.currentTarget);
+            else event.currentTarget.pause();
+          }}
+          onError={(event) => reportMediaError(event.currentTarget)}
         />
         {voiceUrl !== null && (
           <audio
@@ -370,6 +477,7 @@ export function Player({
             src={voiceUrl}
             preload="auto"
             data-testid="voice"
+            onError={(event) => reportMediaError(event.currentTarget)}
           />
         )}
         {overlay !== undefined && (
@@ -384,7 +492,9 @@ export function Player({
           aria-label={playing ? t("player.pause") : t("player.play")}
           onClick={() => {
             const element = video.current;
-            if (element !== null) void (element.paused ? element.play() : element.pause());
+            if (element === null) return;
+            if (element.paused) playMedia(element);
+            else element.pause();
           }}
         >
           {playing ? <Pause aria-hidden /> : <Play aria-hidden />}
@@ -409,6 +519,24 @@ export function Player({
           {formatTimecode(0, fps)}
         </span>
       </div>
+      {onCutRange !== undefined && (marks.in !== null || marks.out !== null) && (
+        <div role="status" className="flex shrink-0 items-center gap-3 text-xs">
+          <span className="font-mono tabular-nums">
+            {t("player.marks.range", {
+              in: marks.in === null ? "—" : formatTimecode(marks.in, fps),
+              out: marks.out === null ? "—" : formatTimecode(marks.out, fps),
+            })}
+          </span>
+          <span className="text-muted">
+            {marks.in !== null && marks.out !== null
+              ? t("player.marks.ready")
+              : t("player.marks.incomplete")}
+          </span>
+          <Button size="sm" variant="ghost" onClick={() => setMarks(NO_MARKS)}>
+            {t("player.marks.clear")}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

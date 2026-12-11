@@ -7,13 +7,16 @@ mod commands;
 mod diagnostics;
 mod dto;
 mod edits;
+mod monitor;
 mod paths;
+mod preferences;
 mod probe;
 mod recent;
 mod settings;
 mod state;
 mod stream;
 mod transcription;
+mod updater;
 
 use std::path::Path;
 
@@ -57,9 +60,13 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::open_project,
         commands::current_project,
         commands::close_project,
+        commands::project_settings,
+        commands::rename_project,
         commands::import_paths,
         commands::prepare_asset,
         commands::set_voice_track,
+        commands::relink_asset,
+        commands::relink_from_folder,
         commands::tasks_snapshot,
         commands::cancel_task,
         commands::export_asset,
@@ -78,6 +85,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         edits::set_operation_state,
         edits::accept_all_cuts,
         edits::adjust_operation,
+        edits::cut_range,
         edits::undo,
         edits::redo,
         edits::edit_history,
@@ -107,7 +115,18 @@ fn specta_builder() -> Builder<tauri::Wry> {
         probe::preview_probe_report,
         probe::layout_probe_report,
         probe::flow_probe_report,
-        probe::captions_probe_report
+        probe::captions_probe_report,
+        probe::stress_probe_journal,
+        preferences::preferences_view,
+        preferences::set_cache_limit,
+        preferences::clear_cache,
+        preferences::set_ffmpeg_folder,
+        preferences::set_preferred_encoder,
+        preferences::open_app_folder,
+        updater::updater_view,
+        updater::check_for_update,
+        updater::install_update,
+        commands::log_webview_error
     ])
 }
 
@@ -161,6 +180,13 @@ pub fn startup_failure_message(error: &dyn std::error::Error) -> String {
     )
 }
 
+/// The FFmpeg installed with the program: a `ffmpeg` folder next to it.
+pub(crate) fn bundled_ffmpeg() -> Option<std::path::PathBuf> {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join("ffmpeg")))
+}
+
 /// Starts the application and blocks until the last window closes.
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let paths = AppPaths::from_environment()?;
@@ -170,12 +196,50 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     // Dropping the guard flushes the log file.
     let mut log_guard = Some(diagnostics::init_logging(&paths.logs)?);
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "starting");
+    // A release build has no console: a panic anywhere goes to the log.
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        tracing::error!(%info, "panic");
+        default_hook(info);
+    }));
 
+    let preferences = settings::load(&paths.config.join("settings.json"));
+    let tools = ae_media::locate_tools(
+        preferences
+            .ffmpeg_folder
+            .as_deref()
+            .map(std::path::Path::new),
+        bundled_ffmpeg().as_deref(),
+    );
+    tracing::info!(ffmpeg = %tools.ffmpeg.display(), origin = ?tools.origin, "FFmpeg");
+    if let Some(skipped) = &tools.skipped {
+        tracing::warn!(%skipped, "the FFmpeg folder of the settings was skipped");
+    }
+    // The least recently used files go before any task can use the cache.
+    let limit = preferences
+        .cache_limit_gb
+        .map_or(ae_store::DEFAULT_CACHE_LIMIT, |gb| u64::from(gb) << 30);
+    match ae_store::prune_cache(&paths.cache, limit) {
+        Ok(removed) if removed.files > 0 => {
+            tracing::info!(files = removed.files, bytes = removed.bytes, "cache pruned");
+        }
+        Ok(_) => {}
+        Err(error) => tracing::warn!(%error, "the cache could not be pruned"),
+    }
+
+    let context = tauri::generate_context!();
+    // The updater plugin refuses to start without a public key: a build with
+    // none does not offer updates (docs/adr/0016, item 16).
+    let updates = updater::configured(context.config());
     let builder = specta_builder();
-    tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
+    let mut app = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
+    if updates {
+        app = app.plugin(tauri_plugin_updater::Builder::new().build());
+    }
+    let built = app
+        .manage(updater::UpdaterReady(updates))
         .manage(MediaRegistry::default())
-        .manage(AppState::new(paths))
+        .manage(AppState::new(paths, tools, preferences.encoder))
         .register_asynchronous_uri_scheme_protocol(stream::SCHEME, |context, request, responder| {
             let app = context.app_handle().clone();
             // File reads happen on the blocking pool, never on the UI thread.
@@ -195,15 +259,22 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             });
             Ok(())
         })
-        .build(tauri::generate_context!())?
-        // The event loop ends the process without returning, so the log is
-        // closed here and not after `run`.
-        .run(move |_app, event| {
-            if let tauri::RunEvent::Exit = event {
-                tracing::info!("closed");
-                drop(log_guard.take());
-            }
-        });
+        .build(context);
+    let app = match built {
+        Ok(app) => app,
+        Err(error) => {
+            tracing::error!(%error, "the app could not start");
+            return Err(error.into());
+        }
+    };
+    // The event loop ends the process without returning, so the log is
+    // closed here and not after `run`.
+    app.run(move |_app, event| {
+        if let tauri::RunEvent::Exit = event {
+            tracing::info!("closed");
+            drop(log_guard.take());
+        }
+    });
     Ok(())
 }
 

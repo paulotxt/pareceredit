@@ -6,7 +6,13 @@ import { Channel } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
 
-import { commands } from "@/bindings";
+import {
+  commands,
+  type FolderKind,
+  type ProjectSettingsView,
+  type RelinkOutcome,
+  type UpdaterView,
+} from "@/bindings";
 import i18n from "@/i18n";
 import { fileStem } from "@/lib/format";
 import type {
@@ -22,15 +28,16 @@ import type {
   CommandError,
   CutsRequest,
   EditView,
-  ErrorCode,
   FontView,
   HistoryEntryView,
   ModelsView,
+  PreferencesView,
+  UpdateView,
   OperationStateView,
   ProjectView,
   WaveformWindow,
 } from "@/lib/types";
-import { useAppStore } from "@/store/app";
+import { type InterfaceErrorCode, useAppStore } from "@/store/app";
 
 const PROJECT_FILTER = { name: "ParecerEdit", extensions: ["autoedit"] };
 const MEDIA_EXTENSIONS = ["mp4", "mov", "m4v", "mkv", "webm", "avi", "mts", "m2ts", "mxf"];
@@ -39,16 +46,62 @@ function isCommandError(error: unknown): error is CommandError {
   return typeof error === "object" && error !== null && "code" in error && "detail" in error;
 }
 
-/** Shows a failure to the user and keeps the technical detail in the console. */
+/** Whether the interface runs inside the app, with the Rust side to talk to. */
+function inApp(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+/**
+ * Writes a failure of the interface to the app's log. Command errors are not
+ * sent: the Rust side already wrote them.
+ */
+export function logInterfaceError(text: string): void {
+  if (!inApp()) return;
+  commands.logWebviewError(text).catch((error: unknown) => {
+    console.error("the log did not take the error", error);
+  });
+}
+
+function describe(error: unknown): string {
+  if (error instanceof Error) return `${error.name}: ${error.message}`;
+  return String(error);
+}
+
+/** Shows a failure that started in the interface and writes it to the log. */
+export function reportFailure(code: InterfaceErrorCode, detail: string): void {
+  console.error(code, detail);
+  logInterfaceError(`${code}: ${detail}`);
+  useAppStore.getState().notify({ kind: "error", code, detail });
+}
+
+/** Shows a failure to the user; one that started in the interface is also logged. */
 export function reportError(error: unknown): void {
-  console.error(error);
-  const { notify } = useAppStore.getState();
   if (isCommandError(error)) {
-    notify({ kind: "error", code: error.code, detail: error.detail });
+    console.error(error);
+    useAppStore.getState().notify({ kind: "error", code: error.code, detail: error.detail });
   } else {
-    const code: ErrorCode | "unexpected" = "unexpected";
-    notify({ kind: "error", code, detail: error instanceof Error ? error.message : String(error) });
+    reportFailure("unexpected", describe(error));
   }
+}
+
+/**
+ * Starts playing `element`. A play interrupted by a pause or a new source is
+ * not a failure; any other refusal is.
+ */
+export function playMedia(element: HTMLMediaElement): void {
+  element.play().catch((error: unknown) => {
+    if (error instanceof DOMException && error.name === "AbortError") return;
+    reportFailure("playback", describe(error));
+  });
+}
+
+/** Turns the error of a media element into a notice. */
+export function reportMediaError(element: HTMLMediaElement): void {
+  const error = element.error;
+  reportFailure(
+    "playback",
+    error === null ? "unknown media error" : `media error ${error.code}: ${error.message}`,
+  );
 }
 
 /** Runs an action that talks to the Rust side; a failure becomes a notice. */
@@ -110,7 +163,10 @@ export async function connect(): Promise<void> {
       if (event.payload.type === "drop") void importPaths(event.payload.paths);
     });
   } catch (error) {
-    console.warn("backend not available", error);
+    // In the app this is a real failure; in the web build there is simply no
+    // backend, and the interface starts empty.
+    if (inApp()) reportError(error);
+    else console.warn("backend not available", error);
     if (useAppStore.getState().project === undefined) store.setProject(null);
   }
 }
@@ -133,6 +189,28 @@ export function openProject(path?: string): Promise<void> {
     if (chosen === null) return;
     await showProject(await commands.openProject(chosen));
   });
+}
+
+/** What the project settings show; `null` when it could not be read (reported). */
+export async function fetchProjectSettings(): Promise<ProjectSettingsView | null> {
+  try {
+    return await commands.projectSettings();
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
+}
+
+/** Renames the open project; `null` when refused (reported). */
+export async function renameProject(name: string): Promise<ProjectSettingsView | null> {
+  try {
+    const view = await writing(() => commands.renameProject(name));
+    useAppStore.getState().setProjectName(view.name);
+    return view;
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
 }
 
 export function closeProject(): Promise<void> {
@@ -195,8 +273,38 @@ export function cancelTask(id: number): Promise<void> {
 /** Chooses the audio track that carries the voice. */
 export function setVoiceTrack(assetId: number, track: number): Promise<void> {
   return guarded(async () => {
-    useAppStore.getState().upsertAsset(await commands.setVoiceTrack(assetId, track));
+    useAppStore.getState().upsertAsset(await writing(() => commands.setVoiceTrack(assetId, track)));
   });
+}
+
+/**
+ * Asks the user for the moved file of a missing asset and points the asset at
+ * it. The Rust side refuses a file with other content.
+ */
+export function relinkAsset(assetId: number): Promise<void> {
+  return guarded(async () => {
+    const path = await open({
+      multiple: false,
+      filters: [{ name: i18n.t("dialogs.video"), extensions: MEDIA_EXTENSIONS }],
+    });
+    if (path === null) return;
+    useAppStore.getState().upsertAsset(await commands.relinkAsset(assetId, path));
+  });
+}
+
+/**
+ * Asks for a folder and looks there for every missing asset of the project.
+ * `null` when the user gave up or the search failed (reported).
+ */
+export async function relinkFromFolder(): Promise<RelinkOutcome | null> {
+  try {
+    const folder = await open({ directory: true, multiple: false });
+    if (folder === null) return null;
+    return await commands.relinkFromFolder(folder);
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
 }
 
 /**
@@ -230,15 +338,31 @@ export async function exportDiagnostics(): Promise<string | null> {
   }
 }
 
-/** Runs a command that answers with the edits of an asset and shows them. */
+/**
+ * Runs a command that writes to the project. Each command is saved by the
+ * Rust side before it answers (or not applied at all), so the project is
+ * saved again as soon as no write is waiting for its answer.
+ */
+async function writing<T>(call: () => Promise<T>): Promise<T> {
+  useAppStore.getState().saveStarted();
+  try {
+    return await call();
+  } finally {
+    useAppStore.getState().saveEnded();
+  }
+}
+
+/** Runs a command that changes the edits of an asset and shows them. */
 function editing(call: () => Promise<EditView>): Promise<void> {
   return guarded(async () => {
-    useAppStore.getState().setEdits(await call());
+    useAppStore.getState().setEdits(await writing(call));
   });
 }
 
 export function loadEdits(assetId: number): Promise<void> {
-  return editing(() => commands.editView(assetId));
+  return guarded(async () => {
+    useAppStore.getState().setEdits(await commands.editView(assetId));
+  });
 }
 
 export function suggestCuts(assetId: number, request: CutsRequest): Promise<void> {
@@ -264,6 +388,13 @@ export function adjustOperation(
   endMs: number,
 ): Promise<void> {
   return editing(() => commands.adjustOperation(assetId, operationId, startMs, endMs));
+}
+
+/** Cuts the stretch from `start` to `end`, in seconds of the media, by hand. */
+export function cutRange(assetId: number, start: number, end: number): Promise<void> {
+  return editing(() =>
+    commands.cutRange(assetId, Math.round(start * 1000), Math.round(end * 1000)),
+  );
 }
 
 export function undoEdit(assetId: number): Promise<void> {
@@ -307,7 +438,7 @@ export async function replaceText(
   replacement: string,
 ): Promise<number | null> {
   try {
-    const outcome = await commands.replaceText(assetId, find, replacement);
+    const outcome = await writing(() => commands.replaceText(assetId, find, replacement));
     useAppStore.getState().setEdits(outcome.edits);
     return outcome.replaced;
   } catch (error) {
@@ -329,7 +460,7 @@ export async function loadGlossary(): Promise<string[] | null> {
 /** Stores the glossary of the open project. Resolves to whether it was stored. */
 export async function saveGlossary(terms: string[]): Promise<boolean> {
   try {
-    await commands.setProjectGlossary(terms);
+    await writing(() => commands.setProjectGlossary(terms));
     return true;
   } catch (error) {
     reportError(error);
@@ -389,7 +520,7 @@ export function fetchWaveform(
 /** Runs a command that answers with the subtitles of an asset and shows them. */
 function captioning(assetId: number, call: () => Promise<CaptionsView>): Promise<void> {
   return guarded(async () => {
-    useAppStore.getState().setCaptions(await call());
+    useAppStore.getState().setCaptions(await writing(call));
     // The edit entered the history: undo and redo change.
     useAppStore.getState().setEdits(await commands.editView(assetId));
   });
@@ -449,7 +580,7 @@ export async function importFont(): Promise<FontView | null> {
 
 function audioChanging(assetId: number, call: () => Promise<AudioView>): Promise<void> {
   return guarded(async () => {
-    const audio = await call();
+    const audio = await writing(call);
     useAppStore.getState().setAudio(audio);
     // The change entered the history: undo and redo change.
     useAppStore.getState().setEdits(await commands.editView(assetId));
@@ -554,4 +685,77 @@ export async function startBatch(
     reportError(error);
     return null;
   }
+}
+
+/** The settings screen; `null` when it could not be read (reported). */
+export async function fetchPreferences(): Promise<PreferencesView | null> {
+  try {
+    return await commands.preferencesView();
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
+}
+
+/** Runs a change of the settings; the new view, or `null` when refused (reported). */
+async function changePreferences(
+  change: () => Promise<PreferencesView>,
+): Promise<PreferencesView | null> {
+  try {
+    return await change();
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
+}
+
+export function setCacheLimit(gb: number): Promise<PreferencesView | null> {
+  return changePreferences(() => commands.setCacheLimit(gb));
+}
+
+export function clearCache(): Promise<PreferencesView | null> {
+  return changePreferences(() => commands.clearCache());
+}
+
+export function setFfmpegFolder(folder: string | null): Promise<PreferencesView | null> {
+  return changePreferences(() => commands.setFfmpegFolder(folder));
+}
+
+export function setPreferredEncoder(name: string | null): Promise<PreferencesView | null> {
+  return changePreferences(() => commands.setPreferredEncoder(name));
+}
+
+export function openAppFolder(kind: FolderKind): Promise<void> {
+  return guarded(async () => {
+    await commands.openAppFolder(kind);
+  });
+}
+
+export type { UpdateView };
+
+/** Whether this build updates itself; `null` when it could not be asked (reported). */
+export async function fetchUpdater(): Promise<UpdaterView | null> {
+  try {
+    return await commands.updaterView();
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
+}
+
+/** The newer version, `null` when this is the newest, `undefined` on failure (reported). */
+export async function checkForUpdate(): Promise<UpdateView | null | undefined> {
+  try {
+    return await commands.checkForUpdate();
+  } catch (error) {
+    reportError(error);
+    return undefined;
+  }
+}
+
+/** Downloads and installs the newer version as a task; the app closes at the end. */
+export function installUpdate(): Promise<void> {
+  return guarded(async () => {
+    await commands.installUpdate();
+  });
 }

@@ -112,6 +112,31 @@ fn closing_and_reopening_restores_everything() {
 }
 
 #[test]
+fn a_renamed_project_keeps_its_new_name_after_reopening() {
+    let path = scratch("rename");
+    let store = ProjectStore::create(&path, "Rascunho", "test").unwrap();
+    store.rename("Entrevista com a Ana — versão 2").unwrap();
+    drop(store);
+    let store = ProjectStore::open(&path).unwrap();
+    assert_eq!(
+        store.project().unwrap().name,
+        "Entrevista com a Ana — versão 2"
+    );
+    // The file keeps its own name.
+    assert!(path.is_file());
+}
+
+#[test]
+fn a_new_project_passes_the_full_check() {
+    let path = scratch("integrity");
+    let store = ProjectStore::create(&path, "Íntegro", "0.1.0").unwrap();
+    store
+        .add_asset(new_asset("C:/vídeos/ação.mp4", &info()))
+        .unwrap();
+    assert_eq!(store.integrity_check().unwrap(), "ok");
+}
+
+#[test]
 fn create_never_overwrites() {
     let path = scratch("no_overwrite");
     std::fs::write(&path, b"algo importante").unwrap();

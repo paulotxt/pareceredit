@@ -15,7 +15,7 @@ use ae_store::{fast_hash, NewAsset, ProjectStore};
 use ae_tasks::CancelToken;
 use serde::{Deserialize, Serialize};
 
-use crate::pipeline::{process_asset, BatchError, Environment};
+use crate::pipeline::{process_asset, BatchError, Environment, Failure};
 use crate::recipe::Recipe;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -35,7 +35,9 @@ pub struct FileReport {
     pub status: FileStatus,
     /// The validated export, when there is one.
     pub output: Option<PathBuf>,
-    /// Why it failed, for the user.
+    /// Why it failed: the kind, for the user's message, and the detail.
+    #[serde(default)]
+    pub failure: Option<Failure>,
     pub error: Option<String>,
     /// Length of the export, in microseconds.
     pub duration_us: Option<i64>,
@@ -175,7 +177,9 @@ pub fn run_batch(
 ) -> Result<BatchReport, BatchError> {
     std::fs::create_dir_all(folder)?;
     let resolved_folder = folder.canonicalize()?;
-    let files: Vec<PathBuf> = expand_media_paths(inputs)
+    let expanded = expand_media_paths(inputs);
+    let files: Vec<PathBuf> = expanded
+        .files
         .into_iter()
         .filter(|file| {
             file.canonicalize()
@@ -190,8 +194,26 @@ pub fn run_batch(
         ProjectStore::create(&project, &recipe.name, env!("CARGO_PKG_VERSION"))?
     };
 
-    let total = files.len();
+    let total = files.len() + expanded.unread.len();
     let mut reports = Vec::with_capacity(total);
+    // A folder that cannot be read is a failure of the batch, told like a
+    // file's, before the files.
+    for (index, folder) in expanded.unread.iter().enumerate() {
+        let report = FileReport {
+            input: folder.path.clone(),
+            status: FileStatus::Failed,
+            output: None,
+            failure: Some(Failure::Folder),
+            error: Some(format!("the folder could not be read: {}", folder.reason)),
+            duration_us: None,
+            encoder: None,
+            subtitle_files: Vec::new(),
+            seconds: 0.0,
+        };
+        on_file(index, total, &report);
+        reports.push(report);
+    }
+    let offset = expanded.unread.len();
     // Outputs already given to a file of this run, lowercased as Windows
     // compares names: two inputs with the same name (in two folders, or as
     // .mp4 and .mov) must not export over each other.
@@ -202,6 +224,7 @@ pub fn run_batch(
             input: input.clone(),
             status: FileStatus::Cancelled,
             output: None,
+            failure: None,
             error: None,
             duration_us: None,
             encoder: None,
@@ -239,12 +262,13 @@ pub fn run_batch(
                 Err(_) if cancel.is_cancelled() => {}
                 Err(error) => {
                     report.status = FileStatus::Failed;
+                    report.failure = Some(error.failure());
                     report.error = Some(describe(&error));
                 }
             }
         }
         report.seconds = started.elapsed().as_secs_f64();
-        on_file(index, total, &report);
+        on_file(offset + index, total, &report);
         reports.push(report);
     }
 

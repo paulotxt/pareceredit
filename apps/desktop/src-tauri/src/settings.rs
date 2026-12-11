@@ -10,10 +10,18 @@ use serde::{Deserialize, Serialize};
 pub struct Settings {
     /// Model chosen for transcription; `None` follows the hardware profile.
     pub transcription_model: Option<String>,
+    /// Folder with the user's own `ffmpeg.exe` and `ffprobe.exe`.
+    pub ffmpeg_folder: Option<String>,
+    /// Size limit of the cache in GB; `None` is the default of 20 GB.
+    pub cache_limit_gb: Option<u32>,
+    /// FFmpeg name of the encoder to try first; `None` lets the app choose.
+    pub encoder: Option<String>,
 }
 
-/// Reads the preferences. A missing file gives the defaults; a damaged one
-/// too, after a line in the log: losing a preference must never stop the app.
+/// Reads the preferences. A missing file gives the defaults. A damaged one
+/// too, since losing a preference must never stop the app, but it is logged
+/// and kept beside as `.damaged`, since the next save replaces it; the
+/// settings screen tells the user about the copy ([`damaged_copies`]).
 pub fn load(file: &Path) -> Settings {
     let text = match std::fs::read_to_string(file) {
         Ok(text) => text,
@@ -25,8 +33,23 @@ pub fn load(file: &Path) -> Settings {
     };
     serde_json::from_str(&text).unwrap_or_else(|error| {
         tracing::warn!(%error, file = %file.display(), "the settings file is damaged");
+        let kept = file.with_extension("json.damaged");
+        if let Err(error) = std::fs::copy(file, &kept) {
+            tracing::error!(%error, "the damaged settings could not be kept");
+        }
         Settings::default()
     })
+}
+
+/// The copies of damaged configuration files in `config`: the user is told
+/// about them until they delete them.
+pub fn damaged_copies(config: &Path) -> Vec<String> {
+    ["settings.json.damaged", "recent.json.damaged"]
+        .iter()
+        .map(|name| config.join(name))
+        .filter(|path| path.is_file())
+        .map(|path| path.to_string_lossy().into_owned())
+        .collect()
 }
 
 pub fn save(file: &Path, settings: &Settings) -> std::io::Result<()> {
@@ -50,12 +73,23 @@ mod tests {
 
         let chosen = Settings {
             transcription_model: Some("base-q5_1".into()),
+            ffmpeg_folder: Some("C:/ferramentas/ffmpeg ação".into()),
+            cache_limit_gb: Some(50),
+            encoder: Some("h264_nvenc".into()),
         };
         save(&file, &chosen).unwrap();
         assert_eq!(load(&file), chosen);
 
+        assert!(damaged_copies(file.parent().unwrap()).is_empty());
         std::fs::write(&file, "{ not json").unwrap();
         assert_eq!(load(&file), Settings::default());
+        // The damaged file is kept and reported, since the next save replaces it.
+        let kept = file.with_extension("json.damaged");
+        assert_eq!(std::fs::read_to_string(&kept).unwrap(), "{ not json");
+        assert_eq!(
+            damaged_copies(file.parent().unwrap()),
+            vec![kept.to_string_lossy().into_owned()]
+        );
         // A file from a newer version, with fields this one does not know.
         std::fs::write(&file, r#"{"transcription_model":"small-q5_1","later":1}"#).unwrap();
         assert_eq!(

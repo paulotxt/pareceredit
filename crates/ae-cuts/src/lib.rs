@@ -16,7 +16,8 @@ pub use engine::{
     accepted_cuts, suggest, BreathHandling, CutInput, CutParams, Intensity, CUTS_MODULE,
 };
 pub use project::{
-    accept_all, adjust_range, detected, edits, set_state, subject, suggest_cuts, CutsError,
+    accept_all, adjust_range, cut_range, detected, edits, set_state, subject, suggest_cuts,
+    CutsError, RANGE_REASON,
 };
 pub use reprocess::{reprocess, Replacement};
 pub use speech::{

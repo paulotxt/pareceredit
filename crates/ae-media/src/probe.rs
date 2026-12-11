@@ -238,13 +238,24 @@ pub fn probe(ffprobe: &Path, input: &Path) -> Result<MediaInfo, MediaError> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     crate::ffmpeg::prepare_child(&mut command);
-    let child = command.spawn().map_err(|source| MediaError::Spawn {
+    let mut child = command.spawn().map_err(|source| MediaError::Spawn {
         program: ffprobe.display().to_string(),
         source,
     })?;
-    // Best effort: ffprobe ends by itself in well under a second.
-    let _ = platform::kill_with_parent(&child);
-    let output = child.wait_with_output()?;
+    // ffprobe ends by itself in well under a second. The tree is held until
+    // it has: dropping it ends whatever is left in it.
+    let tree = match platform::kill_with_parent(&child) {
+        Ok(tree) => tree,
+        Err(error) => {
+            // An unsupervised child could outlive the app: do not let it run.
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(MediaError::Job(error));
+        }
+    };
+    let output = child.wait_with_output();
+    drop(tree);
+    let output = output?;
     if !output.status.success() {
         let stderr_tail = String::from_utf8_lossy(&output.stderr).trim().to_owned();
         return Err(MediaError::Ffmpeg {
@@ -283,7 +294,20 @@ pub fn tool_version(program: &Path, args: &[&str]) -> Option<String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
     crate::ffmpeg::prepare_child(&mut command);
-    let output = command.output().ok()?;
+    let mut child = command.spawn().ok()?;
+    let tree = match platform::kill_with_parent(&child) {
+        Ok(tree) => tree,
+        Err(error) => {
+            // An unsupervised child could outlive the app: do not let it run.
+            let _ = child.kill();
+            let _ = child.wait();
+            tracing::warn!(%error, program = %program.display(), "could not supervise a version check");
+            return None;
+        }
+    };
+    let output = child.wait_with_output();
+    drop(tree);
+    let output = output.ok()?;
     let text = String::from_utf8_lossy(&output.stdout);
     text.lines()
         .map(str::trim)

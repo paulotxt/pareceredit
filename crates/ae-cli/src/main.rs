@@ -79,12 +79,24 @@ commands:
 const PROXY_HEIGHT: u32 = 720;
 
 /// FFmpeg and FFprobe are taken from the PATH, like in the desktop app.
+/// The FFmpeg installed next to the program (a `ffmpeg` folder), or the
+/// one of the `PATH`, as the app finds it when no folder is chosen.
+fn tools() -> &'static ae_media::ToolPaths {
+    static TOOLS: std::sync::OnceLock<ae_media::ToolPaths> = std::sync::OnceLock::new();
+    TOOLS.get_or_init(|| {
+        let bundled = std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(|dir| dir.join("ffmpeg")));
+        ae_media::locate_tools(None, bundled.as_deref())
+    })
+}
+
 fn ffmpeg() -> &'static Path {
-    Path::new("ffmpeg")
+    &tools().ffmpeg
 }
 
 fn ffprobe() -> &'static Path {
-    Path::new("ffprobe")
+    &tools().ffprobe
 }
 
 fn inspect(path: &Path) -> Result<(MediaInfo, MediaFlags)> {
@@ -130,7 +142,11 @@ fn import_command(args: &[String]) -> Result<()> {
     }
     // Folders are searched like in the app: recursively, media files only.
     let paths: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
-    let files = expand_media_paths(&paths);
+    let expanded = expand_media_paths(&paths);
+    for folder in &expanded.unread {
+        eprintln!("left out: `{}`: {}", folder.path.display(), folder.reason);
+    }
+    let files = expanded.files;
     if files.is_empty() {
         bail!("no media file found in what was given");
     }
@@ -767,6 +783,12 @@ fn run(args: &[String]) -> Result<()> {
         }
         "version" | "--version" => {
             println!("ae {}", env!("CARGO_PKG_VERSION"));
+            let origin = match tools().origin {
+                ae_media::ToolOrigin::User => "chosen",
+                ae_media::ToolOrigin::Bundled => "bundled",
+                ae_media::ToolOrigin::SystemPath => "PATH",
+            };
+            println!("ffmpeg {} ({origin})", ffmpeg().display());
             Ok(())
         }
         _ => bail!("{USAGE}"),

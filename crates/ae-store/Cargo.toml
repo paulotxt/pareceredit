@@ -11,7 +11,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-ae-core = { version = "0.1.0", path = "../ae-core" }
+ae-core = { version = "1.0.0", path = "../ae-core" }
 blake3 = "1.8.9"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 serde = { version = "1.0.230", features = ["derive"] }

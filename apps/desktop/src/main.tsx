@@ -6,11 +6,26 @@ import { createRoot } from "react-dom/client";
 
 import { commands, type ProbeRequest } from "./bindings";
 import { AppShell } from "./features/layout/AppShell";
+import { ErrorBoundary } from "./features/layout/ErrorBoundary";
 import { runFlowProbe } from "./features/probe/flowProbe";
 import { reportLayout } from "./features/probe/layoutProbe";
+import { runStressProbe } from "./features/probe/stressProbe";
 import { CaptionsProbe } from "./features/probe/CaptionsProbe";
 import { PreviewProbe } from "./features/probe/PreviewProbe";
-import { connect } from "./lib/backend";
+import { connect, reportFailure } from "./lib/backend";
+
+// What no code catches still reaches the user and the log.
+window.addEventListener("error", (event) => {
+  reportFailure("unexpected", event.message);
+});
+window.addEventListener("unhandledrejection", (event) => {
+  const reason: unknown = event.reason;
+  if (reason instanceof DOMException && reason.name === "AbortError") return;
+  reportFailure(
+    "unexpected",
+    reason instanceof Error ? `${reason.name}: ${reason.message}` : String(reason),
+  );
+});
 
 const container = document.getElementById("root");
 if (container === null) throw new Error("missing #root element");
@@ -29,10 +44,13 @@ if (probe.kind === "preview") {
 } else {
   root.render(
     <StrictMode>
-      <AppShell />
+      <ErrorBoundary>
+        <AppShell />
+      </ErrorBoundary>
     </StrictMode>,
   );
   await connect();
   if (probe.kind === "layout") reportLayout();
   if (probe.kind === "flow") await runFlowProbe(probe);
+  if (probe.kind === "stress") await runStressProbe(probe);
 }

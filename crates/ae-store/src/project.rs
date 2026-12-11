@@ -294,6 +294,17 @@ impl ProjectStore {
         Ok(Self { conn })
     }
 
+    /// The full SQLite check of the file (`PRAGMA integrity_check`): `ok`,
+    /// or the problems found. Slower than the `quick_check` of `open`, which
+    /// skips the indexes; for the crash measurements (ADR 0016, item 9).
+    pub fn integrity_check(&self) -> Result<String, StoreError> {
+        let mut statement = self.conn.prepare("PRAGMA integrity_check")?;
+        let lines = statement
+            .query_map([], |row| row.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(lines.join("; "))
+    }
+
     pub fn project(&self) -> Result<Project, StoreError> {
         let schema_version = schema_version(&self.conn)?;
         let project = self
@@ -314,6 +325,17 @@ impl ProjectStore {
             .optional()?;
         // A file killed between creation and the first insert has no row.
         project.ok_or_else(|| StoreError::Corrupt("the project record is missing".into()))
+    }
+
+    /// Gives the project another name. The file keeps its own name.
+    pub fn rename(&self, name: &str) -> Result<(), StoreError> {
+        let changed = self
+            .conn
+            .execute("UPDATE project SET name = ?1", params![name])?;
+        if changed != 1 {
+            return Err(StoreError::Corrupt("the project record is missing".into()));
+        }
+        Ok(())
     }
 
     /// Adds a media file to the project and returns it with its new id.

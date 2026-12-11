@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 import { ModelsSettings } from "@/features/settings/ModelsSettings";
+import { PreferencesSettings } from "@/features/settings/PreferencesSettings";
+import { UpdateSettings } from "@/features/settings/UpdateSettings";
 import { exportDiagnostics } from "@/lib/backend";
 
 export function SettingsView() {
@@ -24,6 +26,8 @@ export function SettingsView() {
   return (
     <div className="flex w-full max-w-xl flex-col gap-8 self-start">
       <ModelsSettings />
+      <PreferencesSettings />
+      <UpdateSettings />
       <section aria-labelledby="diagnostics-title" className="flex w-full max-w-xl flex-col gap-3">
         <h2 id="diagnostics-title" className="text-sm font-semibold">
           {t("settings.diagnostics.title")}

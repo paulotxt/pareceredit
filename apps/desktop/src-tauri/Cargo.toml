@@ -19,18 +19,18 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
-ae-analysis = { version = "0.1.0", path = "../../../crates/ae-analysis" }
-ae-audio = { version = "0.1.0", path = "../../../crates/ae-audio" }
-ae-batch = { version = "0.1.0", path = "../../../crates/ae-batch" }
-ae-captions = { version = "0.1.0", path = "../../../crates/ae-captions" }
-ae-core = { version = "0.1.0", path = "../../../crates/ae-core" }
-ae-cuts = { version = "0.1.0", path = "../../../crates/ae-cuts" }
-ae-export = { version = "0.1.0", path = "../../../crates/ae-export" }
-ae-media = { version = "0.1.0", path = "../../../crates/ae-media" }
-ae-store = { version = "0.1.0", path = "../../../crates/ae-store" }
-ae-subtitles = { version = "0.1.0", path = "../../../crates/ae-subtitles" }
-ae-tasks = { version = "0.1.0", path = "../../../crates/ae-tasks" }
-ae-transcribe = { version = "0.1.0", path = "../../../crates/ae-transcribe" }
+ae-analysis = { version = "1.0.0", path = "../../../crates/ae-analysis" }
+ae-audio = { version = "1.0.0", path = "../../../crates/ae-audio" }
+ae-batch = { version = "1.0.0", path = "../../../crates/ae-batch" }
+ae-captions = { version = "1.0.0", path = "../../../crates/ae-captions" }
+ae-core = { version = "1.0.0", path = "../../../crates/ae-core" }
+ae-cuts = { version = "1.0.0", path = "../../../crates/ae-cuts" }
+ae-export = { version = "1.0.0", path = "../../../crates/ae-export" }
+ae-media = { version = "1.0.0", path = "../../../crates/ae-media" }
+ae-store = { version = "1.0.0", path = "../../../crates/ae-store" }
+ae-subtitles = { version = "1.0.0", path = "../../../crates/ae-subtitles" }
+ae-tasks = { version = "1.0.0", path = "../../../crates/ae-tasks" }
+ae-transcribe = { version = "1.0.0", path = "../../../crates/ae-transcribe" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 specta = { version = "=2.0.0-rc.29", features = ["derive"] }
@@ -43,6 +43,16 @@ tauri-specta = { version = "=2.0.0-rc.30", features = ["derive", "typescript"] }
 tracing = "0.1.44"
 tracing-appender = "0.2.5"
 tracing-subscriber = "0.3.23"
+tauri-plugin-updater = { version = "2", default-features = false, features = ["native-tls"] }
+
+[target."cfg(windows)".dependencies]
+# Already in the tree (ae-media): the memory of the app per task (§6).
+windows-sys = { version = "0.101.0", features = ["Win32_System_ProcessStatus", "Win32_System_Threading"] }
+
+[features]
+# The probes of `cargo xtask accept` (docs/adr/0004). Off in the build that
+# is distributed.
+probes = []
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

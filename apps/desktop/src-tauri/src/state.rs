@@ -34,6 +34,10 @@ const PROXY_HEIGHT: u32 = 720;
 pub struct Tools {
     pub ffmpeg: PathBuf,
     pub ffprobe: PathBuf,
+    /// Where they were found, and why a folder chosen in the settings was
+    /// skipped (shown on the settings screen).
+    pub origin: ae_media::ToolOrigin,
+    pub skipped: Option<String>,
 }
 
 /// The channel the webview opened with `subscribe`. Events sent before that
@@ -145,6 +149,8 @@ pub struct AppState {
     pub sink: Arc<EventSink>,
     project: Mutex<Option<OpenProject>>,
     encoders: OnceLock<Vec<H264Encoder>>,
+    /// The encoder chosen in the settings (its FFmpeg name), tried first.
+    preferred_encoder: Mutex<Option<String>>,
     /// The waveform read last, by cache key: the timeline asks for stretches
     /// of the same one many times a second while it scrolls.
     waveform: Mutex<Option<(String, Arc<Waveform>)>>,
@@ -152,16 +158,25 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn new(paths: AppPaths) -> Self {
+    pub fn new(
+        paths: AppPaths,
+        tools: ae_media::ToolPaths,
+        preferred_encoder: Option<String>,
+    ) -> Self {
         let sink = Arc::new(EventSink::default());
         let task_sink = Arc::clone(&sink);
+        let monitor = crate::monitor::TaskMonitor::start();
         let tasks = TaskManager::new(Limits::default(), move |event| {
+            let id = event.id.0;
             match &event.state {
-                TaskState::Failed(message) => {
-                    tracing::error!(task = %event.label, %message, "task failed");
-                }
+                TaskState::Running => monitor.started(id),
                 state if state.is_final() => {
-                    tracing::info!(task = %event.label, ?state, elapsed_ms = event.elapsed_ms, "task finished");
+                    let peak_mib = monitor.ended(id).map(|bytes| bytes >> 20);
+                    if let TaskState::Failed(message) = state {
+                        tracing::error!(id, task = %event.label, %message, elapsed_ms = event.elapsed_ms, ?peak_mib, "task failed");
+                    } else {
+                        tracing::info!(id, task = %event.label, ?state, elapsed_ms = event.elapsed_ms, ?peak_mib, "task finished");
+                    }
                 }
                 _ => {}
             }
@@ -172,13 +187,16 @@ impl AppState {
         Self {
             paths,
             tools: Tools {
-                ffmpeg: PathBuf::from("ffmpeg"),
-                ffprobe: PathBuf::from("ffprobe"),
+                ffmpeg: tools.ffmpeg,
+                ffprobe: tools.ffprobe,
+                origin: tools.origin,
+                skipped: tools.skipped.map(|error| error.to_string()),
             },
             tasks,
             sink,
             project: Mutex::default(),
             encoders: OnceLock::new(),
+            preferred_encoder: Mutex::new(preferred_encoder),
             waveform: Mutex::default(),
             in_flight: Claims::default(),
         }
@@ -192,12 +210,41 @@ impl AppState {
 
     /// Encoders that work on this machine. The first call tests them, which
     /// takes a few seconds: never call it from the interface thread.
-    pub fn encoders(&self) -> &[H264Encoder] {
+    /// The one chosen in the settings comes first, when it works here.
+    pub fn encoders(&self) -> Vec<H264Encoder> {
+        let mut encoders = self.detected_encoders().to_vec();
+        let preferred = self
+            .preferred_encoder
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        if let Some(name) = preferred {
+            if let Some(index) = encoders
+                .iter()
+                .position(|encoder| encoder.ffmpeg_name() == name)
+            {
+                let chosen = encoders.remove(index);
+                encoders.insert(0, chosen);
+            }
+        }
+        encoders
+    }
+
+    /// Encoders that work on this machine, in the order of preference of
+    /// `ae-media`. The first call tests them, which takes a few seconds.
+    pub fn detected_encoders(&self) -> &[H264Encoder] {
         self.encoders.get_or_init(|| {
             let encoders = available_h264_encoders(&self.tools.ffmpeg);
             tracing::info!(?encoders, "H.264 encoders detected");
             encoders
         })
+    }
+
+    pub fn set_preferred_encoder(&self, name: Option<String>) {
+        *self
+            .preferred_encoder
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = name;
     }
 
     /// The waveform stored in the cache under `job`, read from disk only when
@@ -262,9 +309,23 @@ fn derived_files(paths: &AppPaths, asset: &MediaAsset) -> DerivedFiles {
     }
 }
 
+/// Marks a cached file as used now, so the cleanup of the cache keeps it
+/// (least recently used first). Not being able to is only logged: the file
+/// itself is still there and readable.
+fn mark_used(path: &Path) {
+    if let Err(error) = ae_store::touch_cached(path) {
+        tracing::warn!(%error, file = %path.display(), "could not mark a cached file as used");
+    }
+}
+
 /// Makes the derived files that already exist reachable by the webview.
 fn publish(registry: &MediaRegistry, files: &DerivedFiles) -> Derived {
     let mut derived = Derived::default();
+    for file in [&files.proxy, &files.sprite] {
+        if file.is_file() {
+            mark_used(file);
+        }
+    }
     if let (true, Some(plan)) = (files.proxy.is_file(), &files.plan) {
         let id = format!("proxy-{}", files.proxy_key);
         registry.register(&id, files.proxy.clone());
@@ -366,6 +427,9 @@ pub fn ensure_analysed(app: &AppHandle, project_path: &Path, asset: &MediaAsset)
     let state = app.state::<AppState>();
     let original = Path::new(&asset.original_path);
     let all = analysis_jobs(&state.paths, asset);
+    for job in all.iter().filter(|job| job.is_cached()) {
+        mark_used(&job.path);
+    }
     let has_proxy = derived_files(&state.paths, asset).proxy.is_file();
     let wanted: Vec<Job> = all
         .iter()
@@ -646,7 +710,7 @@ pub fn ensure_derived(app: &AppHandle, project_path: &Path, asset: &MediaAsset) 
                 info: &asset.probe,
                 flags: &asset.flags,
                 voice_track: asset.voice_track,
-                encoders: state.encoders(),
+                encoders: &state.encoders(),
                 max_height: PROXY_HEIGHT,
             };
             generate_proxy(&request, context.cancel_token(), |fraction| {

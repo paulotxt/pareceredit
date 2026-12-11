@@ -7,17 +7,39 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Child;
 
-/// Makes `child` die when this process dies, however this process ends.
-pub fn kill_with_parent(child: &Child) -> io::Result<()> {
+/// A child process and everything it starts.
+pub struct ProcessTree {
+    #[cfg(windows)]
+    job: windows::TreeJob,
+}
+
+impl ProcessTree {
+    /// Kills the child and every process it started, and reaps the child:
+    /// when this returns, none of them still writes or holds a file.
+    pub fn kill(&self, child: &mut Child) {
+        #[cfg(windows)]
+        self.job.terminate();
+        // Already gone after the job ended: these only reap it, and on other
+        // systems kill the child itself.
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+}
+
+/// Makes `child`, and whatever it starts, die when this process dies,
+/// however this process ends; the returned tree kills them all on demand.
+pub fn kill_with_parent(child: &Child) -> io::Result<ProcessTree> {
     #[cfg(windows)]
     {
-        windows::assign_to_kill_on_close_job(child)
+        Ok(ProcessTree {
+            job: windows::TreeJob::assign(child)?,
+        })
     }
     #[cfg(not(windows))]
     {
         // Linux and macOS support comes after Windows (docs/ESPECIFICACAO.md section 1).
         let _ = child;
-        Ok(())
+        Ok(ProcessTree {})
     }
 }
 

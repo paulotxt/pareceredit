@@ -188,6 +188,8 @@ pub enum TaskKind {
     VoicePreview,
     /// A recipe applied to many files; the subject is the recipe's name.
     Batch,
+    /// A new version of the app; the subject is its number.
+    Update,
 }
 
 impl TaskKind {
@@ -200,6 +202,7 @@ impl TaskKind {
             Self::Transcription => "transcription",
             Self::VoicePreview => "voice",
             Self::Batch => "batch",
+            Self::Update => "update",
         }
     }
 
@@ -218,6 +221,7 @@ impl TaskKind {
             Self::Transcription,
             Self::VoicePreview,
             Self::Batch,
+            Self::Update,
         ]
         .into_iter()
         .find(|kind| kind.tag() == tag)
@@ -303,6 +307,8 @@ pub enum ImportIssueKind {
     CloudOnly,
     NoVideo,
     Unreadable,
+    /// A folder whose files could not be listed.
+    UnreadableFolder,
 }
 
 #[derive(Debug, Clone, Serialize, Type)]
@@ -320,6 +326,31 @@ pub struct ImportOutcome {
     pub found: u32,
     pub imported: u32,
     pub issues: Vec<ImportIssue>,
+}
+
+/// The open project, as its settings show it.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectSettingsView {
+    pub name: String,
+    pub path: String,
+    /// Seconds since the Unix epoch.
+    pub created_at: u32,
+    /// Version of the app that created the project.
+    pub app_version: String,
+    pub schema_version: u32,
+}
+
+/// What the search for missing media in a folder did.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RelinkOutcome {
+    /// Assets found and pointed at their file.
+    pub relinked: u32,
+    /// Assets still missing after the search.
+    pub still_missing: u32,
+    /// Folders and files that could not be read, with the reason.
+    pub unreadable: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, serde::Deserialize, Type, PartialEq)]
@@ -340,6 +371,10 @@ pub enum ErrorCode {
     NewerVersion,
     Corrupt,
     UnknownAsset,
+    /// The file chosen for a missing asset has other content.
+    DifferentFile,
+    /// A project name that is empty or too long.
+    InvalidName,
     WouldOverwriteSource,
     /// The project changed while the edit was being prepared.
     Conflict,
@@ -368,6 +403,16 @@ pub enum ErrorCode {
     UnknownRecipe,
     /// Export settings that cannot be used.
     InvalidExportSettings,
+    /// A preference out of range, or an encoder that does not work here.
+    InvalidSettings,
+    /// The cache cannot be emptied while a project is open or a task runs.
+    CacheInUse,
+    /// A folder without a working FFmpeg and FFprobe.
+    InvalidFfmpeg,
+    /// The update server could not be asked, or has no newer version.
+    UpdateCheck,
+    /// Refused while tasks run.
+    TasksRunning,
     Io,
     Internal,
 }

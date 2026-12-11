@@ -15,9 +15,12 @@ import type {
   TranscriptView,
 } from "@/lib/types";
 
+/** Failures that start in the interface, not in a command. */
+export type InterfaceErrorCode = "unexpected" | "captionEngine" | "playback";
+
 /** A message for the user. `key` and `params` go through i18n when shown. */
 export type Notice =
-  | { id: number; kind: "error"; code: ErrorCode | "unexpected" | "captionEngine"; detail: string }
+  | { id: number; kind: "error"; code: ErrorCode | InterfaceErrorCode; detail: string }
   | { id: number; kind: "import"; outcome: ImportOutcome };
 
 type NewNotice = Notice extends infer N ? (N extends Notice ? Omit<N, "id"> : never) : never;
@@ -32,6 +35,8 @@ interface AppState {
   recents: RecentProject[];
   notices: Notice[];
   importing: boolean;
+  /** Commands that write to the project and have not answered yet. */
+  saving: number;
   /** Cuts and gains of the selected asset; `null` until they are loaded. */
   edits: EditView | null;
   /** Words of the selected asset; `null` until they are loaded. */
@@ -46,6 +51,7 @@ interface AppState {
   batchFiles: BatchFileView[];
 
   setProject: (project: ProjectView | null) => void;
+  setProjectName: (name: string) => void;
   upsertAsset: (asset: AssetView) => void;
   selectAsset: (id: number | null) => void;
   upsertTask: (task: TaskView) => void;
@@ -53,6 +59,8 @@ interface AppState {
   dismissTask: (id: number) => void;
   setRecents: (recents: RecentProject[]) => void;
   setImporting: (importing: boolean) => void;
+  saveStarted: () => void;
+  saveEnded: () => void;
   setEdits: (edits: EditView | null) => void;
   setTranscript: (transcript: TranscriptView | null) => void;
   setCaptions: (captions: CaptionsView | null) => void;
@@ -74,6 +82,7 @@ export const useAppStore = create<AppState>((set) => ({
   recents: [],
   notices: [],
   importing: false,
+  saving: 0,
   edits: null,
   transcript: null,
   captions: null,
@@ -107,6 +116,8 @@ export const useAppStore = create<AppState>((set) => ({
         audio: null,
       };
     }),
+  setProjectName: (name) =>
+    set((state) => (state.project ? { project: { ...state.project, name } } : {})),
   upsertAsset: (asset) =>
     set((state) => {
       const known = state.assets.some((other) => other.id === asset.id);
@@ -133,6 +144,8 @@ export const useAppStore = create<AppState>((set) => ({
     })),
   setRecents: (recents) => set({ recents }),
   setImporting: (importing) => set({ importing }),
+  saveStarted: () => set((state) => ({ saving: state.saving + 1 })),
+  saveEnded: () => set((state) => ({ saving: Math.max(0, state.saving - 1) })),
   // An answer for an asset that is no longer selected is dropped.
   setEdits: (edits) =>
     set((state) => (edits === null || edits.assetId === state.selectedAssetId ? { edits } : {})),

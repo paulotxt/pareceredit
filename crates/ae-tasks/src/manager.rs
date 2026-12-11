@@ -374,8 +374,12 @@ fn dispatch(shared: &Arc<Shared>) {
                     cancel,
                     shared: Arc::clone(&worker),
                 };
+                // Every log line written while the task runs carries its id:
+                // the log of one task is the lines with `task{id=N}`.
+                let span = tracing::info_span!("task", id = id.0);
                 // A panicking task must still free its slot.
-                let outcome = catch_unwind(AssertUnwindSafe(|| (queued.job)(&context)));
+                let outcome =
+                    span.in_scope(|| catch_unwind(AssertUnwindSafe(|| (queued.job)(&context))));
                 let state = match outcome {
                     Ok(Ok(())) => TaskState::Succeeded,
                     Ok(Err(TaskError::Cancelled)) => TaskState::Cancelled,
@@ -384,7 +388,11 @@ fn dispatch(shared: &Arc<Shared>) {
                         TaskState::Cancelled
                     }
                     Ok(Err(TaskError::Failed(message))) => TaskState::Failed(message),
-                    Err(_) => TaskState::Failed("the task stopped unexpectedly".to_owned()),
+                    Err(payload) => {
+                        let message = panic_message(payload.as_ref());
+                        tracing::error!(task = id.0, %message, "the task panicked");
+                        TaskState::Failed(format!("the task stopped unexpectedly: {message}"))
+                    }
                 };
                 finish(&worker, id, class, state);
             });
@@ -409,6 +417,15 @@ fn finish(shared: &Arc<Shared>, id: TaskId, class: ResourceClass, state: TaskSta
         (shared.listener)(event);
     }
     dispatch(shared);
+}
+
+/// The text a panic was raised with, when it has one.
+fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
+    payload
+        .downcast_ref::<&str>()
+        .map(|text| (*text).to_owned())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "no message".to_owned())
 }
 
 #[cfg(test)]
@@ -651,10 +668,10 @@ mod tests {
         );
 
         let panicked = manager.submit(encode("pânico"), |_| panic!("bug in a task"));
-        assert!(matches!(
+        assert_eq!(
             final_state(&events, panicked),
-            TaskState::Failed(_)
-        ));
+            TaskState::Failed("the task stopped unexpectedly: bug in a task".into())
+        );
 
         let after = manager.submit(encode("depois"), |_| Ok(()));
         assert_eq!(final_state(&events, after), TaskState::Succeeded);

@@ -9,7 +9,7 @@ use ae_batch::{describe, export_edits, read_edits, BatchError, Environment};
 use ae_core::project::{MediaAsset, VoiceChoice};
 use ae_export::{check_fonts, is_same_file, Subtitles};
 use ae_media::{classify, expand_media_paths, is_cloud_only, probe, tool_version};
-use ae_store::{fast_hash, NewAsset, ProjectStore};
+use ae_store::{fast_hash, find_moved, NewAsset, ProjectStore, Relinked};
 use ae_tasks::{Priority, ResourceClass, TaskError, TaskId, TaskSpec};
 use ae_transcribe::ModelStore;
 use tauri::ipc::Channel;
@@ -19,7 +19,7 @@ use crate::batch::{settings_from, ExportOptionsView};
 use crate::diagnostics::{build_report, ReportHeader};
 use crate::dto::{
     AppEvent, AssetView, CommandError, ErrorCode, ImportIssue, ImportIssueKind, ImportOutcome,
-    ProjectView, RecentProject, TaskKind, TaskView,
+    ProjectSettingsView, ProjectView, RecentProject, RelinkOutcome, TaskKind, TaskView,
 };
 use crate::recent;
 use crate::state::{asset_view, prepare, AppState, OpenProject};
@@ -160,6 +160,60 @@ pub async fn current_project(app: AppHandle) -> Result<Option<ProjectView>, Comm
     .await
 }
 
+/// The longest name a project may have, in characters.
+const MAX_PROJECT_NAME: usize = 120;
+
+fn project_settings_view(open: &OpenProject) -> Result<ProjectSettingsView, CommandError> {
+    let project = open.store.project()?;
+    Ok(ProjectSettingsView {
+        name: project.name,
+        path: open.path.to_string_lossy().into_owned(),
+        created_at: u32::try_from(project.created_at_ms / 1000).unwrap_or(0),
+        app_version: project.app_version,
+        schema_version: project.schema_version,
+    })
+}
+
+/// What the project settings show about the open project.
+#[tauri::command]
+pub async fn project_settings(app: AppHandle) -> Result<ProjectSettingsView, CommandError> {
+    blocking(move || app.state::<AppState>().with_project(project_settings_view)).await
+}
+
+/// Gives the open project another name; its file keeps its own. The recent
+/// projects list follows.
+#[tauri::command]
+pub async fn rename_project(
+    app: AppHandle,
+    name: String,
+) -> Result<ProjectSettingsView, CommandError> {
+    blocking(move || {
+        let name = name.trim().to_owned();
+        if name.is_empty() || name.chars().count() > MAX_PROJECT_NAME {
+            return Err(CommandError::new(
+                ErrorCode::InvalidName,
+                format!("a project name has 1 to {MAX_PROJECT_NAME} characters"),
+            ));
+        }
+        let state = app.state::<AppState>();
+        let view = state.with_project(|open| {
+            open.store.rename(&name)?;
+            project_settings_view(open)
+        })?;
+        let entry = RecentProject {
+            path: view.path.clone(),
+            name: view.name.clone(),
+            opened_at: u32::try_from(now_ms() / 1000).unwrap_or(0),
+        };
+        if let Err(error) = recent::remember(&recent_file(&state), entry) {
+            tracing::warn!(%error, "could not update the recent projects list");
+        }
+        tracing::info!(project = %view.path, "project renamed");
+        Ok(view)
+    })
+    .await
+}
+
 #[tauri::command]
 pub fn close_project(state: State<'_, AppState>) {
     state.cancel_all_tasks();
@@ -258,11 +312,23 @@ pub async fn import_paths(
             Ok((open.path.clone(), known))
         })?;
         let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
-        let files = expand_media_paths(&paths);
+        let expanded = expand_media_paths(&paths);
+        let files = expanded.files;
         let mut outcome = ImportOutcome {
             found: files.len() as u32,
             imported: 0,
-            issues: Vec::new(),
+            issues: expanded
+                .unread
+                .into_iter()
+                .map(|folder| {
+                    tracing::warn!(folder = %folder.path.display(), reason = %folder.reason, "folder left out of the import");
+                    ImportIssue {
+                        path: folder.path.display().to_string(),
+                        kind: ImportIssueKind::UnreadableFolder,
+                        detail: folder.reason,
+                    }
+                })
+                .collect(),
         };
         for file in &files {
             match import_file(&app, &project_path, file, &mut known) {
@@ -299,6 +365,116 @@ pub async fn prepare_asset(app: AppHandle, asset_id: u32) -> Result<(), CommandE
 
 /// Chooses which audio track carries the voice. What depends on it (the
 /// proxy and the analyses) is made for that track, or found in the cache.
+/// Tells the interface about an asset that now points at another file, and
+/// queues what it still lacks there.
+fn relinked(app: &AppHandle, project: &Path, asset: &MediaAsset) -> AssetView {
+    tracing::info!(asset = asset.id.0, file = %asset.original_path, "missing media found again");
+    prepare(app, project, asset);
+    let view = asset_view(app, asset);
+    app.state::<AppState>()
+        .sink
+        .send(AppEvent::Asset(view.clone()));
+    view
+}
+
+/// Points a missing asset at `path`, chosen by the user. Refused when the file
+/// does not have the content the asset was imported with.
+#[tauri::command]
+pub async fn relink_asset(
+    app: AppHandle,
+    asset_id: u32,
+    path: String,
+) -> Result<AssetView, CommandError> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let (project, asset) = state.with_project(|open| {
+            let id = ae_core::project::AssetId(i64::from(asset_id));
+            match open.store.relink(id, Path::new(&path))? {
+                Relinked::Done => {}
+                Relinked::DifferentContent => {
+                    return Err(CommandError::new(ErrorCode::DifferentFile, path.clone()))
+                }
+                Relinked::UnknownAsset => {
+                    return Err(CommandError::new(
+                        ErrorCode::UnknownAsset,
+                        asset_id.to_string(),
+                    ))
+                }
+            }
+            let asset = open
+                .store
+                .assets()?
+                .into_iter()
+                .find(|asset| asset.id == id)
+                .ok_or_else(|| CommandError::new(ErrorCode::UnknownAsset, asset_id.to_string()))?;
+            Ok((open.path.clone(), asset))
+        })?;
+        Ok(relinked(&app, &project, &asset))
+    })
+    .await
+}
+
+/// Looks in `folder` (and its subfolders) for every missing asset of the
+/// project, by name and content, then by size and content, and points each
+/// one found at its file.
+#[tauri::command]
+pub async fn relink_from_folder(
+    app: AppHandle,
+    folder: String,
+) -> Result<RelinkOutcome, CommandError> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let missing: Vec<MediaAsset> = state.with_project(|open| {
+            Ok(open
+                .store
+                .assets()?
+                .into_iter()
+                .filter(|asset| !Path::new(&asset.original_path).is_file())
+                .collect())
+        })?;
+        let expanded = expand_media_paths(&[PathBuf::from(&folder)]);
+        let search = find_moved(&missing, &expanded.files);
+        let mut unreadable: Vec<String> = expanded
+            .unread
+            .into_iter()
+            .map(|folder| format!("{}: {}", folder.path.display(), folder.reason))
+            .collect();
+        unreadable.extend(
+            search
+                .unreadable
+                .iter()
+                .map(|(path, reason)| format!("{}: {reason}", path.display())),
+        );
+        for line in &unreadable {
+            tracing::warn!(entry = %line, "left out of the search for missing media");
+        }
+        let mut relinked_count = 0;
+        for (id, path) in &search.found {
+            let found = state.with_project(|open| {
+                if open.store.relink(*id, path)? != Relinked::Done {
+                    return Ok(None);
+                }
+                let asset = open
+                    .store
+                    .assets()?
+                    .into_iter()
+                    .find(|asset| asset.id == *id);
+                Ok(asset.map(|asset| (open.path.clone(), asset)))
+            })?;
+            if let Some((project, asset)) = found {
+                relinked(&app, &project, &asset);
+                relinked_count += 1;
+            }
+        }
+        Ok(RelinkOutcome {
+            relinked: relinked_count,
+            still_missing: u32::try_from(missing.len()).unwrap_or(u32::MAX) - relinked_count,
+            unreadable,
+        })
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn set_voice_track(
     app: AppHandle,
@@ -435,7 +611,7 @@ pub async fn export_asset(
                 cache: &state.paths.cache,
                 models: &models,
                 fonts: &fonts,
-                encoders: state.encoders(),
+                encoders: &state.encoders(),
                 use_gpu: false,
             };
             let exported = export_edits(
@@ -492,6 +668,13 @@ fn os_description() -> String {
     tool_version(Path::new("cmd"), &["/C", "ver"])
         .and_then(|line| windows_build(&line))
         .unwrap_or_else(fallback)
+}
+
+/// Writes an error of the interface to the log: the webview has no log of
+/// its own, and a failure that starts there must be found in the report.
+#[tauri::command]
+pub fn log_webview_error(message: String) {
+    tracing::error!(target: "webview", "{message}");
 }
 
 /// Writes the diagnostics report to `output_path`.

@@ -85,8 +85,56 @@ fn cancel_stops_ffmpeg_within_a_second() {
         .expect("ffmpeg reported progress before the cancel")
         .elapsed();
     assert!(elapsed < Duration::from_secs(1), "cancel took {elapsed:?}");
-    // The process is gone, so nothing holds the partial file open any more.
-    std::fs::remove_file(&output).unwrap();
+    // The process is gone, so it no longer holds the partial file open. A
+    // scanner may still have it for a moment, as on the CI runner.
+    ae_media::retry_while_busy(|| std::fs::remove_file(&output)).unwrap();
+}
+
+/// FFmpeg behind a launcher that runs it as its own child, as the
+/// Chocolatey shim of `ffmpeg.exe` does: cancelling must end the real
+/// FFmpeg too, not only the launcher, or it keeps writing the file.
+#[cfg(windows)]
+#[test]
+fn cancel_stops_ffmpeg_behind_a_launcher() {
+    // The full path: the PATH that cmd.exe sees may not be the one this
+    // process searched.
+    let Some(real) = std::env::var_os("PATH").and_then(|path| {
+        std::env::split_paths(&path)
+            .map(|dir| dir.join("ffmpeg.exe"))
+            .find(|exe| exe.is_file())
+    }) else {
+        eprintln!("skipped: no ffmpeg.exe in PATH");
+        return;
+    };
+    let launcher = scratch("launcher.cmd");
+    std::fs::write(&launcher, format!("@\"{}\" %*\r\n", real.display())).unwrap();
+    let output = scratch("behind-launcher.mp4");
+    let args = [
+        "-y",
+        "-re",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=size=320x240:rate=30",
+        "-t",
+        "600",
+        "-c:v",
+        "mpeg4",
+    ];
+    let mut args: Vec<&std::ffi::OsStr> = args.iter().map(std::ffi::OsStr::new).collect();
+    args.push(output.as_os_str());
+
+    let cancel = CancelToken::new();
+    let result = RunningFfmpeg::spawn(&launcher, args)
+        .unwrap()
+        .wait(&cancel, |_| cancel.cancel());
+    assert!(matches!(result, Err(MediaError::Cancelled)), "{result:?}");
+    // The tree is gone when the cancel returns; a scanner may still hold the
+    // file for a moment (the CI runner), hence the retry. A surviving FFmpeg
+    // would hold it for the whole 600 s and write it again after removal.
+    ae_media::retry_while_busy(|| std::fs::remove_file(&output)).unwrap();
+    std::thread::sleep(Duration::from_secs(1));
+    assert!(!output.exists(), "FFmpeg kept running after the cancel");
 }
 
 #[test]

@@ -4,8 +4,8 @@
 use std::path::{Path, PathBuf};
 
 use ae_batch::{
-    describe, run_batch as run_recipe, Environment, FileStatus, Recipe, RecipeError, RecipeStore,
-    Steps,
+    describe, run_batch as run_recipe, Environment, Failure, FileStatus, Recipe, RecipeError,
+    RecipeStore, Steps,
 };
 use ae_core::time::Rational;
 use ae_cuts::Intensity;
@@ -250,6 +250,9 @@ pub struct BatchFileView {
     /// `done`, `failed` or `cancelled`.
     pub status: String,
     pub output: Option<String>,
+    /// The kind of failure (`truncated`, `unreadable`, `model`, `glossary`,
+    /// `export`, `disk`, `folder` or `other`), for the user's message.
+    pub failure: Option<String>,
     pub error: Option<String>,
 }
 
@@ -302,7 +305,7 @@ pub async fn start_batch(
                 cache: &state.paths.cache,
                 models: &models,
                 fonts: &fonts,
-                encoders: state.encoders(),
+                encoders: &state.encoders(),
                 use_gpu,
             };
             context.progress(0.0, "batch");
@@ -326,6 +329,19 @@ pub async fn start_batch(
                         }
                         .to_owned(),
                         output: file.output.as_ref().map(|path| path.display().to_string()),
+                        failure: file.failure.map(|failure| {
+                            match failure {
+                                Failure::Truncated => "truncated",
+                                Failure::Unreadable => "unreadable",
+                                Failure::Model => "model",
+                                Failure::Glossary => "glossary",
+                                Failure::Export => "export",
+                                Failure::Disk => "disk",
+                                Failure::Folder => "folder",
+                                Failure::Other => "other",
+                            }
+                            .to_owned()
+                        }),
                         error: file.error.clone(),
                     }));
                 },

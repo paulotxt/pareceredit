@@ -18,6 +18,7 @@ ae-core = { path = "../crates/ae-core" }
 ae-cuts = { path = "../crates/ae-cuts" }
 ae-export = { path = "../crates/ae-export" }
 ae-subtitles = { path = "../crates/ae-subtitles" }
+ae-store = { path = "../crates/ae-store" }
 ae-media = { path = "../crates/ae-media" }
 ae-tasks = { path = "../crates/ae-tasks" }
 ae-transcribe = { path = "../crates/ae-transcribe" }
@@ -25,6 +26,9 @@ anyhow = "1"
 blake3 = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Job object and memory counters for the S6-A1 measurement (same crate and
+# version as ae-media).
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp", "Win32_System_ProcessStatus"] }
 
 [lints]
 workspace = true

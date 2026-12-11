@@ -557,26 +557,59 @@ fn frame_at(file: &Path, at_ms: i64, width: u32, height: u32) -> Vec<u8> {
     output.stdout
 }
 
-/// Of the pixels the native engine draws opaque, the fraction whose colour
-/// the decoded frame has (within the loss of H.264 and 4:2:0).
-fn matching(native: &ae_subtitles::Canvas, decoded: &[u8]) -> f64 {
-    let mut opaque = 0usize;
+/// Of the pixels the native engine draws opaque, away from any colour edge,
+/// the fraction whose colour the decoded frame has (within the loss of H.264).
+///
+/// A pixel counts only when every pixel within 2 of it is drawn opaque with
+/// the same colour: 4:2:0 shares one chroma sample among 2x2 pixels and the
+/// upsampling blends the neighbours, so at an edge between the text and its
+/// box the decoded colour depends on the encoder and not on where or when
+/// the block was burned, which is what this checks. With every opaque pixel,
+/// Media Foundation scored 0.9496 and NVENC 0.9549 on the same frame.
+fn matching(native: &ae_subtitles::Canvas, decoded: &[u8], width: u32, height: u32) -> f64 {
+    const RADIUS: i64 = 2;
+    let (w, h) = (i64::from(width), i64::from(height));
+    let drawn = native.pixels();
+    let at = |x: i64, y: i64| {
+        let i = ((y * w + x) * 4) as usize;
+        &drawn[i..i + 4]
+    };
+    let mut interior = 0usize;
     let mut close = 0usize;
-    for (drawn, seen) in native.pixels().chunks_exact(4).zip(decoded.chunks_exact(4)) {
-        if drawn[3] == 255 {
-            opaque += 1;
-            if (0..3).all(|c| drawn[c].abs_diff(seen[c]) <= 48) {
+    for y in RADIUS..h - RADIUS {
+        for x in RADIUS..w - RADIUS {
+            let pixel = at(x, y);
+            if pixel[3] != 255 {
+                continue;
+            }
+            let uniform = (-RADIUS..=RADIUS)
+                .all(|dy| (-RADIUS..=RADIUS).all(|dx| at(x + dx, y + dy) == pixel));
+            if !uniform {
+                continue;
+            }
+            interior += 1;
+            let i = ((y * w + x) * 4) as usize;
+            let seen = &decoded[i..i + 4];
+            if (0..3).all(|c| pixel[c].abs_diff(seen[c]) <= 48) {
                 close += 1;
             }
         }
     }
-    assert!(opaque > 1000, "only {opaque} opaque pixels");
-    close as f64 / opaque as f64
+    assert!(interior > 1000, "only {interior} interior opaque pixels");
+    close as f64 / interior as f64
 }
 
 #[test]
 fn burns_the_subtitles_in_output_time_through_the_cuts() {
     let Some(encoders) = encoders() else { return };
+    // Each encoder on its own: the CI has only the software ones.
+    for encoder in encoders {
+        burn_with(encoder);
+    }
+}
+
+fn burn_with(encoder: H264Encoder) {
+    let encoders = [encoder];
     let input = source("fonte com legenda.mp4");
     let info = probe(ffprobe(), &input).unwrap();
     let flags = classify(&info, &input);
@@ -620,11 +653,22 @@ fn burns_the_subtitles_in_output_time_through_the_cuts() {
     let mut native = ae_subtitles::Canvas::new(width, height);
     engine.render_scene(&scene, 700_000, &mut native);
     // Output 0.7 s (source 1.3 s, after the cut): the block is there.
-    let shown = matching(&native, &frame_at(&output, 700, width, height));
-    assert!(shown > 0.95, "{shown}");
+    let shown = matching(
+        &native,
+        &frame_at(&output, 700, width, height),
+        width,
+        height,
+    );
     // Output 1.6 s: the block ended at 1.2 s.
-    let gone = matching(&native, &frame_at(&output, 1600, width, height));
-    assert!(gone < 0.2, "{gone}");
+    let gone = matching(
+        &native,
+        &frame_at(&output, 1600, width, height),
+        width,
+        height,
+    );
+    eprintln!("{encoder:?}: shown {shown}, gone {gone}");
+    assert!(shown > 0.95, "{encoder:?}: {shown}");
+    assert!(gone < 0.2, "{encoder:?}: {gone}");
     assert_eq!(probe(ffprobe(), &input).unwrap(), info);
 }
 

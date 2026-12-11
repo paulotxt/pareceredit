@@ -46,7 +46,7 @@ fn steps(quick: bool) -> Vec<Step> {
         },
         Step {
             name: "cargo test",
-            command: cargo(&["test", "--workspace"]),
+            command: cargo(&["test", "--workspace", "--no-fail-fast"]),
         },
     ];
     if root.join("apps/desktop/package.json").is_file() {
@@ -82,8 +82,37 @@ fn steps(quick: bool) -> Vec<Step> {
             name: "cargo deny",
             command: cargo(&["deny", "check"]),
         });
+        // This same program, which is built: THIRD_PARTY.md lists every
+        // package that ships (S6-A4).
+        let mut licenses = Command::new(std::env::current_exe().unwrap_or_else(|_| "xtask".into()));
+        licenses.args(["licenses", "--check"]);
+        steps.push(Step {
+            name: "third-party list",
+            command: licenses,
+        });
     }
     steps
+}
+
+/// The `failures:` sections of a `cargo test` output (the panics of the
+/// failed tests, one section per failed test binary), at most 200 lines.
+fn failure_section(stdout: &str) -> Vec<&str> {
+    let mut lines = Vec::new();
+    let mut inside = false;
+    for line in stdout.lines() {
+        if line.trim() == "failures:" && !inside {
+            inside = true;
+        }
+        if inside {
+            if line.starts_with("test result:") {
+                inside = false;
+            } else {
+                lines.push(line);
+            }
+        }
+    }
+    lines.truncate(200);
+    lines
 }
 
 /// Runs every step even after a failure so one run reports all problems.
@@ -112,8 +141,14 @@ pub fn run(quick: bool) -> Result<()> {
             println!("[ok]   {} ({seconds:.1}s)", step.name);
         } else {
             println!("[FAIL] {} ({seconds:.1}s)", step.name);
-            let text = String::from_utf8_lossy(&output.stdout).into_owned()
-                + &String::from_utf8_lossy(&output.stderr);
+            // The cause of a failed test is in the "failures:" section of
+            // stdout, which the tail below would miss: the CI shows only
+            // this console.
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            for line in failure_section(&stdout) {
+                println!("       {line}");
+            }
+            let text = stdout.into_owned() + &String::from_utf8_lossy(&output.stderr);
             let lines: Vec<&str> = text.lines().collect();
             for line in &lines[lines.len().saturating_sub(30)..] {
                 println!("       {line}");
@@ -132,5 +167,23 @@ pub fn run(quick: bool) -> Result<()> {
             failed.join(", "),
             log_path.display()
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_failures_of_a_test_run_are_found() {
+        let stdout = "running 2 tests\ntest a ... ok\ntest b ... FAILED\n\nfailures:\n\n---- b stdout ----\nthread 'b' panicked at src/lib.rs:3:5:\nno encoder\n\nfailures:\n    b\n\ntest result: FAILED. 1 passed; 1 failed\n";
+        let section = failure_section(stdout);
+        assert_eq!(section.first(), Some(&"failures:"));
+        assert!(section.contains(&"no encoder"));
+        assert!(!section.iter().any(|line| line.starts_with("test result")));
+        assert!(failure_section("test a ... ok\n").is_empty());
+        let two = format!("{stdout}running 1 test\n\nfailures:\n\n---- c stdout ----\nslow cancel\n\ntest result: FAILED. 0 passed; 1 failed\n");
+        let both = failure_section(&two);
+        assert!(both.contains(&"no encoder") && both.contains(&"slow cancel"));
     }
 }

@@ -18,6 +18,13 @@ export const commands = {
 	/** The open project, if any: what the webview shows after a reload. */
 	currentProject: (options?: InvokeOptions) => __TAURI_INVOKE<ProjectView_Serialize | null>("current_project", undefined, options),
 	closeProject: (options?: InvokeOptions) => __TAURI_INVOKE<void>("close_project", undefined, options),
+	/** What the project settings show about the open project. */
+	projectSettings: (options?: InvokeOptions) => __TAURI_INVOKE<ProjectSettingsView>("project_settings", undefined, options),
+	/**
+	 * Gives the open project another name; its file keeps its own. The recent
+	 * projects list follows.
+	 */
+	renameProject: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<ProjectSettingsView>("rename_project", { name }, options),
 	/**
 	 * Imports files and folders (searched recursively) into the open project.
 	 * Each imported asset is announced through the event channel as it is added.
@@ -29,11 +36,18 @@ export const commands = {
 	 * already being made is left alone.
 	 */
 	prepareAsset: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("prepare_asset", { assetId }, options),
-	/**
-	 * Chooses which audio track carries the voice. What depends on it (the
-	 * proxy and the analyses) is made for that track, or found in the cache.
-	 */
 	setVoiceTrack: (assetId: number, track: number, options?: InvokeOptions) => __TAURI_INVOKE<AssetView_Serialize>("set_voice_track", { assetId, track }, options),
+	/**
+	 * Points a missing asset at `path`, chosen by the user. Refused when the file
+	 * does not have the content the asset was imported with.
+	 */
+	relinkAsset: (assetId: number, path: string, options?: InvokeOptions) => __TAURI_INVOKE<AssetView_Serialize>("relink_asset", { assetId, path }, options),
+	/**
+	 * Looks in `folder` (and its subfolders) for every missing asset of the
+	 * project, by name and content, then by size and content, and points each
+	 * one found at its file.
+	 */
+	relinkFromFolder: (folder: string, options?: InvokeOptions) => __TAURI_INVOKE<RelinkOutcome>("relink_from_folder", { folder }, options),
 	tasksSnapshot: (options?: InvokeOptions) => __TAURI_INVOKE<TaskView_Serialize[]>("tasks_snapshot", undefined, options),
 	cancelTask: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("cancel_task", { id }, options),
 	/**
@@ -86,6 +100,8 @@ export const commands = {
 	 * and never replaced by the engine.
 	 */
 	adjustOperation: (assetId: number, operationId: number, startMs: number, endMs: number, options?: InvokeOptions) => __TAURI_INVOKE<EditView_Serialize>("adjust_operation", { assetId, operationId, startMs, endMs }, options),
+	/** Cuts a stretch marked by hand in the player (I, O and Delete). */
+	cutRange: (assetId: number, startMs: number, endMs: number, options?: InvokeOptions) => __TAURI_INVOKE<EditView_Serialize>("cut_range", { assetId, startMs, endMs }, options),
 	undo: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<EditView_Serialize>("undo", { assetId }, options),
 	redo: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<EditView_Serialize>("redo", { assetId }, options),
 	/** The edits made to the open project, newest first. */
@@ -168,6 +184,56 @@ export const commands = {
 	 * closes the app. Does nothing outside a probe.
 	 */
 	captionsProbeReport: (report: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("captions_probe_report", { report }, options),
+	/**
+	 * Appends `line` to the report of the crash probe and waits until it is on
+	 * the disk: a line there means the command before it was confirmed. Does
+	 * nothing outside that probe.
+	 */
+	stressProbeJournal: (line: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("stress_probe_journal", { line }, options),
+	/**
+	 * Everything the settings screen shows. Finding the encoders the first
+	 * time takes a few seconds.
+	 */
+	preferencesView: (options?: InvokeOptions) => __TAURI_INVOKE<PreferencesView_Serialize>("preferences_view", undefined, options),
+	/**
+	 * The size limit of the cache. The least recently used files above it go
+	 * at the next start, when no task is using the cache.
+	 */
+	setCacheLimit: (gb: number, options?: InvokeOptions) => __TAURI_INVOKE<PreferencesView_Serialize>("set_cache_limit", { gb }, options),
+	/**
+	 * Empties the cache. Refused while a project is open or a task runs: the
+	 * player and the tasks read the files there.
+	 */
+	clearCache: (options?: InvokeOptions) => __TAURI_INVOKE<PreferencesView_Serialize>("clear_cache", undefined, options),
+	/**
+	 * The folder with the user's own FFmpeg, or `None` for the one that ships
+	 * with the program. Checked now; used from the next start.
+	 */
+	setFfmpegFolder: (folder: string | null, options?: InvokeOptions) => __TAURI_INVOKE<PreferencesView_Serialize>("set_ffmpeg_folder", { folder }, options),
+	/**
+	 * The encoder to try first, by its FFmpeg name, or `None` to let the app
+	 * choose. Used from the next export.
+	 */
+	setPreferredEncoder: (name: string | null, options?: InvokeOptions) => __TAURI_INVOKE<PreferencesView_Serialize>("set_preferred_encoder", { name }, options),
+	/** Opens one of the folders of the app in the Explorer. */
+	openAppFolder: (kind: FolderKind, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_app_folder", { kind }, options),
+	updaterView: (options?: InvokeOptions) => __TAURI_INVOKE<UpdaterView>("updater_view", undefined, options),
+	/**
+	 * Asks the update server for a newer version; `None` when this one is the
+	 * newest.
+	 */
+	checkForUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateView_Serialize | null>("check_for_update", undefined, options),
+	/**
+	 * Downloads the newer version as a task and installs it, which closes the
+	 * app. Refused while other tasks run, so that none is cut short. Returns
+	 * the task id.
+	 */
+	installUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<number>("install_update", undefined, options),
+	/**
+	 * Writes an error of the interface to the log: the webview has no log of
+	 * its own, and a failure that starts there must be found in the report.
+	 */
+	logWebviewError: (message: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("log_webview_error", { message }, options),
 };
 
 /** Built-in Tauri events */
@@ -391,6 +457,11 @@ export type BatchFileView_Deserialize = {
 	/**  `done`, `failed` or `cancelled`. */
 	status: string,
 	output?: string | null,
+	/**
+	 *  The kind of failure (`truncated`, `unreadable`, `model`, `glossary`,
+	 *  `export`, `disk`, `folder` or `other`), for the user's message.
+	 */
+	failure?: string | null,
 	error?: string | null,
 };
 
@@ -405,6 +476,11 @@ export type BatchFileView_Serialize = {
 	/**  `done`, `failed` or `cancelled`. */
 	status: string,
 	output: string | null,
+	/**
+	 *  The kind of failure (`truncated`, `unreadable`, `model`, `glossary`,
+	 *  `export`, `disk`, `folder` or `other`), for the user's message.
+	 */
+	failure: string | null,
 	error: string | null,
 };
 
@@ -428,6 +504,13 @@ export type BlockEditView_Serialize = {
 };
 
 export type BreathModeView = "keep" | "attenuate" | "cut";
+
+export type CacheView = {
+	/**  Size of the cache in MB, rounded up. */
+	usedMb: number,
+	files: number,
+	limitGb: number,
+};
 
 export type CaptionBlockView = CaptionBlockView_Serialize | CaptionBlockView_Deserialize;
 
@@ -617,7 +700,17 @@ export type EditView_Serialize = {
 
 export type EmbeddingView = "installable" | "editable" | "previewAndPrint" | "restricted" | "unknown";
 
-export type ErrorCode = "noProject" | "alreadyExists" | "notAProject" | "newerVersion" | "corrupt" | "unknownAsset" | "wouldOverwriteSource" | 
+export type EncoderView = {
+	/**  FFmpeg name, for example `h264_nvenc`. */
+	name: string,
+	hardware: boolean,
+};
+
+export type ErrorCode = "noProject" | "alreadyExists" | "notAProject" | "newerVersion" | "corrupt" | "unknownAsset" | 
+/**  The file chosen for a missing asset has other content. */
+"differentFile" | 
+/**  A project name that is empty or too long. */
+"invalidName" | "wouldOverwriteSource" | 
 /**  The project changed while the edit was being prepared. */
 "conflict" | 
 /**  The analyses of the media have not finished yet. */
@@ -643,7 +736,17 @@ export type ErrorCode = "noProject" | "alreadyExists" | "notAProject" | "newerVe
 /**  A recipe that cannot be saved or run as it is. */
 "invalidRecipe" | "unknownRecipe" | 
 /**  Export settings that cannot be used. */
-"invalidExportSettings" | "io" | "internal";
+"invalidExportSettings" | 
+/**  A preference out of range, or an encoder that does not work here. */
+"invalidSettings" | 
+/**  The cache cannot be emptied while a project is open or a task runs. */
+"cacheInUse" | 
+/**  A folder without a working FFmpeg and FFprobe. */
+"invalidFfmpeg" | 
+/**  The update server could not be asked, or has no newer version. */
+"updateCheck" | 
+/**  Refused while tasks run. */
+"tasksRunning" | "io" | "internal";
 
 /**  How to export, as the interface sends it. */
 export type ExportOptionsView = ExportOptionsView_Serialize | ExportOptionsView_Deserialize;
@@ -676,6 +779,36 @@ export type ExportOptionsView_Serialize = {
 	quality: number | null,
 	/**  Average bitrate in kbit/s, instead of a constant quality. */
 	bitrateKbps: number | null,
+};
+
+export type FfmpegView = FfmpegView_Serialize | FfmpegView_Deserialize;
+
+export type FfmpegView_Deserialize = {
+	/**  Where the FFmpeg in use came from. */
+	origin: ToolOriginView,
+	path: string,
+	/**  First line of `ffmpeg -version`; `None` when it does not run. */
+	version?: string | null,
+	/**  The folder chosen in the settings, if any. */
+	folder?: string | null,
+	/**  Why the chosen folder was not used at startup. */
+	skipped?: string | null,
+	/**  The settings changed since the start: the next start uses them. */
+	restartNeeded: boolean,
+};
+
+export type FfmpegView_Serialize = {
+	/**  Where the FFmpeg in use came from. */
+	origin: ToolOriginView,
+	path: string,
+	/**  First line of `ffmpeg -version`; `None` when it does not run. */
+	version: string | null,
+	/**  The folder chosen in the settings, if any. */
+	folder: string | null,
+	/**  Why the chosen folder was not used at startup. */
+	skipped: string | null,
+	/**  The settings changed since the start: the next start uses them. */
+	restartNeeded: boolean,
 };
 
 /**
@@ -731,6 +864,15 @@ export type FlowStep = {
 	name: string,
 	ok: boolean,
 	detail: string,
+};
+
+export type FolderKind = "config" | "cache" | "models" | "logs";
+
+export type FoldersView = {
+	config: string,
+	cache: string,
+	models: string,
+	logs: string,
 };
 
 export type FontFaceView = FontFaceView_Serialize | FontFaceView_Deserialize;
@@ -811,7 +953,9 @@ export type ImportIssue = {
 
 export type ImportIssueKind = "alreadyImported" | 
 /**  The content is only in the cloud: reading it would download it. */
-"cloudOnly" | "noVideo" | "unreadable";
+"cloudOnly" | "noVideo" | "unreadable" | 
+/**  A folder whose files could not be listed. */
+"unreadableFolder";
 
 export type ImportOutcome = {
 	/**  Media files found among what was given. */
@@ -915,6 +1059,36 @@ export type OperationView_Serialize = {
 	text: string | null,
 };
 
+export type PreferencesView = PreferencesView_Serialize | PreferencesView_Deserialize;
+
+export type PreferencesView_Deserialize = {
+	folders: FoldersView,
+	cache: CacheView,
+	ffmpeg: FfmpegView_Deserialize,
+	/**  Encoders that work here, in the order the app tries them. */
+	encoders: EncoderView[],
+	preferredEncoder?: string | null,
+	/**
+	 *  Copies of configuration files that were damaged and replaced by the
+	 *  defaults.
+	 */
+	damagedCopies: string[],
+};
+
+export type PreferencesView_Serialize = {
+	folders: FoldersView,
+	cache: CacheView,
+	ffmpeg: FfmpegView_Serialize,
+	/**  Encoders that work here, in the order the app tries them. */
+	encoders: EncoderView[],
+	preferredEncoder: string | null,
+	/**
+	 *  Copies of configuration files that were damaged and replaced by the
+	 *  defaults.
+	 */
+	damagedCopies: string[],
+};
+
 export type PreviewProbeConfig = {
 	mediaUrl: string,
 	frameRate: number,
@@ -963,6 +1137,10 @@ export type ProbeRequest_Deserialize =
 {
 	kind: "captions",
 } & CaptionsProbeConfig_Deserialize | 
+/**  Render the app as usual, then edit a project until killed. */
+{
+	kind: "stress",
+} & StressProbeConfig | 
 /**
  *  Render the app as usual, then create a project, import the media
  *  file, wait for its proxy, play it, export it and reopen the project;
@@ -987,6 +1165,10 @@ export type ProbeRequest_Serialize =
 {
 	kind: "captions",
 } & CaptionsProbeConfig_Serialize | 
+/**  Render the app as usual, then edit a project until killed. */
+{
+	kind: "stress",
+} & StressProbeConfig | 
 /**
  *  Render the app as usual, then create a project, import the media
  *  file, wait for its proxy, play it, export it and reopen the project;
@@ -1001,6 +1183,17 @@ export type ProbeRequest_Serialize =
 export type ProbeSegment = {
 	startUs: number,
 	endUs: number,
+};
+
+/**  The open project, as its settings show it. */
+export type ProjectSettingsView = {
+	name: string,
+	path: string,
+	/**  Seconds since the Unix epoch. */
+	createdAt: number,
+	/**  Version of the app that created the project. */
+	appVersion: string,
+	schemaVersion: number,
 };
 
 export type ProjectView = ProjectView_Serialize | ProjectView_Deserialize;
@@ -1067,6 +1260,16 @@ export type RecipesView_Serialize = {
 	broken: string[],
 };
 
+/**  What the search for missing media in a folder did. */
+export type RelinkOutcome = {
+	/**  Assets found and pointed at their file. */
+	relinked: number,
+	/**  Assets still missing after the search. */
+	stillMissing: number,
+	/**  Folders and files that could not be read, with the reason. */
+	unreadable: string[],
+};
+
 export type ReplaceOutcome = ReplaceOutcome_Serialize | ReplaceOutcome_Deserialize;
 
 export type ReplaceOutcome_Deserialize = {
@@ -1091,6 +1294,20 @@ export type SpriteView = {
 	count: number,
 };
 
+/**
+ *  The crash probe (ADR 0016, items 7 to 9): the app opens (or creates) the
+ *  project and edits it without pause, appending a line to the report for
+ *  each command it confirmed, until `cargo xtask` kills it.
+ */
+export type StressProbeConfig = {
+	mediaPath: string,
+	projectPath: string,
+	/**  Seed of the commands of this launch. */
+	seed: number,
+	/**  How many times the app was started on this project before. */
+	launch: number,
+};
+
 /**  What a background task is doing; the webview turns it into a sentence. */
 export type TaskKind = "proxy" | "analysis" | "export" | 
 /**  A transcription model downloaded or imported; the subject is its id. */
@@ -1098,7 +1315,9 @@ export type TaskKind = "proxy" | "analysis" | "export" |
 /**  The treated voice of the preview. */
 "voicePreview" | 
 /**  A recipe applied to many files; the subject is the recipe's name. */
-"batch";
+"batch" | 
+/**  A new version of the app; the subject is its number. */
+"update";
 
 export type TaskStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled";
 
@@ -1134,6 +1353,8 @@ export type TaskView_Serialize = {
 	etaMs: number | null,
 };
 
+export type ToolOriginView = "user" | "bundled" | "systemPath";
+
 export type TranscriptView = TranscriptView_Serialize | TranscriptView_Deserialize;
 
 export type TranscriptView_Deserialize = {
@@ -1148,6 +1369,25 @@ export type TranscriptView_Serialize = {
 	/**  Model that made the transcript; `None` before there is one. */
 	model: string | null,
 	words: WordView_Serialize[],
+};
+
+export type UpdateView = UpdateView_Serialize | UpdateView_Deserialize;
+
+export type UpdateView_Deserialize = {
+	version: string,
+	/**  What changed, as published with the release. */
+	notes?: string | null,
+};
+
+export type UpdateView_Serialize = {
+	version: string,
+	/**  What changed, as published with the release. */
+	notes: string | null,
+};
+
+export type UpdaterView = {
+	available: boolean,
+	currentVersion: string,
 };
 
 /**  How the voice track was decided. */

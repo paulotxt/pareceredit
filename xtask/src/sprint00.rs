@@ -865,6 +865,8 @@ pub(crate) fn build_app(root: &Path) -> Result<()> {
             "build",
             "--debug",
             "--no-bundle",
+            "--features",
+            "probes",
         ])
         .current_dir(root)
         .stdin(Stdio::null())
@@ -904,6 +906,7 @@ pub(crate) fn app_command(root: &Path, data: &Path) -> Result<Command> {
         .env_remove("PARECEREDIT_PROBE_FLOW")
         .env_remove("PARECEREDIT_PROBE_MODEL")
         .env_remove("PARECEREDIT_PROBE_CAPTIONS")
+        .env_remove("PARECEREDIT_PROBE_STRESS")
         .stdin(Stdio::null());
     Ok(command)
 }

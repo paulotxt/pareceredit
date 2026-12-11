@@ -6,6 +6,8 @@
 //! the app plays the probe cut lists and reports every jump; with
 //! `PARECEREDIT_PROBE_CAPTIONS`, the player draws a subtitle scene and the
 //! app reports the pixels of chosen frames and how playback went; with
+//! `PARECEREDIT_PROBE_STRESS`, the app edits without pause and appends each
+//! confirmed command to the report file, until it is killed (S6-A2); with
 //! `PARECEREDIT_PROBE_FLOW`, the app
 //! takes a media file through the whole Sprint 1 flow, using the same commands
 //! as the interface; with neither, the app reports the base layout it
@@ -31,6 +33,9 @@ const MODEL_VAR: &str = "PARECEREDIT_PROBE_MODEL";
 /// (`CaptionsProbeConfig`), written by `cargo xtask accept --sprint 4`.
 const CAPTIONS_VAR: &str = "PARECEREDIT_PROBE_CAPTIONS";
 const CAPTIONS_MEDIA_ID: &str = "captions-probe";
+/// JSON file with the project and media of the crash probe
+/// (`StressProbeConfig`), written by `cargo xtask accept --sprint 6`.
+const STRESS_VAR: &str = "PARECEREDIT_PROBE_STRESS";
 /// File that receives the probe result as JSON.
 const REPORT_VAR: &str = "PARECEREDIT_PROBE_REPORT";
 const MEDIA_ID: &str = "preview-probe";
@@ -50,6 +55,21 @@ pub struct ProbeTarget {
     preview: bool,
     flow: Option<FlowProbeConfig>,
     captions: Option<CaptionsProbeConfig>,
+    stress: Option<StressProbeConfig>,
+}
+
+/// The crash probe (ADR 0016, items 7 to 9): the app opens (or creates) the
+/// project and edits it without pause, appending a line to the report for
+/// each command it confirmed, until `cargo xtask` kills it.
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct StressProbeConfig {
+    pub media_path: String,
+    pub project_path: String,
+    /// Seed of the commands of this launch.
+    pub seed: u32,
+    /// How many times the app was started on this project before.
+    pub launch: u32,
 }
 
 /// A piece of the source to play, in microseconds.
@@ -151,6 +171,8 @@ pub enum ProbeRequest {
     Preview(PreviewProbeConfig),
     /// Play a media file with a subtitle scene and report pixels and frames.
     Captions(CaptionsProbeConfig),
+    /// Render the app as usual, then edit a project until killed.
+    Stress(StressProbeConfig),
     /// Render the app as usual, then create a project, import the media
     /// file, wait for its proxy, play it, export it and reopen the project;
     /// then wait for the analyses, cut the silences, undo and redo, export
@@ -255,12 +277,20 @@ fn long_segments() -> Vec<ProbeSegment> {
 }
 
 /// Reads the environment. Must run before the webview can call the commands.
+/// Only a build with the `probes` feature reads it: in the build that is
+/// distributed, every probe command stays inert (docs/adr/0004).
 pub fn setup(app: &AppHandle) {
+    let report = if cfg!(feature = "probes") {
+        std::env::var_os(REPORT_VAR).map(PathBuf::from)
+    } else {
+        None
+    };
     let mut target = ProbeTarget {
-        report: std::env::var_os(REPORT_VAR).map(PathBuf::from),
+        report,
         preview: false,
         flow: None,
         captions: None,
+        stress: None,
     };
     if let (Some(report), Some(media)) = (&target.report, std::env::var_os(FLOW_VAR)) {
         // The folder has an accent and a space on purpose (CLAUDE.md section 6).
@@ -297,6 +327,18 @@ pub fn setup(app: &AppHandle) {
             Err(error) => tracing::error!(%error, "captions probe configuration"),
         }
     }
+    if let (Some(_), Some(config)) = (&target.report, std::env::var_os(STRESS_VAR)) {
+        let read = std::fs::read_to_string(&config)
+            .map_err(|error| error.to_string())
+            .and_then(|json| {
+                serde_json::from_str::<StressProbeConfig>(&json).map_err(|error| error.to_string())
+            });
+        match read {
+            Ok(config) => target.stress = Some(config),
+            // Without it the app runs the layout probe, which the measurement rejects.
+            Err(error) => tracing::error!(%error, "crash probe configuration"),
+        }
+    }
     if let (Some(_), Some(media)) = (&target.report, std::env::var_os(MEDIA_VAR)) {
         app.state::<MediaRegistry>()
             .register(MEDIA_ID, PathBuf::from(media));
@@ -310,6 +352,9 @@ pub fn setup(app: &AppHandle) {
 pub fn probe_request(target: State<'_, ProbeTarget>) -> ProbeRequest {
     if let (Some(_), Some(flow)) = (&target.report, &target.flow) {
         return ProbeRequest::Flow(flow.clone());
+    }
+    if let (Some(_), Some(stress)) = (&target.report, &target.stress) {
+        return ProbeRequest::Stress(stress.clone());
     }
     if let (Some(_), Some(captions)) = (&target.report, &target.captions) {
         return ProbeRequest::Captions(captions.clone());
@@ -380,6 +425,25 @@ pub fn layout_probe_report(
     layout: LayoutReport,
 ) -> Result<(), String> {
     finish(&app, &target, serde_json::to_string_pretty(&layout))
+}
+
+/// Appends `line` to the report of the crash probe and waits until it is on
+/// the disk: a line there means the command before it was confirmed. Does
+/// nothing outside that probe.
+#[tauri::command]
+pub fn stress_probe_journal(target: State<'_, ProbeTarget>, line: String) -> Result<(), String> {
+    use std::io::Write;
+    let (Some(report), Some(_)) = (&target.report, &target.stress) else {
+        return Ok(());
+    };
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(report)
+        .map_err(|error| error.to_string())?;
+    file.write_all(format!("{line}\n").as_bytes())
+        .and_then(|()| file.sync_data())
+        .map_err(|error| error.to_string())
 }
 
 /// Stores the steps of the flow probe and closes the app. Does nothing outside a probe.

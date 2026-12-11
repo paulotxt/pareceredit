@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import {
   disableCaptions,
   fetchCaptionTemplates,
+  reportError,
   setCaptionTemplate,
   transcribeAsset,
 } from "@/lib/backend";
@@ -27,27 +28,35 @@ type Phase = "noAudio" | "notTranscribed" | "transcribing" | "ready" | "applied"
 /** A style change reaches the project when the slider stops for this long. */
 const SETTLE_MS = 350;
 
-/** The templates that ship with the app, read once. */
-export function useCaptionTemplates(): string[] | null {
-  const [templates, setTemplates] = useState<string[] | null>(null);
+/**
+ * The templates that ship with the app, read once: `null` while they are
+ * read, and `failed` when they could not be (the error is reported).
+ */
+export function useCaptionTemplatesState(): { templates: string[] | null; failed: boolean } {
+  const [state, setState] = useState<{ templates: string[] | null; failed: boolean }>({
+    templates: null,
+    failed: false,
+  });
   useEffect(() => {
     let cancelled = false;
     fetchCaptionTemplates()
       .then((list) => {
-        if (!cancelled) setTemplates(list);
+        if (!cancelled) setState({ templates: list, failed: false });
       })
       .catch((error: unknown) => {
-        useAppStore.getState().notify({
-          kind: "error",
-          code: "unexpected",
-          detail: error instanceof Error ? error.message : String(error),
-        });
+        reportError(error);
+        if (!cancelled) setState({ templates: null, failed: true });
       });
     return () => {
       cancelled = true;
     };
   }, []);
-  return templates;
+  return state;
+}
+
+/** The templates that ship with the app; `null` until they are read. */
+export function useCaptionTemplates(): string[] | null {
+  return useCaptionTemplatesState().templates;
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {

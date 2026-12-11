@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/cn";
+import { reportFailure } from "@/lib/backend";
 import { useAppStore } from "@/store/app";
 
 import { BUILTIN_FONT_URLS, ENGINE_WASM_URL } from "./engineAssets";
@@ -66,14 +67,15 @@ export function TemplateGallery({
   useEffect(() => {
     if (typeof Worker === "undefined" || typeof OffscreenCanvas === "undefined") return;
     const engine = new Worker(new URL("./engine.worker.ts", import.meta.url), { type: "module" });
+    engine.onerror = (event: ErrorEvent) => {
+      reportFailure("captionEngine", event.message || "the subtitle engine did not start");
+    };
     engine.onmessage = (event: MessageEvent<EngineReply>) => {
       const reply = event.data;
       if (reply.type === "snapshot") {
         setPictures((known) => ({ ...known, [reply.id]: reply.bitmap }));
       } else if (reply.type === "error") {
-        useAppStore
-          .getState()
-          .notify({ kind: "error", code: "captionEngine", detail: reply.message });
+        reportFailure("captionEngine", reply.message);
       }
     };
     const post = (request: EngineRequest): void => engine.postMessage(request);

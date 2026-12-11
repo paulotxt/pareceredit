@@ -1,7 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
 
 import type { CaptionsView } from "@/lib/types";
-import { useAppStore } from "@/store/app";
+import { reportFailure } from "@/lib/backend";
 
 import { BUILTIN_FONT_URLS, ENGINE_WASM_URL } from "./engineAssets";
 import type { EngineReply, EngineRequest } from "./engine.worker";
@@ -95,6 +95,9 @@ export function CaptionLayer({
     const element = canvas.current;
     if (element === null || !supported()) return;
     const engine = new Worker(new URL("./engine.worker.ts", import.meta.url), { type: "module" });
+    engine.onerror = (event: ErrorEvent) => {
+      reportFailure("captionEngine", event.message || "the subtitle engine did not start");
+    };
     engine.onmessage = (event: MessageEvent<EngineReply>) => {
       const reply = event.data;
       if (reply.type === "ready") {
@@ -102,9 +105,7 @@ export function CaptionLayer({
       } else if (reply.type === "capture") {
         captures.current.shift()?.(reply);
       } else if (reply.type === "error") {
-        useAppStore
-          .getState()
-          .notify({ kind: "error", code: "captionEngine", detail: reply.message });
+        reportFailure("captionEngine", reply.message);
       } else if (reply.type === "frame") {
         captionLayerStats.frames += 1;
         if (reply.changed) {

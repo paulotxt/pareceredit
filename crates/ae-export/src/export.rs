@@ -382,7 +382,7 @@ fn voice_filters(
             AUDIO_LABEL,
             cancel,
         );
-        let _ = std::fs::remove_file(&graph_file);
+        ae_media::remove_leftover(&graph_file);
         Ok(integrated_lufs(&loudness?))
     };
 
@@ -557,7 +557,7 @@ pub fn export_edited(
         validate_export(request.ffmpeg, request.ffprobe, part, &expected)?;
         Ok(encoder)
     });
-    let _ = std::fs::remove_file(&graph_file);
+    ae_media::remove_leftover(&graph_file);
     Ok(ExportReport {
         width: plan.width,
         height: plan.height,

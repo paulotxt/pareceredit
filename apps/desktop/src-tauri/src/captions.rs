@@ -125,16 +125,18 @@ pub(crate) fn output_format(asset: &MediaAsset) -> Result<(u32, u32, FrameRate),
 fn view(store: &ProjectStore, asset: &MediaAsset) -> Result<CaptionsView, CommandError> {
     let captions: Option<Captions> = ae_captions::captions(store, asset)?;
     let (map, _) = ae_cuts::edits(store, asset)?;
-    let (width, height, rate) = match output_format(asset) {
-        Ok(format) => format,
-        // Sound only: no picture to put subtitles on.
-        Err(_) => (
-            0,
-            0,
-            FrameRate::new(30, 1)
-                .map_err(|error| CommandError::new(ErrorCode::Internal, error.to_string()))?,
-        ),
-    };
+    let (width, height, rate) =
+        if ae_media::plan_transcode(&asset.probe, &asset.flags, u32::MAX).is_some() {
+            output_format(asset)?
+        } else {
+            // Sound only: no picture to put subtitles on.
+            (
+                0,
+                0,
+                FrameRate::new(30, 1)
+                    .map_err(|error| CommandError::new(ErrorCode::Internal, error.to_string()))?,
+            )
+        };
     let ratio = rate.as_rational();
     let words: std::collections::HashMap<i64, String> = store
         .words(asset.id)?

@@ -59,8 +59,47 @@ pub enum BatchError {
         "the file is cut short or damaged: only {readable_s:.1} s of its {stated_s:.1} s can be read"
     )]
     Truncated { readable_s: f64, stated_s: f64 },
+    #[error("the glossary of the project cannot be read: {0}")]
+    Glossary(String),
     #[error("cancelled")]
     Cancelled,
+}
+
+/// What kind of failure stopped a file, so the interface can explain it in
+/// the user's language; the text of the error stays as the detail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Failure {
+    /// The file is cut short or damaged.
+    Truncated,
+    /// The media could not be read.
+    Unreadable,
+    /// The transcription model is missing or cannot be used.
+    Model,
+    /// The glossary of the batch project cannot be read.
+    Glossary,
+    /// The export failed.
+    Export,
+    /// Reading or writing a file failed (disk full, no permission).
+    Disk,
+    /// A folder given to the batch could not be read.
+    Folder,
+    /// Anything else.
+    Other,
+}
+
+impl BatchError {
+    pub fn failure(&self) -> Failure {
+        match self {
+            Self::Truncated { .. } => Failure::Truncated,
+            Self::Media(_) => Failure::Unreadable,
+            Self::MissingModel(_) | Self::Model(_) => Failure::Model,
+            Self::Glossary(_) => Failure::Glossary,
+            Self::Export(_) => Failure::Export,
+            Self::Io(_) => Failure::Disk,
+            _ => Failure::Other,
+        }
+    }
 }
 
 /// What the edit runs with.
@@ -215,10 +254,7 @@ pub fn transcribe_asset(
         return Err(BatchError::MissingModel(spec.id.clone()));
     }
     let (speech, _) = detected(asset, env.cache, &VadParams::default())?;
-    let glossary: Vec<String> = store
-        .setting("glossary")?
-        .and_then(|value| serde_json::from_value(value).ok())
-        .unwrap_or_default();
+    let glossary = glossary_of(store)?;
     let threads = std::thread::available_parallelism()
         .map_or(4, |count| count.get() / 2)
         .max(1);
@@ -426,4 +462,41 @@ pub fn process_asset(
         words,
         exported,
     })
+}
+
+/// The glossary of the project. One that cannot be read stops the file: a
+/// transcription without it would quietly miss the user's terms.
+fn glossary_of(store: &ProjectStore) -> Result<Vec<String>, BatchError> {
+    match store.setting("glossary")? {
+        None => Ok(Vec::new()),
+        Some(value) => {
+            serde_json::from_value(value).map_err(|error| BatchError::Glossary(error.to_string()))
+        }
+    }
+}
+
+#[cfg(test)]
+mod glossary_tests {
+    use super::*;
+
+    #[test]
+    fn a_glossary_that_cannot_be_read_stops_the_file() {
+        let dir = std::env::temp_dir().join(format!("ae-batch-glossário-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = ProjectStore::create(&dir.join("lote.autoedit"), "lote", "test").unwrap();
+        assert!(glossary_of(&store).unwrap().is_empty());
+        store
+            .set_setting("glossary", &serde_json::json!(["Ceuma", "ParecerEdit"]))
+            .unwrap();
+        assert_eq!(glossary_of(&store).unwrap(), ["Ceuma", "ParecerEdit"]);
+        store
+            .set_setting("glossary", &serde_json::json!({"not": "a list"}))
+            .unwrap();
+        let error = glossary_of(&store).unwrap_err();
+        assert!(matches!(error, BatchError::Glossary(_)));
+        assert_eq!(error.failure(), Failure::Glossary);
+        drop(store);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

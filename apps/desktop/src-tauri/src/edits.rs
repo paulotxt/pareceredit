@@ -317,6 +317,26 @@ pub async fn adjust_operation(
     .await
 }
 
+/// Cuts a stretch marked by hand in the player (I, O and Delete).
+#[tauri::command]
+pub async fn cut_range(
+    app: AppHandle,
+    asset_id: u32,
+    start_ms: u32,
+    end_ms: u32,
+) -> Result<EditView, CommandError> {
+    edit(app, asset_id, move |_, store, asset| {
+        let range = SourceRange::new(
+            Micros::from_millis(i64::from(start_ms)),
+            // The player can stand a little past the last millisecond.
+            Micros::from_millis(i64::from(end_ms)).min(asset.probe.duration),
+        );
+        ae_cuts::cut_range(store, asset, range)?;
+        Ok(())
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn undo(app: AppHandle, asset_id: u32) -> Result<EditView, CommandError> {
     edit(app, asset_id, |_, store, _| {

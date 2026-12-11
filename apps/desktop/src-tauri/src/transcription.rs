@@ -55,10 +55,17 @@ impl From<ModelError> for CommandError {
 /// the hardware profile recommends.
 fn chosen(paths: &AppPaths) -> Result<&'static ModelSpec, CommandError> {
     let picked = settings::load(&settings_file(paths)).transcription_model;
-    match picked.and_then(|id| model(&id).ok()) {
-        Some(spec) => Ok(spec),
-        None => Ok(recommended(&detect_hardware())?.model),
+    if let Some(id) = picked {
+        match model(&id) {
+            Ok(spec) => return Ok(spec),
+            // A model of an older version that this one no longer knows:
+            // the recommended one is used, and the settings screen shows it.
+            Err(error) => {
+                tracing::warn!(%id, %error, "the chosen model is unknown; using the recommended one")
+            }
+        }
     }
+    Ok(recommended(&detect_hardware())?.model)
 }
 
 /// The models folder, the model to transcribe with and whether it runs on
@@ -249,11 +256,18 @@ fn speech_of(paths: &AppPaths, asset: &MediaAsset) -> Result<Vec<SourceRange>, C
     Ok(activity.speech_ranges(&VadParams::default()))
 }
 
+/// The glossary of the project. One that cannot be read is an error, not an
+/// empty list: an empty one would be saved over it.
 fn glossary_of(store: &ae_store::ProjectStore) -> Result<Vec<String>, CommandError> {
-    Ok(store
-        .setting(GLOSSARY)?
-        .and_then(|value| serde_json::from_value(value).ok())
-        .unwrap_or_default())
+    match store.setting(GLOSSARY)? {
+        None => Ok(Vec::new()),
+        Some(value) => serde_json::from_value(value).map_err(|error| {
+            CommandError::new(
+                ErrorCode::Corrupt,
+                format!("the glossary of the project cannot be read: {error}"),
+            )
+        }),
+    }
 }
 
 fn transcribe_error(error: TranscribeError) -> TaskError {
@@ -551,4 +565,29 @@ pub async fn set_project_glossary(app: AppHandle, terms: Vec<String>) -> Result<
     })
     .await
     .map_err(|error| CommandError::new(ErrorCode::Internal, error.to_string()))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_glossary_that_cannot_be_read_is_an_error_not_an_empty_list() {
+        let dir =
+            std::env::temp_dir().join(format!("pareceredit-glossário-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let store =
+            ae_store::ProjectStore::create(&dir.join("projeto.autoedit"), "projeto", "test")
+                .unwrap();
+        assert!(glossary_of(&store).unwrap().is_empty());
+        store
+            .set_setting(GLOSSARY, &serde_json::json!({"not": "a list"}))
+            .unwrap();
+        let error = glossary_of(&store).unwrap_err();
+        assert_eq!(error.code, ErrorCode::Corrupt);
+        assert!(error.detail.contains("glossary"));
+        drop(store);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

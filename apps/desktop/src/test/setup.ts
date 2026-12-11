@@ -5,3 +5,6 @@ import { cleanup } from "@testing-library/react";
 import { afterEach } from "vitest";
 
 afterEach(cleanup);
+
+// jsdom lays nothing out, so it has no scrolling into view.
+Element.prototype.scrollIntoView ??= () => undefined;
