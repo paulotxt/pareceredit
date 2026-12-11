@@ -19,7 +19,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 3 | Transcrição e edição pelo texto | CONCLUÍDA | 2026-12-10 | 2026-12-10 | APROVADA (2ª auditoria) | [sprint-03.md](sprints/sprint-03.md) | sprint-03 |
 | 4 | Legendas | CONCLUÍDA | 2026-12-10 | 2026-12-10 | APROVADA (1ª auditoria) | [sprint-04.md](sprints/sprint-04.md) | sprint-04 |
 | 5 | Áudio essencial, receitas e lote | CONCLUÍDA COM RESSALVAS | 2026-12-10 | 2026-12-10 | APROVADA COM RESSALVAS (1ª auditoria) | [sprint-05.md](sprints/sprint-05.md) | sprint-05 |
-| 6 | Estabilidade e distribuição da v1 | EM ANDAMENTO | 2026-12-10 | | | | |
+| 6 | Estabilidade e distribuição da v1 | EM AUDITORIA | 2026-12-10 | | | | |
 | 7 | Sound effects (v2) | PENDENTE | | | | | |
 | 8 | Música, ducking e timeline multipista (v2) | PENDENTE | | | | | |
 | 9 | Reenquadramento, zoom e cor (v2) | PENDENTE | | | | | |
@@ -32,21 +32,22 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 Sprint 6 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- **Tarefa atual:** S6-T02
+- **Tarefa atual:** S6-T11
 - [x] S6-T01 — perfil de memória: importar, analisar e transcrever um arquivo sintético de 2 h (gerado em `target/`), medindo o pico de RAM sem o modelo; corrigir o que o perfil apontar (S6-A1) (e92c8a4)
-- [ ] S6-T02 — ponta a ponta com 4K e com 2 h: proxy, cortes, legendas, cadeia da voz e exportação; cache da voz (11,5 MB/min) revisto
+- [x] S6-T02 — ponta a ponta com 4K e com 2 h: proxy, cortes, legendas, cadeia da voz e exportação; cache da voz (11,5 MB/min) revisto (5528a29)
 - [x] S6-T03 — recuperação após travamento: processo morto em pontos aleatórios da edição, 20 reaberturas íntegras sem perder comando confirmado (S6-A2) (890f32f, e92c8a4)
 - [x] S6-T04 — revisão de todos os estados de erro (backend e interface); pendências: erro do lote por código, glossário ilegível no log e no relatório (aa37f25)
 - [x] S6-T05 — configurações completas: modelos, cache (tamanho e limpeza), pastas, encoder e "usar meu FFmpeg" (5041232)
 - [x] S6-T06 — `THIRD_PARTY.md` completo e script que confere 100% das dependências (S6-A4) (e92c8a4)
 - [x] S6-T07 — instalador NSIS e atualizador configurado (assinatura pendente, em BLOQUEIOS); smoke test pela CLI instalada (S6-A3) (e9d2cad, 26f7a38, 9c23e16; chave do atualizador em B6)
 - [x] S6-T08 — documentação do usuário em PT-BR em `docs/usuario/` (5f42d9b)
-- [ ] S6-T09 — pendências das sprints anteriores (voz tratada por cortes no Playwright) e revisão de bloqueios: nenhum bloqueio técnico aberto na v1 (S6-A5)
-- [ ] S6-T10 — `accept --sprint 6`
+- [x] S6-T09 — pendências das sprints anteriores (voz tratada por cortes no Playwright) e revisão de bloqueios: nenhum bloqueio técnico aberto na v1 (S6-A5) (ff534f3, a016e10, b1565b4, 07a1f42, 93191db, c94a487, c26b913, ab2a506)
+- [x] S6-T10 — `accept --sprint 6` (24887d4, 13b3572)
 - [ ] S6-T11 — relatório, auditoria, merge, tags `sprint-06` e `v1.0.0`
 
 ## Diário
 
+- 2026-12-11 — S6-T02, T09 e T10. Ponta a ponta pela CLI com 4K (10 s) e com 2 h (7272 s): proxy, cortes, transcrição, legendas, voz Podcast e exportação validada com 3 arquivos de legenda; 2 h exportadas em 2844 s, pico do job 614 MiB. Monitor por tarefa (id em cada linha de log, pico de RAM do processo) e `docs/v1-pendencias.md` com 45 itens classificados, lido pelo `accept`. O CI, que nunca tinha sido conferido, falhava desde a Sprint 2: o `verify` passou a imprimir as falhas; comparação das legendas queimadas por encoder, longe das bordas de cor; cada processo filho num Job Object próprio, porque o FFmpeg do Chocolatey é um shim (cancelar deixava o FFmpeg real vivo com o `.part` aberto). CI verde na execução 48738287402. Versão 1.0.0. O `accept` testava o primeiro instalador da pasta (0.1.0): corrigido para o da versão do workspace. Rodada final no commit 13b3572: `accept --sprint 6` 8 de 8 com exit code 0, `verify` completo exit 0 (379 testes Rust, 132 Vitest, 11 Playwright).
 - 2026-12-10 — S6-T01, T03, T06, T08. Regras de medição escritas antes de medir (ADR 0016). S6-A1: CLI suspensa num Job Object próprio (FFmpeg incluído), 7272 s de fala: pico comprometido do job 1255 MiB menos o modelo (181 MiB) = 1073 MiB (meta 1536); 24,5 min no CPU. A transcrição e a análise já eram em fluxo, sem buffer do arquivo inteiro. S6-A2: sonda de queda no app (edita sem parar, diário com fsync), `TerminateProcess` em 20 instantes sorteados (semente 0x5EED0006): 20 de 20 reabertas íntegras, nenhum comando confirmado perdido. S6-A4: `cargo xtask licenses` gera e confere a lista completa (306 crates, 18 npm) e entra no `verify`. Guia do usuário em `docs/usuario/`. B5 aberto: FFmpeg LGPL para o instalador depende de autorização de download.
 - 2026-12-10 — S5-T11. Auditoria APROVADA COM RESSALVAS (S5-A2, metade da fala; ADR 0015, item 37). Corrigidos apontamentos não bloqueantes: nomes de saída do lote que colidiam (`x (2) - receita.mp4`), cancelamento na conferência de arquivo inteiro, erro do lote por `errors.detail`, limite da métrica proposta no ADR. Merge em `main`, tag `sprint-05`.
 - 2026-12-10 — S5-T10 e S5-T01. `accept --sprint 5`: 10 de 11. S5-A1 0,072 LU / −1,483 dBTP; S5-A2 piso −19,8 dB; fala −1,03 LU pela regra do item 7 (FALHA, mantida); contra a fala limpa −0,23 LU (critério proposto, ADR 0015 item 37: os 0,80 LU são ruído removido das palavras); S5-A3 3 de 3 com a cópia truncada falhando sozinha; S5-A4 0 interrupções. T01: nomes dos templates pelo i18n; S4-A4 com pop do Social Media 100%. Voz tratada passou a corrigir deriva pela velocidade (±5%), sem seek. `verify` completo exit 0; `accept --sprint 4` 9 de 9.
