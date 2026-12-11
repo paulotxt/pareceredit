@@ -177,11 +177,7 @@ fn project_settings_view(open: &OpenProject) -> Result<ProjectSettingsView, Comm
 /// What the project settings show about the open project.
 #[tauri::command]
 pub async fn project_settings(app: AppHandle) -> Result<ProjectSettingsView, CommandError> {
-    blocking(move || {
-        app.state::<AppState>()
-            .with_project(|open| project_settings_view(open))
-    })
-    .await
+    blocking(move || app.state::<AppState>().with_project(project_settings_view)).await
 }
 
 /// Gives the open project another name; its file keeps its own. The recent
