@@ -192,6 +192,10 @@
     },
     "loading": "Lendo as configurações…",
     "failed": "Não foi possível ler as configurações.",
+    "damaged": {
+      "message": "Um arquivo de configuração estava danificado e foi trocado pelos valores padrão. Uma cópia dele foi guardada em:",
+      "hint": "Este aviso some quando você apagar a cópia (botão de abrir a pasta de configurações, abaixo)."
+    },
     "folders": {
       "title": "Pastas",
       "config": "Configurações, receitas e templates",

@@ -59,6 +59,17 @@ export function PreferencesSettings() {
 
   return (
     <>
+      {view.damagedCopies.length > 0 && (
+        <div role="alert" className="flex flex-col gap-1 rounded-md border border-border p-3 text-sm">
+          <p>{t("settings.damaged.message")}</p>
+          <ul className="select-text text-xs text-muted">
+            {view.damagedCopies.map((copy) => (
+              <li key={copy}>{copy}</li>
+            ))}
+          </ul>
+          <p className="text-xs text-muted">{t("settings.damaged.hint")}</p>
+        </div>
+      )}
       <section aria-labelledby="folders-title" className="flex flex-col gap-3">
         <h2 id="folders-title" className="text-sm font-semibold">
           {t("settings.folders.title")}

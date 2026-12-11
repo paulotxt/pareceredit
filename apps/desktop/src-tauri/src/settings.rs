@@ -18,8 +18,10 @@ pub struct Settings {
     pub encoder: Option<String>,
 }
 
-/// Reads the preferences. A missing file gives the defaults; a damaged one
-/// too, after a line in the log: losing a preference must never stop the app.
+/// Reads the preferences. A missing file gives the defaults. A damaged one
+/// too, since losing a preference must never stop the app, but it is logged
+/// and kept beside as `.damaged`, since the next save replaces it; the
+/// settings screen tells the user about the copy ([`damaged_copies`]).
 pub fn load(file: &Path) -> Settings {
     let text = match std::fs::read_to_string(file) {
         Ok(text) => text,
@@ -31,8 +33,23 @@ pub fn load(file: &Path) -> Settings {
     };
     serde_json::from_str(&text).unwrap_or_else(|error| {
         tracing::warn!(%error, file = %file.display(), "the settings file is damaged");
+        let kept = file.with_extension("json.damaged");
+        if let Err(error) = std::fs::copy(file, &kept) {
+            tracing::error!(%error, "the damaged settings could not be kept");
+        }
         Settings::default()
     })
+}
+
+/// The copies of damaged configuration files in `config`: the user is told
+/// about them until they delete them.
+pub fn damaged_copies(config: &Path) -> Vec<String> {
+    ["settings.json.damaged", "recent.json.damaged"]
+        .iter()
+        .map(|name| config.join(name))
+        .filter(|path| path.is_file())
+        .map(|path| path.to_string_lossy().into_owned())
+        .collect()
 }
 
 pub fn save(file: &Path, settings: &Settings) -> std::io::Result<()> {
@@ -63,8 +80,16 @@ mod tests {
         save(&file, &chosen).unwrap();
         assert_eq!(load(&file), chosen);
 
+        assert!(damaged_copies(file.parent().unwrap()).is_empty());
         std::fs::write(&file, "{ not json").unwrap();
         assert_eq!(load(&file), Settings::default());
+        // The damaged file is kept and reported, since the next save replaces it.
+        let kept = file.with_extension("json.damaged");
+        assert_eq!(std::fs::read_to_string(&kept).unwrap(), "{ not json");
+        assert_eq!(
+            damaged_copies(file.parent().unwrap()),
+            vec![kept.to_string_lossy().into_owned()]
+        );
         // A file from a newer version, with fields this one does not know.
         std::fs::write(&file, r#"{"transcription_model":"small-q5_1","later":1}"#).unwrap();
         assert_eq!(

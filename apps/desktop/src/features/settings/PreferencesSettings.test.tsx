@@ -38,6 +38,7 @@ const VIEW: PreferencesView = {
     { name: "libopenh264", hardware: false },
   ],
   preferredEncoder: null,
+  damagedCopies: [],
 };
 
 describe("PreferencesSettings", () => {
@@ -53,6 +54,21 @@ describe("PreferencesSettings", () => {
     ).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Abrir a pasta: Registros" }));
     expect(openAppFolder).toHaveBeenCalledWith("logs");
+  });
+
+  it("tells the user about a damaged configuration file and where its copy is", async () => {
+    const copy = "C:\\Users\\ana\\AppData\\Roaming\\ParecerEdit\\settings.json.damaged";
+    vi.mocked(fetchPreferences).mockResolvedValue({ ...VIEW, damagedCopies: [copy] });
+    render(<PreferencesSettings />);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("estava danificado");
+    expect(alert).toHaveTextContent(copy);
+  });
+
+  it("says nothing about damaged files when there are none", async () => {
+    render(<PreferencesSettings />);
+    await screen.findByText("Em uso: 2,5 GB em 42 arquivos.");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("changes the limit and the encoder, and clears the cache after a confirmation", async () => {

@@ -84,6 +84,9 @@ pub struct PreferencesView {
     /// Encoders that work here, in the order the app tries them.
     pub encoders: Vec<EncoderView>,
     pub preferred_encoder: Option<String>,
+    /// Copies of configuration files that were damaged and replaced by the
+    /// defaults.
+    pub damaged_copies: Vec<String>,
 }
 
 fn settings_file(state: &AppState) -> PathBuf {
@@ -155,6 +158,7 @@ fn view(state: &AppState) -> Result<PreferencesView, CommandError> {
                 hardware: encoder.is_hardware(),
             })
             .collect(),
+        damaged_copies: settings::damaged_copies(&state.paths.config),
     })
 }
 

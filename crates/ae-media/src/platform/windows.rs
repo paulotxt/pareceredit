@@ -63,10 +63,22 @@ impl TreeJob {
     /// none is left, so the files they wrote are closed.
     pub fn terminate(&self) {
         // SAFETY: `self.0` is a valid job handle.
-        unsafe { TerminateJobObject(self.0, 1) };
+        if unsafe { TerminateJobObject(self.0, 1) } == 0 {
+            tracing::warn!(
+                error = %io::Error::last_os_error(),
+                "could not terminate a process tree; it ends when its job is closed"
+            );
+        }
         let deadline = Instant::now() + TERMINATE_WAIT;
         while self.active_processes().is_some_and(|count| count > 0) && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(10));
+        }
+        if let Some(left) = self.active_processes().filter(|count| *count > 0) {
+            tracing::warn!(
+                processes = left,
+                "a terminated process tree was still running after {} s",
+                TERMINATE_WAIT.as_secs()
+            );
         }
     }
 

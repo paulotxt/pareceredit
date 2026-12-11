@@ -1048,6 +1048,11 @@ export type PreferencesView_Deserialize = {
 	/**  Encoders that work here, in the order the app tries them. */
 	encoders: EncoderView[],
 	preferredEncoder?: string | null,
+	/**
+	 *  Copies of configuration files that were damaged and replaced by the
+	 *  defaults.
+	 */
+	damagedCopies: string[],
 };
 
 export type PreferencesView_Serialize = {
@@ -1057,6 +1062,11 @@ export type PreferencesView_Serialize = {
 	/**  Encoders that work here, in the order the app tries them. */
 	encoders: EncoderView[],
 	preferredEncoder: string | null,
+	/**
+	 *  Copies of configuration files that were damaged and replaced by the
+	 *  defaults.
+	 */
+	damagedCopies: string[],
 };
 
 export type PreviewProbeConfig = {
