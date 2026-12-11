@@ -10,6 +10,12 @@ use serde::{Deserialize, Serialize};
 pub struct Settings {
     /// Model chosen for transcription; `None` follows the hardware profile.
     pub transcription_model: Option<String>,
+    /// Folder with the user's own `ffmpeg.exe` and `ffprobe.exe`.
+    pub ffmpeg_folder: Option<String>,
+    /// Size limit of the cache in GB; `None` is the default of 20 GB.
+    pub cache_limit_gb: Option<u32>,
+    /// FFmpeg name of the encoder to try first; `None` lets the app choose.
+    pub encoder: Option<String>,
 }
 
 /// Reads the preferences. A missing file gives the defaults; a damaged one
@@ -50,6 +56,9 @@ mod tests {
 
         let chosen = Settings {
             transcription_model: Some("base-q5_1".into()),
+            ffmpeg_folder: Some("C:/ferramentas/ffmpeg ação".into()),
+            cache_limit_gb: Some(50),
+            encoder: Some("h264_nvenc".into()),
         };
         save(&file, &chosen).unwrap();
         assert_eq!(load(&file), chosen);

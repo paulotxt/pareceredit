@@ -6,7 +6,7 @@ import { Channel } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
 
-import { commands } from "@/bindings";
+import { commands, type FolderKind } from "@/bindings";
 import i18n from "@/i18n";
 import { fileStem } from "@/lib/format";
 import type {
@@ -26,6 +26,7 @@ import type {
   FontView,
   HistoryEntryView,
   ModelsView,
+  PreferencesView,
   OperationStateView,
   ProjectView,
   WaveformWindow,
@@ -554,4 +555,48 @@ export async function startBatch(
     reportError(error);
     return null;
   }
+}
+
+/** The settings screen; `null` when it could not be read (reported). */
+export async function fetchPreferences(): Promise<PreferencesView | null> {
+  try {
+    return await commands.preferencesView();
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
+}
+
+/** Runs a change of the settings; the new view, or `null` when refused (reported). */
+async function changePreferences(
+  change: () => Promise<PreferencesView>,
+): Promise<PreferencesView | null> {
+  try {
+    return await change();
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
+}
+
+export function setCacheLimit(gb: number): Promise<PreferencesView | null> {
+  return changePreferences(() => commands.setCacheLimit(gb));
+}
+
+export function clearCache(): Promise<PreferencesView | null> {
+  return changePreferences(() => commands.clearCache());
+}
+
+export function setFfmpegFolder(folder: string | null): Promise<PreferencesView | null> {
+  return changePreferences(() => commands.setFfmpegFolder(folder));
+}
+
+export function setPreferredEncoder(name: string | null): Promise<PreferencesView | null> {
+  return changePreferences(() => commands.setPreferredEncoder(name));
+}
+
+export function openAppFolder(kind: FolderKind): Promise<void> {
+  return guarded(async () => {
+    await commands.openAppFolder(kind);
+  });
 }

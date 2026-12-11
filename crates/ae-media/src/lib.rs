@@ -10,6 +10,7 @@ mod platform;
 mod probe;
 mod proxy;
 mod thumbnails;
+mod tools;
 mod transcode;
 
 pub use atomic::write_atomically;
@@ -21,6 +22,7 @@ pub use ffmpeg::{capture_stdout, set_driver_cache_dir, Progress, RunningFfmpeg};
 pub use probe::{classify, is_cloud_only, parse_ffprobe_json, probe, tool_version};
 pub use proxy::{generate_proxy, ProxyRequest, PROXY_VERSION};
 pub use thumbnails::{generate_sprite, plan_sprite, SpriteLayout, THUMBNAILS_VERSION};
+pub use tools::{check_tool_folder, locate_tools, ToolFolderError, ToolOrigin, ToolPaths};
 pub use transcode::{
     encode_h264_mp4, plan_frame, plan_transcode, EncodeSpec, Frame, GraphArgs, OverlayInput,
     TranscodePlan, WriteFrames,

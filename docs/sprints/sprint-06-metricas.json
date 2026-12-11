@@ -1,0 +1,33 @@
+{
+  "sprint": 6,
+  "fixtures_unchanged": true,
+  "metrics": [
+    {
+      "id": "S6-A2",
+      "description": "reopenings with the project whole and every confirmed command, after the app was killed while editing",
+      "value": 20.0,
+      "unit": "of 20",
+      "target": "= 20",
+      "pass": true,
+      "note": "rule of ADR 0016 items 7 to 9, seed 0x5eed0006; undo and redo checked on 21 reopenings; kill 1 (seed 1747714226, 1863 ms into the edits, 197 commands): confirmed revision 200, reopened 201 (the command in flight), integrity ok; kill 2 (seed 1005466471, 2860 ms into the edits, 502 commands): confirmed revision 705, reopened 706 (the command in flight), integrity ok; kill 3 (seed 3498327867, 1054 ms into the edits, 205 commands): confirmed revision 913, reopened 914 (the command in flight), integrity ok; kill 4 (seed 3156133762, 1473 ms into the edits, 178 commands): confirmed revision 1094, reopened 1095 (the command in flight), integrity ok; kill 5 (seed 1654061464, 2704 ms into the edits, 644 commands): confirmed revision 1741, reopened 1742 (the command in flight), integrity ok; kill 6 (seed 2333728198, 2360 ms into the edits, 459 commands): confirmed revision 2203, reopened 2204 (the command in flight), integrity ok; kill 7 (seed 396399802, 1614 ms into the edits, 230 commands): confirmed revision 2436, reopened 2436 with the same operations, integrity ok; kill 8 (seed 4253215569, 2960 ms into the edits, 396 commands): confirmed revision 2834, reopened 2834 with the same operations, integrity ok; kill 9 (seed 2098157236, 845 ms into the edits, 106 commands): confirmed revision 2942, reopened 2943 (the command in flight), integrity ok; kill 10 (seed 3414377086, 2571 ms into the edits, 334 commands): confirmed revision 3279, reopened 3279 with the same operations, integrity ok; kill 11 (seed 429149168, 1413 ms into the edits, 179 commands): confirmed revision 3460, reopened 3461 (the command in flight), integrity ok; kill 12 (seed 817825415, 2962 ms into the edits, 348 commands): confirmed revision 3811, reopened 3811 with the same operations, integrity ok; kill 13 (seed 3869208093, 1365 ms into the edits, 151 commands): confirmed revision 3964, reopened 3965 (the command in flight), integrity ok; kill 14 (seed 3823024606, 2685 ms into the edits, 296 commands): confirmed revision 4263, reopened 4264 (the command in flight), integrity ok; kill 15 (seed 197628782, 2126 ms into the edits, 237 commands): confirmed revision 4503, reopened 4503 with the same operations, integrity ok; kill 16 (seed 2275169545, 876 ms into the edits, 94 commands): confirmed revision 4599, reopened 4600 (the command in flight), integrity ok; kill 17 (seed 2531079968, 314 ms into the edits, 31 commands): confirmed revision 4633, reopened 4634 (the command in flight), integrity ok; kill 18 (seed 793173435, 1415 ms into the edits, 146 commands): confirmed revision 4782, reopened 4782 with the same operations, integrity ok; kill 19 (seed 2540188422, 2949 ms into the edits, 303 commands): confirmed revision 5087, reopened 5088 (the command in flight), integrity ok; kill 20 (seed 3302615792, 2881 ms into the edits, 285 commands): confirmed revision 5375, reopened 5376 (the command in flight), integrity ok"
+    },
+    {
+      "id": "S6-INV-dados",
+      "description": "entries the app created in %LOCALAPPDATA% and %APPDATA% outside ParecerEdit",
+      "value": 0.0,
+      "unit": "entries",
+      "target": "= 0",
+      "pass": true,
+      "note": "192 files under ParecerEdit, WebView2 profile included; the folders started empty and the user's real folders were left untouched"
+    },
+    {
+      "id": "S6-A1",
+      "description": "peak committed memory of importing, analysing and transcribing 2 h, the CLI and every process it started, without the model",
+      "value": 1073.2476968765259,
+      "unit": "MiB",
+      "target": "<= 1536 (1.5 GB)",
+      "pass": true,
+      "note": "rule of ADR 0016 items 1 to 6; 7272 s of fala-base.mp4 repeated; job peak 1255 MiB less the model 181 MiB; largest single process 1197 MiB; working set peak of ae: import 10 MiB, process 570 MiB; import 1 s, analyses and transcription 1467 s on the CPU, model small-q5_1; 12300 words, 1183 cuts"
+    }
+  ]
+}

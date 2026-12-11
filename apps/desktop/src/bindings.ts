@@ -174,6 +174,33 @@ export const commands = {
 	 * nothing outside that probe.
 	 */
 	stressProbeJournal: (line: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("stress_probe_journal", { line }, options),
+	/**
+	 * Everything the settings screen shows. Finding the encoders the first
+	 * time takes a few seconds.
+	 */
+	preferencesView: (options?: InvokeOptions) => __TAURI_INVOKE<PreferencesView_Serialize>("preferences_view", undefined, options),
+	/**
+	 * The size limit of the cache. The least recently used files above it go
+	 * at the next start, when no task is using the cache.
+	 */
+	setCacheLimit: (gb: number, options?: InvokeOptions) => __TAURI_INVOKE<PreferencesView_Serialize>("set_cache_limit", { gb }, options),
+	/**
+	 * Empties the cache. Refused while a project is open or a task runs: the
+	 * player and the tasks read the files there.
+	 */
+	clearCache: (options?: InvokeOptions) => __TAURI_INVOKE<PreferencesView_Serialize>("clear_cache", undefined, options),
+	/**
+	 * The folder with the user's own FFmpeg, or `None` for the one that ships
+	 * with the program. Checked now; used from the next start.
+	 */
+	setFfmpegFolder: (folder: string | null, options?: InvokeOptions) => __TAURI_INVOKE<PreferencesView_Serialize>("set_ffmpeg_folder", { folder }, options),
+	/**
+	 * The encoder to try first, by its FFmpeg name, or `None` to let the app
+	 * choose. Used from the next export.
+	 */
+	setPreferredEncoder: (name: string | null, options?: InvokeOptions) => __TAURI_INVOKE<PreferencesView_Serialize>("set_preferred_encoder", { name }, options),
+	/** Opens one of the folders of the app in the Explorer. */
+	openAppFolder: (kind: FolderKind, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_app_folder", { kind }, options),
 };
 
 /** Built-in Tauri events */
@@ -435,6 +462,13 @@ export type BlockEditView_Serialize = {
 
 export type BreathModeView = "keep" | "attenuate" | "cut";
 
+export type CacheView = {
+	/**  Size of the cache in MB, rounded up. */
+	usedMb: number,
+	files: number,
+	limitGb: number,
+};
+
 export type CaptionBlockView = CaptionBlockView_Serialize | CaptionBlockView_Deserialize;
 
 export type CaptionBlockView_Deserialize = {
@@ -623,6 +657,12 @@ export type EditView_Serialize = {
 
 export type EmbeddingView = "installable" | "editable" | "previewAndPrint" | "restricted" | "unknown";
 
+export type EncoderView = {
+	/**  FFmpeg name, for example `h264_nvenc`. */
+	name: string,
+	hardware: boolean,
+};
+
 export type ErrorCode = "noProject" | "alreadyExists" | "notAProject" | "newerVersion" | "corrupt" | "unknownAsset" | "wouldOverwriteSource" | 
 /**  The project changed while the edit was being prepared. */
 "conflict" | 
@@ -649,7 +689,13 @@ export type ErrorCode = "noProject" | "alreadyExists" | "notAProject" | "newerVe
 /**  A recipe that cannot be saved or run as it is. */
 "invalidRecipe" | "unknownRecipe" | 
 /**  Export settings that cannot be used. */
-"invalidExportSettings" | "io" | "internal";
+"invalidExportSettings" | 
+/**  A preference out of range, or an encoder that does not work here. */
+"invalidSettings" | 
+/**  The cache cannot be emptied while a project is open or a task runs. */
+"cacheInUse" | 
+/**  A folder without a working FFmpeg and FFprobe. */
+"invalidFfmpeg" | "io" | "internal";
 
 /**  How to export, as the interface sends it. */
 export type ExportOptionsView = ExportOptionsView_Serialize | ExportOptionsView_Deserialize;
@@ -682,6 +728,36 @@ export type ExportOptionsView_Serialize = {
 	quality: number | null,
 	/**  Average bitrate in kbit/s, instead of a constant quality. */
 	bitrateKbps: number | null,
+};
+
+export type FfmpegView = FfmpegView_Serialize | FfmpegView_Deserialize;
+
+export type FfmpegView_Deserialize = {
+	/**  Where the FFmpeg in use came from. */
+	origin: ToolOriginView,
+	path: string,
+	/**  First line of `ffmpeg -version`; `None` when it does not run. */
+	version?: string | null,
+	/**  The folder chosen in the settings, if any. */
+	folder?: string | null,
+	/**  Why the chosen folder was not used at startup. */
+	skipped?: string | null,
+	/**  The settings changed since the start: the next start uses them. */
+	restartNeeded: boolean,
+};
+
+export type FfmpegView_Serialize = {
+	/**  Where the FFmpeg in use came from. */
+	origin: ToolOriginView,
+	path: string,
+	/**  First line of `ffmpeg -version`; `None` when it does not run. */
+	version: string | null,
+	/**  The folder chosen in the settings, if any. */
+	folder: string | null,
+	/**  Why the chosen folder was not used at startup. */
+	skipped: string | null,
+	/**  The settings changed since the start: the next start uses them. */
+	restartNeeded: boolean,
 };
 
 /**
@@ -737,6 +813,15 @@ export type FlowStep = {
 	name: string,
 	ok: boolean,
 	detail: string,
+};
+
+export type FolderKind = "config" | "cache" | "models" | "logs";
+
+export type FoldersView = {
+	config: string,
+	cache: string,
+	models: string,
+	logs: string,
 };
 
 export type FontFaceView = FontFaceView_Serialize | FontFaceView_Deserialize;
@@ -919,6 +1004,26 @@ export type OperationView_Serialize = {
 	reason: string | null,
 	/**  The words a filler or a take cut removes, as transcribed. */
 	text: string | null,
+};
+
+export type PreferencesView = PreferencesView_Serialize | PreferencesView_Deserialize;
+
+export type PreferencesView_Deserialize = {
+	folders: FoldersView,
+	cache: CacheView,
+	ffmpeg: FfmpegView_Deserialize,
+	/**  Encoders that work here, in the order the app tries them. */
+	encoders: EncoderView[],
+	preferredEncoder?: string | null,
+};
+
+export type PreferencesView_Serialize = {
+	folders: FoldersView,
+	cache: CacheView,
+	ffmpeg: FfmpegView_Serialize,
+	/**  Encoders that work here, in the order the app tries them. */
+	encoders: EncoderView[],
+	preferredEncoder: string | null,
 };
 
 export type PreviewProbeConfig = {
@@ -1161,6 +1266,8 @@ export type TaskView_Serialize = {
 	elapsedMs: number,
 	etaMs: number | null,
 };
+
+export type ToolOriginView = "user" | "bundled" | "systemPath";
 
 export type TranscriptView = TranscriptView_Serialize | TranscriptView_Deserialize;
 

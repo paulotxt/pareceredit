@@ -79,12 +79,24 @@ commands:
 const PROXY_HEIGHT: u32 = 720;
 
 /// FFmpeg and FFprobe are taken from the PATH, like in the desktop app.
+/// The FFmpeg installed next to the program (a `ffmpeg` folder), or the
+/// one of the `PATH`, as the app finds it when no folder is chosen.
+fn tools() -> &'static ae_media::ToolPaths {
+    static TOOLS: std::sync::OnceLock<ae_media::ToolPaths> = std::sync::OnceLock::new();
+    TOOLS.get_or_init(|| {
+        let bundled = std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(|dir| dir.join("ffmpeg")));
+        ae_media::locate_tools(None, bundled.as_deref())
+    })
+}
+
 fn ffmpeg() -> &'static Path {
-    Path::new("ffmpeg")
+    &tools().ffmpeg
 }
 
 fn ffprobe() -> &'static Path {
-    Path::new("ffprobe")
+    &tools().ffprobe
 }
 
 fn inspect(path: &Path) -> Result<(MediaInfo, MediaFlags)> {

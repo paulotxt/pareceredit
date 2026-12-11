@@ -12,7 +12,8 @@ O ParecerEdit edita vídeos de fala no seu computador: corta silêncios e vício
 6. [Exportação](exportacao.md).
 7. [Receitas e lote](receitas-e-lote.md).
 8. [Atalhos de teclado](atalhos.md).
-9. [Problemas comuns e onde ficam os dados](problemas.md).
+9. [Configurações](configuracoes.md): modelos, pastas, cache, FFmpeg e encoder.
+10. [Problemas comuns e onde ficam os dados](problemas.md).
 
 ## Requisitos
 

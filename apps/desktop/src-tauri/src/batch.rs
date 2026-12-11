@@ -302,7 +302,7 @@ pub async fn start_batch(
                 cache: &state.paths.cache,
                 models: &models,
                 fonts: &fonts,
-                encoders: state.encoders(),
+                encoders: &state.encoders(),
                 use_gpu,
             };
             context.progress(0.0, "batch");

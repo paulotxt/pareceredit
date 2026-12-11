@@ -186,6 +186,51 @@
       "description": "Gera um arquivo de texto com a versão do app, dados do sistema e o final dos registros. Revise o arquivo antes de enviar: ele contém nomes dos arquivos importados.",
       "export": "Exportar diagnóstico",
       "done": "Diagnóstico salvo em {{path}}"
+    },
+    "loading": "Lendo as configurações…",
+    "failed": "Não foi possível ler as configurações.",
+    "folders": {
+      "title": "Pastas",
+      "config": "Configurações, receitas e templates",
+      "cache": "Cache (prévias, análises, voz tratada)",
+      "models": "Modelos de transcrição",
+      "logs": "Registros",
+      "open": "Abrir a pasta: {{folder}}"
+    },
+    "cache": {
+      "title": "Cache",
+      "description": "Tudo o que fica no cache pode ser refeito. Acima do limite, os arquivos usados há mais tempo saem quando o ParecerEdit abre.",
+      "used_zero": "O cache está vazio.",
+      "used_one": "Em uso: {{size}} GB em {{count}} arquivo.",
+      "used_other": "Em uso: {{size}} GB em {{count}} arquivos.",
+      "limit": "Limite",
+      "gb_one": "{{count}} GB",
+      "gb_other": "{{count}} GB",
+      "clear": "Limpar cache",
+      "confirm": "Apagar o cache agora",
+      "keep": "Manter"
+    },
+    "ffmpeg": {
+      "title": "FFmpeg",
+      "origin": {
+        "user": "Em uso: o FFmpeg da pasta que você escolheu",
+        "bundled": "Em uso: o FFmpeg instalado com o ParecerEdit",
+        "systemPath": "Em uso: o FFmpeg do sistema (PATH)"
+      },
+      "notRunning": "— não está funcionando",
+      "skipped": "A pasta escolhida não foi usada: {{detail}}",
+      "chosen": "Pasta escolhida: {{folder}}",
+      "restart": "Vale na próxima vez que o ParecerEdit abrir.",
+      "choose": "Usar meu FFmpeg…",
+      "reset": "Voltar ao FFmpeg do ParecerEdit"
+    },
+    "encoder": {
+      "title": "Codificação de vídeo",
+      "label": "Encoder preferido",
+      "auto": "Automático (o melhor que funcionar)",
+      "hardware": "{{name}} (placa de vídeo)",
+      "software": "{{name}} (processador)",
+      "none": "Nenhum encoder H.264 funciona neste computador: a exportação não vai funcionar."
     }
   },
   "dialogs": {
@@ -224,7 +269,10 @@
     "invalidAudio": "Esse ajuste de áudio não pode ser usado. A redução de ruído vai de 0 a 100 dB e o alvo de volume, de −40 a −5 LUFS.",
     "invalidRecipe": "Essa receita não pode ser salva assim. Dê um nome de 1 a 60 caracteres e escolha ao menos uma etapa.",
     "unknownRecipe": "Essa receita não existe mais. Atualize a lista de receitas.",
-    "invalidExportSettings": "Essas opções de exportação não podem ser usadas. Confira a taxa de quadros (até 120 por segundo) e escolha qualidade ou bitrate, não os dois."
+    "invalidExportSettings": "Essas opções de exportação não podem ser usadas. Confira a taxa de quadros (até 120 por segundo) e escolha qualidade ou bitrate, não os dois.",
+    "invalidSettings": "Essa configuração não pode ser usada aqui.",
+    "cacheInUse": "Feche o projeto e espere as tarefas terminarem para limpar o cache.",
+    "invalidFfmpeg": "Essa pasta não tem um FFmpeg e um FFprobe que funcionem."
   },
   "notices": {
     "label": "Avisos",

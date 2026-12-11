@@ -37,6 +37,19 @@ A Sprint 6 fecha a v1: memória em arquivos de 2 h (S6-A1), recuperação depois
 
 10. **O NSIS do Tauri já está no cache** (`%LOCALAPPDATA%\tauri\NSIS-3.13` e `NSIS-plugins`), baixado pelo `tauri build` de sprints anteriores. Nada novo é baixado. Se o cache sumir, o `tauri build` busca o NSIS no GitHub do projeto Tauri, fonte fora da §15. Nesse caso, a decisão vai para um item novo deste ADR antes de baixar.
 
+### Configurações (S6-T05)
+
+11. **FFmpeg em três lugares, nesta ordem:** a pasta escolhida nas configurações ("usar meu FFmpeg"), a pasta `ffmpeg` ao lado do executável (a que o instalador leva) e o `PATH`.
+    - A CLI segue a mesma ordem, sem a escolha do usuário.
+    - A pasta escolhida é conferida ao salvar: precisa ter `ffmpeg.exe` e `ffprobe.exe` que rodem.
+    - Ela vale a partir do próximo início. Trocar as ferramentas no meio da sessão mudaria os encoders detectados e as tarefas em andamento.
+    - Se a pasta deixar de funcionar, o app abre com a próxima da ordem, e a tela diz por quê.
+12. **Cache com limite e LRU** (padrão 20 GB, de 5 a 200 GB na tela).
+    - A limpeza roda ao abrir o app, antes de qualquer tarefa, e tira os arquivos usados há mais tempo.
+    - "Usado" é a maior entre a data de modificação e a de acesso. O app marca a modificação ao reaproveitar proxy, miniaturas e análises, porque o Windows muitas vezes não atualiza o acesso.
+    - "Limpar cache" é recusado com projeto aberto ou tarefa rodando, porque o player e as tarefas leem esses arquivos.
+13. **Encoder preferido:** escolhido entre os que funcionam aqui e tentado primeiro na prévia e na exportação. Se ele sumir (troca de placa ou de driver), volta a ordem automática.
+
 ## Consequências
 
 - O S6-A1 mede um caminho que inclui os processos filhos, mais exigente que só o processo principal.

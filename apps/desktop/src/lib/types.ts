@@ -21,6 +21,7 @@ import type {
   EditView_Serialize,
   FontView_Serialize,
   ModelsView_Serialize,
+  PreferencesView_Serialize,
   OperationView_Serialize,
   ProjectView_Serialize,
   ReplaceOutcome_Serialize,
@@ -38,6 +39,7 @@ export type TaskView = TaskView_Serialize;
 export type TranscriptView = TranscriptView_Serialize;
 export type WordView = WordView_Serialize;
 export type ModelsView = ModelsView_Serialize;
+export type PreferencesView = PreferencesView_Serialize;
 export type ReplaceOutcome = ReplaceOutcome_Serialize;
 export type CaptionsView = CaptionsView_Serialize;
 export type CaptionBlockView = CaptionBlockView_Serialize;

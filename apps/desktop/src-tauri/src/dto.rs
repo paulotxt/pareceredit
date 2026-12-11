@@ -368,6 +368,12 @@ pub enum ErrorCode {
     UnknownRecipe,
     /// Export settings that cannot be used.
     InvalidExportSettings,
+    /// A preference out of range, or an encoder that does not work here.
+    InvalidSettings,
+    /// The cache cannot be emptied while a project is open or a task runs.
+    CacheInUse,
+    /// A folder without a working FFmpeg and FFprobe.
+    InvalidFfmpeg,
     Io,
     Internal,
 }

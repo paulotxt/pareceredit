@@ -435,7 +435,7 @@ pub async fn export_asset(
                 cache: &state.paths.cache,
                 models: &models,
                 fonts: &fonts,
-                encoders: state.encoders(),
+                encoders: &state.encoders(),
                 use_gpu: false,
             };
             let exported = export_edits(
