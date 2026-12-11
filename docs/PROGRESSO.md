@@ -32,15 +32,15 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 Sprint 7 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- **Tarefa atual:** S7-T07 (comandos do app e interface); núcleo pronto: biblioteca (1115158), importação (7f64363), motor (8359fbf, 9828bd0, 05314ce), bus e exportação (c98c3c0, 8e532af, 4505953)
+- **Tarefa atual:** S7-T09 (`accept --sprint 7`, documentação, relatório e auditoria)
 - [x] S7-T01 — ADR 0017: síntese, alvo de loudness, regras de posicionamento e mistura na exportação, com as medições de sondagem (bus em FLAC e o gerador de pico mais alto) (3b50707)
-- [ ] S7-T02 — geradores procedurais das 10 categorias, com sementes fixas e versão, normalizados em loudness, gravados em `%LOCALAPPDATA%` (S7-A3)
-- [x] S7-T03 — importação de efeitos do usuário, com licença registrada e cópia normalizada (7f64363; comando no app pendente em S7-T07)
+- [x] S7-T02 — geradores procedurais das 10 categorias, com sementes fixas e versão, normalizados em loudness, gravados em `%LOCALAPPDATA%` (S7-A3) (1115158; gravação pelo app em 6048e14)
+- [x] S7-T03 — importação de efeitos do usuário, com licença registrada e cópia normalizada (7f64363; comando 6048e14, formulário ef7a498)
 - [x] S7-T04 — operações `Sfx` no projeto: âncoras em palavra e na mídia, mapeamento pelos cortes, desativar, substituir e excluir (S7-A2) (27815af)
 - [x] S7-T05 — motor de sugestões (cenas, entradas de legenda, palavras destacadas) com orçamento, intervalo, sem repetição e fala; modos Automático, Sugestões e Manual (S7-A1) (8359fbf, 9828bd0)
 - [x] S7-T06 — bus de efeitos na exportação, antes do ganho final e do limitador, nas medições de loudness (S7-A4) (c98c3c0, 8e532af, 05314ce, 4505953: exportação do app, lote e CLI)
-- [ ] S7-T07 — interface: botão [SOUND EFFECTS], navegador da biblioteca com player, faixa de efeitos na timeline, prévia sincronizada
-- [ ] S7-T08 — integração legendas × efeitos (pop no destaque, whoosh na entrada, bass hit no impacto, click na animação)
+- [x] S7-T07 — interface: botão [SOUND EFFECTS], navegador da biblioteca com player, faixa de efeitos na timeline, prévia sincronizada (6048e14, ef7a498)
+- [x] S7-T08 — integração legendas × efeitos (pop no destaque, whoosh na entrada, bass hit no impacto, click na animação) (marcação na transcrição em ef7a498; teste das quatro ligações neste commit)
 - [ ] S7-T09 — `accept --sprint 7`, documentação do usuário, relatório e auditoria
 
 ## Diário

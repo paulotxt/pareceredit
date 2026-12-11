@@ -462,3 +462,85 @@ fn a_block_that_appears_before_its_word_is_heard_keeps_its_place() {
         .collect();
     assert_eq!(starts, [4_800_000]);
 }
+
+/// Sprint 7, item 7: a pop on a highlighted word, a bass hit on an impact, a
+/// whoosh on the entry of a caption block, and a click when the template
+/// animates that entry.
+#[test]
+fn captions_and_marked_words_choose_the_sound_of_their_effect() {
+    let categories = |animated_entry: bool| -> Vec<(String, String)> {
+        let (mut store, asset) = project_with_words(if animated_entry {
+            "legendas-animadas"
+        } else {
+            "legendas"
+        });
+        let words = store.words(asset.id).unwrap();
+        mark_word(
+            &mut store,
+            &asset,
+            words[1].id.0,
+            Some(EmphasisLevel::Highlight),
+        )
+        .unwrap();
+        mark_word(
+            &mut store,
+            &asset,
+            words[4].id.0,
+            Some(EmphasisLevel::Impact),
+        )
+        .unwrap();
+        let blocks = [BlockEntry {
+            first_word: words[7].id.0,
+            start_us: words[7].start.0,
+        }];
+        let (sounds, durations) = library();
+        let context = Context {
+            scenes: &[],
+            speech: &[],
+            blocks: &blocks,
+            animated_entry,
+            library: &sounds,
+            durations: &durations,
+            intensity: Intensity::High,
+            mode: Mode::Suggestions,
+        };
+        suggest_effects(&mut store, &asset, &context).unwrap();
+        let mut found: Vec<(String, String)> = effects(&store, &asset)
+            .iter()
+            .map(|(_, params)| {
+                let key = trigger(params).split(':').next().unwrap().to_owned();
+                let category = params.sound.rsplit_once('-').unwrap().0.to_owned();
+                let level = if key == "word" {
+                    // Which mark: the anchor word tells.
+                    if trigger(params) == format!("word:{}", words[1].id.0) {
+                        "highlight"
+                    } else {
+                        "impact"
+                    }
+                } else {
+                    "entry"
+                };
+                (level.to_owned(), category)
+            })
+            .collect();
+        found.sort();
+        found
+    };
+    let pair = |a: &str, b: &str| (a.to_owned(), b.to_owned());
+    assert_eq!(
+        categories(false),
+        [
+            pair("entry", "whoosh"),
+            pair("highlight", "pop"),
+            pair("impact", "bass_hit")
+        ]
+    );
+    assert_eq!(
+        categories(true),
+        [
+            pair("entry", "click"),
+            pair("highlight", "pop"),
+            pair("impact", "bass_hit")
+        ]
+    );
+}
