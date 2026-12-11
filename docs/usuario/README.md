@@ -1,0 +1,21 @@
+# ParecerEdit — guia do usuário
+
+O ParecerEdit edita vídeos de fala no seu computador: corta silêncios e vícios, transcreve, gera legendas, trata a voz e exporta, sem mandar nada para a internet. O arquivo original nunca é alterado. Toda edição fica no projeto (`.autoedit`) e pode ser desfeita.
+
+## Sumário
+
+1. [Primeiros passos](primeiros-passos.md): projeto, importação e prévia.
+2. [Cortes](cortes.md): silêncios, respirações e a fila de revisão.
+3. [Transcrição e edição pelo texto](transcricao.md).
+4. [Legendas](legendas.md).
+5. [Áudio](audio.md): tratamento da voz e loudness.
+6. [Exportação](exportacao.md).
+7. [Receitas e lote](receitas-e-lote.md).
+8. [Atalhos de teclado](atalhos.md).
+9. [Problemas comuns e onde ficam os dados](problemas.md).
+
+## Requisitos
+
+- Windows 10 ou 11, 64 bits.
+- Memória: o programa usa até 1,5 GB ao processar, mais o modelo de transcrição. A memória que cada modelo pede aparece na escolha do modelo, e o programa recomenda o que cabe no seu computador.
+- Placa de vídeo é opcional: com ela, a exportação e a transcrição ficam mais rápidas.

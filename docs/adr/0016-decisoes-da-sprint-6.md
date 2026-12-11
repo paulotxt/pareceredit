@@ -19,7 +19,7 @@ A Sprint 6 fecha a v1: memória em arquivos de 2 h (S6-A1), recuperação depois
 5. **Passos medidos, no mesmo job:**
    1. `ae import`;
    2. `ae process --cuts balanced --transcribe --model small-q5_1`, que roda as análises, a transcrição e as sugestões de cortes.
-   Esse é o caminho da CLI no CPU, que roda o mesmo pipeline do app (`ae-batch`). O proxy de prévia, que o app gera na importação, é um FFmpeg à parte e não faz parte de "importar, analisar e transcrever" na CLI. Ele é medido à parte, como informação.
+   Esse é o caminho da CLI no CPU, que roda o mesmo pipeline do app (`ae-batch`). O proxy de prévia, que o app gera na importação, é um FFmpeg à parte, e a CLI não tem comando para ele. Ele não entra nesta medida. O FFmpeg trabalha em fluxo, e a memória dele não cresce com a duração.
 6. **Meta:** valor ≤ 1,5 GB, ou seja, 1536 MiB, com o pico do job menos o tamanho do modelo.
 
 ### Regra de medição do S6-A2 (fixada antes de medir)
