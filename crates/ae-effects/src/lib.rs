@@ -4,6 +4,7 @@
 pub mod bus;
 pub mod dsp;
 pub mod generate;
+pub mod import;
 pub mod library;
 pub mod loudness;
 pub mod place;
@@ -11,6 +12,9 @@ pub mod project;
 pub mod suggest;
 
 pub use generate::{render, Category, Stereo, MIN_SECONDS};
+pub use import::{
+    import_sound, imported, ImportError, ImportedSound, MAX_IMPORT_SECONDS, USER_PREFIX,
+};
 pub use library::{
     builtin_dir, ensure_builtin, sound_id, BuiltinSound, LibraryError, GENERATOR_VERSION,
     MAX_TRUE_PEAK_DBTP, TARGET_LUFS, VARIANTS,

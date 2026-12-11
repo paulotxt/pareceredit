@@ -41,8 +41,10 @@ A Sprint 7 traz os sound effects (§10): biblioteca procedural, importação do 
 
 6. **Cópia normalizada, original intocado.**
    - O FFmpeg decodifica o arquivo escolhido para PCM estéreo de 48 kHz, sem passar o caminho a biblioteca C.
-   - A cópia normalizada vai para `%LOCALAPPDATA%\ParecerEdit\effects\user\<hash>.wav`. O arquivo do usuário nunca é escrito (invariante 1).
-   - A licença é obrigatória na importação: um texto livre, como "CC0", "comprado em …" ou "gravação própria". Ela fica com nome, categoria e origem em `effects\user\index.json`.
+   - A cópia normalizada vai para `%APPDATA%\ParecerEdit\effects\user-<hash>.wav`, onde já ficam as fontes importadas. O arquivo do usuário nunca é escrito (invariante 1).
+     - **Por que não `%LOCALAPPDATA%`:** tudo lá pode ser apagado e refeito, como o cache. Uma cópia importada não pode ser refeita se o original tiver sido movido, e os projetos citam o som pelo id. É conteúdo do usuário, como as fontes, e não cache.
+     - O id é `user-` mais os 16 primeiros caracteres do hash rápido do arquivo escolhido. Importar o mesmo arquivo de novo mantém o id e atualiza nome, categoria e licença.
+   - A licença é obrigatória na importação: um texto livre, como "CC0", "comprado em …" ou "gravação própria". Ela fica com nome, categoria e origem em `effects\index.json`.
    - Um som curto ganha silêncio até 0,6 s. Um som sem nada a medir (silêncio) é recusado com erro, e um som com mais de 30 s também.
 
 ### Operações e âncoras (S7-A2, S7-A4)

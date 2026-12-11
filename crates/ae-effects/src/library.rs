@@ -111,7 +111,7 @@ pub fn ensure_builtin(root: &Path) -> Result<Vec<BuiltinSound>, LibraryError> {
     Ok(sounds)
 }
 
-fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut part = path.as_os_str().to_os_string();
     part.push(".part");
     let part = PathBuf::from(part);
