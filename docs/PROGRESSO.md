@@ -32,10 +32,10 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 Sprint 8 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- **Tarefa atual:** S8-T01 (ADR 0019 com as regras de medição antes de medir)
-- [ ] S8-T01 — ADR 0019: âncora de timeline das sobreposições, faixa de música (referência ao arquivo, cache PCM), envelope de ducking, regra de medição do S8-A1 (nível e cliques) e do S8-A3, fixadas antes de medir
-- [ ] S8-T02 — operação `Music`: importar, aparar, volume; leitura pelo FFmpeg para PCM em cache (caminhos com acento)
-- [ ] S8-T03 — ducking a partir do VAD em tempo de saída: envelope com ataque e soltura, pontos editáveis (S8-A1)
+- **Tarefa atual:** S8-T02 (operação `Music`)
+- [x] S8-T01 — ADR 0019: âncora de timeline com `asset_id` e `range` em tempo de saída, referências de arquivo, música decodificada em fluxo, envelope de ducking derivado da fala, sobreposições, seis faixas, regras de medição do S8-A1, S8-A2 e S8-A3 fixadas antes de medir
+- [ ] S8-T02 — operação `Music`: importar, aparar, volume, fades; referência ao arquivo com sondagem; leitura pelo FFmpeg em fluxo (caminhos com acento)
+- [ ] S8-T03 — ducking derivado da VAD e dos cortes atuais: regiões, rampas em cosseno, ajustes gerais e por região ancorados na fonte (S8-A1)
 - [ ] S8-T04 — detecção de batida (opcional): batidas da música e alinhamento de cortes à batida mais próxima
 - [ ] S8-T05 — exportação: música e ducking no passo 6 (entre a modelagem da voz e os efeitos), nas medições de loudness
 - [ ] S8-T06 — operação `Overlay` (B-roll, logo) ancorada na timeline: posição, escala, aparo; passo 3 do grafo (S8-A2)
