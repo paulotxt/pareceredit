@@ -20,6 +20,13 @@ function NoticeBody({ notice }: { notice: Notice }) {
       </>
     );
   }
+  if (notice.kind === "written") {
+    return (
+      <span className="select-text break-words text-sm">
+        {t("notices.written", { path: notice.path })}
+      </span>
+    );
+  }
   const { outcome } = notice;
   return (
     <>

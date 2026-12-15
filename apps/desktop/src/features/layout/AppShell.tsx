@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { commands } from "@/bindings";
 import { Button } from "@/components/ui/button";
 import { AudioPanel } from "@/features/audio/AudioPanel";
+import { BrandPanel } from "@/features/brand/BrandPanel";
 import { RecipesView } from "@/features/batch/RecipesView";
 import { CaptionLayer, type CaptionLayerHandle } from "@/features/captions/CaptionLayer";
 import { CaptionsPanel } from "@/features/captions/CaptionsPanel";
@@ -39,7 +40,7 @@ import {
   closeProject,
   createProject,
   cutRange,
-  exportAsset,
+  exportTarget,
   loadAudio,
   loadCaptions,
   loadEdits,
@@ -621,6 +622,7 @@ export function AppShell() {
                 {tool === "effects" && <EffectsPanel asset={selected} onSeek={seek} />}
                 {tool === "tracks" && <TracksPanel asset={selected} />}
                 {tool === "image" && <ImagePanel asset={selected} />}
+                {tool === "brand" && <BrandPanel asset={selected} />}
                 {tool === "review" && <ReviewQueue asset={selected} onSeek={seek} />}
                 <InfoPanel asset={selected} />
               </>
@@ -644,10 +646,11 @@ export function AppShell() {
           options={exportOptions}
           upscaleFor={upscaleFor}
           onClose={() => setExporting(false)}
-          onExport={(options) => {
+          withTargets
+          onExport={(options, target) => {
             setExporting(false);
             setExportOptions(options);
-            void exportAsset(selected, options);
+            void exportTarget(selected, options, target ?? "video");
           }}
         />
       )}

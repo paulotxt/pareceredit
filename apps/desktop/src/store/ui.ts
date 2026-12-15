@@ -24,6 +24,7 @@ export const TOOLS = [
   "effects",
   "tracks",
   "image",
+  "brand",
   "review",
 ] as const;
 

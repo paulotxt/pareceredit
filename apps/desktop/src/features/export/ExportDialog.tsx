@@ -21,6 +21,18 @@ export const FRAME_RATES: readonly (readonly [number, number])[] = [
 
 type QualityMode = "preset" | "quality" | "bitrate";
 
+/**
+ * What the export writes: the edited video, the subtitles alone with alpha
+ * (ProRes 4444), or the cuts as a project for another editor (ADR 0022).
+ */
+export const EXPORT_TARGETS = ["video", "captions", "fcpxml", "edl", "premiere"] as const;
+export type ExportTarget = (typeof EXPORT_TARGETS)[number];
+
+/** Whether `target` is a file for another editor, which keeps only the cuts. */
+export function isInterchange(target: ExportTarget): boolean {
+  return target === "fcpxml" || target === "edl" || target === "premiere";
+}
+
 /** The warnings of the resolution available for one preset (ADR 0020, item 15). */
 export interface Upscale {
   /** The format alone enlarges the picture this much. */
@@ -63,14 +75,20 @@ export function ExportDialog({
   onExport,
   onClose,
   upscaleFor,
+  withTargets = false,
 }: {
   options: ExportOptions;
-  onExport: (options: ExportOptions) => void;
+  /** `target` is given only when the dialog offers the targets. */
+  onExport: (options: ExportOptions, target?: ExportTarget) => void;
   onClose: () => void;
   /** The warnings for a preset; null when they cannot be read (the error is reported). */
   upscaleFor?: (preset: string) => Promise<Upscale | null>;
+  /** Offers the subtitles alone and the files for other editors. */
+  withTargets?: boolean;
 }) {
   const { t } = useTranslation();
+  const [target, setTarget] = useState<ExportTarget>("video");
+  const interchange = isInterchange(target);
   const [preset, setPreset] = useState(options.preset);
   const [rate, setRate] = useState(() => {
     const index = FRAME_RATES.findIndex(
@@ -116,48 +134,79 @@ export function ExportDialog({
         className="flex w-96 flex-col gap-4 rounded-lg border border-border bg-surface p-5"
         onSubmit={(event) => {
           event.preventDefault();
-          onExport(readOptions(preset, rate, mode, mode === "bitrate" ? bitrate : quality));
+          const chosen = readOptions(preset, rate, mode, mode === "bitrate" ? bitrate : quality);
+          if (withTargets) onExport(chosen, target);
+          else onExport(chosen);
         }}
       >
         <h2 className="text-base font-semibold">{t("export.title")}</h2>
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-muted">{t("export.preset")}</span>
-          <select
-            className={FIELD}
-            value={preset}
-            onChange={(event) => setPreset(event.target.value)}
-          >
-            {EXPORT_PRESETS.map((name) => (
-              <option key={name} value={name}>
-                {t(`export.presets.${name}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-muted">{t("export.frameRate")}</span>
-          <select className={FIELD} value={rate} onChange={(event) => setRate(event.target.value)}>
-            <option value="source">{t("export.sourceRate")}</option>
-            {FRAME_RATES.map((pair, index) => (
-              <option key={formatRate(pair)} value={String(index)}>
-                {t("export.fps", { value: formatRate(pair) })}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-muted">{t("export.quality")}</span>
-          <select
-            className={FIELD}
-            value={mode}
-            onChange={(event) => setMode(event.target.value as QualityMode)}
-          >
-            <option value="preset">{t("export.qualityPreset")}</option>
-            <option value="quality">{t("export.qualityConstant")}</option>
-            <option value="bitrate">{t("export.qualityBitrate")}</option>
-          </select>
-        </label>
-        {mode === "quality" && (
+        {withTargets && (
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="text-muted">{t("export.target")}</span>
+            <select
+              className={FIELD}
+              value={target}
+              onChange={(event) => setTarget(event.target.value as ExportTarget)}
+            >
+              {EXPORT_TARGETS.map((name) => (
+                <option key={name} value={name}>
+                  {t(`export.targets.${name}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {target !== "video" && (
+          <p className="text-xs text-muted">{t(`export.targetHints.${target}`)}</p>
+        )}
+        {!interchange && (
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="text-muted">{t("export.preset")}</span>
+            <select
+              className={FIELD}
+              value={preset}
+              onChange={(event) => setPreset(event.target.value)}
+            >
+              {EXPORT_PRESETS.map((name) => (
+                <option key={name} value={name}>
+                  {t(`export.presets.${name}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {!interchange && (
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="text-muted">{t("export.frameRate")}</span>
+            <select
+              className={FIELD}
+              value={rate}
+              onChange={(event) => setRate(event.target.value)}
+            >
+              <option value="source">{t("export.sourceRate")}</option>
+              {FRAME_RATES.map((pair, index) => (
+                <option key={formatRate(pair)} value={String(index)}>
+                  {t("export.fps", { value: formatRate(pair) })}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {target === "video" && (
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="text-muted">{t("export.quality")}</span>
+            <select
+              className={FIELD}
+              value={mode}
+              onChange={(event) => setMode(event.target.value as QualityMode)}
+            >
+              <option value="preset">{t("export.qualityPreset")}</option>
+              <option value="quality">{t("export.qualityConstant")}</option>
+              <option value="bitrate">{t("export.qualityBitrate")}</option>
+            </select>
+          </label>
+        )}
+        {target === "video" && mode === "quality" && (
           <label className="flex flex-col gap-1 text-sm">
             <span className="text-muted">{t("export.qualityValue")}</span>
             <input
@@ -170,7 +219,7 @@ export function ExportDialog({
             />
           </label>
         )}
-        {mode === "bitrate" && (
+        {target === "video" && mode === "bitrate" && (
           <label className="flex flex-col gap-1 text-sm">
             <span className="text-muted">{t("export.bitrateValue")}</span>
             <input
@@ -184,21 +233,23 @@ export function ExportDialog({
             />
           </label>
         )}
-        {upscale !== null && (upscale.format !== null || upscale.zooms.length > 0) && (
-          <div role="status" className="flex flex-col gap-1 text-xs text-warning">
-            {upscale.format !== null && (
-              <p>{t("export.upscaleFormat", { factor: factor(upscale.format) })}</p>
-            )}
-            {upscale.zooms.length > 0 && (
-              <p>
-                {t("export.upscaleZooms", {
-                  count: upscale.zooms.length,
-                  factor: factor(Math.max(...upscale.zooms)),
-                })}
-              </p>
-            )}
-          </div>
-        )}
+        {!interchange &&
+          upscale !== null &&
+          (upscale.format !== null || upscale.zooms.length > 0) && (
+            <div role="status" className="flex flex-col gap-1 text-xs text-warning">
+              {upscale.format !== null && (
+                <p>{t("export.upscaleFormat", { factor: factor(upscale.format) })}</p>
+              )}
+              {upscale.zooms.length > 0 && (
+                <p>
+                  {t("export.upscaleZooms", {
+                    count: upscale.zooms.length,
+                    factor: factor(Math.max(...upscale.zooms)),
+                  })}
+                </p>
+              )}
+            </div>
+          )}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" size="sm" onClick={onClose}>
             {t("export.cancel")}

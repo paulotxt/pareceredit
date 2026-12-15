@@ -66,6 +66,25 @@ commands:
                               suits this machine
   models import <file> [--models <folder>]
                               copy a model file into the models folder, checking it
+  interchange <project> <fcpxml|edl|premiere> <folder>
+                              write the cuts of each media file of a project as a file
+                              for another editor, named after the media file; the file
+                              names the original, which is only read
+  captions-video <project> <folder> [--export-preset <name>] [--fps <rate>]
+                 [--fonts <folder>] [--cache <folder>]
+                              write the subtitles of each media file that has them alone,
+                              as ProRes 4444 with alpha, at the size and rate of its export
+  sync-audio <project> <media id> <sound file>
+                              line up a sound recorded apart with the camera's sound of a
+                              media file; it then replaces the camera's sound in the
+                              project, its preview and its export
+  sync-audio <project> <media id> --off
+                              give the camera's sound back
+  brands [--brands <folder>]  brand kits, shared with the app
+  brand apply <project> <media id> <kit id> [--brands <folder>]
+  brand remove <project> <media id>
+                              apply a kit (subtitle template, logo, opener, closer and
+                              glossary) to a media file, or take it off
   proxy <input> <output>      generate the editing proxy of a media file
   export <input> <output> [--export-preset <name>] [--fps <rate>]
          [--quality <0-51> | --bitrate <kbit/s>]
@@ -856,6 +875,206 @@ fn export_command(args: &[String]) -> Result<()> {
     Ok(())
 }
 
+/// The media file `id` of `store`.
+fn asset_by_id(store: &ProjectStore, id: &str) -> Result<ae_core::project::MediaAsset> {
+    let wanted: i64 = id
+        .parse()
+        .with_context(|| format!("`{id}` is not a media id"))?;
+    store
+        .assets()?
+        .into_iter()
+        .find(|asset| asset.id.0 == wanted)
+        .with_context(|| format!("the project has no media file {id}"))
+}
+
+fn stem_of(path: &str) -> String {
+    Path::new(path)
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// `output` refused when it is a media file of the project (invariant 1).
+fn check_not_source(asset: &ae_core::project::MediaAsset, output: &Path) -> Result<()> {
+    if ae_export::is_same_file(Path::new(&asset.original_path), output)? {
+        bail!("`{}` is the media file itself", output.display());
+    }
+    Ok(())
+}
+
+fn interchange_command(args: &[String]) -> Result<()> {
+    let usage = "usage: ae interchange <project> <fcpxml|edl|premiere> <folder>";
+    let [project, format, folder, ..] = args else {
+        bail!("{usage}");
+    };
+    let format = match format.as_str() {
+        "fcpxml" => ae_interop::Format::Fcpxml,
+        "edl" => ae_interop::Format::Edl,
+        "premiere" => ae_interop::Format::Premiere,
+        _ => bail!("{usage}"),
+    };
+    let store = ProjectStore::open(Path::new(project))
+        .with_context(|| format!("cannot open the project `{project}`"))?;
+    let cache = default_cache()?;
+    let sounds = ae_effects::Catalog::default();
+    for asset in store.assets()? {
+        let edits = ae_batch::read_edits(&store, &asset, &sounds, &cache)?;
+        let output = Path::new(folder).join(format!(
+            "{} - ParecerEdit.{}",
+            stem_of(&asset.original_path),
+            format.extension()
+        ));
+        check_not_source(&asset, &output)?;
+        let text = ae_batch::interchange(ffprobe(), &asset, &edits, format)
+            .with_context(|| format!("cannot describe `{}`", asset.original_path))?;
+        ae_media::write_atomically(&output, |part| std::fs::write(part, text.as_bytes()))?;
+        println!("{}", json!({ "id": asset.id, "output": output }));
+    }
+    Ok(())
+}
+
+fn captions_video_command(args: &[String]) -> Result<()> {
+    let usage = format!(
+        "usage: ae captions-video <project> <folder> {EXPORT_OPTIONS} [--fonts <folder>] \
+         [--cache <folder>]"
+    );
+    let [project, folder, ..] = args else {
+        bail!("{usage}");
+    };
+    if project.starts_with("--") || folder.starts_with("--") {
+        bail!("{usage}");
+    }
+    let settings = export_settings(args)?;
+    let folders = folders(args, true, true)?;
+    let store = ProjectStore::open(Path::new(project))
+        .with_context(|| format!("cannot open the project `{project}`"))?;
+    let env = Environment {
+        ffmpeg: ffmpeg(),
+        ffprobe: ffprobe(),
+        cache: &folders.cache,
+        models: &folders.models,
+        fonts: &folders.fonts,
+        encoders: &[],
+        use_gpu: false,
+        sounds: &folders.sounds,
+        luts: &folders.luts,
+    };
+    for asset in store.assets()? {
+        let edits = ae_batch::read_edits(&store, &asset, &folders.sounds, &folders.cache)?;
+        if edits.scene.is_none() {
+            println!("{}", json!({ "id": asset.id, "skipped": "no subtitles" }));
+            continue;
+        }
+        let output =
+            Path::new(folder).join(format!("{} - legendas.mov", stem_of(&asset.original_path)));
+        check_not_source(&asset, &output)?;
+        let report = ae_batch::export_caption_video_of(
+            &asset,
+            &edits,
+            &output,
+            settings,
+            &env,
+            &CancelToken::new(),
+            |_| {},
+        )
+        .with_context(|| format!("cannot write the subtitles of `{}`", asset.original_path))?;
+        println!(
+            "{}",
+            json!({
+                "id": asset.id,
+                "output": output,
+                "validated": true,
+                "width": report.width,
+                "height": report.height,
+                "frames": report.frames,
+            })
+        );
+    }
+    Ok(())
+}
+
+fn sync_audio_command(args: &[String]) -> Result<()> {
+    let usage = "usage: ae sync-audio <project> <media id> <sound file | --off>";
+    let [project, id, external, ..] = args else {
+        bail!("{usage}");
+    };
+    let mut store = ProjectStore::open(Path::new(project))
+        .with_context(|| format!("cannot open the project `{project}`"))?;
+    let asset = asset_by_id(&store, id)?;
+    if external == "--off" {
+        ae_audio::remove_external(&mut store, &asset)?;
+        println!("{}", json!({ "id": asset.id, "external": null }));
+        return Ok(());
+    }
+    let request = ae_audio::SyncRequest {
+        ffmpeg: ffmpeg(),
+        video: Path::new(&asset.original_path),
+        video_stream: asset.voice_track,
+        external: Path::new(external),
+        external_stream: 0,
+    };
+    let found = ae_audio::find_offset(&request, &CancelToken::new())
+        .with_context(|| format!("cannot line up `{external}`"))?;
+    let sound = ae_audio::ExternalSound::lined_up(PathBuf::from(external), 0, &found);
+    ae_audio::set_external(&mut store, &asset, &sound)?;
+    println!(
+        "{}",
+        json!({
+            "id": asset.id,
+            "external": external,
+            "offset_us": found.offset.0,
+            "peak": found.peak,
+            "ratio": found.ratio,
+        })
+    );
+    Ok(())
+}
+
+/// The kits folder the desktop app uses, or `--brands`.
+fn brands_folder(args: &[String]) -> Result<ae_brand::Kits> {
+    if let Some(folder) = option(args, "--brands")? {
+        return Ok(ae_brand::Kits::new(folder));
+    }
+    let appdata = std::env::var_os("APPDATA")
+        .filter(|value| !value.is_empty())
+        .context("APPDATA is not set; pass --brands <folder>")?;
+    Ok(ae_brand::Kits::new(
+        PathBuf::from(appdata).join("ParecerEdit").join("brands"),
+    ))
+}
+
+fn brands_command(args: &[String]) -> Result<()> {
+    for kit in brands_folder(args)?.list()? {
+        println!("{}", serde_json::to_string(&kit)?);
+    }
+    Ok(())
+}
+
+fn brand_command(args: &[String]) -> Result<()> {
+    let usage = "usage: ae brand apply <project> <media id> <kit id> [--brands <folder>] \
+                 | ae brand remove <project> <media id>";
+    match args {
+        [action, project, id, rest @ ..] if action == "apply" || action == "remove" => {
+            let mut store = ProjectStore::open(Path::new(project))
+                .with_context(|| format!("cannot open the project `{project}`"))?;
+            let asset = asset_by_id(&store, id)?;
+            if action == "remove" {
+                ae_brand::remove_kit(&mut store, &asset)?;
+                println!("{}", json!({ "id": asset.id, "brand": null }));
+                return Ok(());
+            }
+            let Some(kit) = rest.first().filter(|kit| !kit.starts_with("--")) else {
+                bail!("{usage}");
+            };
+            ae_brand::apply_kit(&mut store, &asset, &brands_folder(args)?, ffprobe(), kit)?;
+            println!("{}", json!({ "id": asset.id, "brand": kit }));
+            Ok(())
+        }
+        _ => bail!("{usage}"),
+    }
+}
+
 fn run(args: &[String]) -> Result<()> {
     let Some((command, rest)) = args.split_first() else {
         bail!("{USAGE}");
@@ -883,6 +1102,11 @@ fn run(args: &[String]) -> Result<()> {
         "batch" => batch_command(rest),
         "proxy" => proxy_command(rest),
         "export" => export_command(rest),
+        "interchange" => interchange_command(rest),
+        "captions-video" => captions_video_command(rest),
+        "sync-audio" => sync_audio_command(rest),
+        "brands" => brands_command(rest),
+        "brand" => brand_command(rest),
         "encoders" => {
             println!("{}", json!(encoder_names(&working_encoders()?)));
             Ok(())

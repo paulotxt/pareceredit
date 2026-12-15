@@ -64,6 +64,57 @@ export const commands = {
 	/** Turns the voice chain off: the sound is exported as recorded. */
 	disableAudioChain: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<AudioView_Serialize>("disable_audio_chain", { assetId }, options),
 	/**
+	 * Gives the camera's sound back: the sound recorded apart is no longer
+	 * used. One undoable step.
+	 */
+	removeExternalAudio: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<AudioView_Serialize>("remove_external_audio", { assetId }, options),
+	/**
+	 * Writes the cuts of `asset_id` as a file for another editor and returns
+	 * where. Only the cuts go in; the file names the original, which is only
+	 * read. Quick: no task.
+	 */
+	exportInterchange: (assetId: number, outputPath: string, format: InterchangeFormat, options?: InvokeOptions) => __TAURI_INVOKE<string>("export_interchange", { assetId, outputPath, format }, options),
+	/**
+	 * Starts writing the subtitles of `asset_id` alone, as ProRes 4444 with
+	 * alpha, at the size and rate of its export with `options`. Returns the
+	 * task id.
+	 */
+	exportCaptionVideo: (assetId: number, outputPath: string, options: ExportOptionsView_Deserialize, _options?: InvokeOptions) => __TAURI_INVOKE<number>("export_caption_video", { assetId, outputPath, options }, _options),
+	/**
+	 * Starts lining up the sound recorded apart in `path` with the camera's
+	 * sound of `asset_id`; once found, it takes the camera's place in the
+	 * project (one undoable step) and `AppEvent::Edited` says so. Returns the
+	 * task id.
+	 */
+	syncExternalAudio: (assetId: number, path: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("sync_external_audio", { assetId, path }, options),
+	/** Every kit, by name. */
+	brandKits: (options?: InvokeOptions) => __TAURI_INVOKE<BrandKitView_Serialize[]>("brand_kits", undefined, options),
+	/** A new kit named `name`, with the default colours and template. */
+	createBrandKit: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<BrandKitView_Serialize>("create_brand_kit", { name }, options),
+	/** Saves `kit` as it is. Its files are only those imported into it. */
+	saveBrandKit: (kit: BrandKitView_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<BrandKitView_Serialize>("save_brand_kit", { kit }, options),
+	/**
+	 * Deletes the kit `id` and its copies. The videos it was applied to keep
+	 * their logo until the kit is taken off; their export stops with its name.
+	 */
+	deleteBrandKit: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_brand_kit", { id }, options),
+	/**
+	 * Copies `path` into the kit `id` as its logo, opener or closer. The
+	 * original is only read.
+	 */
+	importBrandFile: (id: string, what: BrandFileView, path: string, options?: InvokeOptions) => __TAURI_INVOKE<BrandKitView_Serialize>("import_brand_file", { id, what, path }, options),
+	/** Takes the logo, the opener or the closer out of the kit `id`. */
+	removeBrandFile: (id: string, what: BrandFileView, options?: InvokeOptions) => __TAURI_INVOKE<BrandKitView_Serialize>("remove_brand_file", { id, what }, options),
+	/** The kit applied to the video `asset_id`, if any. */
+	assetBrand: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<AssetBrandView | null>("asset_brand", { assetId }, options),
+	/**
+	 * Applies the kit `id` to the video: its subtitle template, its logo and
+	 * its openers. One undoable step; it replaces a kit applied before.
+	 */
+	applyBrandKit: (assetId: number, id: string, options?: InvokeOptions) => __TAURI_INVOKE<AssetBrandView | null>("apply_brand_kit", { assetId, id }, options),
+	/** Takes the kit off the video, with its logo. The subtitle template stays. */
+	removeBrandKit: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<AssetBrandView | null>("remove_brand_kit", { assetId }, options),
+	/**
 	 * Renders the treated voice of the chain in effect, unless it is in the
 	 * cache. Returns the task id, or nothing when there was nothing to do.
 	 * `AppEvent::AudioPreview` tells when it is ready.
@@ -397,6 +448,17 @@ export type AppInfo = {
 	version: string,
 };
 
+/**  The kit applied to one video, as the project keeps it. */
+export type AssetBrandView = {
+	kitId: string,
+	kitName: string,
+	/**
+	 *  The kit's folder is gone: the export will stop until the kit is
+	 *  applied again or taken off.
+	 */
+	missing: boolean,
+};
+
 export type AssetView = AssetView_Serialize | AssetView_Deserialize;
 
 export type AssetView_Deserialize = {
@@ -517,6 +579,8 @@ export type AudioView_Deserialize = {
 	targetLufs?: number | null,
 	/**  The treated voice of the chain in effect, once it has been rendered. */
 	preview?: VoicePreviewView_Deserialize | null,
+	/**  The sound recorded apart that replaces the camera's, if any. */
+	external?: ExternalAudioView | null,
 };
 
 export type AudioView_Serialize = {
@@ -528,6 +592,8 @@ export type AudioView_Serialize = {
 	targetLufs: number | null,
 	/**  The treated voice of the chain in effect, once it has been rendered. */
 	preview: VoicePreviewView_Serialize | null,
+	/**  The sound recorded apart that replaces the camera's, if any. */
+	external: ExternalAudioView | null,
 };
 
 /**  How one file of a batch ended. */
@@ -592,6 +658,82 @@ export type BlockEditView_Serialize = {
 	style: string | null,
 	/**  Deleted from the timeline: kept but not drawn. False when absent. */
 	hidden: boolean,
+};
+
+/**  The colours of a kit, as `#RRGGBB` or `#RRGGBBAA`. */
+export type BrandColoursView = {
+	primary: string,
+	secondary: string,
+	text: string,
+	accent: string,
+};
+
+/**  What a file imported into a kit is for. */
+export type BrandFileView = "logo" | "intro" | "outro";
+
+/**  One brand kit, as `kit.json` keeps it. */
+export type BrandKitView = BrandKitView_Serialize | BrandKitView_Deserialize;
+
+/**  One brand kit, as `kit.json` keeps it. */
+export type BrandKitView_Deserialize = {
+	version: number,
+	id: string,
+	name: string,
+	colours: BrandColoursView,
+	fonts: string[],
+	logo?: BrandLogoView | null,
+	intro?: string | null,
+	outro?: string | null,
+	template: BrandTemplateView_Deserialize,
+	glossary: string[],
+};
+
+/**  One brand kit, as `kit.json` keeps it. */
+export type BrandKitView_Serialize = {
+	version: number,
+	id: string,
+	name: string,
+	colours: BrandColoursView,
+	fonts: string[],
+	logo: BrandLogoView | null,
+	intro: string | null,
+	outro: string | null,
+	template: BrandTemplateView_Serialize,
+	glossary: string[],
+};
+
+/**
+ *  The logo of a kit and where it goes by default, as fractions of the
+ *  output.
+ */
+export type BrandLogoView = {
+	/**  Name of the copy in the kit's folder. */
+	file: string,
+	x: number | null,
+	y: number | null,
+	width: number | null,
+	opacity: number | null,
+};
+
+/**  The subtitle template of a kit: a built-in one and what the kit changes. */
+export type BrandTemplateView = BrandTemplateView_Serialize | BrandTemplateView_Deserialize;
+
+/**  The subtitle template of a kit: a built-in one and what the kit changes. */
+export type BrandTemplateView_Deserialize = {
+	base: string,
+	fontFamily?: string | null,
+	text?: string | null,
+	outline?: string | null,
+	highlight?: string | null,
+};
+
+/**  The subtitle template of a kit: a built-in one and what the kit changes. */
+export type BrandTemplateView_Serialize = {
+	base: string,
+	fontFamily: string | null,
+	text: string | null,
+	outline: string | null,
+	highlight: string | null,
 };
 
 export type BreathModeView = "keep" | "attenuate" | "cut";
@@ -1017,7 +1159,9 @@ export type ErrorCode = "noProject" | "alreadyExists" | "notAProject" | "newerVe
 /**  The update server could not be asked, or has no newer version. */
 "updateCheck" | 
 /**  Refused while tasks run. */
-"tasksRunning" | "io" | "internal";
+"tasksRunning" | 
+/**  The video has no subtitles to write alone. */
+"noCaptions" | "io" | "internal";
 
 /**  How to export, as the interface sends it. */
 export type ExportOptionsView = ExportOptionsView_Serialize | ExportOptionsView_Deserialize;
@@ -1050,6 +1194,17 @@ export type ExportOptionsView_Serialize = {
 	quality: number | null,
 	/**  Average bitrate in kbit/s, instead of a constant quality. */
 	bitrateKbps: number | null,
+};
+
+/**  A sound recorded apart, lined up with the video. */
+export type ExternalAudioView = {
+	path: string,
+	/**  Its time minus the video's for the same sound, in milliseconds. */
+	offsetMs: number | null,
+	/**  How sure the line-up was: the correlation at the peak, 0 to 1. */
+	peak: number | null,
+	/**  False when the file is no longer where it was lined up. */
+	present: boolean,
 };
 
 export type FfmpegView = FfmpegView_Serialize | FfmpegView_Deserialize;
@@ -1105,6 +1260,8 @@ export type FlowProbeConfig_Deserialize = {
 	/**  Where the export with subtitles goes; its SRT, VTT and ASS go beside it. */
 	captionsExportPath: string,
 	diagnosticsPath: string,
+	/**  Where the cuts go as an EDL for another editor. */
+	interchangePath: string,
 	/**  Model file to import for the transcription steps. */
 	modelPath?: string | null,
 };
@@ -1126,6 +1283,8 @@ export type FlowProbeConfig_Serialize = {
 	/**  Where the export with subtitles goes; its SRT, VTT and ASS go beside it. */
 	captionsExportPath: string,
 	diagnosticsPath: string,
+	/**  Where the cuts go as an EDL for another editor. */
+	interchangePath: string,
 	/**  Model file to import for the transcription steps. */
 	modelPath: string | null,
 };
@@ -1343,6 +1502,15 @@ export type ImportOutcome = {
 };
 
 export type IntensityView = "soft" | "balanced" | "dynamic";
+
+/**  The formats other editors read. */
+export type InterchangeFormat = 
+/**  Final Cut Pro and DaVinci Resolve. */
+"fcpxml" | 
+/**  CMX 3600, read by nearly every editor. */
+"edl" | 
+/**  Premiere Pro (xmeml). */
+"premiere";
 
 /**  Texts of the base layout as found in the rendered page. */
 export type LayoutReport = {
@@ -1831,7 +1999,14 @@ export type TaskKind = "proxy" | "analysis" | "export" |
 /**  A recipe applied to many files; the subject is the recipe's name. */
 "batch" | 
 /**  A new version of the app; the subject is its number. */
-"update";
+"update" | 
+/**  The subtitles alone, with alpha; the subject is the output file. */
+"captionVideo" | 
+/**
+ *  A sound recorded apart lined up with the video; the subject is its
+ *  file.
+ */
+"sync";
 
 export type TaskStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled";
 

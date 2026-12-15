@@ -1,9 +1,15 @@
-import { AudioLines, RotateCcw } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { AudioLines, Link2, RotateCcw, Unlink } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
-import { disableAudioChain, renderVoicePreview, setAudioChain } from "@/lib/backend";
+import {
+  disableAudioChain,
+  removeExternalAudio,
+  renderVoicePreview,
+  setAudioChain,
+  syncExternalAudio,
+} from "@/lib/backend";
 import { cn } from "@/lib/cn";
 import type {
   AssetView,
@@ -150,6 +156,83 @@ function Summary({ preview }: { preview: VoicePreviewView }) {
         </dd>
       </div>
     </dl>
+  );
+}
+
+/** Seconds with three decimals and a sign, as the offset is shown: "+2,500". */
+export function formatOffset(ms: number): string {
+  const seconds = (ms / 1000).toLocaleString("pt-BR", {
+    minimumFractionDigits: 3,
+    maximumFractionDigits: 3,
+  });
+  return ms > 0 ? `+${seconds}` : seconds;
+}
+
+/**
+ * The sound recorded apart: lined up with the camera's by a task, then in
+ * its place in the preview and the export (ADR 0022, items 10 to 13).
+ */
+function ExternalSound({ asset, audio }: { asset: AssetView; audio: AudioView }) {
+  const { t } = useTranslation();
+  const tasks = useAppStore((state) => state.tasks);
+  // The task is named after the file chosen, which only this panel knows.
+  const [chosen, setChosen] = useState<string | null>(null);
+  const running = chosen === null ? null : activeTaskOf(tasks, "sync", chosen);
+  const last = chosen === null ? null : lastTaskOf(tasks, "sync", chosen);
+  const external = audio.external;
+  const start = (): void => {
+    void syncExternalAudio(asset.id).then((name) => {
+      if (name !== null) setChosen(name);
+    });
+  };
+  return (
+    <div className="flex flex-col gap-2 border-t border-border pt-3">
+      <h3 className="text-xs font-semibold">{t("audio.external.title")}</h3>
+      {external === null ? (
+        <p className="text-xs text-muted">{t("audio.external.none")}</p>
+      ) : (
+        <div className="flex flex-col gap-1 text-xs">
+          <span className="break-words">
+            {t("audio.external.using", { name: external.path.split(/[\\/]/).pop() })}
+          </span>
+          <span className="text-muted">
+            {t("audio.external.offset", { value: formatOffset(external.offsetMs ?? 0) })} ·{" "}
+            {t("audio.external.confidence", { value: Math.round((external.peak ?? 0) * 100) })}
+          </span>
+          {!external.present && (
+            <p className="text-warning" role="alert">
+              {t("audio.external.missing")}
+            </p>
+          )}
+        </div>
+      )}
+      {running !== null ? (
+        <p className="text-xs text-muted" role="status">
+          {t("audio.external.syncing", { percent: Math.round((running.progress ?? 0) * 100) })}
+        </p>
+      ) : (
+        last !== null &&
+        (last.status === "failed" || last.status === "cancelled") && (
+          <p className="text-xs text-danger" role="alert">
+            {last.status === "failed"
+              ? t("audio.external.failed", { detail: last.error ?? "" })
+              : t("audio.external.cancelled")}
+          </p>
+        )
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="ghost" disabled={running !== null} onClick={start}>
+          <Link2 aria-hidden />
+          {external === null ? t("audio.external.sync") : t("audio.external.again")}
+        </Button>
+        {external !== null && (
+          <Button size="sm" variant="ghost" onClick={() => void removeExternalAudio(asset.id)}>
+            <Unlink aria-hidden />
+            {t("audio.external.remove")}
+          </Button>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -308,6 +391,7 @@ export function AudioPanel({ asset }: { asset: AssetView }) {
           )}
         </>
       )}
+      <ExternalSound asset={asset} audio={audio} />
     </section>
   );
 }

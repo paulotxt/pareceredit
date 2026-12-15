@@ -8,6 +8,9 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 
 import {
   commands,
+  type AssetBrandView,
+  type BrandFileView,
+  type BrandKitView_Serialize,
   type FolderKind,
   type FrameView_Serialize,
   type ProjectSettingsView,
@@ -15,6 +18,7 @@ import {
   type TracksView,
   type UpdaterView,
 } from "@/bindings";
+import { isInterchange, type ExportTarget } from "@/features/export/ExportDialog";
 import { frameFrom, type Colour, type Lut } from "@/features/frame/types";
 import { tracksFrom, type Tracks } from "@/features/tracks/types";
 import i18n from "@/i18n";
@@ -129,10 +133,12 @@ export function applyEvent(event: AppEvent): void {
   else if (event.type === "audioPreview") {
     if (event.payload === store.selectedAssetId) void loadAudio(event.payload);
   }
-  // A transcription entered the project: what is shown of it is read again.
+  // A transcription or a lined-up sound entered the project: what is shown
+  // of it is read again.
   else if (event.payload === store.selectedAssetId) {
     void loadEdits(event.payload);
     void loadTranscript(event.payload);
+    void loadAudio(event.payload);
   }
 }
 
@@ -268,6 +274,44 @@ export function exportAsset(asset: AssetView, options: ExportOptions): Promise<v
       defaultPath: i18n.t("dialogs.exportFile", { name: fileStem(asset.originalPath) }),
     });
     if (path !== null) await commands.exportAsset(asset.id, path, options);
+  });
+}
+
+/** File extension and dialog filter of each target of the export. */
+const TARGET_FILES: Record<ExportTarget, { name: string; extension: string }> = {
+  video: { name: "MP4", extension: "mp4" },
+  captions: { name: "ProRes 4444 (MOV)", extension: "mov" },
+  fcpxml: { name: "FCPXML", extension: "fcpxml" },
+  edl: { name: "EDL", extension: "edl" },
+  premiere: { name: "Premiere XML", extension: "xml" },
+};
+
+/**
+ * Asks where to write `target` of `asset` and writes it: the video and the
+ * subtitles alone are tasks; a file for another editor is written at once,
+ * and a notice says where.
+ */
+export function exportTarget(
+  asset: AssetView,
+  options: ExportOptions,
+  target: ExportTarget,
+): Promise<void> {
+  if (target === "video") return exportAsset(asset, options);
+  return guarded(async () => {
+    const file = TARGET_FILES[target];
+    const path = await save({
+      filters: [{ name: file.name, extensions: [file.extension] }],
+      defaultPath: i18n.t(`dialogs.exportTargets.${target}`, {
+        name: fileStem(asset.originalPath),
+      }),
+    });
+    if (path === null) return;
+    if (target === "captions") {
+      await commands.exportCaptionVideo(asset.id, path, options);
+    } else if (isInterchange(target)) {
+      const written = await commands.exportInterchange(asset.id, path, target);
+      useAppStore.getState().notify({ kind: "written", path: written });
+    }
   });
 }
 
@@ -609,6 +653,42 @@ export function setAudioChain(assetId: number, chain: AudioChainInput): Promise<
 
 export function disableAudioChain(assetId: number): Promise<void> {
   return audioChanging(assetId, () => commands.disableAudioChain(assetId));
+}
+
+/** Sound files offered to line up with the video; a video's sound works too. */
+const EXTERNAL_EXTENSIONS = [
+  "wav",
+  "mp3",
+  "flac",
+  "m4a",
+  "aac",
+  "ogg",
+  "opus",
+  ...MEDIA_EXTENSIONS,
+];
+
+/**
+ * Asks for the sound recorded apart and starts lining it up with `assetId`.
+ * Returns the name of the file, which names the task, or `null`.
+ */
+export async function syncExternalAudio(assetId: number): Promise<string | null> {
+  try {
+    const path = await open({
+      filters: [{ name: i18n.t("dialogs.externalAudio"), extensions: EXTERNAL_EXTENSIONS }],
+      multiple: false,
+    });
+    if (path === null) return null;
+    await commands.syncExternalAudio(assetId, path);
+    return path.split(/[\\/]/).pop() ?? path;
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
+}
+
+/** The camera's sound back in place of the one recorded apart: one undoable step. */
+export function removeExternalAudio(assetId: number): Promise<void> {
+  return audioChanging(assetId, () => commands.removeExternalAudio(assetId));
 }
 
 /** Renders the treated voice again, after a failed or cancelled attempt. */
@@ -1193,4 +1273,87 @@ export async function importLutFile(): Promise<Lut | null> {
     reportError(error);
     return null;
   }
+}
+
+export type BrandKit = BrandKitView_Serialize;
+
+/** Runs a brand kit command; `null` when it failed (already reported). */
+async function brandCall<T>(call: () => Promise<T>): Promise<T | null> {
+  try {
+    return await call();
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
+}
+
+export function loadBrandKits(): Promise<BrandKit[] | null> {
+  return brandCall(() => commands.brandKits());
+}
+
+export function createBrandKit(name: string): Promise<BrandKit | null> {
+  return brandCall(() => commands.createBrandKit(name));
+}
+
+export function saveBrandKit(kit: BrandKit): Promise<BrandKit | null> {
+  return brandCall(() => commands.saveBrandKit(kit));
+}
+
+export async function deleteBrandKit(id: string): Promise<boolean> {
+  return (await brandCall(() => commands.deleteBrandKit(id))) !== null;
+}
+
+/** Asks for a logo, opener or closer and copies it into the kit `id`. */
+export async function importBrandFile(id: string, what: BrandFileView): Promise<BrandKit | null> {
+  return brandCall(async () => {
+    const path = await open({
+      filters:
+        what === "logo"
+          ? [{ name: i18n.t("dialogs.logo"), extensions: ["png", "jpg", "jpeg", "webp"] }]
+          : [{ name: i18n.t("dialogs.video"), extensions: MEDIA_EXTENSIONS }],
+      multiple: false,
+    });
+    if (path === null) return null;
+    return commands.importBrandFile(id, what, path);
+  });
+}
+
+export function removeBrandFile(id: string, what: BrandFileView): Promise<BrandKit | null> {
+  return brandCall(() => commands.removeBrandFile(id, what));
+}
+
+/** The kit applied to `assetId`: `undefined` when it could not be read. */
+export async function loadAssetBrand(assetId: number): Promise<AssetBrandView | null | undefined> {
+  try {
+    return await commands.assetBrand(assetId);
+  } catch (error) {
+    reportError(error);
+    return undefined;
+  }
+}
+
+/** Applies or takes off a kit: the edits and their history are read again. */
+async function brandChanging(
+  assetId: number,
+  call: () => Promise<AssetBrandView | null>,
+): Promise<AssetBrandView | null | undefined> {
+  try {
+    const brand = await writing(call);
+    useAppStore.getState().setEdits(await commands.editView(assetId));
+    return brand;
+  } catch (error) {
+    reportError(error);
+    return undefined;
+  }
+}
+
+export function applyBrandKit(
+  assetId: number,
+  id: string,
+): Promise<AssetBrandView | null | undefined> {
+  return brandChanging(assetId, () => commands.applyBrandKit(assetId, id));
+}
+
+export function removeBrandKit(assetId: number): Promise<AssetBrandView | null | undefined> {
+  return brandChanging(assetId, () => commands.removeBrandKit(assetId));
 }

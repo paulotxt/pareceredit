@@ -10,6 +10,7 @@ mod dto;
 mod edits;
 mod effects;
 mod frame;
+mod interchange;
 mod monitor;
 mod paths;
 mod preferences;
@@ -78,6 +79,19 @@ fn specta_builder() -> Builder<tauri::Wry> {
         audio::audio_view,
         audio::set_audio_chain,
         audio::disable_audio_chain,
+        audio::remove_external_audio,
+        interchange::export_interchange,
+        interchange::export_caption_video,
+        interchange::sync_external_audio,
+        brand::brand_kits,
+        brand::create_brand_kit,
+        brand::save_brand_kit,
+        brand::delete_brand_kit,
+        brand::import_brand_file,
+        brand::remove_brand_file,
+        brand::asset_brand,
+        brand::apply_brand_kit,
+        brand::remove_brand_kit,
         audio::render_voice_preview,
         batch::recipes,
         batch::save_recipe,

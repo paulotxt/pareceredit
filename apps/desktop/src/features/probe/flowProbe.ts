@@ -450,6 +450,41 @@ export async function runFlowProbe(config: FlowProbeConfig): Promise<void> {
         return `${after.operations.length} operations, undo is ${after.undo ?? "empty"}`;
       },
     ],
+    [
+      "brand kit",
+      async () => {
+        const asset = store().assets[0];
+        if (asset === undefined) throw new Error("no asset");
+        // The kit lives in %APPDATA%\ParecerEdit\brands: the data invariant
+        // of Sprint 10 checks that nothing lands anywhere else.
+        const kit = await commands.createBrandKit("Sonda ação");
+        await commands.saveBrandKit({ ...kit, glossary: ["ParecerEdit", "ação"] });
+        const applied = await commands.applyBrandKit(asset.id, kit.id);
+        if (applied?.kitId !== kit.id || applied.missing) {
+          throw new Error(`the kit was not applied: ${JSON.stringify(applied)}`);
+        }
+        const edits = await commands.editView(asset.id);
+        if (edits.undo === null) throw new Error("applying the kit is not undoable");
+        if ((await commands.removeBrandKit(asset.id)) !== null) {
+          throw new Error("the kit is still applied");
+        }
+        await commands.deleteBrandKit(kit.id);
+        if ((await commands.brandKits()).some((listed) => listed.id === kit.id)) {
+          throw new Error("the kit was not deleted");
+        }
+        return `kit ${kit.id} applied (${edits.undo}), taken off and deleted`;
+      },
+    ],
+    [
+      "interchange export",
+      async () => {
+        const asset = store().assets[0];
+        if (asset === undefined) throw new Error("no asset");
+        const written = await commands.exportInterchange(asset.id, config.interchangePath, "edl");
+        if (!written.endsWith(".edl")) throw new Error(`written to ${written}`);
+        return written;
+      },
+    ],
   ];
 
   // From here on, the Sprint 3 flow, on the second project; only when a

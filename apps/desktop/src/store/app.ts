@@ -24,7 +24,9 @@ export type InterfaceErrorCode = "unexpected" | "captionEngine" | "playback";
 /** A message for the user. `key` and `params` go through i18n when shown. */
 export type Notice =
   | { id: number; kind: "error"; code: ErrorCode | InterfaceErrorCode; detail: string }
-  | { id: number; kind: "import"; outcome: ImportOutcome };
+  | { id: number; kind: "import"; outcome: ImportOutcome }
+  /** A file written at once, without a task: where it went. */
+  | { id: number; kind: "written"; path: string };
 
 type NewNotice = Notice extends infer N ? (N extends Notice ? Omit<N, "id"> : never) : never;
 

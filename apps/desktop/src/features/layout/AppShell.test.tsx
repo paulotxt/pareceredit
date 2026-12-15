@@ -5,7 +5,7 @@ import i18n from "@/i18n";
 import ptBR from "@/i18n/locales/pt-BR.json";
 import {
   closeProject,
-  exportAsset,
+  exportTarget,
   exportUpscale,
   loadEdits,
   openProject,
@@ -107,12 +107,24 @@ describe("AppShell", () => {
     });
     fireEvent.click(within(dialog).getByRole("button", { name: ptBR.export.confirm }));
     const chosen = { preset: "vertical", frameRate: null, quality: null, bitrateKbps: null };
-    expect(exportAsset).toHaveBeenCalledExactlyOnceWith(asset, chosen);
+    expect(exportTarget).toHaveBeenCalledExactlyOnceWith(asset, chosen, "video");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     fireEvent.keyDown(window, { key: "e", ctrlKey: true });
     fireEvent.click(screen.getByRole("button", { name: ptBR.export.confirm }));
-    expect(exportAsset).toHaveBeenLastCalledWith(asset, chosen);
+    expect(exportTarget).toHaveBeenLastCalledWith(asset, chosen, "video");
     expect(useUiStore.getState().exportOptions).toEqual(chosen);
+
+    // A file for another editor keeps only the cuts: no format or quality.
+    fireEvent.keyDown(window, { key: "e", ctrlKey: true });
+    const again = screen.getByRole("dialog", { name: ptBR.export.title });
+    fireEvent.change(within(again).getByLabelText(ptBR.export.target), {
+      target: { value: "edl" },
+    });
+    expect(within(again).queryByLabelText(ptBR.export.preset)).not.toBeInTheDocument();
+    expect(within(again).queryByLabelText(ptBR.export.quality)).not.toBeInTheDocument();
+    expect(within(again).getByText(ptBR.export.targetHints.edl)).toBeVisible();
+    fireEvent.click(within(again).getByRole("button", { name: ptBR.export.confirm }));
+    expect(exportTarget).toHaveBeenLastCalledWith(asset, chosen, "edl");
   });
 
   it("warns about what is unusual in the selected asset", () => {

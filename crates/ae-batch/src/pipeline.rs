@@ -79,6 +79,8 @@ pub enum BatchError {
     Truncated { readable_s: f64, stated_s: f64 },
     #[error("the glossary of the project cannot be read: {0}")]
     Glossary(String),
+    #[error("interchange file: {0}")]
+    Interop(#[from] ae_interop::InteropError),
     #[error("brand kit: {0}")]
     Brand(#[from] ae_brand::BrandError),
     #[error("external sound: {0}")]
@@ -125,6 +127,7 @@ impl BatchError {
             | Self::Frame(_)
             | Self::External(_)
             | Self::Brand(_)
+            | Self::Interop(_)
             | Self::ExternalMissing(..) => Failure::Export,
             Self::Io(_) => Failure::Disk,
             _ => Failure::Other,
@@ -675,6 +678,60 @@ pub fn export_edits(
         report,
         subtitle_files,
     })
+}
+
+/// Writes the subtitles of `asset` alone as ProRes 4444 with alpha
+/// (ADR 0022, items 7 to 9), at the size, rate and frame count of its
+/// export with `settings`, framing included.
+pub fn export_caption_video_of(
+    asset: &MediaAsset,
+    edits: &AssetEdits,
+    output: &Path,
+    settings: ExportSettings,
+    env: &Environment<'_>,
+    cancel: &CancelToken,
+    on_progress: impl FnMut(f32),
+) -> Result<ae_export::CaptionVideoReport, BatchError> {
+    let scene = edits.scene.as_ref().ok_or(ExportError::NoCaptions)?;
+    let input = Path::new(&asset.original_path);
+    let request = ExportRequest {
+        ffmpeg: env.ffmpeg,
+        ffprobe: env.ffprobe,
+        input,
+        output,
+        info: &asset.probe,
+        flags: &asset.flags,
+        voice_track: asset.voice_track,
+        encoders: env.encoders,
+        settings,
+    };
+    let middle = |_: Micros| Centre { x: 0.0, y: 0.0 };
+    let export = Edits {
+        cuts: &edits.cuts,
+        gains: &[],
+        subtitles: Some(Subtitles {
+            scene,
+            fonts: env.fonts,
+        }),
+        sound: None,
+        voice: None,
+        effects: None,
+        overlays: &[],
+        bumpers: Bumpers::default(),
+        // Only the size and the rate of the framed export matter here.
+        framing: (edits.reframe.is_some() || !edits.zooms.is_empty()).then(|| Framing {
+            reframe: edits.reframe.as_ref(),
+            zooms: &edits.zooms,
+            follow: &middle,
+            colour: None,
+        }),
+    };
+    Ok(ae_export::export_caption_video(
+        &request,
+        &export,
+        cancel,
+        on_progress,
+    )?)
 }
 
 /// Runs `steps` on `asset`, then exports it to `export` when given (the
