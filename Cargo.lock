@@ -33,6 +33,7 @@ dependencies = [
  "ae-store",
  "ae-tasks",
  "deep_filter",
+ "rustfft",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

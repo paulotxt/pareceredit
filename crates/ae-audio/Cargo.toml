@@ -19,6 +19,9 @@ ae-tasks = { path = "../ae-tasks" }
 # Signal processing of DeepFilterNet 0.5.6 (STFT, ERB features, masks); its
 # tract 0.19 inference is replaced by src/denoise.rs (ADR 0015).
 deep_filter = { git = "https://github.com/Rikorose/DeepFilterNet.git", rev = "978576aa8400552a4ce9730838c635aa30db5e61", default-features = false }
+# Already in the tree (tract): the FFT of the cross-correlation that lines up
+# an external recorder with the camera (ADR 0022, item 10).
+rustfft = "6.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
