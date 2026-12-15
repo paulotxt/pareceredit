@@ -172,6 +172,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ae-interop"
+version = "1.0.0"
+dependencies = [
+ "ae-core",
+ "ae-cuts",
+ "quick-xml",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "ae-media"
 version = "1.0.0"
 dependencies = [

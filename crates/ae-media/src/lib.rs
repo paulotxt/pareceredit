@@ -23,7 +23,10 @@ pub use encoder::{available_h264_encoders, H264Encoder};
 pub use error::{classify_stderr, FfmpegErrorKind, MediaError};
 pub use ffmpeg::{capture_stdout, set_driver_cache_dir, Progress, RunningFfmpeg};
 pub use frames::VideoFrames;
-pub use probe::{classify, is_cloud_only, parse_ffprobe_json, probe, tool_version};
+pub use probe::{
+    classify, is_cloud_only, parse_ffprobe_json, parse_timecode_json, probe, start_timecode,
+    tool_version,
+};
 pub use proxy::{generate_proxy, ProxyRequest, PROXY_VERSION};
 pub use thumbnails::{generate_sprite, plan_sprite, SpriteLayout, THUMBNAILS_VERSION};
 pub use tools::{check_tool_folder, locate_tools, ToolFolderError, ToolOrigin, ToolPaths};

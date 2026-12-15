@@ -42,7 +42,7 @@ Como nas Sprints 6, 8 e 9, as regras de medição ficam escritas aqui antes da p
    - **EDL:** timecode sempre sem drop frame. A 29,97 e a 23,976, o timecode conta 30 e 24 quadros por "segundo" de timecode, como a convenção NDF. A gravação começa em `00:00:00:00`.
    - **xmeml:** `timebase` é a taxa arredondada (30, 24, 60), com `ntsc` `TRUE` nas taxas /1001 e `FALSE` nas inteiras. `in`, `out`, `start` e `end` em quadros.
 5. **Timecode da fonte:** o da tag `timecode` do arquivo, lida pelo FFprobe, quando existe; sem a tag, `00:00:00:00`. Os editores casam o arquivo pelo timecode de início, e um EDL que ignora a tag aponta para o trecho errado.
-6. **Caminho da mídia:** o caminho absoluto do original como URL `file:///C:/...`, codificado em UTF-8 com escape por cento (acentos e espaços inclusive), no FCPXML e no xmeml; o nome do arquivo no comentário `* FROM CLIP NAME:` do EDL. O teste lê a URL de volta e confere que ela dá o mesmo caminho, com a fixture da pasta `ação e vídeos/`.
+6. **Caminho da mídia:** o caminho absoluto do original como URL, codificado em UTF-8 com escape por cento (acentos e espaços inclusive): `file:///C:/...` no FCPXML e `file://localhost/C:/...` no xmeml, a forma que o próprio Premiere grava; o nome do arquivo no comentário `* FROM CLIP NAME:` do EDL. O teste lê a URL de volta e confere que ela dá o mesmo caminho, com a fixture da pasta `ação e vídeos/`.
 
 ### Legendas como vídeo com alfa (S10-A3)
 
