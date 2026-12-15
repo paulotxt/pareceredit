@@ -129,7 +129,21 @@ fn view(store: &ProjectStore, asset: &MediaAsset) -> Result<CaptionsView, Comman
     let (map, _) = ae_cuts::edits(store, asset)?;
     let (width, height, rate) =
         if ae_media::plan_transcode(&asset.probe, &asset.flags, u32::MAX).is_some() {
-            output_format(asset)?
+            let (width, height, rate) = output_format(asset)?;
+            // The export burns the subtitles on the reframed picture: the
+            // preview lays them out at its proportions (ADR 0020, item 11),
+            // at the size the Original preset gives.
+            let operations = store.operations(Some(asset.id))?;
+            match ae_frame::reframe::read(&operations)? {
+                Some(reframe) => {
+                    let window =
+                        ae_frame::window_size(ae_frame::Size::new(width, height), reframe.aspect);
+                    let (width, height) = ae_export::ExportPreset::Original
+                        .reframed_size(reframe.aspect, (window.width, window.height));
+                    (width, height, rate)
+                }
+                None => (width, height, rate),
+            }
         } else {
             // Sound only: no picture to put subtitles on.
             (
