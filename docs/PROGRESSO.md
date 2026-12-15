@@ -32,8 +32,8 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 Sprint 11 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- **Tarefa atual:** S11-T01
-- [ ] S11-T01 — ADR 0023: regras da regressão (S11-A1) com o mapa de ressalvas, do perfil de memória e CPU, da instalação da v2 sobre a v1 (S11-A2), do relatório final (S11-A3), da revisão de UX e do caso da Sprint 7, fixadas antes de medir
+- **Tarefa atual:** S11-T02
+- [x] S11-T01 (e33f879) — ADR 0023: regras da regressão (S11-A1) com o mapa de ressalvas, do perfil de memória e CPU, da instalação da v2 sobre a v1 (S11-A2), do relatório final (S11-A3), da revisão de UX e do caso da Sprint 7, fixadas antes de medir
 - [ ] S11-T02 — `accept --sprint 11`: regressão das Sprints 1 a 10 num JSON só, com a sonda de teto de quadros; primeira rodada e correção de harness
 - [ ] S11-T03 — perfil de memória e CPU de uma exportação de 10 min com tudo o que a v2 soma, num Job Object
 - [ ] S11-T04 — revisão de UX: chaves de texto, mapa de atalhos e estados de erro, com testes
@@ -43,6 +43,7 @@ Sprint 11 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
 
 ## Diário
 
+- 2026-12-15 — Sprint 11: S11-T01 (e33f879). ADR 0023 com as regras fixadas antes de medir: a regressão das Sprints 1 a 10 num JSON só (`sprint-11-metricas.json`), sem regravar os históricos; o mapa de ressalvas (S5-A2-speech, S9-A3-picture, timelines a 58 fps só com a sonda de teto abaixo de 58, critérios com amostras reais); o perfil de uma exportação de 10 min com tudo o que a v2 soma, com o limite de RAM da §12; a v2 instalada sobre o instalador da v1 gravado na Sprint 6; o relatório final; a revisão de UX; e a Sprint 7 conferida pela auditoria da Sprint 11. `verify --quick` exit 0 (`logs/vq1101.log`).
 - 2026-12-15 — Sprint 11 iniciada no branch `sprint/11-v2-release`, a partir do main com a Sprint 10 (7a1ce6e). Tarefas S11-T01 a S11-T07 listadas acima.
 - 2026-12-15 — Sprint 10 CONCLUÍDA. O 2º ciclo de auditoria aprovou sobre 6d724b2, sem ressalvas: `verify` completo 11 de 11 (`logs/audit10b-verify.log`) e `accept` 10 de 10 (`logs/auditoria-10.log`). As observações sem efeito no veredito (comentários do xtask, limite da leitura da EDL, hashes do diário) foram corrigidas antes do merge. Merge `--no-ff` em `main` e tag `sprint-10`.
 - 2026-12-15 — Sprint 10: S10-T09. Documentação do usuário (6780921). O `accept --sprint 10` falhou três vezes antes de passar, nenhuma por critério de aceite: `ae interchange` e `ae captions-video` falhavam sem a pasta de destino, `captions-video` falhava num vídeo com template e sem blocos (53e14d8), e a métrica auxiliar S10-kits pedia 3 testes onde o crate tem 2 (149770c, nota no ADR 0022). Depois disso, 10 de 10: S10-A1 com 20 de 20 casos, S10-A2 com 0,067 ms e S10-A3 com 0,399 %. O `verify` completo falhou na primeira vez, sobre 149770c, no Playwright (o mock do áudio sem o campo `external`) e no Prettier (dois arquivos); passou sobre efe4003, com 11 de 11 passos e 566 testes Rust, 216 da Vitest e 23 do Playwright (`logs/verify10b.log`). Relatório em 8e2278e. O 1º ciclo de auditoria reprovou só pelo PROGRESSO desatualizado (C4) e apontou cinco pontos menores, corrigidos em 711e9ce (métricas e relatório em 6d724b2): o controle do deslocamento zero do S10-A2, a nota da correlação em dois níveis, o quadro de 33,33 ms, a EDL da CLI lida de volta e a tarefa de sincronização que terminava sem aviso com o projeto fechado.
