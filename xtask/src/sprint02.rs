@@ -695,7 +695,7 @@ fn joins_metric(fixtures: &Path, work: &Path, known: &Known) -> Result<Metric> {
         settings: ae_export::ExportSettings::default(),
     };
     let edits = Edits {
-        reframe: None,
+        framing: None,
         cuts: &map,
         gains: &[],
         subtitles: None,

@@ -22,7 +22,7 @@ use ae_export::{
     export_edited, write_subtitle_files, Edits, ExportError, ExportReport, ExportRequest,
     ExportSettings, Framing, Overlay, Subtitles, Voice,
 };
-use ae_frame::{Centre, FollowMode, FrameError, Reframe};
+use ae_frame::{Centre, FollowMode, FrameError, Reframe, Zoom};
 use ae_media::{H264Encoder, MediaError};
 use ae_store::{ProjectStore, StoreError, TranscriptInfo};
 use ae_subtitles::{Scene, Template};
@@ -333,6 +333,8 @@ pub struct AssetEdits {
     pub overlays: Vec<OverlayClip>,
     /// The format and the fixed framings, when the video is reframed.
     pub reframe: Option<Reframe>,
+    /// The accepted emphasis zooms, in source time.
+    pub zooms: Vec<Zoom>,
 }
 
 /// Reads the edits of `asset`: what an export started now will apply,
@@ -360,6 +362,7 @@ pub fn read_edits(
     let ducking = ae_tracks::ducking::for_asset(&operations, asset, &cuts, cache)?;
     let overlays = ae_tracks::overlay::overlays(&operations)?;
     let reframe = ae_frame::reframe::read(&operations)?;
+    let zooms = ae_frame::zoom::zooms(&operations)?;
     Ok(AssetEdits {
         cuts,
         gains,
@@ -370,6 +373,7 @@ pub fn read_edits(
         ducking,
         overlays,
         reframe,
+        zooms,
     })
 }
 
@@ -543,8 +547,9 @@ pub fn export_edits(
             .map(|(chain, prepared)| Voice { chain, prepared }),
         effects: bus.as_ref().map(|bus| bus.0.as_path()),
         overlays: &overlays,
-        reframe: edits.reframe.as_ref().map(|reframe| Framing {
-            reframe,
+        framing: (edits.reframe.is_some() || !edits.zooms.is_empty()).then(|| Framing {
+            reframe: edits.reframe.as_ref(),
+            zooms: &edits.zooms,
             follow: &middle,
         }),
     };

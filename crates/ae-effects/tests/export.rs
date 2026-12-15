@@ -222,7 +222,7 @@ fn a_disabled_a_replaced_and_a_deleted_effect_in_a_real_export() {
         settings: ExportSettings::default(),
     };
     let edits = Edits {
-        reframe: None,
+        framing: None,
         cuts: &cuts,
         gains: &[],
         subtitles: None,

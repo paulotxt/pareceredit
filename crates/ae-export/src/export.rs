@@ -11,16 +11,19 @@ use ae_audio::chain::{
 use ae_audio::loudness::{integrated_lufs, measure_graph, MEASURE_FILTERS};
 use ae_audio::VoiceChain;
 use ae_core::media::{MediaFlags, MediaInfo};
-use ae_core::ops::SourceRange;
+use ae_core::ops::{OpId, SourceRange};
 use ae_core::time::{FrameRate, Micros, Rational};
 use ae_core::timemap::TimeMap;
-use ae_frame::{centre_at, window_size, Aspect, Centre, Reframe, Size};
+use ae_frame::{
+    final_window, upscale, window_size, Aspect, Centre, FollowMode, Reframe, Size, Zoom, ZoomTrack,
+};
 use ae_media::{
     encode_h264_mp4, plan_frame, write_atomically, EncodeSpec, Frame, GraphArgs, H264Encoder,
     MediaError, OverlayInput, PictureInput, TranscodePlan,
 };
 use ae_subtitles::{Canvas, Engine, Scene};
 use ae_tasks::CancelToken;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::cut_graph::{
@@ -80,95 +83,151 @@ pub struct Edits<'a> {
     /// Pictures laid over the cut video, from the lowest layer up, under
     /// the subtitles (step 3 of docs/ESPECIFICACAO.md §4, ADR 0019).
     pub overlays: &'a [Overlay<'a>],
-    /// The reframing window (step 2 of docs/ESPECIFICACAO.md §4, ADR 0020).
-    pub reframe: Option<Framing<'a>>,
+    /// The window of each frame: reframing and emphasis zoom (step 2 of
+    /// docs/ESPECIFICACAO.md §4, ADR 0020).
+    pub framing: Option<Framing<'a>>,
 }
 
-/// A video reframed to other proportions.
+/// The window of each frame of a video: its format and its zooms.
 #[derive(Clone, Copy)]
 pub struct Framing<'a> {
-    /// The format and the holds of the video.
-    pub reframe: &'a Reframe,
-    /// The centre of the window outside the holds at a moment of the
-    /// source, in pixels of the frame as shown: the middle, or the face.
+    /// The format and the holds; `None` keeps the proportions of the source.
+    pub reframe: Option<&'a Reframe>,
+    /// The accepted zooms, in source time. The ones whose word is cut
+    /// leave the output here.
+    pub zooms: &'a [Zoom],
+    /// The centre of the reframing window outside the holds at a moment of
+    /// the source, in pixels of the frame as shown: the middle, or the face.
     pub follow: &'a dyn Fn(Micros) -> Centre,
 }
 
 impl std::fmt::Debug for Framing<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Framing")
-            .field("reframe", self.reframe)
+            .field("reframe", &self.reframe)
+            .field("zooms", &self.zooms)
             .finish_non_exhaustive()
     }
 }
 
-/// What the export does for a reframed video.
-struct Reframing {
-    /// Scales the whole picture so that the window has the output size;
-    /// `width` and `height` are those of the output, after the crop.
-    plan: TranscodePlan,
-    reframe: Reframe,
-    source: Size,
-    window: Size,
-    scaled: (u32, u32),
-    output: (u32, u32),
+/// A zoom that enlarges the picture past the resolution available (ADR
+/// 0020, item 15).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ZoomWarning {
+    /// The zooms, more than one when close ones merged.
+    pub ids: Vec<OpId>,
+    /// Where the peak starts, in output time.
+    pub at: Micros,
+    /// How much the picture is enlarged at the peak.
+    pub factor: f64,
 }
 
-/// Name of the crop that [`crop_filter`] drives.
-const CROP_NAME: &str = "crop@reframe";
+/// How much the export enlarges the picture, when it does. No warning
+/// stops the export: the choice is the user's.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct UpscaleReport {
+    /// The reframing window has fewer pixels than the output, by this factor.
+    pub format: Option<f64>,
+    pub zooms: Vec<ZoomWarning>,
+}
 
-fn reframing(request: &ExportRequest<'_>, framing: &Framing<'_>) -> Result<Reframing, ExportError> {
+impl UpscaleReport {
+    pub fn is_empty(&self) -> bool {
+        self.format.is_none() && self.zooms.is_empty()
+    }
+}
+
+/// What the export does for the window of each frame.
+struct Reframing {
+    /// Keeps the picture at the size shown (the scale of each frame comes
+    /// after); `width` and `height` are those of the output.
+    plan: TranscodePlan,
+    reframe: Option<Reframe>,
+    zooms: ZoomTrack,
+    source: Size,
+    output: (u32, u32),
+    upscale: UpscaleReport,
+}
+
+/// Names of the scale and the crop that [`crop_filter`] drives.
+const SCALE_NAME: &str = "scale@frame";
+const CROP_NAME: &str = "crop@frame";
+
+fn reframing(
+    request: &ExportRequest<'_>,
+    framing: &Framing<'_>,
+    cuts: &TimeMap,
+) -> Result<Reframing, ExportError> {
     // The checks of the plain plan: a picture, a frame rate in range.
-    plan(request)?;
+    let plain = plan(request)?;
     let video = request.info.video.as_ref().ok_or(MediaError::NoVideo)?;
     let (width, height) = video.display_size();
     let source = Size::new(width, height);
-    let mut reframe = framing.reframe.clone();
-    // The Vertical preset wins over the format of the video (ADR 0020, item 10).
+    let mut reframe = framing.reframe.cloned();
+    // The Vertical preset wins over the format of the video (ADR 0020,
+    // item 10), and gives one to a video without.
     if request.settings.preset == ExportPreset::Vertical {
+        let reframe = reframe.get_or_insert(Reframe {
+            aspect: Aspect::Vertical,
+            mode: FollowMode::Center,
+            holds: Vec::new(),
+        });
         reframe.aspect = Aspect::Vertical;
     }
-    let window = window_size(source, reframe.aspect);
-    let output = request
-        .settings
-        .preset
-        .reframed_size(reframe.aspect, (window.width, window.height));
-    let stretch = |side: u32, out: u32, win: u32| {
-        let scaled = u64::from(side) * u64::from(out) / u64::from(win.max(1));
-        let scaled = u32::try_from(scaled).unwrap_or(u32::MAX - 1);
-        (scaled.saturating_add(1) / 2 * 2).max(out)
+    let (window_width, output) = match &reframe {
+        Some(reframe) => {
+            let window = window_size(source, reframe.aspect);
+            let output = request
+                .settings
+                .preset
+                .reframed_size(reframe.aspect, (window.width, window.height));
+            (window.width, output)
+        }
+        // The size of the plain export: never enlarged.
+        None => (width, (plain.width, plain.height)),
     };
-    let scaled = (
-        stretch(width, output.0, window.width),
-        stretch(height, output.1, window.height),
-    );
     let mut plan = plan_frame(
         request.info,
         request.flags,
-        Frame::Stretch {
-            width: scaled.0,
-            height: scaled.1,
-        },
+        Frame::Stretch { width, height },
         request.settings.frame_rate,
     )
     .ok_or(ExportError::InvalidFrameRate)?;
     plan.width = output.0;
     plan.height = output.1;
+    let zooms = ZoomTrack::new(framing.zooms, |at| cuts.to_output(at).is_some());
+    let upscale = UpscaleReport {
+        format: upscale(window_width, output.0, 1.0).format,
+        zooms: zooms
+            .spans
+            .iter()
+            .filter_map(|span| {
+                let factor = upscale(window_width, output.0, span.scale).zoom?;
+                Some(ZoomWarning {
+                    ids: span.ids.clone(),
+                    at: cuts.to_output_clamped(span.peak_start),
+                    factor,
+                })
+            })
+            .collect(),
+    };
     Ok(Reframing {
         plan,
         reframe,
+        zooms,
         source,
-        window,
-        scaled,
         output,
+        upscale,
     })
 }
 
-/// The crop of the window, frame by frame of the source at `rate`, for the
-/// frames that `keep` keeps. A still window is one `crop`; a moving one is
-/// driven by `sendcmd` with a command at each frame where it moves, half a
-/// frame early so that rounding never puts it on the wrong frame. The
-/// position is in pixels of the scaled picture: steps of one output pixel.
+/// The scale and the crop of each frame of the source at `rate` that
+/// `keep` keeps: the whole picture is scaled so that the final window of
+/// the frame ([`final_window`]) has the output size, then the window is
+/// cut out. A still window is one scale and one crop; a moving one is
+/// driven by `sendcmd`, with a command at each frame where it changes,
+/// half a frame early so that rounding never puts it on the wrong frame.
+/// The crop moves in steps of one output pixel.
 fn crop_filter(
     reframing: &Reframing,
     follow: &dyn Fn(Micros) -> Centre,
@@ -181,45 +240,55 @@ fn crop_filter(
         f64::from(reframing.source.width),
         f64::from(reframing.source.height),
     );
-    let (ww, wh) = (
-        f64::from(reframing.window.width),
-        f64::from(reframing.window.height),
-    );
-    let (kx, ky) = (
-        f64::from(reframing.scaled.0) / sw,
-        f64::from(reframing.scaled.1) / sh,
-    );
     let (ow, oh) = reframing.output;
-    let max_x = f64::from(reframing.scaled.0.saturating_sub(ow));
-    let max_y = f64::from(reframing.scaled.1.saturating_sub(oh));
-    let position = |frame: i64| {
+    let even = |value: f64, least: u32| ((value / 2.0).round() * 2.0).max(f64::from(least)) as u32;
+    let state = |frame: i64| {
         let at = i64::try_from(i128::from(frame) * 1_000_000 * den / num).unwrap_or(i64::MAX);
-        let centre = centre_at(&reframing.reframe, reframing.source, follow, Micros(at));
-        let x = ((centre.x - ww / 2.0) * kx).round().clamp(0.0, max_x) as u32;
-        let y = ((centre.y - wh / 2.0) * ky).round().clamp(0.0, max_y) as u32;
-        (x, y)
+        let rect = final_window(
+            reframing.reframe.as_ref(),
+            &reframing.zooms,
+            reframing.source,
+            follow,
+            Micros(at),
+        );
+        let scaled_w = even(sw * f64::from(ow) / rect.width, ow);
+        let scaled_h = even(sh * f64::from(oh) / rect.height, oh);
+        let x = (rect.x * f64::from(scaled_w) / sw)
+            .round()
+            .clamp(0.0, f64::from(scaled_w - ow)) as u32;
+        let y = (rect.y * f64::from(scaled_h) / sh)
+            .round()
+            .clamp(0.0, f64::from(scaled_h - oh)) as u32;
+        (scaled_w, scaled_h, x, y)
     };
-    let mut moves: Vec<(i64, (u32, u32))> = Vec::new();
+    let mut moves: Vec<(i64, (u32, u32, u32, u32))> = Vec::new();
     for range in keep {
         for frame in range.start..range.end {
-            let here = position(frame);
+            let here = state(frame);
             if moves.last().map(|last| last.1) != Some(here) {
                 moves.push((frame, here));
             }
         }
     }
-    let (x0, y0) = moves.first().map_or((0, 0), |first| first.1);
-    let crop = format!("{CROP_NAME}={ow}:{oh}:{x0}:{y0}:exact=1");
+    let (w0, h0, x0, y0) = moves.first().map_or((ow, oh, 0, 0), |first| first.1);
+    let filters =
+        format!("{SCALE_NAME}={w0}:{h0}:flags=bicubic,{CROP_NAME}={ow}:{oh}:{x0}:{y0}:exact=1");
     if moves.len() <= 1 {
-        return crop;
+        return filters;
     }
     let rate_f = fps.num() as f64 / fps.den() as f64;
     let mut commands = String::new();
-    for (frame, (x, y)) in &moves[1..] {
-        let time = (*frame as f64 - 0.5).max(0.0) / rate_f;
-        commands.push_str(&format!("{time:.6} {CROP_NAME} x {x}, {CROP_NAME} y {y};"));
+    for pair in moves.windows(2) {
+        let (before, (frame, (w, h, x, y))) = (pair[0].1, pair[1]);
+        let time = (frame as f64 - 0.5).max(0.0) / rate_f;
+        let mut parts = Vec::new();
+        if (w, h) != (before.0, before.1) {
+            parts.push(format!("{SCALE_NAME} w {w}, {SCALE_NAME} h {h}"));
+        }
+        parts.push(format!("{CROP_NAME} x {x}, {CROP_NAME} y {y}"));
+        commands.push_str(&format!("{time:.6} {};", parts.join(", ")));
     }
-    format!("sendcmd=c='{commands}',{crop}")
+    format!("sendcmd=c='{commands}',{filters}")
 }
 
 /// A B-roll or a logo over the picture, in output time.
@@ -436,13 +505,15 @@ pub struct ExportRequest<'a> {
     pub settings: ExportSettings,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ExportReport {
     pub width: u32,
     pub height: u32,
     pub frame_rate: Rational,
     pub duration: Micros,
     pub encoder: H264Encoder,
+    /// Where the picture is enlarged (ADR 0020, item 15).
+    pub upscale: UpscaleReport,
 }
 
 /// Writes the subtitles of `scene` next to `output` as `<name>.srt`,
@@ -556,6 +627,7 @@ pub fn export_unedited(
         frame_rate: plan.frame_rate,
         duration: request.info.duration,
         encoder,
+        upscale: UpscaleReport::default(),
     })
 }
 
@@ -708,7 +780,7 @@ pub fn export_edited(
         && edits.voice.is_none()
         && edits.effects.is_none()
         && edits.overlays.is_empty()
-        && edits.reframe.is_none()
+        && edits.framing.is_none()
     {
         return export_unedited(request, cancel, on_progress);
     }
@@ -726,8 +798,8 @@ pub fn export_edited(
             return Err(ExportError::WouldOverwriteSource);
         }
     }
-    let reframing = match &edits.reframe {
-        Some(framing) => Some(reframing(request, framing)?),
+    let reframing = match &edits.framing {
+        Some(framing) => Some(reframing(request, framing, edits.cuts)?),
         None => None,
     };
     let plan = match &reframing {
@@ -774,7 +846,7 @@ pub fn export_edited(
         Some(_) => Some(format!("{voice_input}:a")),
         None => audio.map(|audio| format!("0:{}", audio.index)),
     };
-    let crop = match (&reframing, &edits.reframe) {
+    let crop = match (&reframing, &edits.framing) {
         (Some(reframing), Some(framing)) => crop_filter(reframing, framing.follow, &keep, rate),
         _ => String::new(),
     };
@@ -903,6 +975,9 @@ pub fn export_edited(
         frame_rate: plan.frame_rate,
         duration,
         encoder: result?,
+        upscale: reframing
+            .map(|reframing| reframing.upscale)
+            .unwrap_or_default(),
     })
 }
 

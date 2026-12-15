@@ -515,6 +515,7 @@ fn process_command(args: &[String]) -> Result<()> {
                 "validated": true,
                 "duration_us": exported.report.duration,
                 "encoder": exported.report.encoder.ffmpeg_name(),
+                "upscale": exported.report.upscale,
                 "subtitle_files": exported.subtitle_files,
             })
         });
@@ -769,6 +770,7 @@ fn export_command(args: &[String]) -> Result<()> {
             "frame_rate": report.frame_rate,
             "duration_us": report.duration,
             "encoder": report.encoder.ffmpeg_name(),
+            "upscale": report.upscale,
         })
     );
     Ok(())

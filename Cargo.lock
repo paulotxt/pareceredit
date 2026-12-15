@@ -161,6 +161,7 @@ name = "ae-frame"
 version = "1.0.0"
 dependencies = [
  "ae-core",
+ "ae-effects",
  "ae-store",
  "serde",
  "serde_json",

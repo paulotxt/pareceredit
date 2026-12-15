@@ -114,6 +114,12 @@ Como nas Sprints 6 e 8, as regras de medição ficam escritas aqui antes da prim
     - Dois zooms separados por menos de 600 ms se fundem: o pico continua de um até o outro, na maior das duas escalas.
     - Se a palavra for cortada, o zoom some da saída e fica gravado, como as legendas.
     - Uma escala fora de 1,0 a 2,0 é recusada com uma mensagem. Ela nunca é limitada em silêncio.
+    - **Nota de 2026-12-15, da S9-T05: o que o item deixava em aberto.**
+      - **O `punch`** fica no pico até 150 ms depois do fim da palavra e desce em 300 ms, como o `smooth`. Só a subida muda: ele entra de uma vez.
+      - **A distância entre dois zooms** é medida do fim de um pico (fim da palavra + 150 ms) ao começo do pico seguinte (começo da palavra). Com 600 ms ou mais, a descida de um (300 ms) e a subida do outro (200 ms) nunca se encontram. Na fusão, o centro é o do zoom de escala maior; no empate, o do primeiro.
+      - **"A palavra foi cortada"** quer dizer que o começo dela está dentro de um corte. Um zoom que perde só a rampa continua.
+      - **Um zoom por palavra.** Apagar um zoom automático o marca como recusado (não volta na próxima rodada). Apagar um zoom manual o apaga.
+      - **As marcas são lidas pelo formato do ADR 0017** dentro do `ae-frame`. Usar o `ae-effects` criaria um ciclo, porque ele depende da exportação nos testes.
 13. **Zooms automáticos vêm das marcas `Emphasis` (ADR 0017).**
     - O comando "Zoom nas palavras marcadas" cria uma operação `Zoom` `Auto` (módulo `zoom`), `Accepted` e não fixada, para cada marca aceita. O padrão é 1,12 para `Highlight` e 1,25 para `Impact`.
     - Rodar de novo segue a §4: substitui só os zooms `Auto` não fixados. Um zoom recusado (`Rejected`) não volta para a mesma palavra. Mexer num zoom o fixa (`pinned`).
@@ -136,6 +142,11 @@ Como nas Sprints 6 e 8, as regras de medição ficam escritas aqui antes da prim
       - **O recorte entra no tempo da fonte:** depois da taxa de quadros ficar constante e antes dos cortes (campo novo `video_source_filters` do grafo de cortes). O quadro `n` é o instante `n/taxa` da fonte, o mesmo dos trechos mantidos. Uma janela parada é um `crop` só. Uma janela que anda ganha um comando em cada quadro onde muda, meio quadro antes, para o arredondamento nunca cair no quadro errado. A prova com o FFmpeg 9.1 mostrou o comando valendo no quadro exato.
       - **O texto dos comandos vai no arquivo do filtergraph**, que não tem o limite da linha de comando. Uma hora de janela andando sem parar dá cerca de 5 MB.
       - **Teste** (`ae-export/tests/reframe.rs`): a fonte é um chirp cinza (`128 + 100·sin(x²/9000)`), e a posição da janela sai da correlação normalizada da linha do meio do quadro exportado com a linha da fonte. Assim o resultado não depende do ganho nem do deslocamento das conversões de cor. Uma primeira versão, com uma rampa de vermelho, errava 12 pixels por causa da conversão de matriz e faixa. Resultado: a janela no meio, num enquadramento fixo alcançado através de um corte, em 9:16, no preset Vertical e no Original, com erro de no máximo 2 pixels da fonte.
+    - **Nota de 2026-12-15, da S9-T05: o zoom no passo 2.**
+      - **A escala de cada quadro também é movida por `sendcmd`.** O plano mantém a imagem no tamanho mostrado. Depois, um `scale` com nome é ajustado para que a janela final (item 14) tenha o tamanho da saída, e o `crop` corta a janela. Um comando só muda a escala nos quadros em que o tamanho muda. A prova com o FFmpeg 9.1 mostrou a nova escala e o novo recorte valendo juntos no quadro exato (erro médio de 11 níveis de cinza contra 90 do quadro anterior).
+      - **O mesmo caminho serve para um vídeo sem formato com zoom.** A janela é então o quadro inteiro, e o tamanho de saída é o da exportação sem formato. O preset Vertical num vídeo sem formato com zoom ganha o formato 9:16 no centro, o que dá o mesmo enquadramento que esse preset já dava.
+      - **Uma escala só, a partir da fonte.** Escalar primeiro para o tamanho do formato e depois de novo para o zoom jogaria fora os pixels que a fonte tem, e o aviso do item 15 contaria pixels que não existem mais.
+      - **O relatório da exportação (`ExportReport.upscale`) leva os dois avisos.** São o fator do formato e, para cada zoom que avisa, os ids, o começo do pico no tempo de saída e o fator. O relatório do lote (`FileReport.upscale`) e o JSON da CLI (`upscale`) repetem esses avisos.
 17. **Prévia.**
     - O player passa a ter a proporção de saída. O `<video>` do proxy recebe uma transformação CSS (escala e translação) por quadro, no relógio dos quadros, a partir dos retângulos do backend.
     - "Mostrar o quadro inteiro" mostra a fonte inteira com a janela desenhada por cima.

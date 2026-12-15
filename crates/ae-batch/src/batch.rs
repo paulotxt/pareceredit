@@ -10,6 +10,7 @@ use std::ffi::OsString;
 use ae_core::media::MediaInfo;
 use ae_core::project::MediaAsset;
 use ae_core::time::Micros;
+use ae_export::UpscaleReport;
 use ae_media::{classify, expand_media_paths, probe, write_atomically, RunningFfmpeg};
 use ae_store::{fast_hash, NewAsset, ProjectStore};
 use ae_tasks::CancelToken;
@@ -43,6 +44,10 @@ pub struct FileReport {
     pub duration_us: Option<i64>,
     pub encoder: Option<String>,
     pub subtitle_files: Vec<PathBuf>,
+    /// Where the export enlarges the picture: the format, the zooms past
+    /// the resolution available (ADR 0020, item 15).
+    #[serde(default)]
+    pub upscale: UpscaleReport,
     /// Time spent on the file, in seconds.
     pub seconds: f64,
 }
@@ -208,6 +213,7 @@ pub fn run_batch(
             duration_us: None,
             encoder: None,
             subtitle_files: Vec::new(),
+            upscale: UpscaleReport::default(),
             seconds: 0.0,
         };
         on_file(index, total, &report);
@@ -229,6 +235,7 @@ pub fn run_batch(
             duration_us: None,
             encoder: None,
             subtitle_files: Vec::new(),
+            upscale: UpscaleReport::default(),
             seconds: 0.0,
         };
         if !cancel.is_cancelled() {
@@ -254,6 +261,7 @@ pub fn run_batch(
                         report.encoder = Some(exported.report.encoder.ffmpeg_name().to_owned());
                         report.output = Some(exported.output);
                         report.subtitle_files = exported.subtitle_files;
+                        report.upscale = exported.report.upscale;
                     }
                     report.status = FileStatus::Done;
                 }

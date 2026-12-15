@@ -17,8 +17,12 @@ use std::process::Command;
 use ae_core::ops::{OpId, SourceRange};
 use ae_core::time::{Micros, Rational};
 use ae_core::timemap::TimeMap;
-use ae_export::{export_edited, Edits, ExportPreset, ExportRequest, ExportSettings, Framing};
-use ae_frame::{Aspect, Centre, FollowMode, Hold, Reframe};
+use ae_export::{
+    export_edited, Edits, ExportPreset, ExportRequest, ExportSettings, Framing, UpscaleReport,
+};
+use ae_frame::{
+    Aspect, Centre, FollowMode, Hold, Reframe, Zoom, ZoomCentre, ZoomParams, ZoomStyle,
+};
 use ae_media::{available_h264_encoders, classify, probe, H264Encoder};
 use ae_tasks::CancelToken;
 
@@ -145,9 +149,20 @@ struct Exported {
     path: PathBuf,
     width: u32,
     height: u32,
+    upscale: UpscaleReport,
 }
 
 fn export(name: &str, preset: ExportPreset, reframe: &Reframe, cuts: &TimeMap) -> Option<Exported> {
+    export_with(name, preset, Some(reframe), &[], cuts)
+}
+
+fn export_with(
+    name: &str,
+    preset: ExportPreset,
+    reframe: Option<&Reframe>,
+    zooms: &[Zoom],
+    cuts: &TimeMap,
+) -> Option<Exported> {
     let encoders = encoders()?;
     let input = ramp();
     let info = probe(Path::new("ffprobe"), &input).unwrap();
@@ -178,8 +193,9 @@ fn export(name: &str, preset: ExportPreset, reframe: &Reframe, cuts: &TimeMap) -
             voice: None,
             effects: None,
             overlays: &[],
-            reframe: Some(Framing {
+            framing: Some(Framing {
                 reframe,
+                zooms,
                 follow: &middle,
             }),
         },
@@ -191,6 +207,7 @@ fn export(name: &str, preset: ExportPreset, reframe: &Reframe, cuts: &TimeMap) -
         path: output,
         width: report.width,
         height: report.height,
+        upscale: report.upscale,
     })
 }
 
@@ -289,4 +306,106 @@ fn the_original_preset_keeps_the_window_size() {
     assert_eq!((out.width, out.height), (864, 1080));
     let left = left_edge(&frame_at(&out.path, 1000, 864, 1080), 864, 1080, 864.0);
     assert!((left - 528.0).abs() <= 2.0, "{left}");
+}
+
+fn punch(id: i64, start_ms: i64, end_ms: i64, scale: f64) -> Zoom {
+    Zoom {
+        id: OpId(id),
+        word_id: id,
+        start: Micros::from_millis(start_ms),
+        end: Micros::from_millis(end_ms),
+        params: ZoomParams {
+            scale,
+            style: ZoomStyle::Punch,
+            centre: ZoomCentre::Target,
+        },
+    }
+}
+
+#[test]
+fn a_zoom_closes_in_on_the_reframing_window_and_warns() {
+    // 1:1 of 1920×1080 in 1080×1080: the window has the output size, so the
+    // format does not enlarge; a 2× zoom on the word at 1.0 to 1.6 s does.
+    let cuts = TimeMap::from_cuts(Micros::from_millis(3000), &[]);
+    let Some(out) = export_with(
+        "zoom quadrado.mp4",
+        ExportPreset::Full1080,
+        Some(&reframe(Aspect::Square, vec![])),
+        &[punch(7, 1000, 1600, 2.0)],
+        &cuts,
+    ) else {
+        return;
+    };
+    assert_eq!((out.width, out.height), (1080, 1080));
+    let left =
+        |ms: i64, window: f64| left_edge(&frame_at(&out.path, ms, 1080, 1080), 1080, 1080, window);
+    let before = left(600, 1080.0);
+    assert!((before - 420.0).abs() <= 2.0, "before the zoom: {before}");
+    // At the peak the window is 540 wide around the same centre.
+    let peak = left(1300, 540.0);
+    assert!((peak - 690.0).abs() <= 2.0, "at the peak: {peak}");
+    // Back to the reframing window once the fall (1.75 to 2.05 s) is over.
+    let after = left(2400, 1080.0);
+    assert!((after - 420.0).abs() <= 2.0, "after the zoom: {after}");
+    assert_eq!(out.upscale.format, None);
+    assert_eq!(out.upscale.zooms.len(), 1);
+    let warning = &out.upscale.zooms[0];
+    assert_eq!(warning.ids, [OpId(7)]);
+    assert_eq!(warning.at, Micros::from_millis(1000));
+    assert!((warning.factor - 2.0).abs() < 1e-9, "{}", warning.factor);
+}
+
+#[test]
+fn a_zoom_without_a_format_and_one_on_a_cut_word() {
+    // The second zoom's word (2.2 s) is cut: it leaves the output, with
+    // no warning. The first one is at 1.5× on the whole frame.
+    let cuts = TimeMap::from_cuts(
+        Micros::from_millis(3000),
+        &[SourceRange::new(
+            Micros::from_millis(2000),
+            Micros::from_millis(2600),
+        )],
+    );
+    let Some(out) = export_with(
+        "zoom sem formato.mp4",
+        ExportPreset::Original,
+        None,
+        &[punch(1, 500, 900, 1.5), punch(2, 2200, 2400, 1.8)],
+        &cuts,
+    ) else {
+        return;
+    };
+    assert_eq!((out.width, out.height), (1920, 1080));
+    let left =
+        |ms: i64, window: f64| left_edge(&frame_at(&out.path, ms, 1920, 1080), 1920, 1080, window);
+    let peak = left(700, 1280.0);
+    assert!((peak - 320.0).abs() <= 2.0, "at the peak: {peak}");
+    // Output 2.2 s is source 2.8 s, after the cut word: the whole frame.
+    let whole = left(2200, 1920.0);
+    assert!(whole.abs() <= 2.0, "the whole frame: {whole}");
+    assert_eq!(out.upscale.format, None);
+    let factors: Vec<f64> = out.upscale.zooms.iter().map(|w| w.factor).collect();
+    assert_eq!(
+        factors.len(),
+        1,
+        "only the zoom that stays warns: {factors:?}"
+    );
+    assert!((factors[0] - 1.5).abs() < 1e-9);
+}
+
+#[test]
+fn a_vertical_window_of_hd_warns_about_the_format() {
+    let cuts = TimeMap::from_cuts(Micros::from_millis(3000), &[]);
+    let Some(out) = export_with(
+        "aviso vertical.mp4",
+        ExportPreset::Full1080,
+        Some(&reframe(Aspect::Vertical, vec![])),
+        &[],
+        &cuts,
+    ) else {
+        return;
+    };
+    let factor = out.upscale.format.unwrap_or(0.0);
+    assert!((factor - 1080.0 / 608.0).abs() < 1e-9, "{factor}");
+    assert!(out.upscale.zooms.is_empty());
 }
