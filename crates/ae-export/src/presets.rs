@@ -3,6 +3,7 @@
 
 use ae_core::media::{MediaFlags, MediaInfo};
 use ae_core::time::Rational;
+use ae_frame::Aspect;
 use ae_media::{plan_frame, Frame, TranscodePlan};
 use serde::{Deserialize, Serialize};
 
@@ -71,6 +72,36 @@ impl ExportPreset {
         }
     }
 
+    /// The size of the output when the video is reframed to a window of
+    /// `window` pixels (ADR 0020, items 6 and 10, and its note on item 10).
+    ///
+    /// Original keeps the window as it is. The other presets give their
+    /// shorter side exactly, enlarging when the window is smaller, as the
+    /// Vertical preset always did: platforms ask for exact sizes, and the
+    /// format warning tells the user how much the picture is enlarged.
+    /// The size comes from the proportions, not from the window, whose
+    /// sides are rounded to even pixels (608×1080 is not quite 9:16).
+    /// Vertical is always 1080×1920; the caller makes the window 9:16.
+    pub fn reframed_size(self, aspect: Aspect, window: (u32, u32)) -> (u32, u32) {
+        let short_side: u32 = match self {
+            Self::Original => return (even(window.0), even(window.1)),
+            Self::Vertical => return (1080, 1920),
+            Self::Full1080 => 1080,
+            Self::Uhd4k => 2160,
+            Self::QuickTest => 540,
+        };
+        let (w, h) = aspect.ratio();
+        let (w, h) = (u64::from(w), u64::from(h));
+        let side = u64::from(short_side);
+        let (out_w, out_h) = if w <= h {
+            (side, side * h / w)
+        } else {
+            (side * w / h, side)
+        };
+        let fit = |v: u64| even(u32::try_from(v).unwrap_or(u32::MAX));
+        (fit(out_w), fit(out_h))
+    }
+
     /// Constant quality of the preset (lower is better).
     pub fn quality(self) -> u8 {
         match self {
@@ -78,6 +109,11 @@ impl ExportPreset {
             _ => DEFAULT_QUALITY,
         }
     }
+}
+
+/// The nearest even number, at least 2.
+fn even(value: u32) -> u32 {
+    (value.saturating_add(1) / 2 * 2).max(2)
 }
 
 /// How the picture is compressed.
@@ -164,6 +200,41 @@ mod tests {
             .plan(&source(width, height), &MediaFlags::default())
             .unwrap();
         (plan.width, plan.height)
+    }
+
+    #[test]
+    fn reframed_sizes() {
+        // 9:16, 1:1 and 4:5 windows of a 1920×1080 source.
+        let (vertical, square, portrait) = ((608, 1080), (1080, 1080), (864, 1080));
+        let size = |preset: ExportPreset, aspect, window| preset.reframed_size(aspect, window);
+        assert_eq!(
+            size(ExportPreset::Full1080, Aspect::Vertical, vertical),
+            (1080, 1920)
+        );
+        assert_eq!(
+            size(ExportPreset::Full1080, Aspect::Square, square),
+            (1080, 1080)
+        );
+        assert_eq!(
+            size(ExportPreset::Full1080, Aspect::Portrait, portrait),
+            (1080, 1350)
+        );
+        assert_eq!(
+            size(ExportPreset::Original, Aspect::Vertical, vertical),
+            (608, 1080)
+        );
+        assert_eq!(
+            size(ExportPreset::QuickTest, Aspect::Portrait, portrait),
+            (540, 676)
+        );
+        assert_eq!(
+            size(ExportPreset::Uhd4k, Aspect::Square, square),
+            (2160, 2160)
+        );
+        assert_eq!(
+            size(ExportPreset::Vertical, Aspect::Square, square),
+            (1080, 1920)
+        );
     }
 
     #[test]

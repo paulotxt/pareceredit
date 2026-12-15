@@ -511,6 +511,7 @@ pub(crate) fn preview_metrics(
         settings: ae_export::ExportSettings::default(),
     };
     let edits = Edits {
+        reframe: None,
         cuts: &map,
         gains: &[],
         subtitles: Some(Subtitles {
@@ -843,6 +844,7 @@ fn long_export_metric(root: &Path, work: &Path) -> Result<Metric> {
         settings: ae_export::ExportSettings::default(),
     };
     let edits = Edits {
+        reframe: None,
         cuts: &map,
         gains: &[],
         subtitles: Some(Subtitles {

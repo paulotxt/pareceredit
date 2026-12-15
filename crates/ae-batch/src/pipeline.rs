@@ -9,6 +9,7 @@ use ae_captions::CaptionsError;
 use ae_core::analysis::AnalysisStatus;
 use ae_core::ops::SourceRange;
 use ae_core::project::{MediaAsset, VoiceChoice};
+use ae_core::time::Micros;
 use ae_core::timemap::TimeMap;
 use ae_cuts::{
     accept_all, adopt_transcript, detected, edits, subject, suggest_cuts, words_from, CutParams,
@@ -19,8 +20,9 @@ use ae_effects::project::{project, EffectsError, Projected};
 use ae_effects::Catalog;
 use ae_export::{
     export_edited, write_subtitle_files, Edits, ExportError, ExportReport, ExportRequest,
-    ExportSettings, Overlay, Subtitles, Voice,
+    ExportSettings, Framing, Overlay, Subtitles, Voice,
 };
+use ae_frame::{Centre, FollowMode, FrameError, Reframe};
 use ae_media::{H264Encoder, MediaError};
 use ae_store::{ProjectStore, StoreError, TranscriptInfo};
 use ae_subtitles::{Scene, Template};
@@ -67,6 +69,8 @@ pub enum BatchError {
     Bus(#[from] BusError),
     #[error("music and overlays: {0}")]
     Tracks(#[from] TracksError),
+    #[error("framing: {0}")]
+    Frame(#[from] FrameError),
     #[error("i/o error: {0}")]
     Io(#[from] std::io::Error),
     #[error(
@@ -109,7 +113,7 @@ impl BatchError {
             Self::Media(_) => Failure::Unreadable,
             Self::MissingModel(_) | Self::Model(_) => Failure::Model,
             Self::Glossary(_) => Failure::Glossary,
-            Self::Export(_) | Self::Bus(_) | Self::Tracks(_) => Failure::Export,
+            Self::Export(_) | Self::Bus(_) | Self::Tracks(_) | Self::Frame(_) => Failure::Export,
             Self::Io(_) => Failure::Disk,
             _ => Failure::Other,
         }
@@ -327,6 +331,8 @@ pub struct AssetEdits {
     pub ducking: Vec<DuckRegion>,
     /// The video overlays on the timeline, from the lowest layer up.
     pub overlays: Vec<OverlayClip>,
+    /// The format and the fixed framings, when the video is reframed.
+    pub reframe: Option<Reframe>,
 }
 
 /// Reads the edits of `asset`: what an export started now will apply,
@@ -353,6 +359,7 @@ pub fn read_edits(
     let music = ae_tracks::music::clips(&operations)?;
     let ducking = ae_tracks::ducking::for_asset(&operations, asset, &cuts, cache)?;
     let overlays = ae_tracks::overlay::overlays(&operations)?;
+    let reframe = ae_frame::reframe::read(&operations)?;
     Ok(AssetEdits {
         cuts,
         gains,
@@ -362,6 +369,7 @@ pub fn read_edits(
         music,
         ducking,
         overlays,
+        reframe,
     })
 }
 
@@ -503,6 +511,24 @@ pub fn export_edits(
             opacity: clip.params.opacity,
         })
         .collect();
+    // Outside the holds the window stays in the middle; following the face
+    // needs the model (B8), which no build has yet.
+    let middle = |_: Micros| {
+        let (width, height) = asset
+            .probe
+            .video
+            .as_ref()
+            .map_or((0, 0), |video| video.display_size());
+        Centre {
+            x: f64::from(width) / 2.0,
+            y: f64::from(height) / 2.0,
+        }
+    };
+    if let Some(reframe) = &edits.reframe {
+        if reframe.mode == FollowMode::Face {
+            return Err(FrameError::FacesUnavailable.into());
+        }
+    }
     let export = Edits {
         cuts: &edits.cuts,
         gains: &edits.gains,
@@ -517,6 +543,10 @@ pub fn export_edits(
             .map(|(chain, prepared)| Voice { chain, prepared }),
         effects: bus.as_ref().map(|bus| bus.0.as_path()),
         overlays: &overlays,
+        reframe: edits.reframe.as_ref().map(|reframe| Framing {
+            reframe,
+            follow: &middle,
+        }),
     };
     let report = export_edited(&request, &export, cancel, |done| {
         on_progress(prepare_share + done * (1.0 - prepare_share));

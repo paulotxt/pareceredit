@@ -10,8 +10,10 @@
 pub mod geometry;
 pub mod one_euro;
 pub mod plan;
+pub mod reframe;
 pub mod track;
 
 pub use geometry::{window_size, Aspect, Size};
 pub use plan::{centre_path, face_path, Centre, PlanParams};
+pub use reframe::{centre_at, FollowMode, FrameError, Hold, Reframe, ReframeParams};
 pub use track::Detection;

@@ -96,6 +96,10 @@ Como nas Sprints 6 e 8, as regras de medição ficam escritas aqui antes da prim
     - O preset Vertical (ADR 0015, item 22) escala até cobrir 1080×1920 e mantém o centro. Ele passa a ser o reenquadramento 9:16 no modo `center`.
     - Com uma operação de formato no vídeo, a proporção vem dela. O preset escolhe só o tamanho, pela regra do lado menor (ADR 0015, item 21): no 1080p, 9:16 sai 1080×1920, 1:1 sai 1080×1080 e 4:5 sai 1080×1350.
     - Se o usuário escolher o preset Vertical num vídeo com formato 1:1 ou 4:5, o Vertical vence: a saída é 9:16, com o modo e os enquadramentos fixos da operação.
+    - **Nota de 2026-12-15, da S9-T04.**
+      - **O tamanho de saída vem da proporção, não da janela.** A janela tem lados pares arredondados (608×1080 não é exatamente 9:16), e a conta pela janela dava 1080×1918.
+      - **Com formato, os presets 1080p, 4K e Teste rápido dão o lado menor exato** (1080, 2160 e 540), ampliando quando a janela é menor, como o Vertical sempre fez. As plataformas pedem tamanhos exatos. A regra "nunca ampliar" do ADR 0015, item 21, continua valendo para os vídeos sem formato. O aviso do formato (item 15) diz quanto a imagem é ampliada.
+      - **Original guarda o tamanho da janela:** 4:5 de 1920×1080 sai 864×1080.
 11. **Áreas seguras.**
     - Valem as definições do ADR 0014, item 3: a área segura de título de 5% em cada lado limita as legendas, e as áreas de TikTok, Reels e Shorts são só uma sobreposição de conferência na prévia.
     - Nenhuma área nova é inventada. O reenquadramento muda o tamanho de saída, e as legendas, as sobreposições e as áreas seguras já são calculadas sobre o tamanho de saída.
@@ -127,6 +131,11 @@ Como nas Sprints 6 e 8, as regras de medição ficam escritas aqui antes da prim
     - Depois dos cortes e antes das sobreposições (passo 3) e das legendas (passo 4).
     - Os retângulos por quadro de saída vão ao FFmpeg num arquivo de comandos, porque o filtergraph já vai num arquivo (`CLAUDE.md` §6). O `crop` recebe x, y, largura e altura por quadro, e um `scale` bicúbico leva ao tamanho de saída.
     - A S9-T04 confere com um teste: o quadro exportado é comparado com o recorte calculado em Rust sobre o quadro da fonte. Se o `crop` com tamanho variável não funcionar no FFmpeg instalado, a alternativa e a medição entram numa nota aqui.
+    - **Nota de 2026-12-15, da S9-T04, na implementação.**
+      - **Primeiro a escala, depois o recorte.** A imagem inteira é escalada para que a janela fique do tamanho da saída (variante `Frame::Stretch` do plano). Depois um `crop` de tamanho fixo é movido por `sendcmd`. Assim a janela anda em passos de 1 pixel de saída, e não de 1 pixel da fonte (1,78 pixel de saída em 9:16 de 1080p). Em 4:5 e 1:1 de 1080p, a escala é 1.
+      - **O recorte entra no tempo da fonte:** depois da taxa de quadros ficar constante e antes dos cortes (campo novo `video_source_filters` do grafo de cortes). O quadro `n` é o instante `n/taxa` da fonte, o mesmo dos trechos mantidos. Uma janela parada é um `crop` só. Uma janela que anda ganha um comando em cada quadro onde muda, meio quadro antes, para o arredondamento nunca cair no quadro errado. A prova com o FFmpeg 9.1 mostrou o comando valendo no quadro exato.
+      - **O texto dos comandos vai no arquivo do filtergraph**, que não tem o limite da linha de comando. Uma hora de janela andando sem parar dá cerca de 5 MB.
+      - **Teste** (`ae-export/tests/reframe.rs`): a fonte é um chirp cinza (`128 + 100·sin(x²/9000)`), e a posição da janela sai da correlação normalizada da linha do meio do quadro exportado com a linha da fonte. Assim o resultado não depende do ganho nem do deslocamento das conversões de cor. Uma primeira versão, com uma rampa de vermelho, errava 12 pixels por causa da conversão de matriz e faixa. Resultado: a janela no meio, num enquadramento fixo alcançado através de um corte, em 9:16, no preset Vertical e no Original, com erro de no máximo 2 pixels da fonte.
 17. **Prévia.**
     - O player passa a ter a proporção de saída. O `<video>` do proxy recebe uma transformação CSS (escala e translação) por quadro, no relógio dos quadros, a partir dos retângulos do backend.
     - "Mostrar o quadro inteiro" mostra a fonte inteira com a janela desenhada por cima.
@@ -157,6 +166,7 @@ Como nas Sprints 6 e 8, as regras de medição ficam escritas aqui antes da prim
     - **A prévia** aplica a mesma grade num canvas WebGL2. O shader faz a interpolação trilinear à mão, com `texelFetch` sobre uma textura de ponto flutuante de 32 bits, na mesma fórmula do `lut3d`. Isso evita o filtro linear do hardware, que em algumas GPUs tem pesos de 8 bits.
 20. **Fonte HDR.**
     - Hoje a exportação não converte HDR (o tonemap só existe no proxy, em `ae-media/src/transcode.rs`). Uma exportação sem cor continua como está.
+    - **Correção de 2026-12-15, da S9-T04: a frase acima está errada.** A exportação já converte HDR para SDR BT.709 com o mesmo tonemap do proxy: `plan_frame` o acrescenta a todo plano de uma fonte HDR, e a exportação usa `plan_frame`. A busca que embasou a frase procurou só nos crates de exportação, e não achou o uso dentro do `ae-media`. A consequência é mais simples do que o item previa: com ou sem cor, a saída de um vídeo HDR é SDR, e a cor sempre age sobre SDR, dos dois lados. O aviso da ferramenta "Imagem" passa a ser sobre a saída em SDR, com ou sem cor.
     - Com cor num vídeo HLG ou PQ, a exportação converte para SDR BT.709 com o **mesmo** tonemap do proxy, antes do passo 2. A prévia mostra o proxy, que já é SDR por essa conta. A LUT age então nos mesmos valores dos dois lados.
     - A ferramenta "Imagem" avisa que a saída de um vídeo HDR com cor será SDR.
     - O reenquadramento e o zoom não mudam o HDR.
