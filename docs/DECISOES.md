@@ -72,3 +72,4 @@ Cada ADR fica em `docs/adr/NNNN-titulo.md`, com as seções Contexto, Decisão, 
 | [0019](adr/0019-decisoes-da-sprint-8.md) | Decisões da Sprint 8 (música, ducking, sobreposições, timeline multipista, medição) | 8 | aceito |
 | [0020](adr/0020-decisoes-da-sprint-9.md) | Decisões da Sprint 9 (YuNet pelo tract, reenquadramento, zoom, cor, medição) | 9 | aceito |
 | [0022](adr/0022-decisoes-da-sprint-10.md) | Decisões da Sprint 10 (intercâmbio, legendas com alfa, sincronização, kit de marca, templates, medição; o 0021 está no branch `docs/frontend-nextjs`) | 10 | aceito |
+| [0023](adr/0023-decisoes-da-sprint-11.md) | Decisões da Sprint 11 (regressão com mapa de ressalvas, sonda de teto de quadros, perfil, v2 instalada sobre a v1, relatório final, UX, caso da Sprint 7) | 11 | aceito |
