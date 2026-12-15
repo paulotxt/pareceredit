@@ -47,6 +47,7 @@ version = "1.0.0"
 dependencies = [
  "ae-analysis",
  "ae-audio",
+ "ae-brand",
  "ae-captions",
  "ae-core",
  "ae-cuts",
@@ -59,6 +60,21 @@ dependencies = [
  "ae-tasks",
  "ae-tracks",
  "ae-transcribe",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "ae-brand"
+version = "1.0.0"
+dependencies = [
+ "ae-captions",
+ "ae-core",
+ "ae-media",
+ "ae-store",
+ "ae-subtitles",
+ "ae-tracks",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -3195,6 +3211,7 @@ dependencies = [
  "ae-analysis",
  "ae-audio",
  "ae-batch",
+ "ae-brand",
  "ae-captions",
  "ae-core",
  "ae-cuts",

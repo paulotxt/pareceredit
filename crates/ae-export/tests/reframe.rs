@@ -194,6 +194,7 @@ fn export_with(
             voice: None,
             effects: None,
             overlays: &[],
+            bumpers: Default::default(),
             framing: Some(Framing {
                 reframe,
                 zooms,

@@ -94,6 +94,134 @@ pub struct Edits<'a> {
     /// The window of each frame: reframing and emphasis zoom (step 2 of
     /// docs/ESPECIFICACAO.md §4, ADR 0020).
     pub framing: Option<Framing<'a>>,
+    /// The opener and the closer of a brand kit, around the program.
+    pub bumpers: Bumpers<'a>,
+}
+
+/// A video played before or after the edited program, scaled to the output
+/// (ADR 0022, item 18).
+#[derive(Debug, Clone, Copy)]
+pub struct Bumper<'a> {
+    pub path: &'a Path,
+    pub duration: Micros,
+    pub has_audio: bool,
+}
+
+/// The opener and the closer, when there are any.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Bumpers<'a> {
+    pub intro: Option<Bumper<'a>>,
+    pub outro: Option<Bumper<'a>>,
+}
+
+impl Bumpers<'_> {
+    pub fn is_empty(&self) -> bool {
+        self.intro.is_none() && self.outro.is_none()
+    }
+}
+
+/// The opener and the closer joined to the program by `concat`.
+struct Bumped<'a> {
+    inputs: Vec<PictureInput<'a>>,
+    filter: String,
+    before_frames: i64,
+    after_frames: i64,
+}
+
+const BUMPED_VIDEO: &str = "bumped_v";
+const BUMPED_AUDIO: &str = "bumped_a";
+
+/// The graph that puts `bumpers` around the program at `video` (and
+/// `audio`, when the export has sound). Each one is scaled into the output
+/// keeping its proportions, with black bars, brought to the output rate
+/// and cut or held to a whole number of frames; its sound is resampled to
+/// stereo 48 kHz, padded or cut to the same length, or is silence. The
+/// program keeps its own loudness: nothing after the join touches it.
+fn bumper_graph<'a>(
+    bumpers: &Bumpers<'a>,
+    first_input: usize,
+    (width, height): (u32, u32),
+    rate: Rational,
+    video: &str,
+    audio: Option<&str>,
+) -> Option<Bumped<'a>> {
+    if bumpers.is_empty() {
+        return None;
+    }
+    let (num, den) = (i128::from(rate.num()), i128::from(rate.den()));
+    let frames_of = |duration: Micros| -> i64 {
+        let frames = (i128::from(duration.0) * num + den * 500_000) / (den * 1_000_000);
+        i64::try_from(frames).unwrap_or(i64::MAX).max(1)
+    };
+    let mut inputs = Vec::new();
+    let mut filter = String::new();
+    let mut part = |bumper: &Bumper<'a>, name: &str| -> (i64, String) {
+        let index = first_input + inputs.len();
+        inputs.push(PictureInput {
+            path: bumper.path,
+            options: Vec::new(),
+        });
+        let frames = frames_of(bumper.duration);
+        let samples = (i128::from(frames) * i128::from(SAMPLE_RATE) * den + num / 2) / num;
+        filter.push_str(&format!(
+            ";\n[{index}:v]scale={width}:{height}:force_original_aspect_ratio=decrease,\
+             pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,\
+             fps={}/{}:start_time=0,format=yuv420p,tpad=stop_mode=clone:stop=1,\
+             trim=end_frame={frames},settb={}/{},setpts=N[{name}_v]",
+            rate.num(),
+            rate.den(),
+            rate.den(),
+            rate.num()
+        ));
+        if audio.is_some() {
+            let source = if bumper.has_audio {
+                format!("[{index}:a]aresample={SAMPLE_RATE},")
+            } else {
+                format!("anullsrc=r={SAMPLE_RATE}:cl=stereo,")
+            };
+            filter.push_str(&format!(
+                ";\n{source}aformat=sample_fmts=fltp:channel_layouts=stereo,\
+                 apad=whole_len={samples},atrim=end_sample={samples},asetpts=N/SR/TB[{name}_a]"
+            ));
+        }
+        (frames, name.to_owned())
+    };
+    let intro = bumpers.intro.as_ref().map(|bumper| part(bumper, "intro"));
+    let outro = bumpers.outro.as_ref().map(|bumper| part(bumper, "outro"));
+    filter.push_str(&format!(";\n[{video}]setsar=1[program_v]"));
+    if let Some(audio) = audio {
+        filter.push_str(&format!(
+            ";\n[{audio}]aresample={SAMPLE_RATE},aformat=sample_fmts=fltp:channel_layouts=stereo[program_a]"
+        ));
+    }
+    let names: Vec<&str> = intro
+        .iter()
+        .map(|(_, name)| name.as_str())
+        .chain(std::iter::once("program"))
+        .chain(outro.iter().map(|(_, name)| name.as_str()))
+        .collect();
+    let joined: String = names
+        .iter()
+        .map(|name| match audio {
+            Some(_) => format!("[{name}_v][{name}_a]"),
+            None => format!("[{name}_v]"),
+        })
+        .collect();
+    let outputs = match audio {
+        Some(_) => format!("[{BUMPED_VIDEO}][{BUMPED_AUDIO}]"),
+        None => format!("[{BUMPED_VIDEO}]"),
+    };
+    filter.push_str(&format!(
+        ";\n{joined}concat=n={}:v=1:a={}{outputs}\n",
+        names.len(),
+        usize::from(audio.is_some())
+    ));
+    Some(Bumped {
+        inputs,
+        filter,
+        before_frames: intro.map_or(0, |(frames, _)| frames),
+        after_frames: outro.map_or(0, |(frames, _)| frames),
+    })
 }
 
 /// The window of each frame of a video: its format and its zooms.
@@ -874,6 +1002,7 @@ fn voice_filters(
     let expected = ExpectedLoudness {
         integrated_mlufs: (target * 1000.0).round() as i32,
         max_true_peak_mdbtp: (MAX_TRUE_PEAK_DBTP * 1000.0).round() as i32,
+        window: None,
     };
     let (pre, post) = filters(gain);
     Ok((pre, post, Some(expected)))
@@ -904,6 +1033,7 @@ pub fn export_edited(
         && edits.effects.is_none()
         && edits.overlays.is_empty()
         && edits.framing.is_none()
+        && edits.bumpers.is_empty()
     {
         return export_unedited(request, cancel, on_progress);
     }
@@ -918,6 +1048,14 @@ pub fn export_edited(
     }
     for overlay in edits.overlays {
         if is_same_file(overlay.path, request.output)? {
+            return Err(ExportError::WouldOverwriteSource);
+        }
+    }
+    for bumper in [edits.bumpers.intro, edits.bumpers.outro]
+        .into_iter()
+        .flatten()
+    {
+        if is_same_file(bumper.path, request.output)? {
             return Err(ExportError::WouldOverwriteSource);
         }
     }
@@ -1035,6 +1173,51 @@ pub fn export_edited(
         }
         None => under_subtitles,
     };
+    // The opener and the closer go around everything else, the subtitles
+    // included; their inputs come after the overlays'.
+    let has_audio = has_sound || effects.is_some();
+    let mut picture_inputs = picture_inputs;
+    let bumped = bumper_graph(
+        &edits.bumpers,
+        voice_input + audio_count + picture_inputs.len(),
+        (plan.width, plan.height),
+        plan.frame_rate,
+        &video_label,
+        has_audio.then_some(AUDIO_LABEL),
+    );
+    let frames_to_micros = |frames: i64| {
+        Micros(
+            i64::try_from(i128::from(frames) * frame / i128::from(plan.frame_rate.num()))
+                .unwrap_or(i64::MAX),
+        )
+    };
+    let (video_label, audio_label, program_window, duration) = match bumped {
+        Some(bumped) => {
+            filter.push_str(&bumped.filter);
+            picture_inputs.extend(bumped.inputs);
+            let before = bumped.before_frames;
+            let total = before + graph.total_frames + bumped.after_frames;
+            (
+                BUMPED_VIDEO.to_owned(),
+                has_audio.then_some(BUMPED_AUDIO),
+                Some((
+                    frames_to_micros(before),
+                    frames_to_micros(before + graph.total_frames),
+                )),
+                frames_to_micros(total),
+            )
+        }
+        None => (
+            video_label,
+            has_audio.then_some(AUDIO_LABEL),
+            None,
+            duration,
+        ),
+    };
+    let loudness = loudness.map(|loudness| ExpectedLoudness {
+        window: program_window,
+        ..loudness
+    });
     let (width, height) = (plan.width, plan.height);
     let total_frames = graph.total_frames;
     let write = |out: &mut dyn std::io::Write| match &subtitles {
@@ -1071,7 +1254,7 @@ pub fn export_edited(
         graph: Some(GraphArgs {
             file: &graph_file,
             video_label: &video_label,
-            audio_label: (has_sound || effects.is_some()).then_some(AUDIO_LABEL),
+            audio_label,
             output_duration: duration,
         }),
         overlay,
@@ -1085,7 +1268,7 @@ pub fn export_edited(
         frame_rate: plan.frame_rate,
         duration,
         video_duration: Some(duration),
-        has_audio: has_sound || effects.is_some(),
+        has_audio,
         loudness,
     };
     let result = write_atomically(request.output, |part| -> Result<H264Encoder, ExportError> {

@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 ae-analysis = { path = "../ae-analysis" }
 ae-audio = { path = "../ae-audio" }
+ae-brand = { path = "../ae-brand" }
 ae-captions = { path = "../ae-captions" }
 ae-core = { path = "../ae-core" }
 ae-cuts = { path = "../ae-cuts" }

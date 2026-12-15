@@ -19,8 +19,8 @@ use ae_effects::bus::{audible, encode_bus, Bank, BusError};
 use ae_effects::project::{project, EffectsError, Projected};
 use ae_effects::Catalog;
 use ae_export::{
-    export_edited, write_subtitle_files, Edits, ExportError, ExportReport, ExportRequest,
-    ExportSettings, Framing, Overlay, Subtitles, Voice,
+    export_edited, write_subtitle_files, Bumper, Bumpers, Edits, ExportError, ExportReport,
+    ExportRequest, ExportSettings, Framing, Overlay, Subtitles, Voice,
 };
 use ae_frame::{Centre, ColourParams, FollowMode, FrameError, Reframe, Zoom};
 use ae_media::{H264Encoder, MediaError};
@@ -79,6 +79,8 @@ pub enum BatchError {
     Truncated { readable_s: f64, stated_s: f64 },
     #[error("the glossary of the project cannot be read: {0}")]
     Glossary(String),
+    #[error("brand kit: {0}")]
+    Brand(#[from] ae_brand::BrandError),
     #[error("external sound: {0}")]
     External(#[from] ae_audio::ExternalError),
     #[error("the external sound `{0}` cannot be read: {1}")]
@@ -122,6 +124,7 @@ impl BatchError {
             | Self::Tracks(_)
             | Self::Frame(_)
             | Self::External(_)
+            | Self::Brand(_)
             | Self::ExternalMissing(..) => Failure::Export,
             Self::Io(_) => Failure::Disk,
             _ => Failure::Other,
@@ -285,7 +288,9 @@ pub fn transcribe_asset(
         return Err(BatchError::MissingModel(spec.id.clone()));
     }
     let (speech, _) = detected(asset, env.cache, &VadParams::default())?;
-    let glossary = glossary_of(store)?;
+    // The project's terms, then those of the brand kit of the video.
+    let brand = ae_brand::brand_of(&store.operations(Some(asset.id))?)?;
+    let glossary = ae_brand::glossary_with(&glossary_of(store)?, brand.as_ref());
     let threads = std::thread::available_parallelism()
         .map_or(4, |count| count.get() / 2)
         .max(1);
@@ -336,6 +341,8 @@ pub struct AssetEdits {
     pub chain: Option<VoiceChain>,
     /// The sound of an external recorder, in place of the camera's.
     pub external: Option<ae_audio::ExternalSound>,
+    /// The brand kit applied to the video: its opener and closer.
+    pub brand: Option<ae_brand::BrandParams>,
     /// The sound effects, in output time.
     pub effects: Vec<Projected>,
     /// The music on the timeline, in output time.
@@ -366,6 +373,7 @@ pub fn read_edits(
     let scene = ae_captions::captions(store, asset)?.map(|captions| captions.scene());
     let chain = ae_audio::chain_of(store, asset)?;
     let external = ae_audio::external_of(store, asset)?;
+    let brand = ae_brand::brand_of(&store.operations(Some(asset.id))?)?;
     let words = store.words(asset.id)?;
     let operations = store.operations(Some(asset.id))?;
     let effects = project(
@@ -386,6 +394,7 @@ pub fn read_edits(
         scene,
         chain,
         external,
+        brand,
         effects,
         music,
         ducking,
@@ -470,12 +479,24 @@ pub fn export_edits(
     mut on_progress: impl FnMut(f32),
 ) -> Result<Exported, BatchError> {
     let input = Path::new(&asset.original_path);
+    // A kit that was deleted, or an opener that is gone, stops here with
+    // its name (ADR 0022, item 19).
+    if let Some(brand) = &edits.brand {
+        ae_brand::check_brand(brand)?;
+    }
     // Never over a source: the video, and every music or overlay it plays.
     let sources = edits
         .music
         .iter()
         .map(|clip| &clip.params.file.path)
-        .chain(edits.overlays.iter().map(|clip| &clip.params.file.path));
+        .chain(edits.overlays.iter().map(|clip| &clip.params.file.path))
+        .chain(
+            edits
+                .brand
+                .iter()
+                .flat_map(|brand| brand.intro.iter().chain(brand.outro.iter()))
+                .map(|file| &file.path),
+        );
     for source in sources {
         if ae_export::is_same_file(Path::new(source), output)? {
             return Err(ExportError::WouldOverwriteSource.into());
@@ -548,6 +569,13 @@ pub fn export_edits(
     for clip in &edits.overlays {
         ae_tracks::check(&clip.params.file)?;
     }
+    fn bumper(file: &ae_tracks::FileRef) -> Bumper<'_> {
+        Bumper {
+            path: Path::new(&file.path),
+            duration: Micros(file.duration_us),
+            has_audio: file.has_audio,
+        }
+    }
     let overlays: Vec<Overlay<'_>> = edits
         .overlays
         .iter()
@@ -614,6 +642,18 @@ pub fn export_edits(
             .map(|(chain, prepared)| Voice { chain, prepared }),
         effects: bus.as_ref().map(|bus| bus.0.as_path()),
         overlays: &overlays,
+        bumpers: Bumpers {
+            intro: edits
+                .brand
+                .as_ref()
+                .and_then(|brand| brand.intro.as_ref())
+                .map(bumper),
+            outro: edits
+                .brand
+                .as_ref()
+                .and_then(|brand| brand.outro.as_ref())
+                .map(bumper),
+        },
         framing: (edits.reframe.is_some() || !edits.zooms.is_empty() || grid.is_some()).then(
             || Framing {
                 reframe: edits.reframe.as_ref(),

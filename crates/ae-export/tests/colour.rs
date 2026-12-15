@@ -347,6 +347,7 @@ fn export(fixture: &Fixture, name: &str, grid: Option<&Path>) -> Option<PathBuf>
             voice: None,
             effects: None,
             overlays: &[],
+            bumpers: Default::default(),
             framing: grid.map(|grid| Framing {
                 reframe: None,
                 zooms: &[],

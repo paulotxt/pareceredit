@@ -4,7 +4,7 @@
 use std::ffi::OsString;
 use std::path::Path;
 
-use ae_analysis::measure_loudness;
+use ae_analysis::measure_loudness_between;
 use ae_core::time::{Micros, Rational};
 use ae_media::{probe, RunningFfmpeg};
 use ae_tasks::CancelToken;
@@ -38,6 +38,9 @@ pub struct ExpectedLoudness {
     pub integrated_mlufs: i32,
     /// Highest true peak allowed, in mdBTP.
     pub max_true_peak_mdbtp: i32,
+    /// Where the normalised program is, when an opener or a closer keeps
+    /// its own level around it (ADR 0022, item 18); the whole file without.
+    pub window: Option<(Micros, Micros)>,
 }
 
 /// How far the integrated loudness may be from the target, in mLU
@@ -148,7 +151,7 @@ pub fn validate_export(
 /// Measures the sound of `file` as a player would hear it, after the AAC
 /// decoder, and checks it against `target`.
 fn check_loudness(ffmpeg: &Path, file: &Path, target: ExpectedLoudness) -> Result<(), ExportError> {
-    let found = measure_loudness(ffmpeg, file, 0, &CancelToken::new())?;
+    let found = measure_loudness_between(ffmpeg, file, 0, target.window, &CancelToken::new())?;
     let integrated = found
         .integrated_mlufs
         .ok_or_else(|| invalid("the sound is too quiet to measure its loudness".into()))?;

@@ -338,6 +338,7 @@ fn exports_with_cuts_and_gains() {
             voice: None,
             effects: None,
             overlays: &[],
+            bumpers: Default::default(),
         },
         &CancelToken::new(),
         |fraction| last = fraction,
@@ -418,6 +419,7 @@ fn edits_that_change_nothing_or_remove_everything() {
             voice: None,
             effects: None,
             overlays: &[],
+            bumpers: Default::default(),
         },
         &CancelToken::new(),
         |_| {},
@@ -443,6 +445,7 @@ fn edits_that_change_nothing_or_remove_everything() {
             voice: None,
             effects: None,
             overlays: &[],
+            bumpers: Default::default(),
         },
         &CancelToken::new(),
         |_| {},
@@ -661,6 +664,7 @@ fn burn_with(encoder: H264Encoder) {
             voice: None,
             effects: None,
             overlays: &[],
+            bumpers: Default::default(),
         },
         &CancelToken::new(),
         |_| {},
@@ -798,6 +802,7 @@ fn overlays_sit_in_output_time_over_the_picture_and_under_the_subtitles() {
             voice: None,
             effects: None,
             overlays: &overlays,
+            bumpers: Default::default(),
         },
         &CancelToken::new(),
         |_| {},
@@ -871,6 +876,7 @@ fn a_missing_subtitle_font_is_an_error_before_encoding() {
             voice: None,
             effects: None,
             overlays: &[],
+            bumpers: Default::default(),
         },
         &CancelToken::new(),
         |_| {},
@@ -921,6 +927,7 @@ fn cancelling_an_export_with_subtitles_stops_the_frame_writer() {
             voice: None,
             effects: None,
             overlays: &[],
+            bumpers: Default::default(),
         },
         &cancel,
         |_| {},
@@ -1138,6 +1145,7 @@ fn the_voice_chain_normalises_and_keeps_the_sound_on_the_picture() {
             voice,
             effects: None,
             overlays: &[],
+            bumpers: Default::default(),
         };
         export_edited(&request, &edits, &CancelToken::new(), |_| {}).unwrap();
         assert!(!scratch(&format!("{name}.audio.txt")).exists());
@@ -1156,6 +1164,90 @@ fn the_voice_chain_normalises_and_keeps_the_sound_on_the_picture() {
         }),
     );
     let untreated = export("sem cadeia de voz.mp4", None);
+
+    // A loud opener around the treated program: the export validates the
+    // loudness of the program alone, which keeps its target (ADR 0022,
+    // item 18); over the whole file it would not.
+    let opener = scratch("abertura alta.mp4");
+    let status = std::process::Command::new(ffmpeg())
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=red:s=320x240:r=30:d=2",
+        ])
+        .args([
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=500:duration=2,volume=14dB",
+        ])
+        .args(["-pix_fmt", "yuv420p", "-shortest"])
+        .arg(&opener)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let bumped = scratch("com abertura.mp4");
+    let _ = std::fs::remove_file(&bumped);
+    let request = ExportRequest {
+        ffmpeg: ffmpeg(),
+        ffprobe: ffprobe(),
+        input: &input,
+        output: &bumped,
+        info: &info,
+        flags: &flags,
+        voice_track: 0,
+        encoders: &encoders,
+        settings: ae_export::ExportSettings::default(),
+    };
+    let edits = Edits {
+        framing: None,
+        cuts: &cuts,
+        gains: &[],
+        subtitles: None,
+        sound: None,
+        voice: Some(Voice {
+            chain: &chain,
+            prepared: &plain,
+        }),
+        effects: None,
+        overlays: &[],
+        bumpers: ae_export::Bumpers {
+            intro: Some(ae_export::Bumper {
+                path: &opener,
+                duration: Micros::from_millis(2000),
+                has_audio: true,
+            }),
+            outro: None,
+        },
+    };
+    let report = export_edited(&request, &edits, &CancelToken::new(), |_| {}).unwrap();
+    assert_eq!(report.duration, Micros::from_millis(4600));
+    let program = ae_analysis::measure_loudness_between(
+        ffmpeg(),
+        &bumped,
+        0,
+        Some((Micros::from_millis(2000), Micros::from_millis(4600))),
+        &CancelToken::new(),
+    )
+    .unwrap()
+    .integrated_mlufs
+    .unwrap();
+    assert!(
+        (program + 16_000).abs() <= 500,
+        "program at {program} mLUFS"
+    );
+    let whole = ae_analysis::measure_loudness(ffmpeg(), &bumped, 0, &CancelToken::new())
+        .unwrap()
+        .integrated_mlufs
+        .unwrap();
+    assert!(
+        (whole + 16_000).abs() > 1_000,
+        "whole file at {whole} mLUFS"
+    );
 
     let loudness =
         ae_analysis::measure_loudness(ffmpeg(), &treated, 0, &CancelToken::new()).unwrap();
@@ -1259,6 +1351,7 @@ fn an_external_recorder_replaces_the_camera_sound_on_the_picture() {
             voice: None,
             effects: None,
             overlays: &[],
+            bumpers: Default::default(),
         };
         export_edited(&request, &edits, &CancelToken::new(), |_| {}).unwrap();
         decode_mono_f32(ffmpeg(), &output, 0, 48_000).unwrap()
@@ -1317,6 +1410,7 @@ fn the_vertical_preset_fills_1080_by_1920_at_the_chosen_rate() {
             voice: None,
             effects: None,
             overlays: &[],
+            bumpers: Default::default(),
         },
         &CancelToken::new(),
         |_| {},
@@ -1453,6 +1547,7 @@ fn effects_added_to_a_treated_voice_keep_its_loudness() {
         }),
         effects: Some(&bus),
         overlays: &[],
+        bumpers: Default::default(),
     };
     let report = export_edited(&request, &edits, &CancelToken::new(), |_| {}).unwrap();
     assert!(!scratch("voz tratada com efeitos.mp4.audio.txt").exists());
@@ -1532,6 +1627,7 @@ fn effects_give_a_silent_picture_its_sound() {
         voice: None,
         effects: Some(&bus),
         overlays: &[],
+        bumpers: Default::default(),
     };
     let report = export_edited(&request, &edits, &CancelToken::new(), |_| {}).unwrap();
     assert_eq!(report.duration, Micros::from_millis(2400));

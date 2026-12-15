@@ -2,6 +2,7 @@
 
 mod audio;
 mod batch;
+mod brand;
 mod captions;
 mod commands;
 mod diagnostics;

@@ -246,6 +246,7 @@ fn the_caption_video_over_the_plain_export_gives_the_export_with_captions() {
         voice: None,
         effects: None,
         overlays: &[],
+        bumpers: Default::default(),
     };
     let (with, plain, alpha) = (
         work("com legendas.mp4"),

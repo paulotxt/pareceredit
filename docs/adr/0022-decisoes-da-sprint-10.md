@@ -160,3 +160,14 @@ A primeira rodada do S10-A3 falhou: 1,967 % no pior quadro, contra o limite de 0
 A causa estava no grafo de cortes, que existe desde a Sprint 4. O `concat` do FFmpeg reescreve o tempo de cada quadro em microssegundos, com arredondamento. Por exemplo, a 30 fps o quadro 43 sai em 1,433333 s, antes de 43/30 s. Ao casar os tempos, o `overlay` usava então o quadro de legenda 42.
 
 A correção põe a imagem cortada de volta na grade de quadros: `settb` no período do quadro e `setpts=N`, logo depois do `concat`. Assim, a legenda queimada, os overlays e qualquer entrada na taxa da saída casam exatamente com o quadro. O critério não mudou. Depois da correção, a mesma medição deu 0,399 % no pior quadro.
+
+## Nota da implementação dos kits (S10-T05)
+
+Alguns detalhes não estavam fixados nos itens 14 a 19. Eles foram decididos assim:
+
+- **A operação `Brand` guarda uma cópia do kit tirada no momento da aplicação.** Ela guarda o nome e a pasta do kit, a abertura e o encerramento (com a impressão digital de cada arquivo) e o glossário. Quem edita o kit depois aplica de novo para levar as mudanças ao vídeo. Assim, a exportação e a transcrição não dependem do estado atual de `%APPDATA%`, só de os arquivos ainda estarem lá.
+- **Kit ou arquivo ausente.** Se a pasta do kit não existe mais, a exportação para com o nome do kit (item 19). Se uma vinheta sumiu ou mudou, ela para com o nome do arquivo e do kit.
+- **Aplicar de novo substitui o kit anterior.** Isso vale para a operação `Brand` e para o logo posto por ele. O logo é reconhecido pelo caminho, que fica dentro da pasta do kit. Tirar o kit remove os dois e mantém o estilo das legendas.
+- **O id do kit vem do nome.** São só letras minúsculas sem acento, números e hífen, com um sufixo numérico quando o id já existe. Um id que não segue esse formato é recusado, e nenhum caminho sai da pasta dos kits.
+- **Vinhetas.** O número de quadros é a duração arredondada para o quadro mais próximo, com pelo menos um quadro. O som vira estéreo a 48 kHz, ou silêncio quando a vinheta não tem áudio. Se o programa não tem som, a exportação também não tem.
+- **Loudness.** Com vinhetas, a validação da exportação mede a loudness integrada só no trecho do programa (item 18).

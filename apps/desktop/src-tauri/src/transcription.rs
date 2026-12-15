@@ -286,7 +286,9 @@ pub async fn transcribe_asset(app: AppHandle, asset_id: u32) -> Result<u32, Comm
         let state = app.state::<AppState>();
         let (project_path, asset, glossary) = state.with_project(|open| {
             let asset = asset_by_id(&open.store, asset_id)?;
-            Ok((open.path.clone(), asset, glossary_of(&open.store)?))
+            let glossary =
+                crate::brand::with_kit_glossary(&open.store, &asset, &glossary_of(&open.store)?)?;
+            Ok((open.path.clone(), asset, glossary))
         })?;
         let speech = speech_of(&state.paths, &asset)?;
         let spec = chosen(&state.paths)?;

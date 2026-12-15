@@ -1,0 +1,22 @@
+[package]
+name = "ae-brand"
+description = "Brand kits: colours, fonts, logo, openers, subtitle template and glossary of a client (v2)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ae-captions = { path = "../ae-captions" }
+ae-core = { path = "../ae-core" }
+ae-media = { path = "../ae-media" }
+ae-store = { path = "../ae-store" }
+ae-subtitles = { path = "../ae-subtitles" }
+ae-tracks = { path = "../ae-tracks" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
