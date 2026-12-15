@@ -1,0 +1,96 @@
+{
+  "sprint": 10,
+  "fixtures_unchanged": true,
+  "metrics": [
+    {
+      "id": "S10-A1",
+      "description": "casos em que FCPXML, EDL e XML do Premiere, lidos de volta por um parser independente, têm os mesmos cortes que o mapa de tempo",
+      "value": 20.0,
+      "unit": "casos",
+      "target": "= 20 (todos), com a fixture incluída",
+      "pass": true,
+      "note": "20 casos, 2 da fixture real; cada caso nos três formatos; controle: um corte e uma entrada de origem movidos em 1 quadro são vistos em todos; log em logs/accept-s10-roundtrip.log"
+    },
+    {
+      "id": "S10-A2",
+      "description": "pior erro da sincronização de áudio externo nas cópias da fixture com deslocamento conhecido",
+      "value": 0.067,
+      "unit": "ms",
+      "target": "<= 33.367 (1 quadro a 29,97 fps)",
+      "pass": true,
+      "note": "4 deslocamentos; controles: ruído e tom recusados (2 de 2); sem sincronizar, o erro seria o deslocamento inteiro; log em logs/accept-s10-sync.log"
+    },
+    {
+      "id": "S10-A3",
+      "description": "diferença média do pior quadro entre o vídeo de legendas com alfa sobreposto à exportação sem legendas e a exportação com legendas",
+      "value": 0.399,
+      "unit": "%",
+      "target": "<= 0.5",
+      "pass": true,
+      "note": "10 quadros; dentro da área das legendas o pior é 1.025%; controles: sem a sobreposição o menor é 0.918%, deslocada 16 px o pior é 1.848%; log em logs/accept-s10-caption_alpha.log"
+    },
+    {
+      "id": "S10-kits",
+      "description": "kits de marca: criar, importar logo e vinhetas, listar por nome, aplicar num comando que o desfazer leva de volta, reaplicar, tirar, kit apagado",
+      "value": 2.0,
+      "unit": "testes",
+      "target": ">= 2, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-brand: 2 passaram, 0 falharam"
+    },
+    {
+      "id": "S10-vinhetas",
+      "description": "abertura e encerramento na exportação (quadros, som, barras pretas, recusa de sobrescrever) e loudness medida só no trecho do programa",
+      "value": 2.0,
+      "unit": "testes",
+      "target": ">= 2, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-export --test bumpers --test export -- the_opener_and_the_closer_go_around_the_program the_voice_chain_normalises_and_keeps_the_sound_on_the_picture: 2 passaram, 0 falharam"
+    },
+    {
+      "id": "S10-templates",
+      "description": "templates Documentário, Kinetic e Dinâmico e o efeito WordPop",
+      "value": 64.0,
+      "unit": "testes",
+      "target": ">= 60, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-subtitles: 64 passaram, 0 falharam"
+    },
+    {
+      "id": "S10-paridade",
+      "description": "pixels that differ between native and wasm, all templates and animation instants",
+      "value": 0.0,
+      "unit": "pixels",
+      "target": "= 0, and something drawn",
+      "pass": true,
+      "note": "36 frames at 1080x1920, 2137543 drawn pixels, all identical"
+    },
+    {
+      "id": "S10-CLI",
+      "description": "opções novas da CLI num projeto real: intercâmbio, kit de marca, áudio externo e legendas com alfa",
+      "value": 6.0,
+      "unit": "verificações",
+      "target": "= 6, 0 problemas",
+      "pass": true,
+      "note": "fcpxml gravado; edl gravado; premiere gravado; kit aplicado e tirado; áudio externo a +1500.0 ms (erro 0.00 ms); captions-video sem legendas avisa e pula"
+    },
+    {
+      "id": "S10-app",
+      "description": "passos da sprint na sonda de fluxo do app: kit de marca aplicado, tirado e apagado; EDL gravada pelo comando do app",
+      "value": 2.0,
+      "unit": "de 2",
+      "target": "= 2",
+      "pass": true,
+      "note": "brand kit: kit sonda-acao applied (brand.apply), taken off and deleted; interchange export: C:\\dev\\pareceredit\\target/accept/sprint10\\sonda ação\\para outro editor.edl"
+    },
+    {
+      "id": "S10-INV-dados",
+      "description": "entries the app created in %LOCALAPPDATA% and %APPDATA% outside ParecerEdit",
+      "value": 0.0,
+      "unit": "entries",
+      "target": "= 0",
+      "pass": true,
+      "note": "207 files under ParecerEdit, WebView2 profile included; the folders started empty and the user's real folders were left untouched"
+    }
+  ]
+}

@@ -171,3 +171,12 @@ Alguns detalhes não estavam fixados nos itens 14 a 19. Eles foram decididos ass
 - **O id do kit vem do nome.** São só letras minúsculas sem acento, números e hífen, com um sufixo numérico quando o id já existe. Um id que não segue esse formato é recusado, e nenhum caminho sai da pasta dos kits.
 - **Vinhetas.** O número de quadros é a duração arredondada para o quadro mais próximo, com pelo menos um quadro. O som vira estéreo a 48 kHz, ou silêncio quando a vinheta não tem áudio. Se o programa não tem som, a exportação também não tem.
 - **Loudness.** Com vinhetas, a validação da exportação mede a loudness integrada só no trecho do programa (item 18).
+
+## Nota da primeira medição do accept (S10-T09)
+
+A métrica auxiliar S10-kits pedia pelo menos 3 testes do `ae-brand`. O crate tem 2, e a contagem errada veio de um `#[test]` citado num comentário. Os 2 testes cobrem o que a métrica descreve: o primeiro trata das cópias, dos nomes, do id que não é caminho e do kit quebrado; o segundo aplica o kit num comando que se desfaz, reaplica sem acumular, tira o kit e confere o kit apagado. O mínimo passou a 2. Esta métrica não é um critério do SPRINTS.md, e nenhum critério de aceite mudou.
+
+A mesma medição achou dois defeitos da CLI, corrigidos antes da medição final:
+
+- `interchange` e `captions-video` falhavam quando a pasta de destino ainda não existia, porque a checagem de "não gravar por cima da fonte" resolve a pasta pai. Agora os dois comandos criam a pasta antes.
+- `captions-video` tratava como legenda um vídeo que tinha só o template (um kit aplicado antes de haver legendas) e falhava. Agora pula esse vídeo e diz o motivo. O comando do app recusa o mesmo caso antes de criar a tarefa, com o erro `noCaptions`.

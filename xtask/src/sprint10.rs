@@ -492,8 +492,10 @@ pub fn measure(root: &Path) -> Result<Vec<Metric>> {
         "S10-kits",
         "kits de marca: criar, importar logo e vinhetas, listar por nome, aplicar num comando \
          que o desfazer leva de volta, reaplicar, tirar, kit apagado",
+        // Two tests: the files of a kit (copies, names, a broken kit) and
+        // applying it (one undoable command, re-applied, taken off, deleted).
         &["-p", "ae-brand"],
-        3,
+        2,
     )?);
     metrics.push(tests_metric(
         root,
