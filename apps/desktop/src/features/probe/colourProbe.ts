@@ -56,6 +56,87 @@ export function compare(
   return { meanPct: (sum / a.length / 255) * 100, p99, max, bias };
 }
 
+/**
+ * The picture through 4:2:0 and back, as the export takes it after the
+ * colour: BT.709 limited range, chroma averaged over 2×2 pixels and spread
+ * back bilinearly (centred samples), rounded to 8 bits on each side.
+ * A diagnostic of ADR 0020, item 24: how far a preview that imitates the
+ * export's chroma would come.
+ */
+export function chromaRoundTrip(rgb: Uint8Array, width: number, height: number): Uint8Array {
+  const kr = 0.2126;
+  const kb = 0.0722;
+  const kg = 1 - kr - kb;
+  const pixels = width * height;
+  const luma = new Float64Array(pixels);
+  const cb = new Float64Array(pixels);
+  const cr = new Float64Array(pixels);
+  for (let i = 0; i < pixels; i += 1) {
+    const r = (rgb[i * 3] ?? 0) / 255;
+    const g = (rgb[i * 3 + 1] ?? 0) / 255;
+    const b = (rgb[i * 3 + 2] ?? 0) / 255;
+    const y = kr * r + kg * g + kb * b;
+    luma[i] = Math.round(16 + 219 * y);
+    cb[i] = (b - y) / (2 * (1 - kb));
+    cr[i] = (r - y) / (2 * (1 - kr));
+  }
+  const cw = Math.ceil(width / 2);
+  const ch = Math.ceil(height / 2);
+  const sub = (plane: Float64Array): Float64Array => {
+    const out = new Float64Array(cw * ch);
+    for (let y = 0; y < ch; y += 1) {
+      for (let x = 0; x < cw; x += 1) {
+        let sum = 0;
+        let count = 0;
+        for (let dy = 0; dy < 2; dy += 1) {
+          for (let dx = 0; dx < 2; dx += 1) {
+            const sx = Math.min(width - 1, x * 2 + dx);
+            const sy = Math.min(height - 1, y * 2 + dy);
+            sum += plane[sy * width + sx] ?? 0;
+            count += 1;
+          }
+        }
+        out[y * cw + x] = Math.round(128 + 224 * (sum / count));
+      }
+    }
+    return out;
+  };
+  const cbSub = sub(cb);
+  const crSub = sub(cr);
+  const sample = (plane: Float64Array, x: number, y: number): number => {
+    const fx = Math.min(cw - 1, Math.max(0, (x + 0.5) / 2 - 0.5));
+    const fy = Math.min(ch - 1, Math.max(0, (y + 0.5) / 2 - 0.5));
+    const x0 = Math.floor(fx);
+    const y0 = Math.floor(fy);
+    const x1 = Math.min(cw - 1, x0 + 1);
+    const y1 = Math.min(ch - 1, y0 + 1);
+    const ax = fx - x0;
+    const ay = fy - y0;
+    const at = (px: number, py: number): number => plane[py * cw + px] ?? 128;
+    return (
+      (at(x0, y0) * (1 - ax) + at(x1, y0) * ax) * (1 - ay) +
+      (at(x0, y1) * (1 - ax) + at(x1, y1) * ax) * ay
+    );
+  };
+  const out = new Uint8Array(pixels * 3);
+  const clamp = (value: number): number => Math.min(255, Math.max(0, Math.round(value * 255)));
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const i = y * width + x;
+      const yy = ((luma[i] ?? 16) - 16) / 219;
+      const pb = (sample(cbSub, x, y) - 128) / 224;
+      const pr = (sample(crSub, x, y) - 128) / 224;
+      const r = yy + 2 * (1 - kr) * pr;
+      const b = yy + 2 * (1 - kb) * pb;
+      const g = (yy - kr * r - kb * b) / kg;
+      out[i * 3] = clamp(r);
+      out[i * 3 + 1] = clamp(g);
+      out[i * 3 + 2] = clamp(b);
+    }
+  }
+  return out;
+}
+
 export function exposeColourProbe(): void {
   const canvas = document.createElement("canvas");
   const renderer = new ColourRenderer(canvas);
@@ -81,6 +162,18 @@ export function exposeColourProbe(): void {
         renderer.drawRgb(new Uint8Array(source), width, height);
         const shown = renderer.readRgb();
         renderer.setInterpolation("trilinear");
+        return compare(shown, new Uint8Array(target));
+      },
+      /** Diagnostic: as `compare`, with the shader's picture through 4:2:0 first. */
+      async compareThrough420(
+        input: string,
+        expected: string,
+        width: number,
+        height: number,
+      ): Promise<{ meanPct: number; p99: number; max: number; bias: [number, number, number] }> {
+        const [source, target] = await Promise.all([bytes(input), bytes(expected)]);
+        renderer.drawRgb(new Uint8Array(source), width, height);
+        const shown = chromaRoundTrip(renderer.readRgb(), width, height);
         return compare(shown, new Uint8Array(target));
       },
       /**

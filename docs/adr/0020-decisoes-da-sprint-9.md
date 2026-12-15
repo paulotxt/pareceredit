@@ -292,7 +292,12 @@ Como nas Sprints 6 e 8, as regras de medição ficam escritas aqui antes da prim
         - **Causa:** a exportação sai em 4:2:0. Para aplicar a cor, ela sobe o croma para RGB e desce de novo, e a cor mexe nas bordas de cor saturada antes da descida. A prévia mostra o croma inteiro.
         - **Abordagens já medidas na S9-T06**, só na volta por RGB: 0,84 % com o método padrão, 0,78 % casando o método de subida do croma, 0,74 % com o zscale de croma pontual. Nenhuma tira o excesso de 0,22 ponto.
         - Na fala base e no HLG, que são filmagem, a diferença fica abaixo de 0,6 %. A imagem colorida é um caso sintético extremo, com bordas de cor saturada em 320×240.
-        - **Critério proposto,** para decisão humana: até 1 % contra a exportação sem cor nos quadros de filmagem, e até 1 % contra a exportação pela tabela neutra em imagens sintéticas de barras. Até lá, o `accept` marca a métrica da imagem colorida como reprovada pela regra original, como a Sprint 5 fez com o S5-A2, e a sprint fica `CONCLUÍDA COM RESSALVAS`.
+        - **Critério proposto,** registrado como o protocolo pede (`CLAUDE.md` §1, "Bloqueios e impasses"): até 1 % contra a exportação sem cor nos quadros de filmagem, e até 1 % contra a exportação pela tabela neutra em imagens sintéticas de barras. O critério original continua no `accept`, que marca a métrica da imagem colorida como reprovada, como a Sprint 5 fez com o S5-A2. A sprint só fica `CONCLUÍDA COM RESSALVAS` se a medição não fechar até o 3º ciclo de auditoria.
+      - **Nota de 2026-12-15, do 1º ciclo de auditoria: mais uma alternativa medida e outra descartada.**
+        - A auditoria pediu alternativas que não fossem variantes da subida do croma.
+        - **Prévia que imita o 4:2:0 (medida).** No diagnóstico `s9a3_preview_420_*` de `e2e/colour-parity.spec.ts`, o resultado do shader passa por YCbCr BT.709 de faixa limitada, com o croma pela média de 2×2 e de volta por interpolação bilinear, arredondado a 8 bits. O resultado piora na imagem colorida: 1,01 %, 1,38 % e 1,27 %, contra 0,87 %, 1,22 % e 1,15 % sem a imitação. Na fala vai de 0,58 % para 0,64 %. Imitar o croma sem o mesmo filtro e sem a compressão do codificador soma um erro novo, em vez de reproduzir o da exportação. Fica descartada.
+        - **Exportação em 4:4:4 quando há cor (descartada sem medir).** A saída é H.264 para redes sociais e players comuns, e o perfil 4:4:4 do H.264 não é aceito pelo Instagram nem pelo TikTok e não toca na maioria dos players e celulares. Trocar o formato de saída só para fechar a medição tiraria do usuário o arquivo que ele exporta para publicar.
+        - O critério original continua no `accept`. O que fica aberto é a ressalva acima.
       - **Os controles fixados antes de medir falharam,** e isso é um achado da medição:
         - o vizinho mais próximo deu 0,26 % e a tabela deslocada em uma célula deu 0,41 %, e os dois precisavam passar de 1 %;
         - numa tabela de 65 pontos, uma célula vale 4 níveis e meia célula vale 2, e a média de 1 % não vê nenhuma das duas;
@@ -311,7 +316,7 @@ Como nas Sprints 6 e 8, as regras de medição ficam escritas aqui antes da prim
 ## Consequências
 
 - O `OpKind` já tinha `Zoom`, `Reframe` e `Lut`. Nenhum schema muda: os parâmetros vão em `params`, como nas sprints anteriores. `AnalysisKind` ganha `Faces`.
-- **Seis arquivos de mock do e2e:** todos ganham as visões novas (formato, retângulos, cor, aviso do zoom). Na Sprint 7, um mock faltando quebrou o Playwright.
+- **Oito arquivos de mock do e2e** (eram seis quando este ADR foi escrito; a Sprint 9 acrescentou `image-tool.spec.ts` e `frame-preview.spec.ts`): todos ganham as visões novas (formato, retângulos, cor, aviso do zoom). Na Sprint 7, um mock faltando quebrou o Playwright.
 - A ferramenta "Imagem" é nova no painel lateral: formato, enquadramento, zoom e cor.
 - **Crate novo, `ae-frame`:** as contas do passo 2 (janela, trilha do rosto, suavização e, depois, zoom e cor), sem depender do Tauri nem do FFmpeg. O app, o lote e a CLI chamam as mesmas funções (`ESPECIFICACAO.md` §2.1 permite criar crates com ADR).
 - **Ficam pendentes, se não fecharem nesta sprint:**

@@ -1,6 +1,6 @@
 # Sprint 9 — Reenquadramento, zoom e cor (v2)
 
-- **Período:** 2026-12-14 a 2026-12-15
+- **Período:** 2026-12-11 a 2026-12-15
 - **Branch:** `sprint/09-reframe-zoom-color`
 - **Resultado:** RESULTADO_PENDENTE
 
@@ -111,7 +111,9 @@ A primeira rodada do `accept` reprovou também o S9-A1, com todos os números de
   - `ae-export` (`export.rs` com `frame_plan`, `cut_graph.rs`, `presets.rs`), `ae-batch` (pipeline e lote), `ae-cli` (`--reframe`, `--lut`, `--luts`), `ae-core` (`media.rs`), `ae-media` (sondagem de cor, transcodificação);
   - app: `captions.rs`, `commands.rs`, `lib.rs`, `paths.rs`, `batch.rs`, bindings;
   - frontend: `Player.tsx`, `AppShell.tsx`, `ExportDialog.tsx`, `TracksPanel.tsx`, `backend.ts`, stores, `main.tsx`, `pt-BR.json` e os mocks de `frame_view` em 8 arquivos do e2e;
-  - `xtask` (`accept.rs`, `main.rs`), `docs/PROGRESSO.md`, `docs/usuario/README.md`.
+  - frontend, testes: `ExportDialog.test.tsx` e `AppShell.test.tsx` (aviso de resolução no diálogo);
+  - testes de sprints anteriores que montam as estruturas com os campos novos: `ae-store/tests/project.rs` e `ae-effects/tests/export.rs` (`color_space`, `color_range`, `framing`), `xtask/src/sprint02.rs` e `sprint04.rs`;
+  - `xtask` (`accept.rs`, `main.rs`, `Cargo.toml`), `docs/PROGRESSO.md`, `docs/BLOQUEIOS.md` (B9), `docs/DECISOES.md` (índice do ADR 0020), `docs/usuario/README.md`, `.gitignore` (`HANDOFF.md`, arquivo de passagem de sessão, local).
 
 ## Auditoria
 

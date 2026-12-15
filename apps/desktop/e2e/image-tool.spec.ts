@@ -81,7 +81,7 @@ test("the image tool sets the format, the zooms and the colour", async ({ page }
         colour: state.colour,
         colourTableUrl: null,
         colourTableSize: 65,
-        colourError: null,
+        missingLut: null,
       };
     };
     const changed = (name: string, args: Record<string, unknown>) => {

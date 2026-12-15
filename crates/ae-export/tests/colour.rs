@@ -396,7 +396,7 @@ fn decoded(fixture: &Fixture, file: &Path, at_ms: i64) -> Vec<u8> {
 /// chroma pass is measured too, as the plain export against the neutral
 /// one, and the lookup on the plain export is reported.
 #[test]
-fn the_exported_colour_is_the_lookup_of_the_neutral_export() {
+fn guard_the_colour_arithmetic_through_the_neutral_export() {
     let neutral = grid_file(&scratch("tabelas"), &ColourParams::default(), None).unwrap();
     for fixture in fixtures() {
         let Some(b_file) = export(&fixture, "neutra", Some(&neutral)) else {

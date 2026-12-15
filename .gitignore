@@ -59,3 +59,6 @@ desktop.ini
 
 # Built by apps/desktop/scripts/build-wasm.mjs
 apps/desktop/src/generated/
+
+# Session handoff notes (written by the /handoff skill, local only)
+HANDOFF.md

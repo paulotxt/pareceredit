@@ -37,11 +37,11 @@ impl From<FrameError> for CommandError {
             FrameError::Invalid(_) | FrameError::Cube { .. } => {
                 Self::new(ErrorCode::InvalidValue, detail)
             }
-            FrameError::Overlap => Self::new(ErrorCode::Overlap, detail),
-            FrameError::NotAHold => Self::new(ErrorCode::Conflict, detail),
+            FrameError::Overlap => Self::new(ErrorCode::HoldOverlap, detail),
+            FrameError::NotAHold => Self::new(ErrorCode::UnknownHold, detail),
             FrameError::Corrupt(_) => Self::new(ErrorCode::Corrupt, detail),
             FrameError::FacesUnavailable => Self::new(ErrorCode::ModelMissing, detail),
-            FrameError::LutMissing(_) => Self::new(ErrorCode::MissingFile, detail),
+            FrameError::LutMissing(_) => Self::new(ErrorCode::MissingLut, detail),
             FrameError::Io { .. } => Self::new(ErrorCode::Io, detail),
         }
     }
@@ -151,8 +151,10 @@ pub struct FrameView {
     /// changes nothing or its LUT is missing.
     pub colour_table_url: Option<String>,
     pub colour_table_size: u32,
-    /// Why the colour cannot be shown: the LUT is gone.
-    pub colour_error: Option<String>,
+    /// The title of the LUT the colour uses when it is no longer in the
+    /// LUT folder: the colour cannot be shown or exported until it is
+    /// imported again (ADR 0020, item 18).
+    pub missing_lut: Option<String>,
 }
 
 fn aspect_of(text: &str) -> Result<Aspect, CommandError> {
@@ -315,13 +317,13 @@ fn view(
         })
         .collect();
     let params = colour::read_colour(&operations)?;
-    let (table, colour_error) = match params.as_ref().filter(|params| !params.is_neutral()) {
+    let (table, missing_lut) = match params.as_ref().filter(|params| !params.is_neutral()) {
         None => (None, None),
         Some(params) => {
             let lut = match &params.lut {
                 Some(lut) => match colour::load_lut(&state.paths.luts(), lut) {
                     Ok(cube) => Ok(Some(cube)),
-                    Err(error @ FrameError::LutMissing(_)) => Err(error.to_string()),
+                    Err(FrameError::LutMissing(title)) => Err(title),
                     Err(error) => return Err(error.into()),
                 },
                 None => Ok(None),
@@ -381,7 +383,7 @@ fn view(
         colour: params.as_ref().map(colour_view),
         colour_table_url: table,
         colour_table_size: u32::try_from(colour::GRID_SIZE).unwrap_or(u32::MAX),
-        colour_error,
+        missing_lut,
     })
 }
 

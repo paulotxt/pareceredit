@@ -996,6 +996,12 @@ export type ErrorCode = "noProject" | "alreadyExists" | "notAProject" | "newerVe
 "invalidMedia" | 
 /**  Two pieces of music at the same time on the one music track. */
 "overlap" | 
+/**  Two fixed framings of the picture over the same stretch. */
+"holdOverlap" | 
+/**  A fixed framing that is not one of this video's (any more). */
+"unknownHold" | 
+/**  The LUT of the colour is no longer in the LUT folder. */
+"missingLut" | 
 /**  A position, length or level out of its range. */
 "invalidValue" | 
 /**  A recipe that cannot be saved or run as it is. */
@@ -1241,8 +1247,12 @@ export type FrameView_Deserialize = {
 	 */
 	colourTableUrl?: string | null,
 	colourTableSize: number,
-	/**  Why the colour cannot be shown: the LUT is gone. */
-	colourError?: string | null,
+	/**
+	 *  The title of the LUT the colour uses when it is no longer in the
+	 *  LUT folder: the colour cannot be shown or exported until it is
+	 *  imported again (ADR 0020, item 18).
+	 */
+	missingLut?: string | null,
 };
 
 export type FrameView_Serialize = {
@@ -1280,8 +1290,12 @@ export type FrameView_Serialize = {
 	 */
 	colourTableUrl: string | null,
 	colourTableSize: number,
-	/**  Why the colour cannot be shown: the LUT is gone. */
-	colourError: string | null,
+	/**
+	 *  The title of the LUT the colour uses when it is no longer in the
+	 *  LUT folder: the colour cannot be shown or exported until it is
+	 *  imported again (ADR 0020, item 18).
+	 */
+	missingLut: string | null,
 };
 
 export type HdrView = "hlg" | "pq" | "dolbyVision";

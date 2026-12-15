@@ -616,8 +616,8 @@ pub fn measure(root: &Path) -> Result<Vec<Metric>> {
     metrics.push(tests_metric(
         root,
         "S9-A3-conta",
-        "a conta da cor: leitura de .cube, grade de 65 pontos, lut3d contra o lookup em Rust \
-         sem perdas e pela exportação",
+        "guardas da conta da cor, fora do critério do S9-A3: leitura de .cube, grade de 65 \
+         pontos, lut3d contra o lookup em Rust sem perdas e pela exportação pela tabela neutra",
         &[
             "-p",
             "ae-export",

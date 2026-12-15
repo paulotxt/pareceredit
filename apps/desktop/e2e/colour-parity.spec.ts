@@ -82,6 +82,12 @@ test("the preview shader gives the colour of the export (S9-A3)", async ({ page 
       height: number,
       interpolation?: string,
     ) => Promise<Measure>;
+    compareThrough420: (
+      input: string,
+      expected: string,
+      width: number,
+      height: number,
+    ) => Promise<Measure>;
     video: (
       url: string,
       seconds: number,
@@ -168,6 +174,7 @@ test("the preview shader gives the colour of the export (S9-A3)", async ({ page 
       let plain = 0;
       let plainP99 = 0;
       let neutral = 0;
+      let through420 = 0;
       let control = Number.POSITIVE_INFINITY;
       for (const at of manifest.frames_ms) {
         const e = `${name}/${at}-${adjustment}.rgb`;
@@ -177,6 +184,26 @@ test("the preview shader gives the colour of the export (S9-A3)", async ({ page 
         neutral = Math.max(
           neutral,
           (await compare(`${name}/${at}-neutral.rgb`, e, width, height)).meanPct,
+        );
+        through420 = Math.max(
+          through420,
+          (
+            await page.evaluate(
+              (args) =>
+                (window as unknown as { __colourProbe: Probe }).__colourProbe.compareThrough420(
+                  args[0],
+                  args[1],
+                  args[2],
+                  args[3],
+                ),
+              [url(`${name}/${at}-plain.rgb`), url(e), width, height] as [
+                string,
+                string,
+                number,
+                number,
+              ],
+            )
+          ).meanPct,
         );
         control = Math.min(
           control,
@@ -189,6 +216,7 @@ test("the preview shader gives the colour of the export (S9-A3)", async ({ page 
       record(`s9a3_preview_${name}_${adjustment}_worst_pct`, plain);
       record(`s9a3_preview_${name}_${adjustment}_worst_p99`, plainP99);
       record(`s9a3_preview_neutral_${name}_${adjustment}_worst_pct`, neutral);
+      record(`s9a3_preview_420_${name}_${adjustment}_worst_pct`, through420);
       record(`s9a3_control_${name}_${adjustment}_least_pct`, control);
       expect(control).toBeGreaterThan(1);
     }

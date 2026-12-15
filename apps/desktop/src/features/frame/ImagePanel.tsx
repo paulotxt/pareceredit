@@ -254,9 +254,9 @@ function ColourSection({ asset, colour }: { asset: AssetView; colour: Colour | n
           {t("frame.colour.hdr")}
         </p>
       )}
-      {frame?.colourError !== null && frame?.colourError !== undefined && (
+      {frame?.missingLut !== null && frame?.missingLut !== undefined && (
         <p role="alert" className="text-xs text-danger">
-          {t("frame.colour.missing", { detail: frame.colourError })}
+          {t("frame.colour.missing", { title: frame.missingLut })}
         </p>
       )}
       <div className="grid grid-cols-2 gap-1 text-xs">

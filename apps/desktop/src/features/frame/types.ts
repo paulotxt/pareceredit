@@ -93,7 +93,8 @@ export interface Frame {
   colour: Colour | null;
   colourTableUrl: string | null;
   colourTableSize: number;
-  colourError: string | null;
+  /** The title of the LUT of the colour when it is gone from the LUT folder. */
+  missingLut: string | null;
   /** HDR source: the export is SDR, with or without colour. */
   hdr: boolean;
 }
@@ -151,7 +152,7 @@ export function frameFrom(assetId: number, preset: string, view: FrameView_Seria
     colour: view.colour === null ? null : colourFrom(view.colour),
     colourTableUrl: view.colourTableUrl,
     colourTableSize: view.colourTableSize,
-    colourError: view.colourError,
+    missingLut: view.missingLut,
     hdr: view.hdr === true,
   };
 }

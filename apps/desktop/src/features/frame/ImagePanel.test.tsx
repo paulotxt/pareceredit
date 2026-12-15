@@ -63,7 +63,7 @@ function frame(overrides: Partial<Frame> = {}): Frame {
     colour: null,
     colourTableUrl: null,
     colourTableSize: 65,
-    colourError: null,
+    missingLut: null,
     hdr: false,
     ...overrides,
   };
@@ -195,13 +195,11 @@ describe("ImagePanel", () => {
   });
 
   it("says when the LUT of the colour is gone", () => {
-    useAppStore
-      .getState()
-      .setFrame(
-        frame({ colourError: 'the LUT "Quente" is not in the LUT folder: import it again' }),
-      );
+    useAppStore.getState().setFrame(frame({ missingLut: "Quente" }));
     render(<ImagePanel asset={asset} />);
-    expect(screen.getByRole("alert")).toHaveTextContent(/A cor não aparece na prévia/);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "A LUT “Quente” não está mais na pasta de LUTs: a cor não aparece na prévia nem na exportação.",
+    );
   });
 
   it("says that an HDR source is exported in SDR", () => {

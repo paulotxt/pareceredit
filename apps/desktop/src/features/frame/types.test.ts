@@ -36,7 +36,7 @@ describe("frameFrom", () => {
       colour: { lut: null, intensity: null, exposure: null, contrast: null, saturation: null },
       colourTableUrl: null,
       colourTableSize: 65,
-      colourError: null,
+      missingLut: null,
       hdr: false,
     });
     // An unknown proportion is not shown as a format.

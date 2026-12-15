@@ -152,7 +152,7 @@ export async function openWithTreatedVoice(
           colour: null,
           colourTableUrl: null,
           colourTableSize: 65,
-          colourError: null,
+          missingLut: null,
         }),
         // No music and no overlays; the default ducking.
         tracks_view: () => ({

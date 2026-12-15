@@ -143,7 +143,7 @@ test("the six tracks of a two hour project run at 60 fps", async ({ page }) => {
           colour: null,
           colourTableUrl: null,
           colourTableSize: 65,
-          colourError: null,
+          missingLut: null,
         }),
         // 30 pieces of music of 4 min at 120 BPM, a ducking region every 8 s, and 120
         // overlays on two layers (a B-roll each minute, a logo each 2 min).

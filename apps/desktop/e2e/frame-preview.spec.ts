@@ -120,7 +120,7 @@ async function openFramed(page: Page): Promise<void> {
         colour: { lut: null, intensity: 100, exposure: 0, contrast: 0, saturation: 100 },
         colourTableUrl: tableUrl,
         colourTableSize: 2,
-        colourError: null,
+        missingLut: null,
       }),
       tracks_view: () => ({
         assetId: 1,

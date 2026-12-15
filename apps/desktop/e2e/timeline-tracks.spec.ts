@@ -211,7 +211,7 @@ async function open(page: Page): Promise<void> {
           colour: null,
           colourTableUrl: null,
           colourTableSize: 65,
-          colourError: null,
+          missingLut: null,
         }),
         tracks_view: tracks,
         effects_view: effects,
