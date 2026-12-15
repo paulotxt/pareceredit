@@ -4,7 +4,7 @@
 
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
-- **Sprint atual:** 10
+- **Sprint atual:** 11
 - **Última verificação completa:** 2026-12-15, `verify` com exit code 0, 11 de 11 passos, sobre efe4003 (`logs/verify10b.log`; o 1º ciclo de auditoria repetiu sobre 8e2278e, `logs/audit10-verify.log`), e `accept --sprint 10` com 10 de 10 métricas (`logs/accept-s10.log`, repetido em `logs/audit10-accept.log`), na máquina principal
 
 ## Sprints
@@ -24,27 +24,26 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 8 | Música, ducking e timeline multipista (v2) | CONCLUÍDA | 2026-12-11 | 2026-12-11 | APROVADA (3ª auditoria) | [sprint-08.md](sprints/sprint-08.md) | sprint-08 |
 | 9 | Reenquadramento, zoom e cor (v2) | CONCLUÍDA COM RESSALVAS | 2026-12-11 | 2026-12-15 | APROVADA COM RESSALVAS (3ª auditoria) | [sprint-09.md](sprints/sprint-09.md) | sprint-09 |
 | 10 | Kit de marca e interoperabilidade (v2) | CONCLUÍDA | 2026-12-15 | 2026-12-15 | APROVADA (2ª auditoria) | [sprint-10.md](sprints/sprint-10.md) | sprint-10 |
-| 11 | Estabilidade da v2 e release 2.0 | PENDENTE | | | | | |
+| 11 | Estabilidade da v2 e release 2.0 | EM ANDAMENTO | 2026-12-15 | | | | |
 
 ## Tarefas da sprint atual
 
 (O agente lista aqui as tarefas da sprint em andamento: `- [ ]` pendente, `- [x]` feita com o hash do commit.)
 
-Sprint 10 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
+Sprint 11 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- **Tarefa atual:** nenhuma (Sprint 10 concluída)
-- [x] S10-T01 (3730fa8) — ADR 0022: kit de marca, formatos de intercâmbio, legendas com alfa, sincronização, templates e diarização; regras de medição do S10-A1, S10-A2 e S10-A3 fixadas antes de medir, com controles de efeito grande
-- [x] S10-T02 (fffe05a; os comandos do app e da CLI ficam na S10-T08) — exportação FCPXML, EDL (CMX 3600) e XML do Premiere (xmeml), lidas de volta por um parser independente e comparadas ao mapa de tempo (S10-A1)
-- [x] S10-T03 (b49b0e5, 055e3e1; comando do app e interface na S10-T08) — sincronização de áudio externo por correlação cruzada, medida com cópias deslocadas da fixture em `target/` (S10-A2)
-- [x] S10-T04 (72e6b4f; comando do app e da CLI na S10-T08) — legendas como vídeo com alfa (ProRes 4444), sobrepostas à exportação sem legendas e comparadas à exportação com legendas (S10-A3)
-- [x] S10-T05 (43f2fba; comandos e interface na S10-T08) — kits de marca: fontes, cores, logo, vinhetas, templates e glossário por cliente, guardados em `%APPDATA%\ParecerEdit`, com o glossário no prompt da transcrição
-- [x] S10-T06 (d6c1fc4) — templates Documentário, Kinetic Typography e Dinâmico, iguais na prévia (wasm) e na exportação
-- [x] S10-T07 (sem código: bloqueio B10 registrado no ADR 0022, item 24) — diarização opcional: modelo fora das fontes do §15, registrado como bloqueio, sem interface até o modelo ser autorizado
-- [x] S10-T08 (3a66f9e) — comandos do app e interface: kit de marca, exportações de intercâmbio, sincronização e legendas com alfa; opções da CLI
-- [x] S10-T09 (6780921, 53e14d8, 149770c, efe4003, 8e2278e, 711e9ce, 6d724b2) — `accept --sprint 10` (com o invariante INV-dados de volta, como prometido no relatório da Sprint 9), documentação do usuário, relatório e auditoria
+- **Tarefa atual:** S11-T01
+- [ ] S11-T01 — ADR 0023: regras da regressão (S11-A1) com o mapa de ressalvas, do perfil de memória e CPU, da instalação da v2 sobre a v1 (S11-A2), do relatório final (S11-A3), da revisão de UX e do caso da Sprint 7, fixadas antes de medir
+- [ ] S11-T02 — `accept --sprint 11`: regressão das Sprints 1 a 10 num JSON só, com a sonda de teto de quadros; primeira rodada e correção de harness
+- [ ] S11-T03 — perfil de memória e CPU de uma exportação de 10 min com tudo o que a v2 soma, num Job Object
+- [ ] S11-T04 — revisão de UX: chaves de texto, mapa de atalhos e estados de erro, com testes
+- [ ] S11-T05 — versão 2.0.0, instalador da v2 e teste da v2 instalada sobre a v1 com migração do schema (S11-A2)
+- [ ] S11-T06 — documentação do usuário da v2: novidades, atalhos e notas da versão
+- [ ] S11-T07 — `verify` e `accept` completos, relatório da sprint, auditoria, merge, tags `sprint-11` e `v2.0.0` e relatório final (S11-A3)
 
 ## Diário
 
+- 2026-12-15 — Sprint 11 iniciada no branch `sprint/11-v2-release`, a partir do main com a Sprint 10 (7a1ce6e). Tarefas S11-T01 a S11-T07 listadas acima.
 - 2026-12-15 — Sprint 10 CONCLUÍDA. O 2º ciclo de auditoria aprovou sobre 6d724b2, sem ressalvas: `verify` completo 11 de 11 (`logs/audit10b-verify.log`) e `accept` 10 de 10 (`logs/auditoria-10.log`). As observações sem efeito no veredito (comentários do xtask, limite da leitura da EDL, hashes do diário) foram corrigidas antes do merge. Merge `--no-ff` em `main` e tag `sprint-10`.
 - 2026-12-15 — Sprint 10: S10-T09. Documentação do usuário (6780921). O `accept --sprint 10` falhou três vezes antes de passar, nenhuma por critério de aceite: `ae interchange` e `ae captions-video` falhavam sem a pasta de destino, `captions-video` falhava num vídeo com template e sem blocos (53e14d8), e a métrica auxiliar S10-kits pedia 3 testes onde o crate tem 2 (149770c, nota no ADR 0022). Depois disso, 10 de 10: S10-A1 com 20 de 20 casos, S10-A2 com 0,067 ms e S10-A3 com 0,399 %. O `verify` completo falhou na primeira vez, sobre 149770c, no Playwright (o mock do áudio sem o campo `external`) e no Prettier (dois arquivos); passou sobre efe4003, com 11 de 11 passos e 566 testes Rust, 216 da Vitest e 23 do Playwright (`logs/verify10b.log`). Relatório em 8e2278e. O 1º ciclo de auditoria reprovou só pelo PROGRESSO desatualizado (C4) e apontou cinco pontos menores, corrigidos em 711e9ce (métricas e relatório em 6d724b2): o controle do deslocamento zero do S10-A2, a nota da correlação em dois níveis, o quadro de 33,33 ms, a EDL da CLI lida de volta e a tarefa de sincronização que terminava sem aviso com o projeto fechado.
 - 2026-12-15 — Sprint 10: S10-T08 (3a66f9e). O app ganha a ferramenta "Marca" (kits: criar, editar, importar logo e vinhetas, aplicar ao vídeo, tirar, apagar). O diálogo de exportação passa a oferecer, além do vídeo editado, só as legendas com alfa (uma tarefa) e FCPXML, EDL ou XML do Premiere (gravados na hora, com aviso de onde). No Áudio entra o gravador externo: sincronizar (tarefa), deslocamento, confiança, aviso de arquivo sumido e volta ao som da câmera. A prévia da voz tratada passou a partir do som externo, como a exportação. Antes disso, a prévia usava o som da câmera mesmo com gravador externo. A CLI ganha `interchange`, `captions-video`, `sync-audio`, `brands` e `brand apply/remove`. A sonda de fluxo do app aplica, tira e apaga um kit e grava uma EDL. O `accept --sprint 10` (fecb65d) mede S10-A1 a A3 pelas linhas METRIC dos testes, mais kits, vinhetas, templates, paridade wasm dos templates novos, CLI e INV-dados. `verify --quick` exit 0 (`logs/vq1010.log`).
