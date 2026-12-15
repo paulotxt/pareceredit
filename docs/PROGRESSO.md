@@ -32,8 +32,8 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 Sprint 10 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- **Tarefa atual:** S10-T01
-- [ ] S10-T01 — ADR 0022: kit de marca, formatos de intercâmbio, legendas com alfa, sincronização, templates e diarização; regras de medição do S10-A1, S10-A2 e S10-A3 fixadas antes de medir, com controles de efeito grande
+- **Tarefa atual:** S10-T02
+- [x] S10-T01 (3730fa8) — ADR 0022: kit de marca, formatos de intercâmbio, legendas com alfa, sincronização, templates e diarização; regras de medição do S10-A1, S10-A2 e S10-A3 fixadas antes de medir, com controles de efeito grande
 - [ ] S10-T02 — exportação FCPXML, EDL (CMX 3600) e XML do Premiere (xmeml), lidas de volta por um parser independente e comparadas ao mapa de tempo (S10-A1)
 - [ ] S10-T03 — sincronização de áudio externo por correlação cruzada, medida com cópias deslocadas da fixture em `target/` (S10-A2)
 - [ ] S10-T04 — legendas como vídeo com alfa (ProRes 4444), sobrepostas à exportação sem legendas e comparadas à exportação com legendas (S10-A3)
@@ -45,6 +45,7 @@ Sprint 10 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
 
 ## Diário
 
+- 2026-12-15 — Sprint 10: S10-T01 (3730fa8). ADR 0022 com as decisões e as regras de medição, fixadas antes de medir; controles de efeito grande no S10-A1 (corte deslocado em um quadro), no S10-A2 (áudio sem relação recusado, deslocamento zero) e no S10-A3 (sem sobreposição, sobreposição deslocada em 16 px). Bloqueio B10 (diarização). `verify --quick` exit 0 (`logs/vq1001.log`).
 - 2026-12-15 — Sprint 10 iniciada no branch `sprint/10-brand-kit-interop`, a partir do main com a Sprint 9 (7dd0cfa). Tarefas S10-T01 a S10-T09 listadas acima. O ADR da sprint é o 0022: o número 0021 já está em uso no branch `docs/frontend-nextjs`, de outra sessão, e não é reaproveitado.
 - 2026-12-15 — Sprint 9: 3º ciclo de auditoria APROVADO COM RESSALVAS sobre ada8f73. `verify` completo exit 0, 11 de 11 (`logs/audit09c-verify.log`). `accept` 12 de 13 (`logs/audit09c-accept.log`): só o S9-A3 da imagem colorida reprova, 1,22 % contra 1,0 %, ressalva do ADR 0020, item 24. Achados não bloqueantes corrigidos antes do merge: "decisão humana" no relatório; alternativa adotada e recorte do critério proposto declarados na nota do 3º ciclo do ADR 0020; resultados citados sobre ada8f73. O INV-dados volta ao `accept` na Sprint 10. Sprint 9 CONCLUÍDA COM RESSALVAS, merge `--no-ff` em main e tag `sprint-09`.
 - 2026-12-15 — Sprint 9: 2º ciclo de auditoria REPROVADO, só pelo C4 (documentação). Os critérios técnicos fecharam na rodada do auditor sobre e2703e0: `verify` completo exit 0 (`logs/audit09b-verify.log`), `accept` 12 de 13 com a ressalva (`logs/audit09b-accept.log`). Achado do histórico: outra sessão do usuário, no branch `docs/frontend-nextjs` (ADR 0021, Next.js), trocou o checkout às 11:56, e os commits 0a43f31 e e82fd31 desta sessão caíram nele com os arquivos dela; às 12:06 ela refez as correções da Sprint 9 em eb9c696 e e2703e0, com o mesmo código, e guardou os originais em `backup/docs-frontend-nextjs-misturado`. Daqui em diante os commits desta sessão nomeiam os arquivos, sem `git add -A`. Correções: commits citados, "Última verificação completa", lista de arquivos completa (98), mocks de `frame_view` (10), teste do mapeamento de erros de enquadramento e LUT, `AnalysisKind::Faces`, "flag" e "`eq`". `verify --quick` exit 0 (`logs/vq0909b.log`). Próximo passo: `verify` completo e 3º ciclo.
