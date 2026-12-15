@@ -308,7 +308,8 @@
     "font": "Fontes TTF ou OTF",
     "sound": "Sons (WAV, MP3, FLAC, OGG, M4A)",
     "music": "Músicas (MP3, WAV, FLAC, OGG, M4A)",
-    "overlay": "Vídeos e imagens"
+    "overlay": "Vídeos e imagens",
+    "lut": "LUT de cor (.cube)"
   },
   "errors": {
     "title": "Algo deu errado",
@@ -505,7 +506,8 @@
       "off": "desligado"
     },
     "effects": "Efeitos",
-    "tracks": "Faixas"
+    "tracks": "Faixas",
+    "image": "Imagem"
   },
   "transcript": {
     "title": "Transcrição",
@@ -920,6 +922,60 @@
     },
     "keep": "Manter",
     "keepHint": "Fixa o efeito: sugerir de novo não o troca nem o tira."
+  },
+  "frame": {
+    "loading": "Carregando a imagem do vídeo…",
+    "format": {
+      "title": "Formato",
+      "label": "Proporção da saída",
+      "source": "Original (a do vídeo)",
+      "9x16": "9:16 (vertical)",
+      "1x1": "1:1 (quadrado)",
+      "4x5": "4:5 (retrato)",
+      "output": "Saída com o preset atual: {{width}}×{{height}}",
+      "presetWins": "O preset Vertical da exportação usa {{aspect}}, que vale sobre o formato escolhido aqui.",
+      "upscale": "A imagem será ampliada {{factor}}× para caber na saída."
+    },
+    "holds": {
+      "title": "Enquadramento fixo",
+      "needFormat": "Escolha um formato para enquadrar a imagem.",
+      "add": "Fixar enquadramento no cursor",
+      "empty": "A janela fica no centro da imagem.",
+      "start": "Início",
+      "end": "Fim",
+      "x": "Centro X",
+      "y": "Centro Y",
+      "delete": "Apagar o enquadramento fixo de {{at}}"
+    },
+    "zooms": {
+      "title": "Zoom de ênfase",
+      "marked": "Zoom nas palavras marcadas",
+      "add": "Zoom na palavra do cursor",
+      "needWords": "O zoom fica nas palavras: transcreva o vídeo primeiro.",
+      "noWord": "Nenhuma palavra mantida no cursor.",
+      "empty": "Nenhum zoom.",
+      "auto": "automático",
+      "cut": "A palavra foi cortada: o zoom fica guardado, mas não sai no vídeo.",
+      "upscale": "Passa da resolução disponível: a imagem será ampliada {{factor}}× no pico.",
+      "scale": "Escala",
+      "style": "Entrada",
+      "smooth": "Suave",
+      "punch": "Seco",
+      "delete": "Apagar o zoom em “{{word}}”"
+    },
+    "colour": {
+      "title": "Cor",
+      "noLut": "Sem LUT",
+      "lut": "LUT: {{title}} ({{size}}³)",
+      "importLut": "Importar LUT",
+      "removeLut": "Tirar a LUT",
+      "missing": "A cor não aparece na prévia: {{detail}}",
+      "intensity": "Intensidade da LUT",
+      "exposure": "Exposição",
+      "contrast": "Contraste",
+      "saturation": "Saturação",
+      "reset": "Tirar a cor"
+    }
   },
   "tracks": {
     "title": "Música e sobreposições",

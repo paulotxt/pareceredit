@@ -9,11 +9,13 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import {
   commands,
   type FolderKind,
+  type FrameView_Serialize,
   type ProjectSettingsView,
   type RelinkOutcome,
   type TracksView,
   type UpdaterView,
 } from "@/bindings";
+import { frameFrom, type Colour, type Lut } from "@/features/frame/types";
 import { tracksFrom, type Tracks } from "@/features/tracks/types";
 import i18n from "@/i18n";
 import { fileStem } from "@/lib/format";
@@ -42,6 +44,7 @@ import type {
   WaveformWindow,
 } from "@/lib/types";
 import { type InterfaceErrorCode, useAppStore } from "@/store/app";
+import { useUiStore } from "@/store/ui";
 
 const PROJECT_FILTER = { name: "ParecerEdit", extensions: ["autoedit"] };
 const MEDIA_EXTENSIONS = ["mp4", "mov", "m4v", "mkv", "webm", "avi", "mts", "m2ts", "mxf"];
@@ -1059,3 +1062,112 @@ export function setEffectTiming(
 }
 
 export type { Tracks };
+
+/**
+ * The export preset the picture is shown for: the one the export dialog
+ * keeps, since the Vertical preset changes the frame (ADR 0020, item 10).
+ */
+function framePreset(): string {
+  return useUiStore.getState().exportOptions.preset;
+}
+
+function frameChanging(
+  assetId: number,
+  call: (preset: string) => Promise<FrameView_Serialize>,
+): Promise<void> {
+  return guarded(async () => {
+    const preset = framePreset();
+    useAppStore.getState().setFrame(frameFrom(assetId, preset, await writing(() => call(preset))));
+    // The change entered the history: undo and redo change.
+    useAppStore.getState().setEdits(await commands.editView(assetId));
+  });
+}
+
+/** Format, fixed framings, zooms and colour of `assetId`. */
+export function loadFrame(assetId: number): Promise<void> {
+  return guarded(async () => {
+    const preset = framePreset();
+    const view = await commands.frameView(assetId, preset);
+    useAppStore.getState().setFrame(frameFrom(assetId, preset, view));
+  });
+}
+
+/** Sets the format ("9:16", "1:1", "4:5"), or keeps the source's with null. */
+export function setFrameFormat(assetId: number, aspect: string | null): Promise<void> {
+  return frameChanging(assetId, (preset) =>
+    commands.setFrameFormat(assetId, preset, aspect === null ? null : { aspect, mode: "center" }),
+  );
+}
+
+/** Keeps the window on `x`, `y` (fractions of the frame) over a stretch of the source. */
+export function addFrameHold(
+  assetId: number,
+  startMs: number,
+  endMs: number,
+  x: number,
+  y: number,
+): Promise<void> {
+  return frameChanging(assetId, (preset) =>
+    commands.addFrameHold(assetId, preset, Math.round(startMs), Math.round(endMs), x, y),
+  );
+}
+
+export function setFrameHold(
+  assetId: number,
+  holdId: number,
+  startMs: number,
+  endMs: number,
+  x: number,
+  y: number,
+): Promise<void> {
+  return frameChanging(assetId, (preset) =>
+    commands.setFrameHold(assetId, preset, holdId, Math.round(startMs), Math.round(endMs), x, y),
+  );
+}
+
+export function deleteFrameHold(assetId: number, holdId: number): Promise<void> {
+  return frameChanging(assetId, (preset) => commands.deleteFrameHold(assetId, preset, holdId));
+}
+
+export interface ZoomChoice {
+  scale: number;
+  style: "smooth" | "punch";
+  point: [number, number] | null;
+}
+
+export function addWordZoom(assetId: number, wordId: number, zoom: ZoomChoice): Promise<void> {
+  return frameChanging(assetId, (preset) => commands.addWordZoom(assetId, preset, wordId, zoom));
+}
+
+export function setWordZoom(assetId: number, zoomId: number, zoom: ZoomChoice): Promise<void> {
+  return frameChanging(assetId, (preset) => commands.setWordZoom(assetId, preset, zoomId, zoom));
+}
+
+export function deleteWordZoom(assetId: number, zoomId: number): Promise<void> {
+  return frameChanging(assetId, (preset) => commands.deleteWordZoom(assetId, preset, zoomId));
+}
+
+/** "Zoom nas palavras marcadas": a zoom on each accepted emphasis mark. */
+export function zoomMarkedWords(assetId: number): Promise<void> {
+  return frameChanging(assetId, (preset) => commands.zoomMarkedWords(assetId, preset));
+}
+
+/** Sets the colour, or takes it away with null. */
+export function setColour(assetId: number, colour: Colour | null): Promise<void> {
+  return frameChanging(assetId, (preset) => commands.setColour(assetId, preset, colour));
+}
+
+/** Asks for a `.cube` file and imports it. Resolves to the LUT, or null. */
+export async function importLutFile(): Promise<Lut | null> {
+  try {
+    const path = await open({
+      multiple: false,
+      filters: [{ name: i18n.t("dialogs.lut"), extensions: ["cube"] }],
+    });
+    if (path === null) return null;
+    return await commands.importLut(path);
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
+}

@@ -136,6 +136,24 @@ export async function openWithTreatedVoice(
         caption_fonts: () => [],
         recent_projects: () => [],
         "plugin:event|listen": () => 0,
+        // No format, no zoom and no colour.
+        frame_view: () => ({
+          sourceWidth: 1920,
+          sourceHeight: 1080,
+          format: null,
+          facesAvailable: false,
+          effectiveAspect: null,
+          outputWidth: 1920,
+          outputHeight: 1080,
+          formatUpscale: null,
+          holds: [],
+          zooms: [],
+          windows: [],
+          colour: null,
+          colourTableUrl: null,
+          colourTableSize: 65,
+          colourError: null,
+        }),
         // No music and no overlays; the default ducking.
         tracks_view: () => ({
           assetId: 1,

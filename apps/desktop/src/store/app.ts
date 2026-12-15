@@ -1,5 +1,6 @@
 import { create } from "zustand";
 
+import type { Frame } from "@/features/frame/types";
 import type { Tracks } from "@/features/tracks/types";
 import type {
   AssetView,
@@ -53,6 +54,8 @@ interface AppState {
   effects: EffectsView | null;
   /** The music, ducking and overlays of the selection. */
   tracks: Tracks | null;
+  /** Format, framings, zooms and colour of the selection. */
+  frame: Frame | null;
   /** Files of the batches run since the app started, as they end. */
   batchFiles: BatchFileView[];
 
@@ -74,6 +77,7 @@ interface AppState {
   setAudio: (audio: AudioView | null) => void;
   setEffects: (effects: EffectsView | null) => void;
   setTracks: (tracks: Tracks | null) => void;
+  setFrame: (frame: Frame | null) => void;
   addBatchFile: (file: BatchFileView) => void;
   notify: (notice: NewNotice) => void;
   dismissNotice: (id: number) => void;
@@ -98,6 +102,7 @@ export const useAppStore = create<AppState>((set) => ({
   audio: null,
   effects: null,
   tracks: null,
+  frame: null,
   batchFiles: [],
 
   setProject: (project) =>
@@ -114,6 +119,7 @@ export const useAppStore = create<AppState>((set) => ({
           audio: null,
           effects: null,
           tracks: null,
+          frame: null,
         };
       }
       const { assets, ...rest } = project;
@@ -128,6 +134,7 @@ export const useAppStore = create<AppState>((set) => ({
         audio: null,
         effects: null,
         tracks: null,
+        frame: null,
       };
     }),
   setProjectName: (name) =>
@@ -156,6 +163,7 @@ export const useAppStore = create<AppState>((set) => ({
             audio: null,
             effects: null,
             tracks: null,
+            frame: null,
           },
     ),
   upsertTask: (task) => set((state) => ({ tasks: { ...state.tasks, [task.id]: task } })),
@@ -188,6 +196,8 @@ export const useAppStore = create<AppState>((set) => ({
     ),
   setTracks: (tracks) =>
     set((state) => (tracks === null || tracks.assetId === state.selectedAssetId ? { tracks } : {})),
+  setFrame: (frame) =>
+    set((state) => (frame === null || frame.assetId === state.selectedAssetId ? { frame } : {})),
   addBatchFile: (file) => set((state) => ({ batchFiles: [...state.batchFiles, file] })),
   notify: (notice) =>
     set((state) => {

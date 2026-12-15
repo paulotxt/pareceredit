@@ -12,6 +12,7 @@ import { TemplatesView } from "@/features/captions/TemplatesView";
 import { SafeAreas } from "@/features/captions/SafeAreas";
 import { CutsPanel } from "@/features/cuts/CutsPanel";
 import { EffectsPanel } from "@/features/effects/EffectsPanel";
+import { ImagePanel } from "@/features/frame/ImagePanel";
 import { audibleEffects, EffectsPreview } from "@/features/effects/preview";
 import { ExportDialog } from "@/features/export/ExportDialog";
 import { HistoryView, useActionName } from "@/features/history/HistoryView";
@@ -47,6 +48,7 @@ import {
   deleteOverlay,
   editCaptionBlocks,
   loadFonts,
+  loadFrame,
   loadTracks,
   loadTranscript,
   setEffectTiming,
@@ -295,6 +297,11 @@ export function AppShell() {
   useEffect(() => {
     if (selectedAssetId !== null && revision !== null) void loadTracks(selectedAssetId);
   }, [selectedAssetId, revision]);
+  // Its picture: the export preset changes the frame, undo and redo change it.
+  const framePreset = useUiStore((state) => state.exportOptions.preset);
+  useEffect(() => {
+    if (selectedAssetId !== null && revision !== null) void loadFrame(selectedAssetId);
+  }, [selectedAssetId, revision, framePreset]);
   // The imported fonts, once per project.
   useEffect(() => {
     if (project !== null && project !== undefined) void loadFonts();
@@ -569,6 +576,7 @@ export function AppShell() {
                 {tool === "audio" && <AudioPanel asset={selected} />}
                 {tool === "effects" && <EffectsPanel asset={selected} onSeek={seek} />}
                 {tool === "tracks" && <TracksPanel asset={selected} />}
+                {tool === "image" && <ImagePanel asset={selected} />}
                 {tool === "review" && <ReviewQueue asset={selected} onSeek={seek} />}
                 <InfoPanel asset={selected} />
               </>
