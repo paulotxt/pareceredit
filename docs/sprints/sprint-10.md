@@ -49,7 +49,7 @@ Pela ordem das tarefas de `docs/PROGRESSO.md`. As decisões e as regras de medi�
 | Critério | Medição | Alvo | Resultado |
 |---|---|---|---|
 | S10-A1 | 20 de 20 casos com os cortes idênticos nos três formatos, 2 deles da fixture real; controle: um corte e uma entrada de origem movidos em 1 quadro são vistos em todos | 20 de 20 | ok |
-| S10-A2 | pior erro de 0,067 ms em 4 deslocamentos (+2,5 s, −1,25 s, +12,3 ms e +7,777 s); controles: ruído e tom recusados | ≤ 33,37 ms (1 quadro a 29,97 fps) | ok |
+| S10-A2 | pior erro de 0,067 ms em 4 deslocamentos (+2,5 s, −1,25 s, +12,3 ms e +7,777 s); controles: ruído e tom recusados | ≤ 33,33 ms (1 quadro da fixture, a 30 fps) | ok |
 | S10-A3 | pior quadro com 0,399 %, em 10 quadros; controles: sem a sobreposição, 0,918 % no mínimo; deslocada 16 px, 1,848 % | ≤ 0,5 % | ok |
 | Kits de marca | 2 testes, 0 falhas | ≥ 2 | ok |
 | Vinhetas e loudness do programa | 2 testes, 0 falhas | ≥ 2 | ok |
@@ -81,7 +81,7 @@ Uma segunda sessão do agente rodou o `verify` na mesma pasta ao mesmo tempo, e 
 ## Critérios de aceite
 
 - **S10-A1:** FCPXML, EDL e XML do Premiere são lidos de volta por um parser independente: `quick-xml` para os XML e um parser próprio de EDL. Os cortes são comparados com os quadros mantidos pelo mapa de tempo, em seis taxas de quadros e nos cortes do motor sobre a fixture e a cópia acentuada. Controle: um corte deslocado em um quadro tem de ser apontado.
-- **S10-A2 [M]:** cópias da fixture deslocadas por valores conhecidos, gravadas em `target/accept/sprint10/sync/`. O erro de cada uma é comparado com 1 quadro a 29,97 fps. Controles: um ruído e um tom, sem relação com a fala, têm de ser recusados.
+- **S10-A2 [M]:** cópias da fixture deslocadas por valores conhecidos, gravadas em `target/accept/sprint10/sync/`. O erro de cada uma é comparado com 1 quadro da fonte (a fixture tem 30 fps: 33,33 ms). Controles: um ruído e um tom, sem relação com a fala, têm de ser recusados, e o estimador zero ("já está sincronizado") tem de falhar a mesma regra.
 - **S10-A3 [M]:** o vídeo de legendas com alfa é sobreposto à exportação sem legendas e comparado com a exportação com legendas, em 10 quadros, pela média da diferença absoluta. Limite: 0,5 %. Controles: a exportação sem a sobreposição e a sobreposição deslocada em 16 px têm de passar do limite.
 
 ## Problemas encontrados

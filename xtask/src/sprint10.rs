@@ -29,7 +29,7 @@ use crate::sprint01::{build_cli, run_ae, FlowStep};
 use crate::sprint07::tests_metric;
 
 /// One frame at 29.97 fps, in milliseconds (S10-A2).
-const FRAME_MS: f64 = 1001.0 / 30.0;
+const FRAME_MS: f64 = 1000.0 / 30.0;
 /// Mean difference per frame, in % (S10-A3).
 const ALPHA_LIMIT_PCT: f64 = 0.5;
 /// Offset of the shifted copy used by the CLI check, in seconds.
@@ -143,7 +143,13 @@ fn sync_metric(root: &Path) -> Result<Metric> {
     let cases: Vec<&MetricLine> = of("s10a2")
         .filter(|line| line.values.contains_key("error_ms"))
         .collect();
-    let worst = of("s10a2").find_map(|line| line.number("worst_error_ms"));
+    let worst = of("s10a2")
+        .filter(|line| !line.values.contains_key("control"))
+        .find_map(|line| line.number("worst_error_ms"));
+    // The zero estimator ("already in sync") must fail the same rule.
+    let zero = of("s10a2")
+        .filter(|line| line.values.get("control").map(String::as_str) == Some("zero"))
+        .find_map(|line| line.number("worst_error_ms"));
     let refused = of("s10a2")
         .filter(|line| line.values.contains_key("control") && line.number("refused") == Some(1.0))
         .count();
@@ -155,12 +161,17 @@ fn sync_metric(root: &Path) -> Result<Metric> {
             .into(),
         value: worst_value,
         unit: "ms".into(),
-        target: format!("<= {FRAME_MS:.3} (1 quadro a 29,97 fps)"),
-        pass: passed && worst.is_some_and(|ms| ms <= FRAME_MS) && !cases.is_empty() && refused == 2,
+        target: format!("<= {FRAME_MS:.3} (1 quadro da fixture, a 30 fps)"),
+        pass: passed
+            && worst.is_some_and(|ms| ms <= FRAME_MS)
+            && !cases.is_empty()
+            && refused == 2
+            && zero.is_some_and(|ms| ms > FRAME_MS),
         note: Some(format!(
-            "{} deslocamentos; controles: ruído e tom recusados ({refused} de 2); sem \
-             sincronizar, o erro seria o deslocamento inteiro; log em logs/accept-s10-sync.log",
-            cases.len()
+            "{} deslocamentos; controles: ruído e tom recusados ({refused} de 2); o \
+             estimador zero erra {} ms e falha a regra; log em logs/accept-s10-sync.log",
+            cases.len(),
+            zero.map_or("?".into(), |ms| format!("{ms:.1}"))
         )),
     })
 }
@@ -287,6 +298,12 @@ fn cli_metric(root: &Path, work: &Path) -> Result<Metric> {
             .and_then(|line| line["output"].as_str())
             .map(PathBuf::from);
         match written {
+            // The EDL is read back: the project has no cuts, so it must hold
+            // the whole picture as one event (rate and start from the plan).
+            Some(path) if format == "edl" => match edl_covers_whole(&path, &media) {
+                Ok(frames) => done.push(format!("edl gravado ({frames} quadros, conferidos)")),
+                Err(error) => problems.push(format!("edl: {error:#}")),
+            },
             Some(path) if fs::metadata(&path).is_ok_and(|meta| meta.len() > 0) => {
                 done.push(format!("{format} gravado"));
             }
@@ -425,6 +442,51 @@ fn cli_metric(root: &Path, work: &Path) -> Result<Metric> {
 }
 
 /// Steps of the flow probe of the app (`flowProbe.ts`) added in this sprint.
+/// Reads back an EDL of an uncut 30 fps video: one event from `00:00:00:00`
+/// on the source and the record side, as long as the frames FFprobe counts.
+fn edl_covers_whole(edl: &Path, media: &Path) -> Result<u64> {
+    let output = Command::new("ffprobe")
+        .args(["-v", "error", "-select_streams", "v:0", "-count_packets"])
+        .args(["-show_entries", "stream=nb_read_packets", "-of", "csv=p=0"])
+        .arg(media)
+        .output()
+        .context("ffprobe")?;
+    let frames: u64 = String::from_utf8_lossy(&output.stdout)
+        .trim()
+        .parse()
+        .context("ffprobe counted no frames")?;
+    let timecode = |frames: u64| {
+        let seconds = frames / 30;
+        format!(
+            "{:02}:{:02}:{:02}:{:02}",
+            seconds / 3600,
+            seconds / 60 % 60,
+            seconds % 60,
+            frames % 30
+        )
+    };
+    let text = fs::read_to_string(edl)?;
+    let events: Vec<Vec<&str>> = text
+        .lines()
+        .map(|line| line.split_whitespace().collect::<Vec<_>>())
+        .filter(|words| {
+            words
+                .first()
+                .is_some_and(|word| word.len() == 3 && word.parse::<u32>().is_ok())
+        })
+        .collect();
+    let [event] = events.as_slice() else {
+        bail!("{} events, expected 1", events.len());
+    };
+    let times: Vec<&str> = event.iter().rev().take(4).rev().copied().collect();
+    let (start, end) = (timecode(0), timecode(frames));
+    let wanted = [start.as_str(), end.as_str(), start.as_str(), end.as_str()];
+    if times != wanted {
+        bail!("event {times:?}, expected {wanted:?}");
+    }
+    Ok(frames)
+}
+
 const FLOW_STEPS: [&str; 2] = ["brand kit", "interchange export"];
 
 fn app_flow(root: &Path, data: &Path, work: &Path) -> Result<Metric> {

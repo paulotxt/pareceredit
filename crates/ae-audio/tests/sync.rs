@@ -123,6 +123,8 @@ fn the_offset_of_an_external_recorder() {
     let dir = work_dir();
     let sound = decode_mono_f32(Path::new("ffmpeg"), &video, 0, RATE as u32).unwrap();
     let mut worst_ms: f64 = 0.0;
+    // The error of the zero estimator ("the recorder is already in sync").
+    let mut worst_unsynced_ms: f64 = 0.0;
     for offset in OFFSETS {
         let file = dir.join(format!("gravador {offset:+.4}.wav"));
         write_recording(&recording(&sound, offset), &file);
@@ -147,13 +149,15 @@ fn the_offset_of_an_external_recorder() {
              peak={:.3} ratio={:.2} unsynced_ms={unsynced_ms:.1}",
             result.peak, result.ratio
         );
-        if offset.abs() * 1000.0 > FRAME_MS {
-            assert!(
-                unsynced_ms > FRAME_MS,
-                "control: zero offset would pass at {offset}"
-            );
-        }
+        worst_unsynced_ms = worst_unsynced_ms.max(unsynced_ms);
     }
+    // Control: the zero estimator, judged by the same rule, must fail it.
+    // Otherwise the cases would not tell lining up from doing nothing.
+    println!("METRIC s10a2 control=zero worst_error_ms={worst_unsynced_ms:.3}");
+    assert!(
+        worst_unsynced_ms > FRAME_MS,
+        "control: the zero offset passes S10-A2 ({worst_unsynced_ms:.3} ms)"
+    );
     println!("METRIC s10a2 worst_error_ms={worst_ms:.3} frame_ms={FRAME_MS:.3}");
     assert!(
         worst_ms <= FRAME_MS,

@@ -180,3 +180,16 @@ A mesma medição achou dois defeitos da CLI, corrigidos antes da medição fina
 
 - `interchange` e `captions-video` falhavam quando a pasta de destino ainda não existia, porque a checagem de "não gravar por cima da fonte" resolve a pasta pai. Agora os dois comandos criam a pasta antes.
 - `captions-video` tratava como legenda um vídeo que tinha só o template (um kit aplicado antes de haver legendas) e falhava. Agora pula esse vídeo e diz o motivo. O comando do app recusa o mesmo caso antes de criar a tarefa, com o erro `noCaptions`.
+
+## Nota do 1º ciclo de auditoria (S10-T09)
+
+O 1º ciclo de auditoria apontou três diferenças entre este ADR e o que foi feito. Nenhuma muda um resultado medido.
+
+- **Correlação em dois níveis (item 10).** O item 10 fixou a correlação a 8 kHz em todos os deslocamentos. A implementação da S10-T03 (b49b0e5) faz uma passada grossa a 1 kHz em todos os deslocamentos, onde a regra de confiança do item 11 é julgada, e uma passada fina a 8 kHz, só em ±2 ms em volta do pico grosso, com a interpolação parabólica. O motivo é o custo: uma FFT a 8 kHz sobre gravações longas fica grande, e a passada grossa reduz a busca fina a um trecho curto. Essa mudança devia ter entrado aqui na S10-T03 e não entrou. O S10-A2 mede o resultado dos dois níveis juntos.
+- **Controle do deslocamento zero (item 26).** O teste só conferia `|D| > 1 quadro` nos casos em que `|D| > 1 quadro`, uma asserção que nunca falha. Agora o estimador zero ("o gravador já está sincronizado") é julgado pela mesma regra do critério, o pior caso até 1 quadro, e tem de falhar. Ele erra 7777 ms, e o caso de +0,0123 s continua mostrando que um deslocamento menor que um quadro passa sozinho. Este controle é aritmético por natureza: ele prova que os deslocamentos escolhidos separam sincronizar de não fazer nada. O poder do critério vem dos controles de recusa (item 11) e da asserção do pior erro.
+- **Um quadro da fonte (item 26).** O `accept` usava 33,367 ms (1 quadro a 29,97). A fixture tem 30 fps, e a regra diz "1 quadro da fonte", então o limite certo é 33,33 ms. O teste já usava 33,33 ms. O resultado (0,067 ms) não muda.
+
+O mesmo ciclo pediu mais duas correções, feitas no mesmo commit:
+
+- A EDL gravada pela CLI no `accept` passou a ser lida de volta: o projeto sem cortes tem de dar um evento só, de `00:00:00:00` até o número de quadros que o FFprobe conta (1330). Antes, o `accept` só conferia que o arquivo existia e não estava vazio.
+- A tarefa de sincronização do app terminava como concluída sem aplicar nada quando o projeto era fechado durante a tarefa. Agora ela falha com uma mensagem que diz isso (invariante 9).

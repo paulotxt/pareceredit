@@ -260,8 +260,15 @@ pub async fn sync_external_audio(
                     .map_err(|error| TaskError::Failed(error.to_string()))?;
                 drop(guard);
                 state.sink.send(AppEvent::Edited(id_of(asset.id.0)));
+                Ok(())
+            } else {
+                // The offset was found, but the project it belongs to is no
+                // longer open: say so instead of finishing as if it applied.
+                Err(TaskError::Failed(format!(
+                    "the project `{}` was closed before the sync finished; nothing was applied",
+                    project_path.display()
+                )))
             }
-            Ok(())
         });
         Ok(id_of(id.0))
     })
