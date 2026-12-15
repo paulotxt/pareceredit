@@ -343,6 +343,7 @@ fn export(fixture: &Fixture, name: &str, grid: Option<&Path>) -> Option<PathBuf>
             cuts: &cuts,
             gains: &[],
             subtitles: None,
+            sound: None,
             voice: None,
             effects: None,
             overlays: &[],

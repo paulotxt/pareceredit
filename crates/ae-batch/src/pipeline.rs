@@ -79,6 +79,10 @@ pub enum BatchError {
     Truncated { readable_s: f64, stated_s: f64 },
     #[error("the glossary of the project cannot be read: {0}")]
     Glossary(String),
+    #[error("external sound: {0}")]
+    External(#[from] ae_audio::ExternalError),
+    #[error("the external sound `{0}` cannot be read: {1}")]
+    ExternalMissing(String, std::io::Error),
     #[error("cancelled")]
     Cancelled,
 }
@@ -113,7 +117,12 @@ impl BatchError {
             Self::Media(_) => Failure::Unreadable,
             Self::MissingModel(_) | Self::Model(_) => Failure::Model,
             Self::Glossary(_) => Failure::Glossary,
-            Self::Export(_) | Self::Bus(_) | Self::Tracks(_) | Self::Frame(_) => Failure::Export,
+            Self::Export(_)
+            | Self::Bus(_)
+            | Self::Tracks(_)
+            | Self::Frame(_)
+            | Self::External(_)
+            | Self::ExternalMissing(..) => Failure::Export,
             Self::Io(_) => Failure::Disk,
             _ => Failure::Other,
         }
@@ -325,6 +334,8 @@ pub struct AssetEdits {
     pub scene: Option<Scene>,
     /// The voice chain, when it is on.
     pub chain: Option<VoiceChain>,
+    /// The sound of an external recorder, in place of the camera's.
+    pub external: Option<ae_audio::ExternalSound>,
     /// The sound effects, in output time.
     pub effects: Vec<Projected>,
     /// The music on the timeline, in output time.
@@ -354,6 +365,7 @@ pub fn read_edits(
     let (cuts, gains) = edits(store, asset)?;
     let scene = ae_captions::captions(store, asset)?.map(|captions| captions.scene());
     let chain = ae_audio::chain_of(store, asset)?;
+    let external = ae_audio::external_of(store, asset)?;
     let words = store.words(asset.id)?;
     let operations = store.operations(Some(asset.id))?;
     let effects = project(
@@ -373,6 +385,7 @@ pub fn read_edits(
         gains,
         scene,
         chain,
+        external,
         effects,
         music,
         ducking,
@@ -469,10 +482,38 @@ pub fn export_edits(
         }
     }
     // The voice chain starts from the voice after the high-pass filter and
-    // DeepFilterNet, kept in the cache: a fifth of the work at most.
-    let prepare_share = if edits.chain.is_some() { 0.2 } else { 0.0 };
-    let prepared = match &edits.chain {
-        Some(chain) if !asset.probe.audio.is_empty() => {
+    // DeepFilterNet, kept in the cache: a fifth of the work at most. An
+    // external recorder goes through the same step, moved onto the source
+    // timeline (ADR 0022, item 13), with or without the chain.
+    let external = edits.external.as_ref();
+    let prepare_share = if edits.chain.is_some() || external.is_some() {
+        0.2
+    } else {
+        0.0
+    };
+    let prepared = match (&edits.chain, external) {
+        (chain, Some(sound)) => {
+            if ae_export::is_same_file(&sound.path, output)? {
+                return Err(ExportError::WouldOverwriteSource.into());
+            }
+            let missing =
+                |error| BatchError::ExternalMissing(sound.path.display().to_string(), error);
+            let hash = ae_store::fast_hash(&sound.path).map_err(missing)?;
+            let request = PrepareRequest {
+                ffmpeg: env.ffmpeg,
+                input: &sound.path,
+                audio_stream: sound.stream,
+                fast_hash: &hash,
+                cache_root: env.cache,
+                denoise_db: chain.as_ref().map_or(0, |chain| chain.denoise_db),
+                duration: asset.probe.duration,
+                offset: sound.offset(),
+            };
+            Some(prepare_voice(&request, cancel, |done| {
+                on_progress(done * prepare_share);
+            })?)
+        }
+        (Some(chain), None) if !asset.probe.audio.is_empty() => {
             let request = PrepareRequest {
                 ffmpeg: env.ffmpeg,
                 input,
@@ -481,6 +522,7 @@ pub fn export_edits(
                 cache_root: env.cache,
                 denoise_db: chain.denoise_db,
                 duration: asset.probe.duration,
+                offset: ae_core::time::Micros::ZERO,
             };
             Some(prepare_voice(&request, cancel, |done| {
                 on_progress(done * prepare_share);
@@ -561,6 +603,10 @@ pub fn export_edits(
             scene,
             fonts: env.fonts,
         }),
+        // Without the chain, the external sound plays as it is.
+        sound: prepared
+            .as_deref()
+            .filter(|_| external.is_some() && edits.chain.is_none()),
         voice: edits
             .chain
             .as_ref()

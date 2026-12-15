@@ -74,6 +74,12 @@ pub struct Edits<'a> {
     pub gains: &'a [(SourceRange, i32)],
     /// Subtitles to burn into the picture, in output time.
     pub subtitles: Option<Subtitles<'a>>,
+    /// The sound of an external recorder in place of the camera's, moved
+    /// onto the source timeline by [`ae_audio::prepare_voice`] with its
+    /// offset and no noise reduction (ADR 0022, item 13). Used as it is
+    /// when there is no voice chain; with one, `voice.prepared` already
+    /// comes from the recorder and this is not read.
+    pub sound: Option<&'a Path>,
     /// The voice chain, when the sound is treated.
     pub voice: Option<Voice<'a>>,
     /// The sound effects, mixed in output time into one stereo file at
@@ -892,6 +898,7 @@ pub fn export_edited(
         && gains.is_empty()
         && subtitles.is_none()
         && edits.voice.is_none()
+        && edits.sound.is_none()
         && edits.effects.is_none()
         && edits.overlays.is_empty()
         && edits.framing.is_none()
@@ -939,24 +946,30 @@ pub fn export_edited(
         return Err(ExportError::NothingToExport);
     }
     let video_pad = format!("0:{}", video.index);
+    // An external recorder gives the video a sound even when the camera
+    // recorded none.
+    let has_sound = audio.is_some() || edits.sound.is_some();
     // The voice chain needs a voice: without a sound track there is none.
-    let voice = edits.voice.filter(|_| audio.is_some());
+    let voice = edits.voice.filter(|_| has_sound);
+    // The file the sound comes from, when it is not the camera's track:
+    // the prepared voice, or the external sound as it is.
+    let sound_file = voice.map(|voice| voice.prepared).or(edits.sound);
     let effects = edits.effects;
     // Inputs after the source: the subtitles (on stdin), the prepared voice,
     // the effects bus.
     let voice_input = 1 + usize::from(subtitles.is_some());
-    let effects_pad = format!("{}:a", voice_input + usize::from(voice.is_some()));
+    let effects_pad = format!("{}:a", voice_input + usize::from(sound_file.is_some()));
     let (pre_mix, post_mix, loudness) = match (&voice, audio) {
         (Some(voice), _) => voice_filters(request, voice, effects, &keep, rate, &gains, cancel)?,
         // No voice chain: the sum goes through the limiter, with no target.
-        (None, Some(_)) if effects.is_some() => (
+        (None, _) if has_sound && effects.is_some() => (
             "aformat=channel_layouts=stereo".to_owned(),
             finishing_filters_stereo(0.0),
             None,
         ),
         _ => (String::new(), String::new(), None),
     };
-    let audio_pad = match voice {
+    let audio_pad = match sound_file {
         Some(_) => Some(format!("{voice_input}:a")),
         None => audio.map(|audio| format!("0:{}", audio.index)),
     };
@@ -976,7 +989,7 @@ pub fn export_edited(
             audio_pad: audio_pad.as_deref(),
             audio_filters: &gains,
             audio_post_filters: &pre_mix,
-            audio_mix: effects.filter(|_| audio.is_some()).map(|_| AudioMix {
+            audio_mix: effects.filter(|_| has_sound).map(|_| AudioMix {
                 pad: &effects_pad,
                 after: &post_mix,
             }),
@@ -993,7 +1006,7 @@ pub fn export_edited(
     // picture goes on (the writer's error then fails the export).
     let mut filter = graph.filter;
     // A picture without sound: the effects are the whole sound.
-    if audio.is_none() && effects.is_some() {
+    if !has_sound && effects.is_some() {
         filter.push_str(&format!(
             ";\n[{effects_pad}]{}[{AUDIO_LABEL}]\n",
             finishing_filters_stereo(0.0)
@@ -1001,7 +1014,7 @@ pub fn export_edited(
     }
     // The overlays (B-roll, logo) come after the sound files, over the cut
     // picture and under the subtitles.
-    let audio_count = usize::from(voice.is_some()) + usize::from(effects.is_some());
+    let audio_count = usize::from(sound_file.is_some()) + usize::from(effects.is_some());
     let (picture_inputs, overlaid, under_subtitles) = overlay_graph(
         edits.overlays,
         VIDEO_LABEL,
@@ -1039,11 +1052,7 @@ pub fn export_edited(
     let graph_file = PathBuf::from(graph_name);
     std::fs::write(&graph_file, &filter)?;
 
-    let audio_inputs: Vec<&Path> = voice
-        .map(|voice| voice.prepared)
-        .into_iter()
-        .chain(effects)
-        .collect();
+    let audio_inputs: Vec<&Path> = sound_file.into_iter().chain(effects).collect();
     let spec = EncodeSpec {
         ffmpeg: request.ffmpeg,
         input: request.input,
@@ -1060,7 +1069,7 @@ pub fn export_edited(
         graph: Some(GraphArgs {
             file: &graph_file,
             video_label: &video_label,
-            audio_label: (audio.is_some() || effects.is_some()).then_some(AUDIO_LABEL),
+            audio_label: (has_sound || effects.is_some()).then_some(AUDIO_LABEL),
             output_duration: duration,
         }),
         overlay,
@@ -1074,7 +1083,7 @@ pub fn export_edited(
         frame_rate: plan.frame_rate,
         duration,
         video_duration: Some(duration),
-        has_audio: audio.is_some() || effects.is_some(),
+        has_audio: has_sound || effects.is_some(),
         loudness,
     };
     let result = write_atomically(request.output, |part| -> Result<H264Encoder, ExportError> {

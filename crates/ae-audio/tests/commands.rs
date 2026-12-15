@@ -103,3 +103,41 @@ fn out_of_range_settings_are_refused() {
     ));
     assert_eq!(chain_of(&store, &asset).unwrap(), None);
 }
+
+#[test]
+fn the_external_sound_is_one_manual_operation_that_can_be_undone() {
+    use ae_audio::{external_of, remove_external, set_external, ExternalSound};
+
+    let (mut store, asset) = project("external");
+    assert_eq!(external_of(&store, &asset).unwrap(), None);
+    let lapel = ExternalSound {
+        path: "D:\\gravador\\lapela ação.wav".into(),
+        stream: 0,
+        offset_us: 2_500_000,
+        peak: 0.75,
+        ratio: 10.5,
+    };
+    set_external(&mut store, &asset, &lapel).unwrap();
+    assert_eq!(external_of(&store, &asset).unwrap(), Some(lapel.clone()));
+    let again = ExternalSound {
+        offset_us: -1_250_000,
+        ..lapel.clone()
+    };
+    set_external(&mut store, &asset, &again).unwrap();
+    let ops: Vec<_> = store
+        .operations(Some(asset.id))
+        .unwrap()
+        .into_iter()
+        .filter(|op| op.kind == OpKind::ExternalAudio)
+        .collect();
+    assert_eq!(ops.len(), 1, "one external sound per asset");
+    assert_eq!(ops[0].origin, Origin::Manual);
+    assert_eq!(again.offset(), Micros(-1_250_000));
+
+    remove_external(&mut store, &asset).unwrap();
+    assert_eq!(external_of(&store, &asset).unwrap(), None);
+    store.undo().unwrap();
+    assert_eq!(external_of(&store, &asset).unwrap(), Some(again));
+    store.undo().unwrap();
+    assert_eq!(external_of(&store, &asset).unwrap(), Some(lapel));
+}

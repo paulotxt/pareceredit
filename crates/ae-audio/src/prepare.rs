@@ -54,15 +54,28 @@ pub struct PrepareRequest<'a> {
     pub denoise_db: u8,
     /// Length of the source, for the progress report.
     pub duration: Micros,
+    /// For the sound of an external recorder (`input` is then that file):
+    /// its time minus the source's for the same sound (ADR 0022, item 13).
+    /// The result is moved onto the source and cut or padded to
+    /// `duration`. Zero for the video's own sound, which is kept as it is.
+    pub offset: Micros,
 }
 
 impl PrepareRequest<'_> {
     /// Where the prepared voice is kept.
     pub fn path(&self) -> PathBuf {
-        let params = format!(
+        let mut params = format!(
             "track={};hpf={HIGHPASS_FILTER};denoise={};model={MODEL_ID};rate={SAMPLE_RATE}",
             self.audio_stream, self.denoise_db
         );
+        // Only an external sound has an offset: the keys of the video's own
+        // sound stay what they were.
+        if self.offset != Micros::ZERO {
+            params.push_str(&format!(
+                ";offset={};length={}",
+                self.offset.0, self.duration.0
+            ));
+        }
         let key = cache_key(self.fast_hash, CACHE_KIND, PREPARE_VERSION, &params);
         cache_path(self.cache_root, CACHE_KIND, &key, "wav")
     }
@@ -85,6 +98,7 @@ pub fn prepare_voice(
     write_atomically(&path, |part| -> Result<(), PrepareError> {
         let mut writer = WavWriter::create(part)?;
         let mut stage = Stage::new(request.denoise_db)?;
+        let mut align = Align::new(request.offset, request.duration);
         let mut error = None;
         let mut done = 0usize;
         decode_mono_f32_filtered(
@@ -98,7 +112,8 @@ pub fn prepare_voice(
                 if error.is_some() {
                     return;
                 }
-                if let Err(failed) = stage.push(samples, &mut writer) {
+                let aligned = align.take(samples);
+                if let Err(failed) = stage.push(&aligned, &mut writer) {
                     error = Some(failed);
                 }
                 done += samples.len();
@@ -108,12 +123,75 @@ pub fn prepare_voice(
         if let Some(error) = error {
             return Err(error);
         }
+        stage.push(&align.finish(), &mut writer)?;
         stage.finish(&mut writer)?;
         writer.finish()?;
         Ok(())
     })?;
     on_progress(1.0);
     Ok(path)
+}
+
+/// Moves an external sound onto the source timeline: drops its start when
+/// it began recording before the video, puts silence first when it began
+/// after, and cuts or pads the end to the length of the source. With no
+/// offset, the samples pass as they are.
+struct Align {
+    /// Samples of the input still to drop.
+    drop: usize,
+    /// Silent samples still to put first.
+    lead: usize,
+    /// Samples still to let through; `None` lets everything through.
+    left: Option<usize>,
+}
+
+impl Align {
+    fn new(offset: Micros, duration: Micros) -> Self {
+        if offset == Micros::ZERO {
+            return Self {
+                drop: 0,
+                lead: 0,
+                left: None,
+            };
+        }
+        // To the nearest sample; a negative time is none.
+        let samples = |time: i64| -> usize {
+            let scaled = (i128::from(time) * i128::from(SAMPLE_RATE) + 500_000) / 1_000_000;
+            usize::try_from(scaled.max(0)).unwrap_or(usize::MAX)
+        };
+        Self {
+            drop: samples(offset.0),
+            lead: samples(-offset.0),
+            left: Some(samples(duration.0)),
+        }
+    }
+
+    /// What of `samples` goes on, after the silence still owed.
+    fn take(&mut self, samples: &[f32]) -> Vec<f32> {
+        let dropped = self.drop.min(samples.len());
+        self.drop -= dropped;
+        let mut out = vec![0.0; self.lead];
+        self.lead = 0;
+        out.extend_from_slice(&samples[dropped..]);
+        if let Some(left) = self.left.as_mut() {
+            out.truncate(*left);
+            *left -= out.len();
+        }
+        out
+    }
+
+    /// The silence that pads the end to the length of the source.
+    fn finish(&mut self) -> Vec<f32> {
+        let mut out = vec![0.0; self.lead];
+        self.lead = 0;
+        if let Some(left) = self.left.as_mut() {
+            out.truncate(*left);
+            *left -= out.len();
+            out.resize(out.len() + *left, 0.0);
+            *left = 0;
+        }
+        out
+    }
 }
 
 /// The denoiser fed in whole frames, with its delay taken out: what it
@@ -280,6 +358,7 @@ mod tests {
             cache_root: Path::new("cache"),
             denoise_db: 20,
             duration: Micros(1_000_000),
+            offset: ae_core::time::Micros::ZERO,
         };
         let other = PrepareRequest {
             denoise_db: 30,
@@ -287,5 +366,55 @@ mod tests {
         };
         assert_ne!(request.path(), other.path());
         assert!(request.path().starts_with(Path::new("cache").join("voice")));
+    }
+
+    #[test]
+    fn only_an_external_sound_has_an_offset_in_its_key() {
+        let own = PrepareRequest {
+            ffmpeg: Path::new("ffmpeg"),
+            input: Path::new("a.mp4"),
+            audio_stream: 0,
+            fast_hash: "abc",
+            cache_root: Path::new("cache"),
+            denoise_db: 0,
+            duration: Micros(1_000_000),
+            offset: Micros::ZERO,
+        };
+        let moved = PrepareRequest {
+            offset: Micros(2_500_000),
+            ..own
+        };
+        let further = PrepareRequest {
+            offset: Micros(2_500_001),
+            ..own
+        };
+        assert_ne!(own.path(), moved.path());
+        assert_ne!(moved.path(), further.path());
+    }
+
+    #[test]
+    fn an_external_sound_lands_on_the_source_timeline() {
+        let duration = Micros(1_000_000 * 4 / 48_000);
+        let input: Vec<f32> = (1..=10).map(|value| value as f32).collect();
+        let run = |offset: i64| -> Vec<f32> {
+            let mut align = Align::new(Micros(offset * 1_000_000 / 48_000), duration);
+            let mut out = align.take(&input[..3]);
+            out.extend(align.take(&input[3..]));
+            out.extend(align.finish());
+            out
+        };
+        // Recorder started 2 samples before the video: its first 2 go.
+        assert_eq!(run(2), vec![3.0, 4.0, 5.0, 6.0]);
+        // Started 2 samples after: 2 of silence first.
+        assert_eq!(run(-2), vec![0.0, 0.0, 1.0, 2.0]);
+        // Shorter than the source: padded at the end.
+        let mut align = Align::new(Micros(1_000_000 * 8 / 48_000), duration);
+        let mut out = align.take(&input);
+        out.extend(align.finish());
+        assert_eq!(out, vec![9.0, 10.0, 0.0, 0.0]);
+        // No offset: everything passes, nothing is added.
+        let mut align = Align::new(Micros::ZERO, duration);
+        assert_eq!(align.take(&input).len(), 10);
+        assert!(align.finish().is_empty());
     }
 }

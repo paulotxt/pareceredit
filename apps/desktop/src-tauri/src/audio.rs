@@ -108,6 +108,7 @@ fn prepare_request<'a>(
         cache_root: &state.paths.cache,
         denoise_db: chain.denoise_db,
         duration: asset.probe.duration,
+        offset: ae_core::time::Micros::ZERO,
     }
 }
 

@@ -81,6 +81,9 @@ pub enum OpKind {
     Zoom,
     Reframe,
     Lut,
+    /// The sound of an external recorder lined up with the video, which
+    /// replaces the camera's sound (ADR 0022, item 13).
+    ExternalAudio,
 }
 
 /// Who created an operation.
