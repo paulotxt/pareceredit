@@ -41,7 +41,7 @@ Pela ordem das tarefas de `docs/PROGRESSO.md`. As decisões e as regras de medi�
 
 ## Resultados
 
-`cargo xtask accept --sprint 9` sobre 5f85074 (log em `logs/accept09.log`, métricas em `docs/sprints/sprint-09-metricas.json`): exit code 1, 12 de 13 métricas, com a única reprovação na ressalva do S9-A3 (imagem colorida).
+`cargo xtask accept --sprint 9` sobre 0a43f31, depois das correções do 1º ciclo de auditoria (log em `logs/accept09b.log`; a rodada sobre 5f85074, `logs/accept09.log`, deu os mesmos números; métricas em `docs/sprints/sprint-09-metricas.json`): exit code 1, 12 de 13 métricas, com a única reprovação na ressalva do S9-A3 (imagem colorida).
 
 | Critério | Medição | Alvo | Resultado |
 |---|---|---|---|
@@ -64,10 +64,12 @@ As fixtures não mudaram (hash BLAKE3 antes e depois). Os testes de exportação
 
 A primeira rodada do `accept` reprovou também o S9-A1, com todos os números dentro dos limites: o parser perdia a primeira linha `METRIC` (a6a9ef5).
 
-`cargo xtask verify` completo sobre 5f85074 (log em `logs/verify09.log`): rustfmt, clippy, cargo test, eslint, typecheck, prettier, licenças npm, cargo deny e lista de terceiros ok. Duas falhas:
+`cargo xtask verify` completo sobre 0a43f31 (log em `logs/verify09b.log`): exit code 0, 11 de 11 passos (rustfmt, clippy, cargo test, eslint, typecheck, prettier, Vitest, Playwright, licenças npm, cargo deny e lista de terceiros). A Vitest dá 208 testes em 38 arquivos; o Playwright, 23 testes e 1 pulado (`colour-parity.spec.ts`, que só roda no `accept`, com os quadros gravados).
 
-- **Vitest:** 2 testes do `AppShell` falharam porque o mock do backend não tinha a função nova `exportUpscale`. Corrigido em 82fc6bf; a Vitest dá 208 testes em 38 arquivos, 0 falhas.
-- **Playwright:** 21 de 23. Os dois testes de 60 fps deram 56,6 e 56,8 fps (de novo 56,9 e 56,7), contra o mínimo de 58. Uma página vazia no mesmo Edge, medida logo depois, deu 54,8 fps duas vezes: o teto do ambiente estava abaixo do critério, como na Sprint 7. Nesse momento o app estava aberto em `tauri dev` para o usuário testar. O critério de 58 fps não foi alterado; a medição é repetida antes do merge.
+A primeira rodada completa, sobre 5f85074 (`logs/verify09.log`), falhou em dois pontos:
+
+- **Vitest:** 2 testes do `AppShell` falharam porque o mock do backend não tinha a função nova `exportUpscale`. Corrigido em 82fc6bf.
+- **Playwright:** os dois testes de 60 fps deram 56,6 e 56,8 fps (de novo 56,9 e 56,7), contra o mínimo de 58. Uma página vazia no mesmo Edge deu 54,8 fps duas vezes: o teto do ambiente estava abaixo do critério, como na Sprint 7. O bloqueio foi registrado como B9. Mais tarde, a página vazia voltou a 57,7 fps, os dois testes passaram (`logs/e2e-fps09b.log`) e o `verify` completo acima fechou com exit 0. O critério de 58 fps não foi alterado.
 
 ## Critérios de aceite
 
@@ -117,4 +119,20 @@ A primeira rodada do `accept` reprovou também o S9-A1, com todos os números de
 
 ## Auditoria
 
-AUDITORIA_PENDENTE
+### Ciclo 1: REPROVADA, só pelo C1
+
+O auditor rodou o `verify` completo e o `accept` sobre 0dbeb05. O `verify` saiu com exit code 1 pelos dois testes de 60 fps (56,75 e 56,83 fps), sem bloqueio registrado. S9-A1 e S9-A2 ok. S9-A3 da imagem colorida aceito como ressalva documentada; o controle por pixel do S9-A3 também, por estar declarado como posterior à medição. Fixtures iguais antes e depois.
+
+Achados e correções (0a43f31, salvo onde dito):
+
+1. **C1, bloqueante:** registrado o B9, com as medições. O teto do ambiente voltou, e o `verify` completo fechou com exit code 0 sobre 0a43f31.
+2. **Alternativas do S9-A3:** medida a prévia que imita o 4:2:0 da exportação, que piora (1,38 % no pior caso). A exportação em 4:4:4 foi descartada por compatibilidade com as redes e os players. O critério proposto deixou de ser "para decisão humana" e segue o protocolo. ADR 0020, item 24, nota do 1º ciclo.
+3. **Mensagens de erro:** enquadramentos sobrepostos, enquadramento inexistente e LUT ausente ganharam códigos e textos próprios (`holdOverlap`, `unknownHold`, `missingLut`). Antes, mostravam as mensagens de música ou de conflito.
+4. **Texto em inglês na interface:** a visão manda só o título da LUT ausente, e a frase é montada pelo i18n.
+5. **Teste pela tabela neutra:** renomeado para `guard_the_colour_arithmetic_through_the_neutral_export`, e a métrica S9-A3-conta se descreve como guarda da conta, fora do critério.
+6. **Relatório:** período, commits do `accept` e do `verify` e lista de arquivos corrigidos.
+7. **ADR e repositório:** "oito arquivos de mock" no ADR 0020; `HANDOFF.md` no `.gitignore`.
+
+### Ciclo 2
+
+AUDITORIA_2_PENDENTE

@@ -76,7 +76,7 @@
     },
     {
       "id": "S9-A3-conta",
-      "description": "a conta da cor: leitura de .cube, grade de 65 pontos, lut3d contra o lookup em Rust sem perdas e pela exportação",
+      "description": "guardas da conta da cor, fora do critério do S9-A3: leitura de .cube, grade de 65 pontos, lut3d contra o lookup em Rust sem perdas e pela exportação pela tabela neutra",
       "value": 5.0,
       "unit": "testes",
       "target": ">= 3, 0 falhas",
