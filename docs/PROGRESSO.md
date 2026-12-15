@@ -32,11 +32,11 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 Sprint 10 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- **Tarefa atual:** S10-T04
+- **Tarefa atual:** S10-T05
 - [x] S10-T01 (3730fa8) — ADR 0022: kit de marca, formatos de intercâmbio, legendas com alfa, sincronização, templates e diarização; regras de medição do S10-A1, S10-A2 e S10-A3 fixadas antes de medir, com controles de efeito grande
 - [x] S10-T02 (fffe05a; os comandos do app e da CLI ficam na S10-T08) — exportação FCPXML, EDL (CMX 3600) e XML do Premiere (xmeml), lidas de volta por um parser independente e comparadas ao mapa de tempo (S10-A1)
 - [x] S10-T03 (b49b0e5, 055e3e1; comando do app e interface na S10-T08) — sincronização de áudio externo por correlação cruzada, medida com cópias deslocadas da fixture em `target/` (S10-A2)
-- [ ] S10-T04 — legendas como vídeo com alfa (ProRes 4444), sobrepostas à exportação sem legendas e comparadas à exportação com legendas (S10-A3)
+- [x] S10-T04 (72e6b4f; comando do app e da CLI na S10-T08) — legendas como vídeo com alfa (ProRes 4444), sobrepostas à exportação sem legendas e comparadas à exportação com legendas (S10-A3)
 - [ ] S10-T05 — kits de marca: fontes, cores, logo, vinhetas, templates e glossário por cliente, guardados em `%APPDATA%\ParecerEdit`, com o glossário no prompt da transcrição
 - [ ] S10-T06 — templates Documentário, Kinetic Typography e Dinâmico, iguais na prévia (wasm) e na exportação
 - [ ] S10-T07 — diarização opcional: modelo fora das fontes do §15, registrado como bloqueio, sem interface até o modelo ser autorizado
@@ -45,6 +45,7 @@ Sprint 10 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
 
 ## Diário
 
+- 2026-12-15 — Sprint 10: S10-T04 (72e6b4f). `export_caption_video` grava só as legendas em ProRes 4444 com alfa (`yuva444p10le`, BT.709, faixa limitada, com as tags), pelo mesmo motor e escritor de quadros da legenda queimada. A primeira medição do S10-A3 falhou (1,967 %) e revelou um bug que existia desde a Sprint 4: o `concat` arredonda o tempo dos quadros para microssegundos, e o `overlay` punha a legenda do quadro anterior em 196 dos 1111 quadros. O grafo de cortes agora volta à grade de quadros (`settb`, `setpts=N`). Depois disso, o S10-A3 deu 0,399 % no pior dos 10 quadros, para um limite de 0,5 %. Os controles também deram o esperado: sem o overlay, 0,918 % no mínimo; deslocado 16 px, 1,848 %. O caso está registrado como nota no ADR 0022. `verify --quick` exit 0 (`logs/vq1004.log`).
 - 2026-12-15 — Sprint 10: S10-T03 (b49b0e5, 055e3e1). Sincronização por correlação cruzada em `ae-audio` (`rustfft`, já na árvore pelo tract): passada grossa a 1 kHz em todos os deslocamentos, com a regra de confiança, e fina a 8 kHz. S10-A2 sobre gravações feitas em `target/accept/sprint10/sync/`: pior erro de 0,067 ms contra 1 quadro (33,3 ms), nos quatro deslocamentos; ruído e tom recusados (picos 0,046 e 0,056). Operação `ExternalAudio` (manual, desfazível); a preparação da voz recebe o deslocamento e leva o som do gravador ao tempo da fonte; a exportação usa esse som no lugar do da câmera, testado com o som de polaridade invertida (alinhado a até 2 amostras). `verify --quick` exit 0 (`logs/vq1003a.log`, `logs/vq1003b.log`).
 - 2026-12-15 — Sprint 10: S10-T02 (fffe05a). Crate `ae-interop` com FCPXML 1.10, EDL CMX 3600 e xmeml 4, todos a partir de `kept_frames`; timecode de início da fonte lido pelo FFprobe (`ae_media::start_timecode`). Teste de ida e volta (S10-A1): `quick-xml` e um parser próprio de EDL leem os arquivos, em seis taxas e nos cortes do motor sobre a fixture e a cópia acentuada; os cortes são idênticos e o controle (um corte deslocado em um quadro) é apontado em todos os casos. `verify --quick` exit 0 (`logs/vq1002.log`); `cargo deny` ok.
 - 2026-12-15 — Sprint 10: S10-T01 (3730fa8). ADR 0022 com as decisões e as regras de medição, fixadas antes de medir; controles de efeito grande no S10-A1 (corte deslocado em um quadro), no S10-A2 (áudio sem relação recusado, deslocamento zero) e no S10-A3 (sem sobreposição, sobreposição deslocada em 16 px). Bloqueio B10 (diarização). `verify --quick` exit 0 (`logs/vq1001.log`).
