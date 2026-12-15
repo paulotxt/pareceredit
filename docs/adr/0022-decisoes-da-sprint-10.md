@@ -1,0 +1,154 @@
+# ADR 0022 — Decisões da Sprint 10 (kit de marca e interoperabilidade)
+
+- **Status:** aceito
+- **Data:** 2026-12-15
+- **Sprint:** 10
+
+## Contexto
+
+A Sprint 10 traz seis entregas:
+
+1. kits de marca: fontes, cores, logo, vinhetas, templates e glossário por cliente;
+2. exportação FCPXML, EDL e XML do Premiere;
+3. legendas como vídeo com alfa (ProRes 4444);
+4. sincronização de áudio externo por correlação;
+5. templates Documentário, Kinetic Typography e Dinâmico;
+6. diarização opcional, com uma cor por locutor.
+
+Os critérios são:
+
+- **S10-A1:** FCPXML, EDL e XML passam num schema ou parser, com cortes idênticos ao mapa de tempo (teste);
+- **S10-A2 [M]:** a sincronização de áudio externo erra no máximo 1 quadro na fixture com offset conhecido;
+- **S10-A3 [M]:** o vídeo de legendas com alfa, sobreposto à exportação sem legendas, reproduz a exportação com legendas (diferença de até 0,5%).
+
+Como nas Sprints 6, 8 e 9, as regras de medição ficam escritas aqui antes da primeira medição. A Sprint 9 perdeu um ciclo de auditoria por um critério reescrito depois de ver os números e por controles fracos demais. Por isso, cada controle abaixo tem um efeito esperado grande, e o que é só diagnóstico está marcado como diagnóstico.
+
+**Número do ADR.** Este ADR é o 0022. O número 0021 está em uso no branch `docs/frontend-nextjs`, de outra sessão de trabalho (troca do frontend para Next.js), que não faz parte desta sprint. Ele não é reaproveitado, para não colidir se aquele branch for integrado.
+
+## Decisão
+
+### Formatos de intercâmbio (S10-A1)
+
+1. **Três formatos, todos escritos à mão, sem dependência nova de produção:**
+   - **FCPXML 1.10** (Final Cut Pro e DaVinci Resolve): `resources` com um `format` e um `asset` com `media-rep`, e uma `sequence` com um `spine` de `asset-clip`;
+   - **EDL CMX 3600** (qualquer editor): um evento por trecho mantido, vídeo e áudio juntos (`B`), com `FCM: NON-DROP FRAME`;
+   - **XML do Premiere** (xmeml versão 4, o "Final Cut Pro 7 XML" que o Premiere importa): uma `sequence` com uma faixa de vídeo e uma de áudio, e um `clipitem` por trecho mantido em cada uma.
+   
+   O XML é montado com escape próprio dos cinco caracteres reservados. Um crate de escrita de XML não traria nada além disso.
+2. **O que entra:** só o programa editado da fonte, com os cortes. Ficam de fora as vinhetas, o logo, as sobreposições, a música, os efeitos, a cor e o reenquadramento. As legendas saem à parte, como `.srt` (já existe) ou como vídeo com alfa (item 9). O diálogo de exportação diz isso. Levar a cor ou o reenquadramento para outro editor exigiria traduzir cada operação para o modelo dele, e isso fica fora da v2.
+3. **A verdade é `TimeMap::kept_frames(rate)`**, a mesma lista de quadros que a exportação de vídeo usa (`export_edited`). A taxa é a do plano de exportação. Numa fonte VFR (`fala-vfr.mp4`), é a taxa nominal que a exportação já usa. Nenhum formato recalcula os cortes: os três leem a mesma lista.
+4. **Tempo em cada formato:**
+   - **FCPXML:** tempo racional exato, em múltiplos da duração do quadro (`frameDuration="1001/30000s"` a 29,97, `"1/30s"` a 30). `offset` na sequência e `start` e `duration` na fonte, todos em quadros inteiros.
+   - **EDL:** timecode sempre sem drop frame. A 29,97 e a 23,976, o timecode conta 30 e 24 quadros por "segundo" de timecode, como a convenção NDF. A gravação começa em `00:00:00:00`.
+   - **xmeml:** `timebase` é a taxa arredondada (30, 24, 60), com `ntsc` `TRUE` nas taxas /1001 e `FALSE` nas inteiras. `in`, `out`, `start` e `end` em quadros.
+5. **Timecode da fonte:** o da tag `timecode` do arquivo, lida pelo FFprobe, quando existe; sem a tag, `00:00:00:00`. Os editores casam o arquivo pelo timecode de início, e um EDL que ignora a tag aponta para o trecho errado.
+6. **Caminho da mídia:** o caminho absoluto do original como URL `file:///C:/...`, codificado em UTF-8 com escape por cento (acentos e espaços inclusive), no FCPXML e no xmeml; o nome do arquivo no comentário `* FROM CLIP NAME:` do EDL. O teste lê a URL de volta e confere que ela dá o mesmo caminho, com a fixture da pasta `ação e vídeos/`.
+
+### Legendas como vídeo com alfa (S10-A3)
+
+7. **ProRes 4444 com alfa:** `prores_ks`, perfil `4444`, `yuva444p10le`, em `.mov`. O codificador está nos builds do FFmpeg da §15 (BtbN, GPL) e no FFmpeg desta máquina.
+8. **Os quadros são os da exportação:** o mesmo `write_subtitle_frames`, com o mesmo motor, o mesmo tamanho de saída, a mesma taxa e o mesmo número de quadros do programa editado. Assim vale o invariante 5 (o mesmo motor de legendas). As vinhetas não entram (item 2).
+9. **Alfa reto, não pré-multiplicado.** O motor escreve RGBA reto (`ae-subtitles`, `Rgba`), e o `.mov` guarda o alfa reto, que é o que o ProRes 4444 e os editores esperam. A conversão de RGB para YUV usa a mesma matriz e a mesma faixa da exportação de vídeo (BT.709, faixa limitada), e o arquivo é marcado com elas.
+
+### Sincronização de áudio externo (S10-A2)
+
+10. **Correlação cruzada pela FFT (`rustfft`, que já está na árvore pelo DeepFilterNet):**
+    - os dois áudios são decodificados pelo FFmpeg em PCM mono de 8 kHz, com passa-altas em 100 Hz; nenhum caminho vai para biblioteca C;
+    - a correlação é normalizada pela energia dos dois sinais no trecho sobreposto;
+    - o pico é refinado por interpolação parabólica entre as três amostras vizinhas;
+    - a busca cobre todos os deslocamentos em que os dois sinais se sobrepõem em pelo menos 5 s.
+11. **Confiança.** O resultado só é aceito se as duas condições abaixo valerem; senão a sincronização é recusada com uma mensagem ("o áudio externo não corresponde ao vídeo"), e nada muda no projeto:
+    - o pico normalizado é de pelo menos 0,30;
+    - o pico é pelo menos 2,0 vezes o maior valor fora de ±50 ms em volta dele.
+12. **Sem correção de deriva de relógio.** Um gravador que corre em outra velocidade não é corrigido nesta sprint. Fica como pendência.
+13. **No projeto:** a operação `ExternalAudio`, `Manual`, ancorada na fonte em 0. Ela guarda o caminho do arquivo externo, que é lido no lugar e nunca copiado nem alterado (é mídia do usuário), o deslocamento em microssegundos e a confiança medida. Na exportação, a voz preparada (`ae-audio`, `prepare_voice`) é lida do arquivo externo, deslocada para o tempo da fonte e cortada no comprimento da fonte. Toda a cadeia de voz seguinte não muda. O áudio da câmera continua no arquivo original e volta se a operação for removida.
+
+### Kits de marca
+
+14. **Onde ficam:** `%APPDATA%\ParecerEdit\brands\<id>\`, ao lado das LUTs. O `kit.json` tem nome, cores, fontes, logo, vinhetas, template e glossário. O logo e as vinhetas são **copiados** para a pasta do kit na importação. O kit nunca aponta para o arquivo original do usuário, que continua somente leitura.
+15. **Conteúdo do kit:**
+    - **cores:** principal, secundária, texto e destaque;
+    - **fontes:** importadas para a pasta de fontes do app (`ae-captions`, `import_font`); o kit guarda só os nomes das famílias;
+    - **logo:** imagem PNG ou JPEG, com posição, largura e opacidade padrão;
+    - **vinhetas:** abertura e encerramento, vídeos;
+    - **template:** um template de legenda de base e as trocas do kit (família da fonte e cores do texto, do contorno e do destaque);
+    - **glossário:** uma palavra ou expressão por linha.
+16. **Aplicar um kit a um vídeo:**
+    - grava o id do kit no projeto;
+    - troca o estilo das legendas pelo template do kit, como a escolha de template já faz;
+    - põe o logo como sobreposição (`OpKind::Overlay`, `Manual`) do começo ao fim, na camada de cima, apontando para a cópia do kit;
+    - liga as vinhetas na exportação.
+    
+    Desfazer volta tudo, como qualquer edição.
+17. **Glossário:** a transcrição recebe o glossário do projeto e o do kit, sem repetir palavras, no prompt inicial (`ESPECIFICACAO.md`, linha 282).
+18. **Vinhetas na exportação:** entram no mesmo grafo de filtros. A abertura e o encerramento são escalados para o tamanho e a taxa da saída, com o áudio em estéreo de 48 kHz, e unidos ao programa pelo `concat`. A normalização de loudness da voz vale só para o programa. O progresso e a validação da duração contam as vinhetas.
+19. **Kit ausente:** se o kit de um projeto foi apagado, a exportação para com uma mensagem que diz o nome do kit. Uma vinheta ou um logo que sumiu da pasta do kit também para. Nada é trocado em silêncio.
+
+### Templates
+
+20. **Documentário:** legenda tradicional, em duas linhas, com a fonte DM Serif Display, texto branco com sombra suave e sem destaque de palavra, entrada e saída em fade.
+21. **Kinetic Typography:** poucas palavras por vez, em Anton e em caixa alta, cada palavra entrando com o próprio pop quando começa a ser falada. Para isso, o efeito novo `WordPop` vai em `ae-subtitles` (`animate.rs`), que compila para nativo e para `wasm32`. Assim, a prévia e a exportação usam a mesma conta (invariante 5).
+22. **Dinâmico:** duas palavras por vez, em Poppins ExtraBold, com destaque de fundo (pílula) na palavra falada e entrada deslizando.
+23. **Só fontes que já estão no app** (`assets/fonts`, Google Fonts, §15). Nenhum download.
+
+### Diarização
+
+24. **Bloqueada, sem interface.** A especificação cita o sherpa-onnx, cujos modelos de segmentação e de embedding de locutor não vêm de uma fonte da §15. O sherpa-onnx também é uma biblioteca C++ que lê arquivos pelo caminho. A entrega é opcional, e nenhum critério depende dela. Ela fica registrada como o bloqueio B10, que pede a autorização do usuário para a fonte e o download. Até lá, nenhum controle de locutor aparece (invariante 8).
+
+## Regras de medição (fixadas antes de medir)
+
+25. **S10-A1 (teste).**
+    - **Casos:** os três formatos, em dois grupos:
+      - mapas de tempo sintéticos nas taxas 24, 25, 30, 60, 24000/1001 e 30000/1001, com cortes no começo, no meio e no fim, e um corte de um quadro só;
+      - um projeto real sobre `fala-base.mp4`, com os cortes do motor de cortes (pausas e tomada abandonada), e o mesmo com a cópia da pasta `ação e vídeos/`.
+    - **Parser independente:**
+      - FCPXML e xmeml são lidos pelo `quick-xml` (licença MIT, já na árvore pelo `plist`, só como dependência de desenvolvimento). O teste exige que o documento seja XML bem formado e tenha os elementos obrigatórios de cada formato.
+      - O EDL é lido por um parser próprio, escrito no arquivo de teste, que não usa nada do código que o escreve.
+    - **Comparação:** a lista lida de volta, com entrada e saída na fonte e posição na gravação, deve ser **idêntica**, quadro a quadro, à lista de `kept_frames(rate)`. A posição de gravação de cada trecho deve ser a soma dos anteriores, sem buraco.
+    - **Controle, com efeito esperado grande:** um mapa com um corte deslocado em um quadro deve ser apontado como diferente pela mesma comparação, nos três formatos. Se a comparação não acusar, o teste falha.
+26. **S10-A2 [M].**
+    - **Fixture:** gerada em `target/accept/sprint10/sync/`, a partir de uma cópia do áudio de `fala-base.mp4`. `tests/fixtures` não é tocado. O "gravador externo" é o áudio da fixture com:
+      - deslocamento D;
+      - reamostragem para 44,1 kHz;
+      - passa-baixas em 7 kHz e passa-altas em 120 Hz;
+      - ganho de −6 dB;
+      - ruído branco com SNR de 20 dB;
+      - 3 s de ruído a mais antes e depois.
+    - **Deslocamentos:** +2,500 s, −1,250 s, +0,0123 s (menos de um quadro) e +7,777 s.
+    - **Medida:** |D estimado − D| de cada caso. **Critério:** o pior caso fica até 1 quadro da fonte (33,37 ms a 29,97, 33,33 ms a 30). O valor em milissegundos também é registrado.
+    - **Controles, com efeito esperado grande:**
+      - um áudio sem relação (ruído branco, e o tom de 220 Hz da segunda faixa de `fala-duas-faixas.mp4`) deve ser **recusado** pela regra do item 11;
+      - o deslocamento zero, sem sincronizar, deve errar mais de 1 quadro em todos os casos exceto o de +0,0123 s. Esse caso mostra que o critério não passa sozinho, por acaso.
+27. **S10-A3 [M].**
+    - **Projeto:** `fala-base.mp4` com os cortes do motor de cortes e o template Social Media, que tem contorno, sombra a 50% de opacidade e destaque de palavra colorido. Assim, o alfa parcial e a cor das bordas entram na medida.
+    - **Arquivos, pelo preset 720p e com as mesmas opções:**
+      - E: a exportação com legendas;
+      - L: a exportação sem legendas;
+      - A: o vídeo com alfa.
+    - **Composição:** C = A sobreposto a L pelo FFmpeg (`overlay`, alfa reto) e convertido para `yuv420p`, o mesmo formato de E, sem nova codificação. E e C são lidos em RGB de 8 bits pelo mesmo filtro de conversão.
+    - **Quadros:** 10 quadros, cada um no meio de um bloco de legenda diferente, espalhados pelo vídeo. Todos têm legenda na tela.
+    - **Estatística:** a diferença absoluta média dos três canais, em porcentagem de 255, sobre o quadro inteiro. O mesmo cálculo do S9-A3. **Critério:** o **pior** dos 10 quadros fica até 0,5%.
+    - **Diagnóstico** (fora do critério, registrado para leitura): a mesma diferença só dentro da região das legendas, que é a união dos pixels com alfa acima de 0 nos 10 quadros, dilatada em 4 px.
+    - **Controles, com efeito esperado grande:**
+      - **sem a sobreposição:** L contra E deve passar de 0,5% em todos os 10 quadros. Se não passar, a métrica não tem poder para ver legendas inteiras faltando. Isso fica registrado como falha da medição, e não como critério cumprido;
+      - **sobreposição deslocada em 16 px para a direita:** deve passar de 0,5% no pior quadro;
+      - **diagnóstico:** o alfa lido como pré-multiplicado (`overlay` com `alpha=premultiplied`), cujo efeito só aparece nos pixels de alfa parcial e por isso pode ser pequeno.
+28. **Invariante INV-dados**, de volta no `accept`, como prometido no relatório da Sprint 9. A lista das entradas de `%LOCALAPPDATA%` e de `%APPDATA%` com data de modificação é tirada antes e depois da rodada. Fora de `ParecerEdit`, nada criado ou modificado pode ser do produto. As ferramentas da máquina (`pnpm`, `Temp`, `rtk` e o cache do `cargo`) ficam listadas como exceções conhecidas.
+
+## Alternativas consideradas
+
+- **Um crate de XML para escrever:** o escape dos cinco caracteres é tudo que os três formatos pedem. Fica só o `quick-xml` como dependência de desenvolvimento, para ler.
+- **Validar o FCPXML pela DTD da Apple:** a DTD não vem de uma fonte da §15. O parser e a comparação quadro a quadro testam o que importa, que é o lugar de cada corte.
+- **EDL com drop frame a 29,97:** cada editor trata o DF de um jeito, e é a fonte clássica de erro de um quadro. O NDF é aceito por todos.
+- **Correlação no envelope de energia:** é mais rápida, mas perde precisão abaixo de 10 ms. A forma de onda a 8 kHz, com a FFT, custa menos de um segundo nos 44 s da fixture.
+- **Copiar o áudio externo para o cache:** seria a mídia do usuário duplicada sem necessidade. Ele é lido no lugar, como o vídeo.
+- **Vinhetas numa segunda passada (exportar e depois concatenar):** recodificaria o programa inteiro e dobraria o tempo da exportação.
+- **Comparar C e E dentro da região das legendas, como critério:** o texto do critério fala da exportação inteira, como o S9-A3. A região das legendas fica como diagnóstico, para não trocar a métrica depois de medir.
+
+## Consequências
+
+- Uma operação nova, `OpKind::ExternalAudio`. Nenhum schema muda: os parâmetros vão em `params`, como nas sprints anteriores.
+- `ae-subtitles` ganha o efeito `WordPop`. A prévia, que usa o mesmo crate em wasm, ganha o efeito junto.
+- Um crate novo, `ae-interop`, com os três formatos, sem dependência de produção nova.
+- A sincronização entra em `ae-audio`. `rustfft` passa de dependência transitiva a direta, sem crate novo na árvore.
+- Bloqueio novo: B10 (diarização).
