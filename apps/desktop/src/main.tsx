@@ -41,6 +41,11 @@ if (probe.kind === "preview") {
   root.render(<PreviewProbe config={probe} />);
 } else if (probe.kind === "captions") {
   root.render(<CaptionsProbe config={probe} />);
+} else if ("__colourMeasurement" in window) {
+  // The S9-A3 measurement (`e2e/colour-parity.spec.ts`) runs the web build
+  // and asks for the colour renderer of the preview; the app never does.
+  const { exposeColourProbe } = await import("./features/probe/colourProbe");
+  exposeColourProbe();
 } else {
   root.render(
     <StrictMode>

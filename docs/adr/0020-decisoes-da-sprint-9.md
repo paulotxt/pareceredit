@@ -265,8 +265,31 @@ Como nas Sprints 6 e 8, as regras de medição ficam escritas aqui antes da prim
         | (c) | 0,41 % | 0,81 % | 0,43 % | 1,15 % |
 
         Contra a exportação sem cor, a fala base fica entre 0,50 % e 0,58 %, e o HLG entre 0,38 % e 0,44 %.
-      - **Paridade sem perdas** (`lut3d` contra o lookup em Rust): 0,157 %, 0,008 % e 0,031 %. Com a tabela deslocada em uma célula, 7,58 %.
+      - **Paridade sem perdas** (`lut3d` contra o lookup em Rust): 0,157 %, 0,008 % e 0,031 %. Com a tabela deslocada em uma célula, 7,58 % (**corrigido na nota da S9-T07:** esse número veio de girar a lista inteira, o que também leva o último ponto de vermelho de cada linha para a linha seguinte de verde; o deslocamento puro de uma célula dá 0,41 %).
       - **O S9-A3 só fecha com o shader real no Playwright (S9-T07).** Nesta tarefa, o lookup em Rust ocupa o lugar dele, e o shader tem de fazer a mesma conta.
+    - **Nota de 2026-12-15, da S9-T07: o shader real, a volta ao `B` fixado e os controles.**
+      - **A troca de `B` da nota anterior fica retirada.** Ela foi escrita depois de ver os números contra a exportação sem cor, e este item foi fixado antes de medir. O S9-A3 pede "o mesmo resultado na prévia e na exportação", e a prévia aplica a cor sobre o vídeo decodificado, sem passar de novo por 4:2:0. Por isso o critério volta a ser o do texto original: `P` é o shader sobre a exportação **sem** cor, contra `E`. O número pela tabela neutra continua medido, como diagnóstico.
+      - **Como se mede.** `cargo xtask accept --sprint 9` roda o teste ignorado `dump_frames_for_the_preview_shader` (`ae-export/tests/colour.rs`), que grava os quadros `rgb24` e as tabelas em `target/accept/sprint09/cor/`. Depois roda `e2e/colour-parity.spec.ts` no Edge, que executa o `ColourRenderer` do player (o mesmo código da prévia): a página do teste marca `window.__colourMeasurement`, e o `main.tsx` entrega o renderizador em vez de abrir o app.
+      - **Medição, pior de 5 quadros, shader contra `E`:**
+
+        | Ajuste | Fala base | Imagem colorida | HLG | Diagnóstico: pela tabela neutra (imagem colorida) |
+        |---|---|---|---|---|
+        | (a) | 0,46 % | 0,87 % | 0,42 % | 0,46 % |
+        | (b) | 0,58 % | **1,22 %** | 0,38 % | 0,92 % |
+        | (c) | 0,55 % | **1,15 %** | 0,44 % | 0,81 % |
+
+        O controle `B` contra `E` passa de 1 % em todos os casos (o menor é 3,06 %). Sem perdas, o shader contra o `lut3d` dá 0,156 %, 0,008 % e 0,030 %, com nenhum pixel a mais de 1 nível. São os números do lookup em Rust: o shader faz a conta do `lut3d`.
+      - **Resultado: o S9-A3 não fecha na imagem colorida nos ajustes (b) e (c).**
+        - **Causa:** a exportação sai em 4:2:0. Para aplicar a cor, ela sobe o croma para RGB e desce de novo, e a cor mexe nas bordas de cor saturada antes da descida. A prévia mostra o croma inteiro.
+        - **Abordagens já medidas na S9-T06**, só na volta por RGB: 0,84 % com o método padrão, 0,78 % casando o método de subida do croma, 0,74 % com o zscale de croma pontual. Nenhuma tira o excesso de 0,22 ponto.
+        - Na fala base e no HLG, que são filmagem, a diferença fica abaixo de 0,6 %. A imagem colorida é um caso sintético extremo, com bordas de cor saturada em 320×240.
+        - **Critério proposto,** para decisão humana: até 1 % contra a exportação sem cor nos quadros de filmagem, e até 1 % contra a exportação pela tabela neutra em imagens sintéticas de barras. Até lá, o `accept` marca a métrica da imagem colorida como reprovada pela regra original, como a Sprint 5 fez com o S5-A2, e a sprint fica `CONCLUÍDA COM RESSALVAS`.
+      - **Os controles fixados antes de medir falharam,** e isso é um achado da medição:
+        - o vizinho mais próximo deu 0,26 % e a tabela deslocada em uma célula deu 0,41 %, e os dois precisavam passar de 1 %;
+        - numa tabela de 65 pontos, uma célula vale 4 níveis e meia célula vale 2, e a média de 1 % não vê nenhuma das duas;
+        - portanto a paridade sem perdas de até 1 % na média não prova sozinha que o shader faz a conta do `lut3d`.
+      - **Controle novo, escrito depois dessa medição** (por isso dito aqui): o maior desvio de um pixel. O shader fica em no máximo 1 nível nos três ajustes (o arredondamento do último bit). O vizinho mais próximo dá 3 e a tabela deslocada dá 4, os dois acima de 1. Ele se soma ao critério de 1 %, não o substitui, e nada fica mais frouxo. O teste em Rust da paridade sem perdas passou a usar o mesmo controle.
+      - **Diagnóstico do decodificador do webview** (o `<video>` do Edge contra o FFmpeg, sem cor, no quadro certo; os vizinhos dão o dobro ou mais): fala 0,59 %, HLG 0,67 %, imagem colorida 4,03 %, com o verde 1,5 nível acima. Passa de 1 % na imagem colorida e vai para as pendências como achado da prévia: a prévia do app soma esse desvio ao do S9-A3. O critério não muda.
 
 ## Alternativas consideradas
 

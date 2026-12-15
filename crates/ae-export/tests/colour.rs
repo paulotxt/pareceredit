@@ -153,6 +153,16 @@ fn rust_lut(picture: &[u8], table: &Cube) -> Vec<u8> {
         .collect()
 }
 
+/// The largest difference of one channel of one pixel, in levels.
+fn largest(a: &[u8], b: &[u8]) -> u8 {
+    assert_eq!(a.len(), b.len());
+    a.iter()
+        .zip(b)
+        .map(|(x, y)| x.abs_diff(*y))
+        .max()
+        .unwrap_or(0)
+}
+
 /// Mean absolute difference over every pixel and channel, in % of 255.
 fn difference(a: &[u8], b: &[u8]) -> f64 {
     assert_eq!(a.len(), b.len());
@@ -174,23 +184,49 @@ fn ffmpeg_and_the_lookup_agree_without_encoding() {
         let ffmpeg = ffmpeg_lut(&picture, &file);
         let rust = rust_lut(&picture, &table);
         let parity = difference(&ffmpeg, &rust);
+        let most = largest(&ffmpeg, &rust);
         eprintln!("METRIC s9a3_lossless_{name}_pct {parity:.4}");
+        eprintln!("METRIC s9a3_lossless_{name}_max {most}");
         assert!(parity <= 1.0, "({name}) lossless parity {parity:.3} %");
+        // The control of the interpolation is per pixel (ADR 0020, item 24,
+        // note of S9-T07): the rounding of the last bit, never more.
+        assert!(most <= 1, "({name}) a pixel off by {most} levels");
         let changed = difference(&picture, &ffmpeg);
         assert!(
             changed > 1.0,
             "({name}) the colour changes the picture: {changed:.3} %"
         );
     }
-    // Control: the table moved by one cell is seen.
+    // Controls with (a). The table moved by one cell along red, kept at
+    // the edge: a 65-point table moves 4 levels, which the mean of 1 % does
+    // not see but the largest pixel does (ADR 0020, item 24, note of
+    // S9-T07). Rotating the whole list instead (the S9-T06 control) also
+    // wraps the last red point of each row into the next green row.
     let (_, params) = adjustments().remove(0);
     let lut = uses_lut(&params);
-    let mut moved = grid(&params, lut.as_ref());
-    moved.data.rotate_left(1);
+    let table = grid(&params, lut.as_ref());
     let file = grid_file(&scratch("tabelas"), &params, lut.as_ref()).unwrap();
-    let off = difference(&ffmpeg_lut(&picture, &file), &rust_lut(&picture, &moved));
+    let ffmpeg = ffmpeg_lut(&picture, &file);
+    let mut moved = table.clone();
+    let n = table.size;
+    for b in 0..n {
+        for g in 0..n {
+            for r in 0..n {
+                moved.data[r + g * n + b * n * n] =
+                    table.data[(r + 1).min(n - 1) + g * n + b * n * n];
+            }
+        }
+    }
+    let moved_lut = rust_lut(&picture, &moved);
+    let off = difference(&ffmpeg, &moved_lut);
+    let off_most = largest(&ffmpeg, &moved_lut);
     eprintln!("METRIC s9a3_control_moved_pct {off:.4}");
-    assert!(off > 1.0, "a table moved by one cell: {off:.3} %");
+    eprintln!("METRIC s9a3_control_moved_max {off_most}");
+    assert!(off_most > 1, "a table moved by one cell: {off_most} levels");
+    let mut rotated = table.clone();
+    rotated.data.rotate_left(1);
+    let rotated_off = difference(&ffmpeg, &rust_lut(&picture, &rotated));
+    eprintln!("METRIC s9a3_control_rotated_pct {rotated_off:.4}");
 }
 
 /// A fixture of S9-A3: name, file, size.
@@ -350,12 +386,15 @@ fn decoded(fixture: &Fixture, file: &Path, at_ms: i64) -> Vec<u8> {
     output.stdout
 }
 
-/// S9-A3 through the export, with the lookup in Rust standing for the
-/// preview shader (the shader itself is measured in S9-T07). `B` is the
-/// export through the neutral table: it takes the same way through RGB as
-/// `E`, so the comparison sees the colour and not the second pass of the
-/// 4:2:0 chroma (ADR 0020, item 24, note of S9-T06). That pass is
-/// measured too, as the plain export against the neutral one.
+/// The arithmetic of the colour through the export, with the lookup in
+/// Rust standing for the preview shader: against the export through the
+/// neutral table, which takes the same way through RGB as `E`, so the
+/// comparison sees the colour and not the second pass of the 4:2:0
+/// chroma. This is a guard of the colour arithmetic, not S9-A3 itself:
+/// the criterion compares the real shader on the export without colour
+/// (`e2e/colour-parity.spec.ts`, ADR 0020, item 24, note of S9-T07). The
+/// chroma pass is measured too, as the plain export against the neutral
+/// one, and the lookup on the plain export is reported.
 #[test]
 fn the_exported_colour_is_the_lookup_of_the_neutral_export() {
     let neutral = grid_file(&scratch("tabelas"), &ColourParams::default(), None).unwrap();
@@ -411,4 +450,127 @@ fn the_exported_colour_is_the_lookup_of_the_neutral_export() {
             );
         }
     }
+}
+
+/// The table of `table` moved by one cell along red: the control of the
+/// preview measurement that shows the metric sees an interpolation error.
+fn shifted(table: &Cube) -> Vec<f32> {
+    let n = table.size;
+    let mut out = Vec::with_capacity(n * n * n * 3);
+    for b in 0..n {
+        for g in 0..n {
+            for r in 0..n {
+                let point = table.data[(r + 1).min(n - 1) + g * n + b * n * n];
+                out.extend(point.map(|v| v as f32));
+            }
+        }
+    }
+    out
+}
+
+fn write_f32(path: &Path, values: &[f32]) {
+    let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
+    std::fs::write(path, bytes).unwrap();
+}
+
+/// Writes everything the S9-A3 measurement of the preview shader needs
+/// into the folder `PARECEREDIT_COLOUR_DUMP` names (ADR 0020, item 24):
+/// for each fixture and frame, `B` exported without colour, `B` through
+/// the neutral table and `E` for each adjustment, decoded by FFmpeg to
+/// `rgb24`; the tables as the preview reads them; the test picture and
+/// `lut3d` on it, without encoding; the export without colour itself, for
+/// the webview's decoder; and `manifest.json`. The Playwright test
+/// `e2e/colour-parity.spec.ts` runs the real shader on them.
+#[test]
+#[ignore = "run by `cargo xtask accept --sprint 9` with PARECEREDIT_COLOUR_DUMP"]
+fn dump_frames_for_the_preview_shader() {
+    let Some(dump) = std::env::var_os("PARECEREDIT_COLOUR_DUMP").map(PathBuf::from) else {
+        panic!("PARECEREDIT_COLOUR_DUMP names the folder to write");
+    };
+    let _ = std::fs::remove_dir_all(&dump);
+    std::fs::create_dir_all(dump.join("tables")).unwrap();
+    let tables = scratch("tabelas");
+    let mut adjustments_json = Vec::new();
+    for (name, params) in adjustments() {
+        let lut = uses_lut(&params);
+        let binary = ae_frame::colour::grid_binary_file(&tables, &params, lut.as_ref()).unwrap();
+        std::fs::copy(&binary, dump.join(format!("tables/{name}.f32"))).unwrap();
+        adjustments_json.push(serde_json::json!(name));
+    }
+    // The shifted control, from the table of (a) as the export reads it.
+    let (_, a) = adjustments().into_iter().next().unwrap();
+    let a_lut = uses_lut(&a);
+    let a_text = grid_file(&tables, &a, a_lut.as_ref()).unwrap();
+    let a_table = parse_cube(&std::fs::read_to_string(&a_text).unwrap()).unwrap();
+    write_f32(&dump.join("tables/a-shifted.f32"), &shifted(&a_table));
+    // Lossless parity: the test picture and lut3d on it.
+    let picture = test_picture();
+    std::fs::create_dir_all(dump.join("lossless")).unwrap();
+    std::fs::write(dump.join("lossless/source.rgb"), &picture).unwrap();
+    for (name, params) in adjustments() {
+        let lut = uses_lut(&params);
+        let file = grid_file(&tables, &params, lut.as_ref()).unwrap();
+        std::fs::write(
+            dump.join(format!("lossless/{name}.rgb")),
+            ffmpeg_lut(&picture, &file),
+        )
+        .unwrap();
+    }
+    let neutral = grid_file(&tables, &ColourParams::default(), None).unwrap();
+    let mut fixtures_json = Vec::new();
+    let frames = [200, 600, 1000, 1400, 1800];
+    for fixture in fixtures() {
+        let Some(neutral_file) = export(&fixture, "neutra", Some(&neutral)) else {
+            panic!("the measurement needs an H.264 encoder");
+        };
+        let plain = export(&fixture, "sem cor", None).unwrap();
+        let folder = dump.join(fixture.name);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::copy(&plain, folder.join("plain.mp4")).unwrap();
+        let mut coloured = Vec::new();
+        for (name, params) in adjustments() {
+            let lut = uses_lut(&params);
+            let file = grid_file(&tables, &params, lut.as_ref()).unwrap();
+            coloured.push((
+                name,
+                export(&fixture, &format!("cor {name}"), Some(&file)).unwrap(),
+            ));
+        }
+        for at_ms in frames {
+            std::fs::write(
+                folder.join(format!("{at_ms}-plain.rgb")),
+                decoded(&fixture, &plain, at_ms),
+            )
+            .unwrap();
+            std::fs::write(
+                folder.join(format!("{at_ms}-neutral.rgb")),
+                decoded(&fixture, &neutral_file, at_ms),
+            )
+            .unwrap();
+            for (name, file) in &coloured {
+                std::fs::write(
+                    folder.join(format!("{at_ms}-{name}.rgb")),
+                    decoded(&fixture, file, at_ms),
+                )
+                .unwrap();
+            }
+        }
+        fixtures_json.push(serde_json::json!({
+            "name": fixture.name,
+            "width": fixture.width,
+            "height": fixture.height,
+        }));
+    }
+    let manifest = serde_json::json!({
+        "size": ae_frame::colour::GRID_SIZE,
+        "picture": { "width": WIDTH, "height": HEIGHT },
+        "adjustments": adjustments_json,
+        "fixtures": fixtures_json,
+        "frames_ms": frames,
+    });
+    std::fs::write(
+        dump.join("manifest.json"),
+        serde_json::to_vec_pretty(&manifest).unwrap(),
+    )
+    .unwrap();
 }
