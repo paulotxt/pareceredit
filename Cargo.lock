@@ -6248,6 +6248,7 @@ dependencies = [
  "ae-cuts",
  "ae-effects",
  "ae-export",
+ "ae-frame",
  "ae-media",
  "ae-store",
  "ae-subtitles",

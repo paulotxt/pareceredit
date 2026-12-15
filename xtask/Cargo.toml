@@ -18,6 +18,7 @@ ae-core = { path = "../crates/ae-core" }
 ae-cuts = { path = "../crates/ae-cuts" }
 ae-effects = { path = "../crates/ae-effects" }
 ae-export = { path = "../crates/ae-export" }
+ae-frame = { path = "../crates/ae-frame" }
 ae-subtitles = { path = "../crates/ae-subtitles" }
 ae-store = { path = "../crates/ae-store" }
 ae-media = { path = "../crates/ae-media" }
