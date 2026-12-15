@@ -2,7 +2,7 @@
 
 - **Período:** 2026-12-15
 - **Branch:** `sprint/10-brand-kit-interop`
-- **Resultado:** os três critérios de aceite passam pela regra fixada antes de medir. A entrega 6 (diarização) ficou sem código por bloqueio (B10), e nenhum critério depende dela. O veredito do auditor está no fim.
+- **Resultado:** CONCLUÍDA. O 2º ciclo de auditoria aprovou sobre 6d724b2, sem ressalvas. Os três critérios de aceite passam pela regra fixada antes de medir. A entrega 6 (diarização) ficou sem código por bloqueio (B10), e nenhum critério depende dela.
 
 ## O que foi feito
 
@@ -211,4 +211,29 @@ Lista completa de `git diff --name-status main...HEAD`, com este relatório (102
 
 ## Auditoria
 
-AUDIT_PLACEHOLDER
+### Ciclo 1: REPROVADA, só pelo C4 (documentação)
+
+Sobre 8e2278e. O auditor rodou o `verify` completo (`logs/audit10-verify.log`) e o `accept` (`logs/audit10-accept.log`), os dois com exit 0 e os mesmos números do relatório. Ele reprovou só porque `docs/PROGRESSO.md` estava atrás do `git log`: a sprint ainda aparecia como EM ANDAMENTO, o cabeçalho citava a Sprint 9 e o diário parava na S10-T08.
+
+Ele apontou também cinco pontos menores, todos corrigidos em 711e9ce:
+
+- o controle do deslocamento zero do S10-A2 não fazia asserção nenhuma;
+- a correlação em dois níveis (1 kHz e 8 kHz) não estava no ADR 0022;
+- o `accept` usava 1 quadro a 29,97 fps, e a fixture tem 30 fps;
+- a tarefa de sincronização do app terminava como concluída, sem aplicar nada, se o projeto fosse fechado no meio;
+- a EDL gravada pela CLI não era lida de volta no `accept`.
+
+O `accept` sobre 711e9ce deu de novo 10 de 10 (6d724b2).
+
+### Ciclo 2: APROVADA
+
+Sobre 6d724b2. O `verify` completo (`logs/audit10b-verify.log`) e o `accept` (`logs/auditoria-10.log`) saíram com exit 0, 11 de 11 passos e 10 de 10 métricas. O JSON de métricas regravado saiu idêntico ao do commit, e as fixtures não mudaram (SHA-256 antes e depois).
+
+O auditor deixou cinco observações sem efeito no veredito:
+
+- dois comentários do xtask fora do lugar ou com a taxa antiga, corrigidos;
+- o limite de `edl_covers_whole` (30 fps fixos, pacotes contados como quadros), agora escrito no doc comment;
+- os hashes do diário, agora citados;
+- o detalhe em inglês do erro novo da sincronização, que segue o padrão dos outros `TaskError::Failed` e fica como está.
+
+Nenhuma ressalva: os três critérios passam pela regra fixada antes de medir. A diarização fica no bloqueio B10.

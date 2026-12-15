@@ -6,8 +6,9 @@
 //!   compared with the frames the time map keeps, with a cut moved by one
 //!   frame as the control;
 //! - S10-A2: the `METRIC` lines of `ae-audio --test sync`: copies of the
-//!   fixture shifted by known offsets, the worst error against one frame at
-//!   29.97 fps, with noise and a tone refused as controls;
+//!   fixture shifted by known offsets, the worst error against one frame of
+//!   the 30 fps fixture, with noise and a tone refused and the zero offset
+//!   failing as controls;
 //! - S10-A3: the `METRIC` lines of `ae-export --test caption_alpha`: the
 //!   alpha video laid over the export without subtitles, against the export
 //!   with them, with the bare export and a shifted overlay as controls;
@@ -28,7 +29,7 @@ use crate::accept::Metric;
 use crate::sprint01::{build_cli, run_ae, FlowStep};
 use crate::sprint07::tests_metric;
 
-/// One frame at 29.97 fps, in milliseconds (S10-A2).
+/// One frame of the 30 fps fixture, in milliseconds (S10-A2).
 const FRAME_MS: f64 = 1000.0 / 30.0;
 /// Mean difference per frame, in % (S10-A3).
 const ALPHA_LIMIT_PCT: f64 = 0.5;
@@ -441,9 +442,10 @@ fn cli_metric(root: &Path, work: &Path) -> Result<Metric> {
     })
 }
 
-/// Steps of the flow probe of the app (`flowProbe.ts`) added in this sprint.
 /// Reads back an EDL of an uncut 30 fps video: one event from `00:00:00:00`
 /// on the source and the record side, as long as the frames FFprobe counts.
+/// The rate is fixed and packets are counted as frames: this holds for the
+/// constant 30 fps fixture it is used on, not for any video.
 fn edl_covers_whole(edl: &Path, media: &Path) -> Result<u64> {
     let output = Command::new("ffprobe")
         .args(["-v", "error", "-select_streams", "v:0", "-count_packets"])
@@ -487,6 +489,7 @@ fn edl_covers_whole(edl: &Path, media: &Path) -> Result<u64> {
     Ok(frames)
 }
 
+/// Steps of the flow probe of the app (`flowProbe.ts`) added in this sprint.
 const FLOW_STEPS: [&str; 2] = ["brand kit", "interchange export"];
 
 fn app_flow(root: &Path, data: &Path, work: &Path) -> Result<Metric> {
