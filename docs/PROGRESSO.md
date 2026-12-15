@@ -5,7 +5,7 @@
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
 - **Sprint atual:** 9
-- **Última verificação completa:** 2026-12-15, `verify` com exit code 0, 11 de 11 passos, e `accept --sprint 9` com 12 de 13 métricas (exit code 1 só pela ressalva do S9-A3 na imagem colorida), os dois rodados pelo 2º ciclo de auditoria sobre e2703e0 (`logs/audit09b-verify.log`, `logs/audit09b-accept.log`), na máquina principal
+- **Última verificação completa:** 2026-12-15, `verify` com exit code 0, 11 de 11 passos, e `accept --sprint 9` com 12 de 13 métricas (exit code 1 só pela ressalva do S9-A3 na imagem colorida), os dois rodados pelo 3º ciclo de auditoria sobre ada8f73 (`logs/audit09c-verify.log`, `logs/audit09c-accept.log`), na máquina principal
 
 ## Sprints
 
@@ -22,7 +22,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 6 | Estabilidade e distribuição da v1 | CONCLUÍDA | 2026-12-10 | 2026-12-11 | APROVADA (2ª auditoria) | [sprint-06.md](sprints/sprint-06.md) | sprint-06, v1.0.0 |
 | 7 | Sound effects (v2) | CONCLUÍDA COM RESSALVAS | 2026-12-11 | 2026-12-11 | REPROVADA no 3º e último ciclo, só por C4 (PROGRESSO desatualizado), corrigido depois (ADR 0018) | [sprint-07.md](sprints/sprint-07.md) | sprint-07 |
 | 8 | Música, ducking e timeline multipista (v2) | CONCLUÍDA | 2026-12-11 | 2026-12-11 | APROVADA (3ª auditoria) | [sprint-08.md](sprints/sprint-08.md) | sprint-08 |
-| 9 | Reenquadramento, zoom e cor (v2) | EM AUDITORIA | 2026-12-11 | | | [sprint-09.md](sprints/sprint-09.md) | |
+| 9 | Reenquadramento, zoom e cor (v2) | CONCLUÍDA COM RESSALVAS | 2026-12-11 | 2026-12-15 | APROVADA COM RESSALVAS (3ª auditoria) | [sprint-09.md](sprints/sprint-09.md) | sprint-09 |
 | 10 | Kit de marca e interoperabilidade (v2) | PENDENTE | | | | | |
 | 11 | Estabilidade da v2 e release 2.0 | PENDENTE | | | | | |
 
@@ -43,10 +43,11 @@ Sprint 9 (as tarefas das sprints anteriores estão nos relatórios em `docs/spri
 - [x] S9-T07b (47e147e; correção c28a6e0) — ferramenta "Imagem" (formato, enquadramento, zoom, cor, avisos), Vitest e mocks do e2e
 - [x] S9-T07c (fe345a6; legendas 2044d94 e d59ec54) — prévia no player: proporção de saída, janela por quadro, áreas seguras e cor em WebGL2
 - [x] S9-T07d — S9-A3 no Playwright: o shader real contra a exportação, com os controles (9ebb549)
-- [ ] S9-T08 — `accept --sprint 9`, documentação do usuário, relatório e auditoria
+- [x] S9-T08 (a7352a3, 37d8b7b, 425e7b1, 5f85074, 0dbeb05; auditoria em eb9c696, e2703e0 e ada8f73) — `accept --sprint 9`, documentação do usuário, relatório e auditoria
 
 ## Diário
 
+- 2026-12-15 — Sprint 9: 3º ciclo de auditoria APROVADO COM RESSALVAS sobre ada8f73. `verify` completo exit 0, 11 de 11 (`logs/audit09c-verify.log`). `accept` 12 de 13 (`logs/audit09c-accept.log`): só o S9-A3 da imagem colorida reprova, 1,22 % contra 1,0 %, ressalva do ADR 0020, item 24. Achados não bloqueantes corrigidos antes do merge: "decisão humana" no relatório; alternativa adotada e recorte do critério proposto declarados na nota do 3º ciclo do ADR 0020; resultados citados sobre ada8f73. O INV-dados volta ao `accept` na Sprint 10. Sprint 9 CONCLUÍDA COM RESSALVAS, merge `--no-ff` em main e tag `sprint-09`.
 - 2026-12-15 — Sprint 9: 2º ciclo de auditoria REPROVADO, só pelo C4 (documentação). Os critérios técnicos fecharam na rodada do auditor sobre e2703e0: `verify` completo exit 0 (`logs/audit09b-verify.log`), `accept` 12 de 13 com a ressalva (`logs/audit09b-accept.log`). Achado do histórico: outra sessão do usuário, no branch `docs/frontend-nextjs` (ADR 0021, Next.js), trocou o checkout às 11:56, e os commits 0a43f31 e e82fd31 desta sessão caíram nele com os arquivos dela; às 12:06 ela refez as correções da Sprint 9 em eb9c696 e e2703e0, com o mesmo código, e guardou os originais em `backup/docs-frontend-nextjs-misturado`. Daqui em diante os commits desta sessão nomeiam os arquivos, sem `git add -A`. Correções: commits citados, "Última verificação completa", lista de arquivos completa (98), mocks de `frame_view` (10), teste do mapeamento de erros de enquadramento e LUT, `AnalysisKind::Faces`, "flag" e "`eq`". `verify --quick` exit 0 (`logs/vq0909b.log`). Próximo passo: `verify` completo e 3º ciclo.
 - 2026-12-15 — Sprint 9: 1º ciclo de auditoria REPROVADO, só pelo C1 (`verify` completo com os testes de 60 fps abaixo de 58, sem bloqueio registrado). Correções em eb9c696 (o commit original, 0a43f31, foi para o branch errado porque o checkout mudou durante a sessão; ver a nota do 2º ciclo): B9 registrado; prévia que imita o 4:2:0 medida (piora, 1,38 %) e saída 4:4:4 descartada (ADR 0020, nota do 1º ciclo); códigos de erro próprios para enquadramento e LUT; título da LUT ausente pelo i18n; teste pela tabela neutra renomeado como guarda; relatório corrigido; `HANDOFF.md` ignorado. O teto de quadros voltou a 57,7 fps, e o B9 foi resolvido: `verify` completo exit 0 (`logs/verify09b.log`); `accept` 12 de 13, exit 1 só pela ressalva do S9-A3 da imagem colorida (`logs/accept09b.log`). Próximo passo: 2º ciclo de auditoria.
 - 2026-12-15 — Sprint 9: S9-T08 em andamento. `xtask/src/sprint09.rs` (a7352a3). Uma conferência do ADR 0020 contra o código achou três itens prometidos e não feitos: `ae process --reframe` e `--lut` (37d8b7b), o aviso de SDR para fonte HDR e o aviso de resolução no diálogo de exportação (425e7b1). A timeline não desenha os zooms e fica nas pendências. A primeira rodada do `accept` perdia a primeira linha `METRIC` do S9-A1 (a6a9ef5). `accept --sprint 9`: 12 de 13 métricas, exit 1 só pelo S9-A3 da imagem colorida (1,22 %), a ressalva (`logs/accept09.log`). `verify` completo: Vitest com 2 falhas do mock do `AppShell`, corrigidas (82fc6bf, 208 de 208); Playwright 21 de 23, com os dois testes de 60 fps em 56,6 e 56,8 fps e uma página vazia no mesmo Edge em 54,8 fps (teto do ambiente, com o app aberto em `tauri dev` para o usuário). Página `docs/usuario/imagem.md` e relatório `docs/sprints/sprint-09.md`. Próximo passo: auditoria.

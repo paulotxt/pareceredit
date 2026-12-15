@@ -2,7 +2,7 @@
 
 - **Período:** 2026-12-11 a 2026-12-15
 - **Branch:** `sprint/09-reframe-zoom-color`
-- **Resultado:** RESULTADO_PENDENTE
+- **Resultado:** CONCLUÍDA COM RESSALVAS. O 3º ciclo de auditoria aprovou com ressalvas sobre ada8f73. O S9-A3 da imagem colorida não fechou (1,22 % contra 1,0 %), e o S9-A1 com amostras reais espera o modelo de rosto (B8).
 
 ## O que foi feito
 
@@ -41,7 +41,7 @@ Pela ordem das tarefas de `docs/PROGRESSO.md`. As decisões e as regras de medi�
 
 ## Resultados
 
-`cargo xtask accept --sprint 9` sobre e2703e0, rodado pelo 2º ciclo de auditoria (log em `logs/audit09b-accept.log`; as rodadas sobre 5f85074 e sobre o mesmo código de eb9c696, `logs/accept09.log` e `logs/accept09b.log`, deram os mesmos números; métricas em `docs/sprints/sprint-09-metricas.json`): exit code 1, 12 de 13 métricas, com a única reprovação na ressalva do S9-A3 (imagem colorida).
+`cargo xtask accept --sprint 9` sobre ada8f73, rodado pelo 3º ciclo de auditoria (log em `logs/audit09c-accept.log`; as rodadas sobre 5f85074, eb9c696 e e2703e0, `logs/accept09.log`, `logs/accept09b.log` e `logs/audit09b-accept.log`, deram os mesmos números; métricas em `docs/sprints/sprint-09-metricas.json`): exit code 1, 12 de 13 métricas, com a única reprovação na ressalva do S9-A3 (imagem colorida).
 
 | Critério | Medição | Alvo | Resultado |
 |---|---|---|---|
@@ -64,7 +64,7 @@ As fixtures não mudaram (hash BLAKE3 antes e depois). Os testes de exportação
 
 A primeira rodada do `accept` reprovou também o S9-A1, com todos os números dentro dos limites: o parser perdia a primeira linha `METRIC` (a6a9ef5).
 
-`cargo xtask verify` completo sobre e2703e0, rodado pelo 2º ciclo de auditoria (log em `logs/audit09b-verify.log`; a rodada anterior, sobre o mesmo código, em `logs/verify09b.log`): exit code 0, 11 de 11 passos (rustfmt, clippy, cargo test, eslint, typecheck, prettier, Vitest, Playwright, licenças npm, cargo deny e lista de terceiros). A Vitest dá 208 testes em 38 arquivos; o Playwright, 23 testes e 1 pulado (`colour-parity.spec.ts`, que só roda no `accept`, com os quadros gravados).
+`cargo xtask verify` completo sobre ada8f73, rodado pelo 3º ciclo de auditoria (log em `logs/audit09c-verify.log`; as rodadas sobre eb9c696 e e2703e0 em `logs/verify09b.log` e `logs/audit09b-verify.log`): exit code 0, 11 de 11 passos, com 538 testes Rust (rustfmt, clippy, cargo test, eslint, typecheck, prettier, Vitest, Playwright, licenças npm, cargo deny e lista de terceiros). A Vitest dá 208 testes em 38 arquivos; o Playwright, 23 testes e 1 pulado (`colour-parity.spec.ts`, que só roda no `accept`, com os quadros gravados).
 
 A primeira rodada completa, sobre 5f85074 (`logs/verify09.log`), falhou em dois pontos:
 
@@ -89,7 +89,7 @@ A primeira rodada completa, sobre 5f85074 (`logs/verify09.log`), falhou em dois 
 
 ## Ressalvas
 
-- **S9-A3 na imagem colorida.** O pior quadro dá 1,22 % no ajuste (b) e 1,15 % no (c), acima de 1,0 %. Na fala base (até 0,58 %) e no HLG (até 0,44 %), o critério passa. O shader faz a conta do `lut3d` (no máximo 1 nível por pixel sem codificação), e o excesso vem da segunda reamostragem do croma 4:2:0 da exportação. O critério proposto para decisão humana está no ADR 0020, item 24, nota da S9-T07. O critério não foi afrouxado: o `accept` marca a métrica como reprovada pela regra original.
+- **S9-A3 na imagem colorida.** O pior quadro dá 1,22 % no ajuste (b) e 1,15 % no (c), acima de 1,0 %. Na fala base (até 0,58 %) e no HLG (até 0,44 %), o critério passa. O shader faz a conta do `lut3d` (no máximo 1 nível por pixel sem codificação), e o excesso vem da segunda reamostragem do croma 4:2:0 da exportação. O critério proposto, pelo protocolo do `CLAUDE.md` §1, está no ADR 0020, item 24, nota da S9-T07, e a alternativa adotada está na nota do 3º ciclo. O critério não foi afrouxado: o `accept` marca a métrica como reprovada pela regra original.
 
 ## Pendências
 
@@ -239,6 +239,16 @@ Achados e correções:
 7. (Não bloqueante) "`AnalysisKind` ganha `Faces`" corrigido no ADR 0020: ele entra com o modelo.
 8. (Não bloqueante) "Flag desligada" e "`lut3d` e `eq`" corrigidos no `PROGRESSO.md` e no `BLOQUEIOS.md`.
 
-### Ciclo 3
+### Ciclo 3: APROVADA COM RESSALVAS
 
-AUDITORIA_3_PENDENTE
+O auditor rodou o `verify` completo sobre ada8f73: exit code 0, 11 de 11 passos, 538 testes Rust, 208 da Vitest e 23 do Playwright, com os dois de 60 fps. Rodou também o `accept`: 12 de 13 métricas, com os valores iguais aos do JSON versionado. As fixtures ficaram intactas (SHA-256 antes e depois). C1 a C5, S9-A1 e S9-A2 ok. S9-A3 da imagem colorida aceito como ressalva: medição real, causa, alternativas medidas e critério proposto estão no ADR 0020, e o critério original continua no `accept`.
+
+Achados não bloqueantes, todos corrigidos antes do merge:
+
+1. A seção Ressalvas ainda falava em "decisão humana": corrigido.
+2. A alternativa adotada estava só implícita: o ADR 0020, item 24, ganhou a nota do 3º ciclo, que diz o que vai no produto.
+3. O recorte do critério proposto por tipo de conteúdo foi feito depois de ver os números: o ADR diz isso abertamente na mesma nota, e a sprint fica CONCLUÍDA COM RESSALVAS.
+4. Os resultados citados passaram para ada8f73 e para os logs do 3º ciclo.
+5. Resultado, auditoria, PROGRESSO e S9-T08 preenchidos.
+6. O `accept` da Sprint 9 não mede o invariante INV-dados. O auditor conferiu à mão que nada foi gravado em `%LOCALAPPDATA%` fora de ParecerEdit. A medição volta no `accept` da Sprint 10.
+7. A mensagem do commit e2703e0 cita 0a43f31, que está fora do branch. Corrigir exigiria reescrever o histórico, o que é proibido. Fica só registrado aqui.
