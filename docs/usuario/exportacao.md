@@ -21,3 +21,20 @@ A escolha fica lembrada para a próxima exportação.
 - A exportação nunca grava por cima do vídeo original. Se o destino for o próprio original, ela recusa.
 - Com placa de vídeo compatível (NVIDIA, AMD ou Intel), o vídeo é codificado por ela. Sem placa, pelo processador.
 - Cada exportação é conferida no fim: duração, faixas e loudness.
+
+## Outros formatos
+
+No diálogo de exportação, **O que exportar** oferece, além do vídeo editado:
+
+| Opção | O que gera |
+|---|---|
+| Só as legendas, com transparência | Um `.mov` ProRes 4444 com fundo transparente, no tamanho e nos quadros por segundo escolhidos, para pôr sobre o vídeo em outro editor. Sobreposto à exportação sem legendas, ele reproduz a exportação com legendas. |
+| Projeto para Final Cut Pro ou DaVinci Resolve | Um arquivo FCPXML. |
+| Lista de cortes | Uma EDL (CMX 3600), que quase todo editor lê. |
+| Projeto para Premiere Pro | Um XML do Premiere. |
+
+Os três últimos levam só os cortes e apontam para o vídeo original, que continua sendo só lido: legendas, voz tratada, efeitos e faixas ficam de fora. São gravados na hora, e um aviso mostra onde.
+
+## Vinhetas
+
+Com um [kit de marca](marca.md) aplicado, a exportação põe a abertura antes do vídeo e o encerramento depois. A conferência do loudness mede só o trecho do vídeo, sem as vinhetas.

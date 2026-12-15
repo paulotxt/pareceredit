@@ -33,3 +33,18 @@ Na pasta de destino ficam:
 ae recipes list
 ae batch "C:\Vídeos\aulas" --recipe "Podcast" --output "C:\Vídeos\aulas\editados"
 ```
+
+### Outros comandos da Sprint 10
+
+```powershell
+ae interchange "C:\Vídeos\aula.autoedit" edl "C:\Vídeos\para o editor"
+ae captions-video "C:\Vídeos\aula.autoedit" "C:\Vídeos\legendas" --export-preset 1080p
+ae sync-audio "C:\Vídeos\aula.autoedit" 1 "C:\Vídeos\lapela.wav"
+ae brands
+ae brand apply "C:\Vídeos\aula.autoedit" 1 cliente-acao
+```
+
+- `interchange` grava os cortes de cada vídeo do projeto em `fcpxml`, `edl` ou `premiere`.
+- `captions-video` grava as legendas sozinhas, com transparência, de cada vídeo que tem legendas.
+- `sync-audio` sincroniza um som gravado à parte com o vídeo de número indicado (`ae list` mostra os números). `--off` volta ao som da câmera.
+- `brands` lista os kits de marca, e `brand apply` ou `brand remove` aplica ou tira um kit.
