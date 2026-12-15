@@ -148,6 +148,7 @@ dependencies = [
  "ae-analysis",
  "ae-audio",
  "ae-core",
+ "ae-cuts",
  "ae-frame",
  "ae-media",
  "ae-subtitles",

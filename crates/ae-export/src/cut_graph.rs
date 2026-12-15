@@ -191,7 +191,15 @@ pub fn build_cut_graph_from(
         for index in 0..keep.len() {
             let _ = write!(filter, "[t{index}]");
         }
-        let _ = write!(filter, "concat=n={}:v=1:a=0[{VIDEO_LABEL}]", keep.len());
+        // `concat` gives the frames times in microseconds, rounded: frame 43
+        // at 30 fps comes out at 1.433333 s, before 43/30 s, and `overlay`
+        // then lays the subtitle frame 42 over it. Back on the frame grid,
+        // the picture and every input at the output rate pair up exactly.
+        let _ = write!(
+            filter,
+            "concat=n={}:v=1:a=0,settb={fps_den}/{fps_num},setpts=N[{VIDEO_LABEL}]",
+            keep.len()
+        );
     }
     // Audio: one sample-accurate timeline starting at zero, split per piece.
     if let Some(audio_pad) = sources.audio_pad {
@@ -315,7 +323,7 @@ mod tests {
 [0:v]fps=30/1:start_time=0,split=2[v0][v1];
 [v0]trim=start_frame=0:end_frame=30,setpts=PTS-STARTPTS[t0];
 [v1]trim=start_frame=60:end_frame=75,setpts=PTS-STARTPTS[t1];
-[t0][t1]concat=n=2:v=1:a=0[vout];
+[t0][t1]concat=n=2:v=1:a=0,settb=1/30,setpts=N[vout];
 [0:a]aresample=48000:async=1:first_pts=0,asplit=2[a0][a1];
 [a0]atrim=start_pts=0:end_pts=48000,asetpts=N/SR/TB,afade=t=in:ss=0:ns=240,afade=t=out:ss=47760:ns=240[s0];
 [a1]atrim=start_pts=96000:end_pts=120000,asetpts=N/SR/TB,afade=t=in:ss=0:ns=240,afade=t=out:ss=23760:ns=240[s1];

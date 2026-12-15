@@ -18,8 +18,8 @@ use ae_frame::{
     final_window, upscale, window_size, Aspect, Centre, FollowMode, Reframe, Size, Zoom, ZoomTrack,
 };
 use ae_media::{
-    encode_h264_mp4, plan_frame, write_atomically, EncodeSpec, Frame, GraphArgs, H264Encoder,
-    MediaError, OverlayInput, PictureInput, TranscodePlan,
+    encode_frames, encode_h264_mp4, plan_frame, write_atomically, EncodeSpec, Frame, GraphArgs,
+    H264Encoder, MediaError, OverlayInput, PictureInput, TranscodePlan,
 };
 use ae_subtitles::{Canvas, Engine, Scene};
 use ae_tasks::CancelToken;
@@ -51,6 +51,8 @@ pub enum ExportError {
     MissingFont(String),
     #[error("the frame rate must be above 0 and at most {MAX_FRAME_RATE} frames per second")]
     InvalidFrameRate,
+    #[error("the video has no subtitles to export")]
+    NoCaptions,
 }
 
 /// The picture `request` asks for.
@@ -1102,6 +1104,159 @@ pub fn export_edited(
             .map(|reframing| reframing.upscale)
             .unwrap_or_default(),
     })
+}
+
+/// What [`export_caption_video`] wrote.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CaptionVideoReport {
+    pub width: u32,
+    pub height: u32,
+    pub frame_rate: Rational,
+    pub frames: i64,
+    pub duration: Micros,
+}
+
+/// Exports the subtitles of `edits` alone, as a ProRes 4444 video with
+/// alpha (ADR 0022, items 7 to 9), to lay over the edited video in another
+/// editor. Its frames are the ones [`export_edited`] burns in: same engine,
+/// same size, same rate and the same number of frames as the edited
+/// program. Openers and closers are not in it.
+///
+/// The RGBA of the engine is straight, not premultiplied, and becomes
+/// `yuva444p10le` with the BT.709 matrix and the limited range, which the
+/// file is tagged with. `request.output` should end in `.mov`.
+pub fn export_caption_video(
+    request: &ExportRequest<'_>,
+    edits: &Edits<'_>,
+    cancel: &CancelToken,
+    mut on_progress: impl FnMut(f32),
+) -> Result<CaptionVideoReport, ExportError> {
+    let subtitles = edits
+        .subtitles
+        .filter(|subtitles| !subtitles.scene.captions.is_empty())
+        .ok_or(ExportError::NoCaptions)?;
+    check_fonts(&subtitles)?;
+    if let Some(parent) = request.output.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    if is_same_file(request.input, request.output)? {
+        return Err(ExportError::WouldOverwriteSource);
+    }
+    // The size and rate of the edited export, framing included.
+    let plan = match &edits.framing {
+        Some(framing) => reframing(request, framing, edits.cuts)?.plan,
+        None => plan(request)?,
+    };
+    let rate = FrameRate::try_from(plan.frame_rate)
+        .map_err(|error| ExportError::Validation(error.to_string()))?;
+    let frames: i64 = edits
+        .cuts
+        .kept_frames(rate)
+        .iter()
+        .map(|span| span.end - span.start)
+        .sum();
+    if frames == 0 {
+        return Err(ExportError::NothingToExport);
+    }
+    let (width, height) = (plan.width, plan.height);
+    let duration = rate
+        .frame_start(frames)
+        .ok_or(ExportError::InvalidFrameRate)?;
+    let rational = |rate: Rational| format!("{}/{}", rate.num(), rate.den());
+    let write = |out: &mut dyn std::io::Write| {
+        write_subtitle_frames(&subtitles, width, height, rate, frames, out)
+    };
+    let total = frames.max(1) as f32;
+    write_atomically(request.output, |part| -> Result<(), ExportError> {
+        let args: Vec<std::ffi::OsString> = [
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgba",
+            "-s",
+            &format!("{width}x{height}"),
+            "-framerate",
+            &rational(plan.frame_rate),
+            "-i",
+            "pipe:0",
+            "-vf",
+            "scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuva444p10le",
+            "-c:v",
+            "prores_ks",
+            "-profile:v",
+            "4444",
+            "-vendor",
+            "apl0",
+            "-color_primaries",
+            "bt709",
+            "-color_trc",
+            "bt709",
+            "-colorspace",
+            "bt709",
+            "-color_range",
+            "tv",
+            "-f",
+            "mov",
+        ]
+        .iter()
+        .map(std::ffi::OsString::from)
+        .chain(std::iter::once(part.as_os_str().to_os_string()))
+        .collect();
+        encode_frames(request.ffmpeg, args, &write, cancel, |progress| {
+            on_progress((progress.frame as f32 / total).min(1.0));
+        })?;
+        check_caption_video(request.ffprobe, part, width, height, rate, duration)
+    })?;
+    on_progress(1.0);
+    Ok(CaptionVideoReport {
+        width,
+        height,
+        frame_rate: plan.frame_rate,
+        frames,
+        duration,
+    })
+}
+
+/// The written caption video is ProRes with alpha, of the right size and
+/// within a frame of the right length.
+fn check_caption_video(
+    ffprobe: &Path,
+    file: &Path,
+    width: u32,
+    height: u32,
+    rate: FrameRate,
+    duration: Micros,
+) -> Result<(), ExportError> {
+    let info = ae_media::probe(ffprobe, file)?;
+    let video = info
+        .video
+        .as_ref()
+        .ok_or_else(|| ExportError::Validation("the caption video has no picture".into()))?;
+    let alpha = video
+        .pix_fmt
+        .as_deref()
+        .is_some_and(|format| format.starts_with("yuva444"));
+    if video.codec != "prores" || !alpha {
+        return Err(ExportError::Validation(format!(
+            "the caption video is {} {:?}, not ProRes with alpha",
+            video.codec, video.pix_fmt
+        )));
+    }
+    if (video.width, video.height) != (width, height) {
+        return Err(ExportError::Validation(format!(
+            "the caption video is {}x{}, not {width}x{height}",
+            video.width, video.height
+        )));
+    }
+    let frame = rate.frame_start(1).unwrap_or(Micros(1_000_000));
+    let length = video.duration.unwrap_or(info.duration);
+    if (length.0 - duration.0).abs() > frame.0 {
+        return Err(ExportError::Validation(format!(
+            "the caption video lasts {} us, not {} us",
+            length.0, duration.0
+        )));
+    }
+    Ok(())
 }
 
 #[cfg(test)]

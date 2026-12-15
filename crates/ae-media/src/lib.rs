@@ -31,6 +31,6 @@ pub use proxy::{generate_proxy, ProxyRequest, PROXY_VERSION};
 pub use thumbnails::{generate_sprite, plan_sprite, SpriteLayout, THUMBNAILS_VERSION};
 pub use tools::{check_tool_folder, locate_tools, ToolFolderError, ToolOrigin, ToolPaths};
 pub use transcode::{
-    encode_h264_mp4, plan_frame, plan_transcode, EncodeSpec, Frame, GraphArgs, OverlayInput,
-    PictureInput, TranscodePlan, WriteFrames,
+    encode_frames, encode_h264_mp4, plan_frame, plan_transcode, EncodeSpec, Frame, GraphArgs,
+    OverlayInput, PictureInput, TranscodePlan, WriteFrames,
 };

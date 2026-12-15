@@ -121,7 +121,7 @@ Como nas Sprints 6, 8 e 9, as regras de medição ficam escritas aqui antes da p
       - o deslocamento zero, sem sincronizar, deve errar mais de 1 quadro em todos os casos exceto o de +0,0123 s. Esse caso mostra que o critério não passa sozinho, por acaso.
 27. **S10-A3 [M].**
     - **Projeto:** `fala-base.mp4` com os cortes do motor de cortes e o template Social Media, que tem contorno, sombra a 50% de opacidade e destaque de palavra colorido. Assim, o alfa parcial e a cor das bordas entram na medida.
-    - **Arquivos, pelo preset 720p e com as mesmas opções:**
+    - **Arquivos, com as mesmas opções e o preset "Original", que na fixture dá 1280×720 (não existe um preset "720p"; nota escrita antes da primeira medição):**
       - E: a exportação com legendas;
       - L: a exportação sem legendas;
       - A: o vídeo com alfa.
@@ -152,3 +152,11 @@ Como nas Sprints 6, 8 e 9, as regras de medição ficam escritas aqui antes da p
 - Um crate novo, `ae-interop`, com os três formatos, sem dependência de produção nova.
 - A sincronização entra em `ae-audio`. `rustfft` passa de dependência transitiva a direta, sem crate novo na árvore.
 - Bloqueio novo: B10 (diarização).
+
+## Nota da primeira medição do S10-A3 (bug achado, critério mantido)
+
+A primeira rodada do S10-A3 falhou: 1,967 % no pior quadro, contra o limite de 0,5 %. Os quadros 356, 669 e 826 mostravam o destaque numa palavra diferente da exportação. Comparando a região da legenda nos 1111 quadros, a exportação com legenda queimada saía um quadro atrasada em 196 deles. A legenda com alfa estava certa.
+
+A causa estava no grafo de cortes, que existe desde a Sprint 4. O `concat` do FFmpeg reescreve o tempo de cada quadro em microssegundos, com arredondamento. Por exemplo, a 30 fps o quadro 43 sai em 1,433333 s, antes de 43/30 s. Ao casar os tempos, o `overlay` usava então o quadro de legenda 42.
+
+A correção põe a imagem cortada de volta na grade de quadros: `settb` no período do quadro e `setpts=N`, logo depois do `concat`. Assim, a legenda queimada, os overlays e qualquer entrada na taxa da saída casam exatamente com o quadro. O critério não mudou. Depois da correção, a mesma medição deu 0,399 % no pior quadro.
