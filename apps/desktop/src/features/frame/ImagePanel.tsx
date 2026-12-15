@@ -19,6 +19,7 @@ import {
 import { formatPrecise } from "@/lib/format";
 import type { AssetView } from "@/lib/types";
 import { useAppStore } from "@/store/app";
+import { useUiStore } from "@/store/ui";
 import { playhead } from "@/store/playhead";
 
 import { ASPECTS, NEUTRAL_COLOUR, type Colour, type Hold, type WordZoom } from "./types";
@@ -306,6 +307,8 @@ export function ImagePanel({ asset }: { asset: AssetView }) {
   const all = useAppStore((state) => state.frame);
   const frame = all !== null && all.assetId === asset.id ? all : null;
   const transcript = useAppStore((state) => state.transcript);
+  const wholeFrame = useUiStore((state) => state.wholeFrame);
+  const setWholeFrame = useUiStore((state) => state.setWholeFrame);
   // Said under the zoom buttons when no word is under the cursor.
   const [noWord, setNoWord] = useState(false);
   if (frame === null) {
@@ -354,6 +357,16 @@ export function ImagePanel({ asset }: { asset: AssetView }) {
           <p className="text-xs text-muted">
             {t("frame.format.presetWins", { aspect: frame.effectiveAspect })}
           </p>
+        )}
+        {frame.windows.length > 0 && (
+          <label className="flex items-center gap-2 text-xs">
+            <input
+              type="checkbox"
+              checked={wholeFrame}
+              onChange={(event) => setWholeFrame(event.currentTarget.checked)}
+            />
+            {t("frame.whole.label")}
+          </label>
         )}
         {frame.formatUpscale !== null && (
           <p role="status" className="text-xs text-warning">

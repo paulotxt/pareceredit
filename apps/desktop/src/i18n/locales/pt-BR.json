@@ -136,6 +136,7 @@
     "pause": "Pausar",
     "position": "Posição",
     "waitingProxy": "O vídeo aparece aqui quando o proxy ficar pronto.",
+    "colourError": "A cor não pode ser mostrada na prévia: {{detail}}",
     "noProxy": "O proxy deste vídeo não foi gerado.",
     "proxyFailed": "Não foi possível gerar o proxy deste vídeo.",
     "makeProxy": "Gerar o proxy",
@@ -962,6 +963,10 @@
       "smooth": "Suave",
       "punch": "Seco",
       "delete": "Apagar o zoom em “{{word}}”"
+    },
+    "whole": {
+      "label": "Mostrar o quadro inteiro",
+      "outline": "Janela que a exportação mantém"
     },
     "colour": {
       "title": "Cor",

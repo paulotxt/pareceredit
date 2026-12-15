@@ -13,6 +13,8 @@ import { SafeAreas } from "@/features/captions/SafeAreas";
 import { CutsPanel } from "@/features/cuts/CutsPanel";
 import { EffectsPanel } from "@/features/effects/EffectsPanel";
 import { ImagePanel } from "@/features/frame/ImagePanel";
+import type { Frame } from "@/features/frame/types";
+import { WindowOutline, type WindowOutlineHandle } from "@/features/frame/WindowOutline";
 import { audibleEffects, EffectsPreview } from "@/features/effects/preview";
 import { ExportDialog } from "@/features/export/ExportDialog";
 import { HistoryView, useActionName } from "@/features/history/HistoryView";
@@ -21,7 +23,7 @@ import { TranscriptPanel } from "@/features/transcript/TranscriptPanel";
 import { ImportPrompt } from "@/features/media/ImportButtons";
 import { InfoPanel } from "@/features/media/InfoPanel";
 import { MediaList } from "@/features/media/MediaList";
-import { Player, type PlayerHandle } from "@/features/player/Player";
+import { Player, type PlayerFrame, type PlayerHandle } from "@/features/player/Player";
 import { ProxyWaiting } from "@/features/player/ProxyWaiting";
 import { ProjectSettings } from "@/features/project/ProjectSettings";
 import { ProjectStart } from "@/features/project/ProjectStart";
@@ -76,7 +78,13 @@ const NO_WORDS: WordView[] = [];
 const NO_BLOCKS: CaptionBlockView[] = [];
 
 /** Height over width of the exported picture: where the overlays are placed. */
-function pictureAspect(asset: AssetView, captions: CaptionsView | null): number {
+function pictureAspect(
+  asset: AssetView,
+  captions: CaptionsView | null,
+  frame: Frame | null,
+): number {
+  // The output of the export: reframed, its proportions are the format's.
+  if (frame !== null && frame.outputWidth > 0) return frame.outputHeight / frame.outputWidth;
   if (captions !== null && captions.width > 0) return captions.height / captions.width;
   // The size as displayed, rotation applied.
   return asset.width > 0 && asset.height > 0 ? asset.height / asset.width : 9 / 16;
@@ -181,6 +189,29 @@ export function AppShell() {
   const effectsPreview = useMemo(() => new EffectsPreview(), []);
   useEffect(() => () => effectsPreview.dispose(), [effectsPreview]);
   useEffect(() => effectsPreview.setEffects(audibleEffects(effects)), [effectsPreview, effects]);
+  const allFrame = useAppStore((state) => state.frame);
+  const frame = allFrame !== null && allFrame.assetId === selectedId ? allFrame : null;
+  const wholeFrame = useUiStore((state) => state.wholeFrame);
+  // The whole source with the window drawn over it: only when it moves.
+  const outlined = wholeFrame && frame !== null && frame.windows.length > 0;
+  const playerFrame = useMemo<PlayerFrame | null>(
+    () =>
+      frame === null ||
+      (frame.windows.length === 0 && frame.colourTableUrl === null) ||
+      frame.outputHeight === 0
+        ? null
+        : {
+            aspect: outlined
+              ? frame.sourceWidth / frame.sourceHeight
+              : frame.outputWidth / frame.outputHeight,
+            windows: outlined ? [] : frame.windows,
+            colour:
+              frame.colourTableUrl === null
+                ? null
+                : { url: frame.colourTableUrl, size: frame.colourTableSize },
+          },
+    [frame, outlined],
+  );
   const allTracks = useAppStore((state) => state.tracks);
   const tracks = allTracks !== null && allTracks.assetId === selectedId ? allTracks : null;
   const transcript = useAppStore((state) => state.transcript);
@@ -195,6 +226,7 @@ export function AppShell() {
     [musicPreview, tracks, removed],
   );
   const overlayLayer = useRef<OverlayLayerHandle>(null);
+  const windowOutline = useRef<WindowOutlineHandle>(null);
   const playing = useRef(false);
   const onPlayingChange = useCallback(
     (now: boolean) => {
@@ -208,6 +240,7 @@ export function AppShell() {
     (mediaTime: number, rate: number) => {
       captionLayer.current?.show(mediaTime);
       overlayLayer.current?.show(mediaTime, playing.current, rate);
+      windowOutline.current?.show(mediaTime);
       effectsPreview.frame(mediaTime);
       musicPreview.frame(mediaTime, rate);
     },
@@ -401,17 +434,22 @@ export function AppShell() {
           voice={voice}
           onCutRange={onCutRange}
           onPlayingChange={onPlayingChange}
+          frame={playerFrame}
           overlay={
-            <>
-              <OverlayLayer
-                ref={overlayLayer}
-                overlays={tracks?.overlays ?? []}
-                removed={removed}
-                pictureAspect={pictureAspect(selected, captions)}
-              />
-              <CaptionLayer ref={captionLayer} captions={captions} fontUrls={fontUrls} />
-              {safeArea !== null && <SafeAreas platform={safeArea} />}
-            </>
+            outlined ? (
+              <WindowOutline ref={windowOutline} windows={frame.windows} />
+            ) : (
+              <>
+                <OverlayLayer
+                  ref={overlayLayer}
+                  overlays={tracks?.overlays ?? []}
+                  removed={removed}
+                  pictureAspect={pictureAspect(selected, captions, frame)}
+                />
+                <CaptionLayer ref={captionLayer} captions={captions} fontUrls={fontUrls} />
+                {safeArea !== null && <SafeAreas platform={safeArea} />}
+              </>
+            )
           }
         />
       );
