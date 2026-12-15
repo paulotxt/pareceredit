@@ -45,10 +45,13 @@ struct ReframeLine {
     tremor_px: Option<f64>,
 }
 
+/// The `METRIC` lines of the reframe test. With `--nocapture`, libtest
+/// writes `test <name> ... ` before the first line a test prints, on the
+/// same line, so the line is read from where `METRIC` starts.
 fn reframe_lines(stdout: &str) -> Result<Vec<ReframeLine>> {
     stdout
         .lines()
-        .filter_map(|line| line.trim().strip_prefix("METRIC "))
+        .filter_map(|line| line.split_once("METRIC ").map(|(_, json)| json.trim()))
         .map(|json| serde_json::from_str(json).context("a METRIC line could not be read"))
         .collect()
 }
@@ -260,12 +263,12 @@ fn interface_metric(root: &Path) -> Result<Metric> {
 }
 
 /// Three seconds of 1280×720 picture with sound, a project with it, one
-/// word at 1.0 s, the format 1:1 and a zoom of 1.25 on the word: what the
-/// batch test builds, here through the real CLI.
+/// word at 1.0 s and a zoom of 1.25 on the word: what the batch test
+/// builds. The format comes from `--reframe` of the real CLI.
 fn zoomed_project(work: &Path) -> Result<std::path::PathBuf> {
     use ae_core::time::Micros;
     use ae_core::words::{Word, WordId};
-    use ae_frame::{Aspect, FollowMode, ZoomCentre, ZoomParams, ZoomStyle};
+    use ae_frame::{ZoomCentre, ZoomParams, ZoomStyle};
     use ae_store::{fast_hash, Change, NewAsset, ProjectStore, TranscriptInfo, TranscriptRecord};
 
     let source = work.join("fonte ação.mp4");
@@ -323,12 +326,6 @@ fn zoomed_project(work: &Path) -> Result<std::path::PathBuf> {
         .context("the word was not stored")?
         .id
         .0;
-    ae_frame::reframe::set_format(
-        &mut store,
-        &asset,
-        Some((Aspect::Square, FollowMode::Center)),
-        false,
-    )?;
     ae_frame::zoom::add_zoom(
         &mut store,
         &asset,
@@ -343,15 +340,34 @@ fn zoomed_project(work: &Path) -> Result<std::path::PathBuf> {
 }
 
 /// The warnings of S9-A2 in the JSON the real CLI prints: the format 1:1 of
-/// 1280×720 in 1080p enlarges 1.5×, and the zoom of 1.25 takes it to 1.875×.
+/// 1280×720 (`--reframe 1:1`) in 1080p enlarges 1.5×, and the zoom of 1.25
+/// takes it to 1.875×. `--lut` must leave the LUT in the project too
+/// (ADR 0020, item 21).
 fn cli_metric(root: &Path, work: &Path) -> Result<Metric> {
     let ae = build_cli(root)?;
     let folder = work.join("cli");
     fs::create_dir_all(&folder)?;
     let project = zoomed_project(&folder)?;
+    // A 2-point table that inverts the colour.
+    let cube = folder.join("inverte ação.cube");
+    let mut text = String::from("TITLE \"Inverte\"\nLUT_3D_SIZE 2\n");
+    for b in [1.0, 0.0] {
+        for g in [1.0, 0.0] {
+            for r in [1.0, 0.0] {
+                text.push_str(&format!("{r} {g} {b}\n"));
+            }
+        }
+    }
+    fs::write(&cube, text)?;
     let args: Vec<OsString> = vec![
         "process".into(),
-        project.into(),
+        project.clone().into(),
+        "--reframe".into(),
+        "1:1".into(),
+        "--lut".into(),
+        cube.into(),
+        "--luts".into(),
+        folder.join("luts").into(),
         "--audio".into(),
         "podcast".into(),
         "--export".into(),
@@ -381,17 +397,26 @@ fn cli_metric(root: &Path, work: &Path) -> Result<Metric> {
         .and_then(|zoom| zoom.get("factor"))
         .and_then(Value::as_f64);
     let near = |found: Option<f64>, wanted: f64| found.is_some_and(|f| (f - wanted).abs() < 1e-6);
+    let store = ae_store::ProjectStore::open(&project)?;
+    let operations = store.operations(None)?;
+    let lut = ae_frame::colour::read_colour(&operations)?
+        .and_then(|colour| colour.lut.map(|lut| (lut.title, colour.intensity)));
+    let lut_ok = lut
+        .as_ref()
+        .is_some_and(|(title, intensity)| title == "Inverte" && *intensity == 100.0);
     Ok(Metric {
         id: "S9-A2-cli".into(),
-        description: "o aviso do formato e o do zoom no JSON da CLI real (`ae process`), num \
-                      projeto 1280x720 com 1:1 e zoom de 1,25 exportado em 1080p"
+        description: "o aviso do formato e o do zoom no JSON da CLI real (`ae process \
+                      --reframe 1:1 --lut`), num projeto 1280x720 com zoom de 1,25 exportado \
+                      em 1080p"
             .into(),
         value: zoom.unwrap_or(0.0),
         unit: "x".into(),
         target: "formato 1,5x e zoom 1,875x".into(),
-        pass: near(format, 1.5) && zooms.len() == 1 && near(zoom, 1.875),
+        pass: near(format, 1.5) && zooms.len() == 1 && near(zoom, 1.875) && lut_ok,
         note: Some(format!(
-            "exported.upscale = {upscale}; o projeto é criado pelo ae-store e pelo ae-frame, \
+            "exported.upscale = {upscale}; formato pelo --reframe 1:1; LUT do --lut no \
+             projeto: {lut:?}; a palavra e o zoom são gravados pelo ae-store e pelo ae-frame, \
              como o teste do lote faz"
         )),
     })
@@ -624,7 +649,7 @@ mod tests {
     }
 
     fn all(planner_in_frame: f64) -> String {
-        let mut text = String::from("running 3 tests\n");
+        let mut text = String::from("running 3 tests\ntest s9_a1_controls ... ");
         for index in 0..PAIRS {
             let scenario = ["parada", "panoramica", "travessia", "oclusao"][index % 4];
             let tremor = (scenario == "parada").then_some(0.1);
