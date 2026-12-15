@@ -1,0 +1,223 @@
+# ADR 0020 — Decisões da Sprint 9 (reenquadramento, zoom e cor)
+
+- **Status:** aceito
+- **Data:** 2026-12-15
+- **Sprint:** 9
+
+## Contexto
+
+A Sprint 9 traz:
+
+- a detecção de rosto com suavização One Euro;
+- o reenquadramento para 9:16, 1:1 e 4:5, com áreas seguras;
+- o zoom de ênfase nas palavras destacadas;
+- a cor: LUT `.cube`, exposição, contraste e saturação.
+
+Os critérios são:
+
+- **S9-A1 [M]:** com detecções simuladas (trajetória conhecida com ruído), o recorte mantém o alvo dentro do quadro em pelo menos 98% dos quadros, com jitter abaixo do limiar definido aqui;
+- **S9-A2:** o zoom não ultrapassa a resolução disponível sem avisar;
+- **S9-A3:** a LUT dá o mesmo resultado na prévia e na exportação, com diferença de até 1% em quadros amostrados.
+
+Os três passam pelo passo 2 da ordem de renderização (`ESPECIFICACAO.md` §4): "transformações de vídeo: reenquadramento, zoom, LUT e cor". O `OpKind` já tem `Zoom`, `Reframe` e `Lut`, sem nenhum uso gravado até aqui.
+
+Como nas Sprints 6 e 8, as regras de medição ficam escritas aqui antes da primeira medição.
+
+## Decisão
+
+### Modelo de rosto
+
+1. **YuNet roda pelo `tract`, não pelo `ort`.**
+   - A `ESPECIFICACAO.md` §10 diz: detecção de rosto "com um modelo ONNX leve (por exemplo YuNet) via `ort` em CPU". O `CLAUDE.md` §4 fala em ONNX Runtime "só quando um modelo exigir".
+   - O `ort` baixa os binários do ONNX Runtime de uma fonte que não está na §15. A regra de segurança do `CLAUDE.md` §2 prevalece sobre a especificação: downloads só das fontes da §15.
+   - O `tract-onnx` 0.23 já está no workspace (`ae-analysis`, VAD Silero, ADR 0011; `ae-audio`, DeepFilterNet, ADR 0015). Não entra dependência nova nem binário novo.
+   - **Isto é uma hipótese, não um fato.** Ninguém carregou o YuNet no `tract` ainda. A tarefa S9-T03 confere: carregar o modelo, rodar uma imagem sintética com um rosto desenhado e comparar as caixas com as saídas de referência do pós-processamento do `opencv_zoo`.
+   - Se faltar um operador no `tract`, a primeira saída é reescrever o trecho do grafo (como foi feito no DeepFilterNet). Se isso não fechar, o `ort` só entra com um ADR próprio sobre a fonte dos binários e a autorização do usuário. Nada é baixado por outro caminho.
+2. **O modelo é `face_detection_yunet_2023mar.onnx`, do repositório oficial `opencv/opencv_zoo`, licença MIT.**
+   - O download depende da autorização do usuário (bloqueio B8), como o DeepFilterNet no B4. Nada foi baixado.
+   - O SHA-256 e o tamanho **são preenchidos aqui no momento da autorização**, antes do download, e conferidos pelo gerenciador de modelos da Sprint 3.
+   - O modelo não vai no instalador. Ele fica em `%LOCALAPPDATA%\ParecerEdit\models`, como os outros.
+3. **A detecção é uma análise do proxy:** `AnalysisKind::Faces`.
+   - Ela roda numa tarefa que se cancela e informa o progresso, sobre quadros decodificados pelo FFmpeg (o caminho do arquivo vai como argumento do processo, nunca para uma biblioteca C).
+   - O detector roda a 10 quadros por segundo e, além disso, no primeiro quadro de cada cena (análise `Scenes` da Sprint 2). Assim, uma troca de cena nunca espera a próxima detecção.
+   - O resultado fica em cache pela chave da análise, que inclui a versão do algoritmo e o SHA-256 do modelo.
+   - As coordenadas ficam em fração do quadro da fonte já girado (orientação de exibição). Assim o tamanho do proxy não importa.
+4. **Sem modelo, nenhum controle de rosto aparece.**
+   - Não há mecanismo de feature flag no projeto (a busca por "flag" no código não acha nenhum), e esta sprint não cria um.
+   - O backend expõe se a detecção está disponível: modelo instalado, SHA-256 conferido e carregado pelo `tract`. Enquanto isso for falso, o modo "Seguir o rosto" não é desenhado, e a análise `Faces` não roda.
+   - Isso cumpre o invariante 8: nenhum botão leva a uma função que não existe. O enquadramento central e o manual funcionam sem o modelo.
+
+### Reenquadramento
+
+5. **`OpKind::Reframe` tem dois tipos de parâmetro**, como o `Ducking` do ADR 0019 (item 9):
+   - **Formato:** uma operação por vídeo, `Manual`, ancorada na fonte em 0. Parâmetros: a proporção (`9:16`, `1:1` ou `4:5`) e o modo (`center` ou `face`). Sem ela, o vídeo sai na proporção da fonte.
+   - **Enquadramento fixo:** uma operação `Manual` ancorada na fonte, com um `range` da fonte e um centro (x e y, em fração do quadro). Dentro do `range`, a janela fica parada nesse centro. Nas bordas, ela entra e sai em 300 ms, numa rampa em cosseno, dentro do `range`.
+     - Dois enquadramentos fixos não se sobrepõem: isso é recusado com `Conflict`.
+     - Por estar no tempo da fonte, um enquadramento fixo segue o conteúdo quando os cortes mudam. Se o trecho dele for cortado inteiro, ele fica gravado sem efeito.
+   - Cada mudança é um comando e pode ser desfeita.
+6. **A janela tem tamanho fixo por vídeo.**
+   - É a maior janela da proporção escolhida que cabe no quadro da fonte girado, com largura e altura pares. Exemplos: de 1920×1080 para 9:16, 608×1080; para 1:1, 1080×1080; para 4:5, 864×1080.
+   - Só o centro da janela se move. A janela nunca sai do quadro: o centro é limitado.
+7. **O caminho da janela é derivado, não gravado.**
+   - Ele é calculado a cada renderização e a cada visão, a partir do modo, das detecções, das cenas e dos enquadramentos fixos. É a mesma ideia do envelope do ducking (ADR 0019, item 7).
+   - Ele é calculado no tempo da fonte, quadro a quadro, e lido no tempo de saída pelo mapa dos cortes. Numa emenda de corte, a janela salta junto com a imagem.
+   - **Modo `center`:** a janela fica no centro do quadro, exceto nos enquadramentos fixos.
+   - **Modo `face`:** a janela segue o alvo, exceto nos enquadramentos fixos.
+8. **Do rosto ao alvo.**
+   - Em cada cena, o alvo é o maior rosto. Ele é seguido pela sobreposição (IoU) com a posição anterior.
+   - O alvo só troca para outro rosto se esse outro for 1,5 vez maior por mais de 1 s.
+   - Sem detecção, a última posição é mantida até o fim da cena.
+   - Detecções com confiança abaixo de 0,6 são descartadas. Caixas sobrepostas passam por NMS com IoU de 0,3.
+9. **Suavização: One Euro em duas passadas, sem atraso.**
+   - A exportação conhece o vídeo inteiro, e a prévia lê o caminho que o backend calcula. Os dois podem usar o futuro.
+   - O filtro One Euro roda sobre o centro do alvo, para a frente e depois para trás sobre o resultado. A segunda passada cancela o atraso de fase da primeira.
+   - **Numa troca de cena**, as duas passadas recomeçam. A janela salta junto com a imagem e não desliza de um plano para o outro.
+   - **Uma zona morta** fica sobre o resultado: a janela só se move quando o alvo suavizado sai dos 40% centrais da janela. Então ela o persegue com uma mola de amortecimento crítico e velocidade máxima de 0,6 largura de janela por segundo.
+   - Os parâmetros do One Euro (`min_cutoff`, `beta`, `d_cutoff`), a zona morta e a mola são ajustados na S9-T02, **só com as seeds de calibração** (item 20). O valor final e o motivo ficam registrados numa nota aqui.
+10. **O formato e os presets de exportação.**
+    - O preset Vertical (ADR 0015, item 22) escala até cobrir 1080×1920 e mantém o centro. Ele passa a ser o reenquadramento 9:16 no modo `center`.
+    - Com uma operação de formato no vídeo, a proporção vem dela. O preset escolhe só o tamanho, pela regra do lado menor (ADR 0015, item 21): no 1080p, 9:16 sai 1080×1920, 1:1 sai 1080×1080 e 4:5 sai 1080×1350.
+    - Se o usuário escolher o preset Vertical num vídeo com formato 1:1 ou 4:5, o Vertical vence: a saída é 9:16, com o modo e os enquadramentos fixos da operação.
+11. **Áreas seguras.**
+    - Valem as definições do ADR 0014, item 3: a área segura de título de 5% em cada lado limita as legendas, e as áreas de TikTok, Reels e Shorts são só uma sobreposição de conferência na prévia.
+    - Nenhuma área nova é inventada. O reenquadramento muda o tamanho de saída, e as legendas, as sobreposições e as áreas seguras já são calculadas sobre o tamanho de saída.
+
+### Zoom de ênfase
+
+12. **`OpKind::Zoom`, ancorado em `Word`**, como diz a §4 ("zooms de ênfase usam `Word` ou `Source`").
+    - **Parâmetros:** a escala no pico (de 1,0 a 2,0), o estilo (`smooth` ou `punch`) e o centro (`target`, que segue o alvo do reenquadramento, ou um ponto fixo em fração da janela).
+    - **Forma no tempo:**
+      - `smooth`: sobe em 200 ms, numa rampa em cosseno que termina no começo da palavra; fica no pico até 150 ms depois do fim da palavra; desce em 300 ms.
+      - `punch`: entra de uma vez no começo da palavra e sai em 300 ms.
+    - Dois zooms separados por menos de 600 ms se fundem: o pico continua de um até o outro, na maior das duas escalas.
+    - Se a palavra for cortada, o zoom some da saída e fica gravado, como as legendas.
+    - Uma escala fora de 1,0 a 2,0 é recusada com uma mensagem. Ela nunca é limitada em silêncio.
+13. **Zooms automáticos vêm das marcas `Emphasis` (ADR 0017).**
+    - O comando "Zoom nas palavras marcadas" cria uma operação `Zoom` `Auto` (módulo `zoom`), `Accepted` e não fixada, para cada marca aceita. O padrão é 1,12 para `Highlight` e 1,25 para `Impact`.
+    - Rodar de novo segue a §4: substitui só os zooms `Auto` não fixados. Um zoom recusado (`Rejected`) não volta para a mesma palavra. Mexer num zoom o fixa (`pinned`).
+14. **A janela final de cada quadro é uma só conta.**
+    - Primeiro a janela do reenquadramento (ou o quadro inteiro, sem formato). Depois o zoom a reduz pela escala, em volta do centro do zoom, limitado para ficar dentro da janela do reenquadramento.
+    - O retângulo resultante (x, y, largura e altura em pixels da fonte) sai de **uma função em Rust**. A exportação e a prévia usam a mesma função: a prévia recebe os retângulos em fração do quadro, para os quadros do trecho visível.
+15. **"Resolução disponível" (S9-A2).**
+    - Um 9:16 de uma fonte 1920×1080 tem 608 pixels de largura para 1080 de saída. Ele já amplia 1,78 vez antes de qualquer zoom, como o preset Vertical faz hoje.
+    - Por isso há dois avisos diferentes:
+      - **Aviso do formato:** a janela do reenquadramento tem menos pixels que a saída. Ele aparece uma vez, na ferramenta "Imagem" e no resumo da exportação, com o fator ("a imagem será ampliada 1,78×").
+      - **Aviso do zoom:** o zoom passa da resolução disponível quando a largura da janela final, em pixels da fonte, fica abaixo da largura de saída **e** abaixo da largura da janela do formato. Em outras palavras: o zoom aumenta a ampliação além do que o formato já fazia, ou cria uma ampliação que não existia.
+      - O aviso do zoom dá o fator final e aparece no zoom, na timeline, no resumo da exportação, no JSON do lote e na saída da CLI.
+    - Nenhum aviso bloqueia a exportação: a decisão é do usuário.
+16. **Lugar na exportação (passo 2 da §4).**
+    - Depois dos cortes e antes das sobreposições (passo 3) e das legendas (passo 4).
+    - Os retângulos por quadro de saída vão ao FFmpeg num arquivo de comandos, porque o filtergraph já vai num arquivo (`CLAUDE.md` §6). O `crop` recebe x, y, largura e altura por quadro, e um `scale` bicúbico leva ao tamanho de saída.
+    - A S9-T04 confere com um teste: o quadro exportado é comparado com o recorte calculado em Rust sobre o quadro da fonte. Se o `crop` com tamanho variável não funcionar no FFmpeg instalado, a alternativa e a medição entram numa nota aqui.
+17. **Prévia.**
+    - O player passa a ter a proporção de saída. O `<video>` do proxy recebe uma transformação CSS (escala e translação) por quadro, no relógio dos quadros, a partir dos retângulos do backend.
+    - "Mostrar o quadro inteiro" mostra a fonte inteira com a janela desenhada por cima.
+
+### Cor
+
+18. **`OpKind::Lut` guarda toda a cor de um vídeo:** uma operação por vídeo, `Manual`, ancorada na fonte em 0.
+    - **Parâmetros:**
+      - a LUT (opcional): o SHA-256 do arquivo, o título e o tamanho da grade;
+      - a intensidade da LUT, de 0 a 100%: mistura entre a imagem sem LUT e com ela;
+      - a exposição, de −2 a +2 EV;
+      - o contraste, de −50 a +50;
+      - a saturação, de 0 a 200%.
+    - **Arquivos `.cube` importados** são copiados para `%APPDATA%\ParecerEdit\luts\<sha256>.cube`, como as fontes importadas (ADR 0014, item 12). O original só é lido. Um projeto que cita uma LUT ausente dá um erro que diz o título dela.
+    - **Leitura do `.cube`:**
+      - aceita `TITLE`, `LUT_3D_SIZE` de 2 a 65, `DOMAIN_MIN`, `DOMAIN_MAX` e comentários;
+      - o vermelho varia mais rápido;
+      - `LUT_1D_SIZE`, número errado de linhas ou valores ilegíveis dão erro com o número da linha.
+19. **Tudo vira uma LUT 3D só, de 65³, calculada em Rust.**
+    - O `eq` do FFmpeg trabalha em YUV, e a mesma conta não se reproduz com segurança na prévia. Por isso a exportação não usa o `eq`.
+    - **A ordem das contas,** sobre RGB codificado em gama (BT.709), de 0 a 1:
+      1. exposição: decodifica com gama 2,4, multiplica por 2^EV, codifica de volta e limita a [0, 1];
+      2. LUT do usuário, com interpolação trilinear, misturada pela intensidade;
+      3. contraste: `c' = (c − 0,5)·k + 0,5` em cada canal, com `k = 1 + contraste/100`, limitado a [0, 1];
+      4. saturação: `c' = Y + (c − Y)·s`, com `Y` pelos pesos BT.709 sobre o RGB codificado e `s` = saturação/100, limitado a [0, 1].
+    - A grade de 65³ é calculada por essa função e gravada no cache, com chave pelos parâmetros e pelo SHA-256 da LUT.
+    - **A exportação** aplica a grade com `lut3d=interp=trilinear`. A conversão para RGB é explícita: a matriz e a faixa vêm da sondagem, com BT.709 e faixa limitada quando a sondagem não diz. A volta para YUV usa a mesma matriz.
+    - **A prévia** aplica a mesma grade num canvas WebGL2. O shader faz a interpolação trilinear à mão, com `texelFetch` sobre uma textura de ponto flutuante de 32 bits, na mesma fórmula do `lut3d`. Isso evita o filtro linear do hardware, que em algumas GPUs tem pesos de 8 bits.
+20. **Fonte HDR.**
+    - Hoje a exportação não converte HDR (o tonemap só existe no proxy, em `ae-media/src/transcode.rs`). Uma exportação sem cor continua como está.
+    - Com cor num vídeo HLG ou PQ, a exportação converte para SDR BT.709 com o **mesmo** tonemap do proxy, antes do passo 2. A prévia mostra o proxy, que já é SDR por essa conta. A LUT age então nos mesmos valores dos dois lados.
+    - A ferramenta "Imagem" avisa que a saída de um vídeo HDR com cor será SDR.
+    - O reenquadramento e o zoom não mudam o HDR.
+
+### Lote e CLI
+
+21. O formato, os enquadramentos fixos, os zooms e a cor entram em `read_edits` e `AssetEdits`. O lote e a CLI exportam o que o projeto tem, e nada é deixado de fora em silêncio. O `ae process` ganha `--reframe 9:16|1:1|4:5` (modo `center`) e `--lut <arquivo>`.
+
+## Regras de medição (fixadas antes de medir)
+
+22. **S9-A1.**
+    - **Fonte simulada:** 1920×1080 a 30 quadros por segundo, 60 s, no tempo da fonte, sem cortes. Um rosto de 160 a 320 pixels de largura (que muda devagar), com uma caixa verdadeira por quadro.
+    - **Trajetórias verdadeiras:**
+      1. **parada:** o rosto fica parado no mesmo ponto;
+      2. **panorâmica senoidal:** amplitude de 500 pixels, período de 12 s;
+      3. **travessia:** de x = 300 a x = 1620 em 8 s, com rampa em cosseno, pausa de 4 s e volta, repetido;
+      4. **troca de cena:** a cada 7 s, salta para um x sorteado entre 300 e 1620 e fica parado; as trocas são passadas ao planejador como a análise `Scenes` faria;
+      5. **oclusão:** a panorâmica senoidal com 2 s sem nenhuma detecção a cada 15 s;
+      6. **fonte vertical:** 1080×1920, rosto em senoide vertical de 400 pixels e período de 10 s (formatos 1:1 e 4:5 apenas).
+    - **Detecções simuladas:** no ritmo do item 3 (10 por segundo e no primeiro quadro de cada cena). Cada detecção tem:
+      - ruído gaussiano de 12 pixels no centro (x e y) e de 5% no tamanho;
+      - 10% de detecções perdidas, ao acaso;
+      - 2% de detecções falsas: posição ao acaso, confiança entre 0,6 e 0,9, tamanho parecido.
+    - **Seeds fixas:** 1 a 20 para calibração (S9-T02 ajusta só com elas) e 1001 a 1010 para a medição. As seeds de medição não são usadas para ajustar nada.
+    - **Formatos:** cada trajetória em 9:16, 1:1 e 4:5, menos a 6, que só tem 1:1 e 4:5.
+    - **"Alvo dentro do quadro":** a caixa **verdadeira** do rosto está inteira dentro da janela daquele quadro. Contam todos os quadros, inclusive os da oclusão e os logo depois de uma troca de cena.
+    - **Critério de enquadramento:** em cada par trajetória × formato, somando as 10 seeds de medição, pelo menos 98% dos quadros têm o alvo dentro. Vale o pior par, nunca a média.
+    - **Jitter:** medido no centro da janela, em pixels **de saída** (o deslocamento na fonte vezes a largura de saída dividida pela largura da janela). Os 2 quadros em volta de uma troca de cena ficam fora.
+      - **Aceleração:** a raiz da média quadrática da segunda diferença do centro, por quadro (`√média(Δ²x² + Δ²y²)`). **Limiar: 1,0 pixel de saída por quadro².**
+      - **Tremor parado:** nos trechos em que o rosto verdadeiro está parado (trajetória 1 e os patamares da 4), a raiz da média quadrática da primeira diferença do centro. **Limiar: 0,25 pixel de saída por quadro.**
+      - Os dois limiares valem em cada par trajetória × formato.
+    - **Por que esses números:**
+      - Com 12 pixels de ruído, a janela centrada na detecção crua treme cerca de 50 vezes acima do limiar de aceleração (√6 × 12 × 1,78 ≈ 52 pixels de saída, numa conta grosseira que ignora os quadros sem detecção).
+      - A trajetória verdadeira mais rápida (panorâmica, `A·ω²` ≈ 137 px/s²) acelera menos de 0,3 pixel de saída por quadro², bem abaixo do limiar.
+      - Um quarto de pixel por quadro, parado, não se vê.
+    - **Controles:**
+      - a janela centrada em cada detecção crua, sem suavização, **precisa** falhar os dois limiares de jitter nas trajetórias 1 a 3. Isso prova que a métrica vê o ruído;
+      - a janela centrada na trajetória verdadeira **precisa** passar nos dois limiares e ter 100% dos quadros com o alvo dentro. Isso prova que as trajetórias não são impossíveis.
+    - **Amostras reais:** sem o modelo (B8), não há detecções reais, e o relatório diz "não medido: B8". Com o modelo, os vídeos reais do usuário (somente leitura) entram como conjunto separado: taxa de detecção e jitter, sem verdade de referência para o enquadramento. Nenhum nome de arquivo do usuário vai para o JSON de métricas.
+23. **S9-A2.**
+    - Testes sobre a função do item 14, com os casos:
+      - 3840×2160 para 9:16 em 1080×1920: janela de 1216×2160. Zoom de 1,10 dá 1105 pixels de largura e **nenhum** aviso; zoom de 1,15 dá 1057 pixels e **um** aviso de zoom;
+      - 1920×1080 para 9:16 em 1080×1920: o aviso do formato aparece sem zoom (fator 1,78), e qualquer zoom acima de 1,0 dá o aviso de zoom;
+      - 1920×1080 sem formato, em 1920×1080: zoom de 1,0 sem aviso; zoom de 1,05 com aviso;
+      - escala de 2,5 é recusada com erro, não limitada.
+    - **E o aviso chega ao usuário:** um teste confere o aviso no resultado da exportação e no JSON da CLI; um teste do Vitest confere o aviso na ferramenta "Imagem".
+24. **S9-A3.**
+    - **Ajustes de cor medidos:**
+      - (a) uma LUT "teal and orange" de 33³ gerada pelo teste numa cópia em `target/`;
+      - (b) exposição +1 EV, contraste +30 e saturação 150%, sem LUT;
+      - (c) a LUT de (a) a 70% com os ajustes de (b).
+    - **Fixtures:** a fala base, uma imagem de teste colorida (gradientes e barras, gerada pelo FFmpeg) e a fixture HLG (que passa pelo item 20). Cinco quadros por fixture, em instantes igualmente espaçados.
+    - **O que se compara, por quadro amostrado:**
+      - `E`: o quadro da exportação real com a cor, decodificado pelo FFmpeg para `rgb24` com matriz e faixa explícitas;
+      - `B`: o mesmo quadro da exportação real **sem** a cor, decodificado igual;
+      - `P`: o shader da prévia (o código real do frontend, no Edge do Playwright, em WebGL2), aplicado sobre `B` como imagem `rgb24`.
+      - `B` e `E` passam pelo mesmo codificador. Comparar `P` com `E` mede a conta da cor, e não o codificador nem o decodificador do webview.
+    - **Métrica:** a média da diferença absoluta sobre todos os pixels e os três canais, dividida por 255. **Critério: no máximo 1,0% em cada quadro amostrado** (vale o pior quadro, não a média). O relatório dá também o percentil 99 da diferença por pixel.
+    - **Paridade sem perdas:** o shader sobre a imagem `rgb24` da fonte, comparado com o `lut3d` do FFmpeg sobre a mesma imagem com saída `rgb24` sem codificação, também fica em até 1,0%. Isso isola a conta da cor.
+    - **Controles:**
+      - `B` contra `E` **precisa** passar de 1,0% em cada ajuste. Isso prova que a métrica vê a cor;
+      - o shader com interpolação pelo vizinho mais próximo, ou a grade deslocada em uma célula, **precisa** passar de 1,0% na paridade sem perdas, com a LUT (a). Isso prova que a métrica vê um erro de interpolação.
+    - **Diagnóstico, fora do critério:** o quadro `B` tocado pelo `<video>` do Edge, sem cor, é comparado com `B` decodificado pelo FFmpeg. Isso mede a conversão de YUV para RGB do webview. Se passar de 1%, vai para as pendências como achado da prévia, e não muda o critério.
+
+## Alternativas consideradas
+
+- **`ort` com ONNX Runtime:** é o que a §10 cita, mas o binário vem de fora da §15 (item 1).
+- **Suavização causal (One Euro numa passada):** atrasa a janela, e numa troca de cena a janela desliza pelo plano seguinte. Isso gastaria a margem dos 98%. A exportação conhece o vídeo inteiro, então não precisa ser causal (item 9).
+- **Gravar o caminho da janela:** ficaria velho a cada mudança de corte ou de detecção. Derivar segue o ducking (item 7).
+- **`eq` do FFmpeg na exportação e uma conta parecida na prévia:** o `eq` trabalha em YUV, e a paridade de 1% dependeria de reproduzir essa conta no shader. Uma grade só, com a mesma interpolação dos dois lados, tira essa dúvida (item 19).
+- **Avisar sempre que a janela tiver menos pixels que a saída:** todo 9:16 de 1080p avisaria, inclusive sem zoom. O aviso deixaria de dizer algo útil sobre o zoom (item 15).
+
+## Consequências
+
+- O `OpKind` já tinha `Zoom`, `Reframe` e `Lut`. Nenhum schema muda: os parâmetros vão em `params`, como nas sprints anteriores. `AnalysisKind` ganha `Faces`.
+- **Seis arquivos de mock do e2e:** todos ganham as visões novas (formato, retângulos, cor, aviso do zoom). Na Sprint 7, um mock faltando quebrou o Playwright.
+- A ferramenta "Imagem" é nova no painel lateral: formato, enquadramento, zoom e cor.
+- **Ficam pendentes, se não fecharem nesta sprint:**
+  - a detecção de rosto real, enquanto o B8 estiver aberto;
+  - as medições com vídeos reais, pelo mesmo motivo;
+  - a cor por trecho (aqui ela vale para o vídeo inteiro);
+  - um rolloff nos realces da exposição (aqui o valor é limitado a 1).
