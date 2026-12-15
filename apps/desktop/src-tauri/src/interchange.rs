@@ -122,7 +122,11 @@ pub async fn export_caption_video(
         let settings = settings_from(&options)?;
         let (asset, edits) = asset_and_edits(&state, asset_id)?;
         // Said now, before a task starts.
-        let Some(scene) = &edits.scene else {
+        let Some(scene) = edits
+            .scene
+            .as_ref()
+            .filter(|scene| !scene.captions.is_empty())
+        else {
             return Err(CommandError::new(
                 ErrorCode::NoCaptions,
                 asset_id.to_string(),

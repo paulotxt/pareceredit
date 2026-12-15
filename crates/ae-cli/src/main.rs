@@ -918,6 +918,7 @@ fn interchange_command(args: &[String]) -> Result<()> {
         .with_context(|| format!("cannot open the project `{project}`"))?;
     let cache = default_cache()?;
     let sounds = ae_effects::Catalog::default();
+    std::fs::create_dir_all(folder).with_context(|| format!("cannot create `{folder}`"))?;
     for asset in store.assets()? {
         let edits = ae_batch::read_edits(&store, &asset, &sounds, &cache)?;
         let output = Path::new(folder).join(format!(
@@ -960,9 +961,16 @@ fn captions_video_command(args: &[String]) -> Result<()> {
         sounds: &folders.sounds,
         luts: &folders.luts,
     };
+    std::fs::create_dir_all(folder).with_context(|| format!("cannot create `{folder}`"))?;
     for asset in store.assets()? {
         let edits = ae_batch::read_edits(&store, &asset, &folders.sounds, &folders.cache)?;
-        if edits.scene.is_none() {
+        // A template without blocks (a kit applied before any subtitles)
+        // has nothing to draw either.
+        if edits
+            .scene
+            .as_ref()
+            .is_none_or(|scene| scene.captions.is_empty())
+        {
             println!("{}", json!({ "id": asset.id, "skipped": "no subtitles" }));
             continue;
         }
