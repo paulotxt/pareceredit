@@ -117,6 +117,7 @@ fn export(
         encoders: &encoders,
         use_gpu: false,
         sounds,
+        luts: &dir.join("luts"),
     };
     let output = dir.join("exportado.mp4");
     export_asset(

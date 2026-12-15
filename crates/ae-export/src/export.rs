@@ -99,6 +99,9 @@ pub struct Framing<'a> {
     /// The centre of the reframing window outside the holds at a moment of
     /// the source, in pixels of the frame as shown: the middle, or the face.
     pub follow: &'a dyn Fn(Micros) -> Centre,
+    /// The colour of the video as one table of 65³ points in a `.cube`
+    /// file (`ae_frame::colour::grid_file`), after the window.
+    pub colour: Option<&'a Path>,
 }
 
 impl std::fmt::Debug for Framing<'_> {
@@ -106,6 +109,7 @@ impl std::fmt::Debug for Framing<'_> {
         f.debug_struct("Framing")
             .field("reframe", &self.reframe)
             .field("zooms", &self.zooms)
+            .field("colour", &self.colour)
             .finish_non_exhaustive()
     }
 }
@@ -147,6 +151,8 @@ struct Reframing {
     source: Size,
     output: (u32, u32),
     upscale: UpscaleReport,
+    /// The colour filters, after the crop; empty without colour.
+    colour: String,
 }
 
 /// Names of the scale and the crop that [`crop_filter`] drives.
@@ -211,6 +217,10 @@ fn reframing(
             })
             .collect(),
     };
+    let colour = match framing.colour {
+        Some(grid) => colour_filter(grid, video, request.flags.hdr.is_some()),
+        None => String::new(),
+    };
     Ok(Reframing {
         plan,
         reframe,
@@ -218,7 +228,50 @@ fn reframing(
         source,
         output,
         upscale,
+        colour,
     })
+}
+
+/// `path` as an option value inside a filtergraph: forward slashes, quoted,
+/// with the colon of the drive and any quote escaped.
+pub fn filter_path(path: &Path) -> String {
+    let text = path.to_string_lossy().replace('\\', "/");
+    // Two levels read it: the graph takes the quotes away and keeps what is
+    // inside as it is; the options then read `\:` as a colon and `\'` as
+    // a quote. A quote in the path closes the quoting, gives `\'` and opens
+    // it again.
+    let escaped = text.replace(':', "\\:").replace('\'', "'\\\\\\''");
+    format!("'{escaped}'")
+}
+
+/// The colour table applied in RGB (ADR 0020, item 19): the conversion to
+/// RGB and back is explicit, with the matrix and the range of the source
+/// (BT.709 and limited when it does not say; BT.709 and limited after the
+/// tone mapping of an HDR source). The table is applied in 32-bit float
+/// with the trilinear interpolation the preview repeats.
+fn colour_filter(grid: &Path, video: &ae_core::media::VideoStream, hdr: bool) -> String {
+    let (matrix, range) = if hdr {
+        ("bt709", "tv")
+    } else {
+        let matrix = match video.color_space.as_deref() {
+            Some("smpte170m" | "bt470bg") => "bt601",
+            Some("bt2020nc" | "bt2020c") => "bt2020",
+            Some("fcc") => "fcc",
+            Some("smpte240m") => "smpte240m",
+            _ => "bt709",
+        };
+        let range = match video.color_range.as_deref() {
+            Some("pc" | "jpeg") => "pc",
+            _ => "tv",
+        };
+        (matrix, range)
+    };
+    format!(
+        "scale=in_color_matrix={matrix}:in_range={range}:flags=accurate_rnd+full_chroma_int+full_chroma_inp,format=gbrpf32le,\
+         lut3d=file={}:interp=trilinear,\
+         scale=out_color_matrix={matrix}:out_range={range}:flags=accurate_rnd+full_chroma_int,format=yuv420p",
+        filter_path(grid)
+    )
 }
 
 /// The scale and the crop of each frame of the source at `rate` that
@@ -273,6 +326,11 @@ fn crop_filter(
     let (w0, h0, x0, y0) = moves.first().map_or((ow, oh, 0, 0), |first| first.1);
     let filters =
         format!("{SCALE_NAME}={w0}:{h0}:flags=bicubic,{CROP_NAME}={ow}:{oh}:{x0}:{y0}:exact=1");
+    let filters = if reframing.colour.is_empty() {
+        filters
+    } else {
+        format!("{filters},{}", reframing.colour)
+    };
     if moves.len() <= 1 {
         return filters;
     }

@@ -7,6 +7,7 @@
 //! project, decoding frames and running FFmpeg live in the callers, so the
 //! same functions serve the export and the preview.
 
+pub mod colour;
 pub mod geometry;
 pub mod one_euro;
 pub mod plan;
@@ -14,6 +15,7 @@ pub mod reframe;
 pub mod track;
 pub mod zoom;
 
+pub use colour::{ColourParams, Cube, CubeError, LutRef};
 pub use geometry::{window_size, Aspect, Size};
 pub use plan::{centre_path, face_path, Centre, PlanParams};
 pub use reframe::{centre_at, FollowMode, FrameError, Hold, Reframe, ReframeParams};

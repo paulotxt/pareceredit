@@ -37,6 +37,8 @@ struct RawStream {
     avg_frame_rate: Option<String>,
     color_transfer: Option<String>,
     color_primaries: Option<String>,
+    color_space: Option<String>,
+    color_range: Option<String>,
     sample_rate: Option<String>,
     channels: Option<u16>,
     /// Seconds; absent in containers that record it in a tag instead (Matroska).
@@ -154,6 +156,8 @@ fn video_stream(raw: &RawStream) -> Option<VideoStream> {
         avg_frame_rate: raw.avg_frame_rate.as_deref().and_then(parse_rate),
         color_transfer: raw.color_transfer.clone(),
         color_primaries: raw.color_primaries.clone(),
+        color_space: raw.color_space.clone(),
+        color_range: raw.color_range.clone(),
         rotation: display_rotation(&raw.side_data_list),
         dolby_vision: raw.side_data_list.iter().any(|data| {
             data.side_data_type

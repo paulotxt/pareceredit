@@ -259,6 +259,17 @@ fn fonts_folder(args: &[String]) -> Result<PathBuf> {
     Ok(PathBuf::from(roaming).join("ParecerEdit").join("fonts"))
 }
 
+/// The folder of the LUTs imported in the desktop app.
+fn luts_folder(args: &[String]) -> Result<PathBuf> {
+    if let Some(folder) = option(args, "--luts")? {
+        return Ok(PathBuf::from(folder));
+    }
+    let roaming = std::env::var_os("APPDATA")
+        .filter(|value| !value.is_empty())
+        .context("APPDATA is not set: pass --luts <folder>")?;
+    Ok(PathBuf::from(roaming).join("ParecerEdit").join("luts"))
+}
+
 /// The models folder the desktop app uses.
 fn default_models() -> Result<PathBuf> {
     let local = std::env::var_os("LOCALAPPDATA")
@@ -406,6 +417,8 @@ struct Folders {
     fonts: Vec<Vec<u8>>,
     /// The sounds the effects of a project may name, when it is exported.
     sounds: ae_effects::Catalog,
+    /// The LUTs imported in the desktop app, when a project is exported.
+    luts: PathBuf,
 }
 
 /// The sound effects of the desktop app: its built-in library and the
@@ -442,6 +455,11 @@ fn folders(args: &[String], need_fonts: bool, exporting: bool) -> Result<Folders
         } else {
             ae_effects::Catalog::default()
         },
+        luts: if exporting {
+            luts_folder(args)?
+        } else {
+            PathBuf::new()
+        },
     })
 }
 
@@ -477,6 +495,7 @@ fn process_command(args: &[String]) -> Result<()> {
         // The CLI runs on the CPU: a GPU build is the app's (docs/adr/0013).
         use_gpu: false,
         sounds: &folders.sounds,
+        luts: &folders.luts,
     };
     for asset in store.assets()? {
         let path = asset.original_path.clone();
@@ -629,6 +648,7 @@ fn batch_command(args: &[String]) -> Result<()> {
         encoders: &encoders,
         use_gpu: false,
         sounds: &folders.sounds,
+        luts: &folders.luts,
     };
     let report = run_batch(
         &inputs,

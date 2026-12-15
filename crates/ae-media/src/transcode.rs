@@ -483,6 +483,8 @@ mod tests {
                 avg_frame_rate: rational(30_000, 1_001),
                 color_transfer: None,
                 color_primaries: None,
+                color_space: None,
+                color_range: None,
                 rotation,
                 dolby_vision: false,
                 duration: None,

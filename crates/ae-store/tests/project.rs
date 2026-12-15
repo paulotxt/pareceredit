@@ -41,6 +41,8 @@ fn info() -> MediaInfo {
             avg_frame_rate: Rational::new(30_000, 1_001).ok(),
             color_transfer: None,
             color_primaries: None,
+            color_space: None,
+            color_range: None,
             rotation: 90,
             dolby_vision: false,
             duration: None,

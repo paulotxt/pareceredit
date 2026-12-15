@@ -22,7 +22,7 @@ use ae_export::{
     export_edited, write_subtitle_files, Edits, ExportError, ExportReport, ExportRequest,
     ExportSettings, Framing, Overlay, Subtitles, Voice,
 };
-use ae_frame::{Centre, FollowMode, FrameError, Reframe, Zoom};
+use ae_frame::{Centre, ColourParams, FollowMode, FrameError, Reframe, Zoom};
 use ae_media::{H264Encoder, MediaError};
 use ae_store::{ProjectStore, StoreError, TranscriptInfo};
 use ae_subtitles::{Scene, Template};
@@ -136,6 +136,8 @@ pub struct Environment<'a> {
     pub use_gpu: bool,
     /// The sounds the effects may name.
     pub sounds: &'a Catalog,
+    /// The `.cube` files the user imported (ADR 0020, item 18).
+    pub luts: &'a Path,
 }
 
 /// What the edit does to each file; the steps of a recipe.
@@ -335,6 +337,8 @@ pub struct AssetEdits {
     pub reframe: Option<Reframe>,
     /// The accepted emphasis zooms, in source time.
     pub zooms: Vec<Zoom>,
+    /// The colour, when it changes anything.
+    pub colour: Option<ColourParams>,
 }
 
 /// Reads the edits of `asset`: what an export started now will apply,
@@ -363,6 +367,7 @@ pub fn read_edits(
     let overlays = ae_tracks::overlay::overlays(&operations)?;
     let reframe = ae_frame::reframe::read(&operations)?;
     let zooms = ae_frame::zoom::zooms(&operations)?;
+    let colour = ae_frame::colour::read_colour(&operations)?.filter(|colour| !colour.is_neutral());
     Ok(AssetEdits {
         cuts,
         gains,
@@ -374,6 +379,7 @@ pub fn read_edits(
         overlays,
         reframe,
         zooms,
+        colour,
     })
 }
 
@@ -533,6 +539,21 @@ pub fn export_edits(
             return Err(FrameError::FacesUnavailable.into());
         }
     }
+    // The colour as one table in the cache, read from the LUT folder.
+    let grid = match &edits.colour {
+        Some(colour) => {
+            let lut = match &colour.lut {
+                Some(lut) => Some(ae_frame::colour::load_lut(env.luts, lut)?),
+                None => None,
+            };
+            Some(ae_frame::colour::grid_file(
+                &env.cache.join("colour"),
+                colour,
+                lut.as_ref(),
+            )?)
+        }
+        None => None,
+    };
     let export = Edits {
         cuts: &edits.cuts,
         gains: &edits.gains,
@@ -547,11 +568,14 @@ pub fn export_edits(
             .map(|(chain, prepared)| Voice { chain, prepared }),
         effects: bus.as_ref().map(|bus| bus.0.as_path()),
         overlays: &overlays,
-        framing: (edits.reframe.is_some() || !edits.zooms.is_empty()).then(|| Framing {
-            reframe: edits.reframe.as_ref(),
-            zooms: &edits.zooms,
-            follow: &middle,
-        }),
+        framing: (edits.reframe.is_some() || !edits.zooms.is_empty() || grid.is_some()).then(
+            || Framing {
+                reframe: edits.reframe.as_ref(),
+                zooms: &edits.zooms,
+                follow: &middle,
+                colour: grid.as_deref(),
+            },
+        ),
     };
     let report = export_edited(&request, &export, cancel, |done| {
         on_progress(prepare_share + done * (1.0 - prepare_share));

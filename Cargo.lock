@@ -162,9 +162,11 @@ version = "1.0.0"
 dependencies = [
  "ae-core",
  "ae-effects",
+ "ae-media",
  "ae-store",
  "serde",
  "serde_json",
+ "sha2",
  "thiserror 2.0.21",
 ]
 

@@ -101,6 +101,15 @@ fn project(dir: &Path) -> (ProjectStore, MediaAsset) {
 }
 
 fn export(dir: &Path, store: &ProjectStore, asset: &MediaAsset, preset: ExportPreset) -> Exported {
+    try_export(dir, store, asset, preset).unwrap()
+}
+
+fn try_export(
+    dir: &Path,
+    store: &ProjectStore,
+    asset: &MediaAsset,
+    preset: ExportPreset,
+) -> Result<Exported, ae_batch::BatchError> {
     let encoders = available_h264_encoders(Path::new("ffmpeg"));
     let models = ModelStore::new(dir.join("modelos"));
     let sounds = Catalog::load(&dir.join("biblioteca"), &dir.join("importados")).unwrap();
@@ -113,6 +122,7 @@ fn export(dir: &Path, store: &ProjectStore, asset: &MediaAsset, preset: ExportPr
         encoders: &encoders,
         use_gpu: false,
         sounds: &sounds,
+        luts: &dir.join("luts"),
     };
     export_asset(
         store,
@@ -126,7 +136,6 @@ fn export(dir: &Path, store: &ProjectStore, asset: &MediaAsset, preset: ExportPr
         &CancelToken::new(),
         |_| {},
     )
-    .unwrap()
 }
 
 #[test]
@@ -207,4 +216,71 @@ fn a_zoom_without_a_format_reaches_the_file_with_no_warning_when_there_is_room()
     assert_eq!((quick.report.width, quick.report.height), (960, 540));
     assert_eq!(quick.report.upscale.format, None);
     assert!((quick.report.upscale.zooms[0].factor - 1.5).abs() < 1e-9);
+}
+
+/// The mean saturation of one decoded frame: max − min of each pixel.
+fn saturation(file: &Path, width: u32, height: u32) -> f64 {
+    let output = Command::new("ffmpeg")
+        .args(["-v", "error", "-nostdin", "-ss", "1", "-i"])
+        .arg(file)
+        .args(["-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(output.stdout.len(), (width * height * 3) as usize);
+    let spread: u64 = output
+        .stdout
+        .chunks(3)
+        .map(|p| u64::from(*p.iter().max().unwrap() - *p.iter().min().unwrap()))
+        .sum();
+    spread as f64 / f64::from(width * height)
+}
+
+#[test]
+fn the_colour_of_the_project_reaches_the_file_and_a_missing_lut_names_itself() {
+    if !require_h264() {
+        return;
+    }
+    let dir = scratch("cor");
+    let (mut store, asset) = project(&dir);
+    let plain = export(&dir, &store, &asset, ExportPreset::QuickTest);
+    let coloured_before = saturation(&plain.output, 960, 540);
+    assert!(
+        coloured_before > 20.0,
+        "the test picture is colourful: {coloured_before}"
+    );
+
+    // Saturation 0: the export is grey.
+    ae_frame::colour::set_colour(
+        &mut store,
+        &asset,
+        Some(ae_frame::ColourParams {
+            saturation: 0.0,
+            ..ae_frame::ColourParams::default()
+        }),
+    )
+    .unwrap();
+    let grey = export(&dir, &store, &asset, ExportPreset::QuickTest);
+    let left = saturation(&grey.output, 960, 540);
+    assert!(left < 3.0, "grey after the colour: {left}");
+
+    // A LUT the folder does not have stops the export with its title.
+    let cube = dir.join("fria.cube");
+    std::fs::write(
+        &cube,
+        "TITLE \"Fria\"\nLUT_3D_SIZE 2\n0 0 0.1\n1 0 0.1\n0 1 0.1\n1 1 0.1\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n",
+    )
+    .unwrap();
+    let lut = ae_frame::colour::import_lut(&cube, &dir.join("outra pasta")).unwrap();
+    ae_frame::colour::set_colour(
+        &mut store,
+        &asset,
+        Some(ae_frame::ColourParams {
+            lut: Some(lut),
+            ..ae_frame::ColourParams::default()
+        }),
+    )
+    .unwrap();
+    let error = try_export(&dir, &store, &asset, ExportPreset::QuickTest).unwrap_err();
+    assert!(error.to_string().contains("\"Fria\""), "{error}");
 }

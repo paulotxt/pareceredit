@@ -46,6 +46,12 @@ impl AppPaths {
         self.config.join("fonts")
     }
 
+    /// The `.cube` files the user imported: user content, like the fonts
+    /// (docs/adr/0020-decisoes-da-sprint-9.md, item 18).
+    pub fn luts(&self) -> PathBuf {
+        self.config.join("luts")
+    }
+
     /// The built-in sound effects, written on first use: rebuilt at will.
     pub fn effects_library(&self) -> PathBuf {
         self.local.join("effects")

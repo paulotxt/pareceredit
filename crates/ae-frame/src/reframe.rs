@@ -41,6 +41,18 @@ pub enum FrameError {
     Corrupt(String),
     #[error("following the face is not available: the face model is not installed")]
     FacesUnavailable,
+    #[error("{file}: {error}")]
+    Cube {
+        file: String,
+        error: crate::colour::CubeError,
+    },
+    #[error("the LUT \"{0}\" is not in the LUT folder: import it again")]
+    LutMissing(String),
+    #[error("i/o error on {path}: {source}")]
+    Io {
+        path: String,
+        source: std::io::Error,
+    },
 }
 
 /// Where the window goes outside the holds.

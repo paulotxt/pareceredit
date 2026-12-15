@@ -175,6 +175,11 @@ Como nas Sprints 6 e 8, as regras de medição ficam escritas aqui antes da prim
     - A grade de 65³ é calculada por essa função e gravada no cache, com chave pelos parâmetros e pelo SHA-256 da LUT.
     - **A exportação** aplica a grade com `lut3d=interp=trilinear`. A conversão para RGB é explícita: a matriz e a faixa vêm da sondagem, com BT.709 e faixa limitada quando a sondagem não diz. A volta para YUV usa a mesma matriz.
     - **A prévia** aplica a mesma grade num canvas WebGL2. O shader faz a interpolação trilinear à mão, com `texelFetch` sobre uma textura de ponto flutuante de 32 bits, na mesma fórmula do `lut3d`. Isso evita o filtro linear do hardware, que em algumas GPUs tem pesos de 8 bits.
+    - **Nota de 2026-12-15, da S9-T06: na implementação.**
+      - **A grade vai em `%LOCALAPPDATA%\ParecerEdit\cache\colour\`**, com nome pelos parâmetros, pela versão da conta e pelo tamanho da grade. A LUT entra pelos próprios parâmetros, já que eles guardam o SHA-256 dela.
+      - **A tabela é aplicada em ponto flutuante de 32 bits (`gbrpf32le`).** As duas conversões usam o `scale` com `accurate_rnd`, `full_chroma_int` e `full_chroma_inp`, que deixam o desvio médio por canal abaixo de 0,2 nível. A matriz e a faixa vêm de dois campos novos da sondagem (`color_space`, `color_range`).
+      - **O caminho da grade entra no filtergraph entre aspas, com `\:` no lugar dos dois-pontos** (função `filter_path`). Um teste usa uma pasta com acento e apóstrofo.
+      - **Uma cor neutra não entra na exportação.** Nenhuma volta por RGB é feita sem necessidade.
 20. **Fonte HDR.**
     - Hoje a exportação não converte HDR (o tonemap só existe no proxy, em `ae-media/src/transcode.rs`). Uma exportação sem cor continua como está.
     - **Correção de 2026-12-15, da S9-T04: a frase acima está errada.** A exportação já converte HDR para SDR BT.709 com o mesmo tonemap do proxy: `plan_frame` o acrescenta a todo plano de uma fonte HDR, e a exportação usa `plan_frame`. A busca que embasou a frase procurou só nos crates de exportação, e não achou o uso dentro do `ae-media`. A consequência é mais simples do que o item previa: com ou sem cor, a saída de um vídeo HDR é SDR, e a cor sempre age sobre SDR, dos dois lados. O aviso da ferramenta "Imagem" passa a ser sobre a saída em SDR, com ou sem cor.
@@ -241,6 +246,27 @@ Como nas Sprints 6 e 8, as regras de medição ficam escritas aqui antes da prim
       - `B` contra `E` **precisa** passar de 1,0% em cada ajuste. Isso prova que a métrica vê a cor;
       - o shader com interpolação pelo vizinho mais próximo, ou a grade deslocada em uma célula, **precisa** passar de 1,0% na paridade sem perdas, com a LUT (a). Isso prova que a métrica vê um erro de interpolação.
     - **Diagnóstico, fora do critério:** o quadro `B` tocado pelo `<video>` do Edge, sem cor, é comparado com `B` decodificado pelo FFmpeg. Isso mede a conversão de YUV para RGB do webview. Se passar de 1%, vai para as pendências como achado da prévia, e não muda o critério.
+
+    - **Nota de 2026-12-15, da S9-T06: o `B` do critério passa pela tabela neutra.**
+      - **O que a medição mostrou:**
+        - Toda volta de YUV 4:2:0 para RGB e de volta para 4:2:0 reamostra o croma mais uma vez. Isso acontece mesmo com a tabela identidade, sem nenhuma cor.
+        - Num quadro da imagem de teste de 320×240, sem codificar, essa volta sozinha muda a imagem em 0,84 %. Casar o método de subida do croma na exportação e na decodificação dá 0,78 %; o zscale com croma pontual, 0,74 %.
+        - A perda fica nas bordas de cor: 16 % dos pixels passam de 4 níveis, p99 de 35, e a luma muda só 0,13 %.
+        - Pela exportação inteira, o pior quadro da exportação sem cor contra a exportação pela tabela neutra fica assim: fala base 0,46 %, imagem colorida 1,01 %, HLG 0,19 %.
+      - **O que o critério passa a comparar:** `B` é a exportação real pela tabela **neutra**. Ela faz o mesmo caminho por RGB que `E`, e assim a comparação mede a conta da cor, como o item já pretendia, e não essa segunda reamostragem.
+      - **O limiar continua em 1,0 % por quadro.**
+      - **O número contra a exportação sem cor continua sendo medido e relatado** (`s9a3_against_plain_*`), fora do critério. É a diferença que o usuário pode ver numa borda de cor saturada.
+      - **Medição (S9-T06), com o lookup em Rust no lugar do shader, pior de 5 quadros:**
+
+        | Ajuste | Fala base | Imagem colorida | HLG | Contra a exportação sem cor (imagem colorida) |
+        |---|---|---|---|---|
+        | (a) | 0,37 % | 0,47 % | 0,41 % | 0,90 % |
+        | (b) | 0,45 % | 0,92 % | 0,37 % | 1,22 % |
+        | (c) | 0,41 % | 0,81 % | 0,43 % | 1,15 % |
+
+        Contra a exportação sem cor, a fala base fica entre 0,50 % e 0,58 %, e o HLG entre 0,38 % e 0,44 %.
+      - **Paridade sem perdas** (`lut3d` contra o lookup em Rust): 0,157 %, 0,008 % e 0,031 %. Com a tabela deslocada em uma célula, 7,58 %.
+      - **O S9-A3 só fecha com o shader real no Playwright (S9-T07).** Nesta tarefa, o lookup em Rust ocupa o lugar dele, e o shader tem de fazer a mesma conta.
 
 ## Alternativas consideradas
 

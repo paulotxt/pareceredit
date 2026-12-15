@@ -149,6 +149,7 @@ fn export(
         encoders: &encoders,
         use_gpu: false,
         sounds: &sounds,
+        luts: &dir.join("luts"),
     };
     export_asset(
         store,

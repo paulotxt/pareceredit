@@ -197,6 +197,7 @@ fn export_with(
                 reframe,
                 zooms,
                 follow: &middle,
+                colour: None,
             }),
         },
         &CancelToken::new(),

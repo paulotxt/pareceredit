@@ -183,6 +183,8 @@ mod tests {
                 avg_frame_rate: Rational::new(30, 1).ok(),
                 color_transfer: None,
                 color_primaries: None,
+                color_space: None,
+                color_range: None,
                 rotation: 0,
                 dolby_vision: false,
                 duration: None,
