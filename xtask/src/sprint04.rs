@@ -93,6 +93,17 @@ pub(crate) fn build_wasm(root: &Path) -> Result<std::path::PathBuf> {
 /// S4-paridade: every built-in template, at entry, highlight, word-by-word
 /// and exit instants, drawn by the native and the WebAssembly builds.
 fn parity_metric(root: &Path, work: &Path) -> Result<Metric> {
+    parity_of(root, work, "S4-paridade", |_| true)
+}
+
+/// The parity measurement on the built-in templates `wanted` accepts.
+pub(crate) fn parity_of(
+    root: &Path,
+    work: &Path,
+    id: &str,
+    wanted: impl Fn(&str) -> bool,
+) -> Result<Metric> {
+    let metric_id = id;
     let wasm = build_wasm(root)?;
     let (width, height) = (1080u32, 1920u32);
     let mut engine = Engine::new(builtin_fonts());
@@ -101,6 +112,9 @@ fn parity_metric(root: &Path, work: &Path) -> Result<Metric> {
     let mut different = 0usize;
     let mut differing_frames = Vec::new();
     for template in builtin_templates() {
+        if !wanted(&template.id) {
+            continue;
+        }
         let id = template.id.clone();
         let scene = parity_scene(template);
         let dir = work.join(format!("paridade-{id}"));
@@ -155,7 +169,7 @@ fn parity_metric(root: &Path, work: &Path) -> Result<Metric> {
         }
     }
     Ok(Metric {
-        id: "S4-paridade".into(),
+        id: metric_id.into(),
         description:
             "pixels that differ between native and wasm, all templates and animation instants"
                 .into(),
