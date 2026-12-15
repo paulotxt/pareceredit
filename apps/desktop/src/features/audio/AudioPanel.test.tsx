@@ -156,17 +156,15 @@ describe("AudioPanel", () => {
     rerender(<AudioPanel asset={asset} />);
     expect(screen.getByText(/50%/)).toBeVisible();
     expect(screen.getByRole("button", { name: ptBR.audio.external.sync })).toBeDisabled();
-    useAppStore
-      .getState()
-      .upsertTask(
-        makeTask({
-          id: 9,
-          kind: "sync",
-          subject: "lapela.wav",
-          status: "failed",
-          error: "sem par",
-        }),
-      );
+    useAppStore.getState().upsertTask(
+      makeTask({
+        id: 9,
+        kind: "sync",
+        subject: "lapela.wav",
+        status: "failed",
+        error: "sem par",
+      }),
+    );
     rerender(<AudioPanel asset={asset} />);
     expect(screen.getByRole("alert")).toHaveTextContent("sem par");
 

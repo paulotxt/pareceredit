@@ -3,14 +3,7 @@ import i18n from "@/i18n";
 // The subtitle template as crates/ae-subtitles/src/template.rs reads it.
 // The interface edits a copy and sends it back whole; the Rust side checks it.
 
-export type Effect =
-  | "none"
-  | "fade"
-  | "pop"
-  | "slide"
-  | "typewriter"
-  | "word_by_word"
-  | "word_pop";
+export type Effect = "none" | "fade" | "pop" | "slide" | "typewriter" | "word_by_word" | "word_pop";
 export const EFFECTS: readonly Effect[] = [
   "none",
   "fade",

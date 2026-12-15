@@ -132,6 +132,8 @@ export async function openWithTreatedVoice(
             after: Array.from({ length: points }, () => -16),
             stepMs: 100,
           },
+          // The camera's own sound: no external recorder.
+          external: null,
         }),
         caption_fonts: () => [],
         recent_projects: () => [],
