@@ -73,7 +73,15 @@ Como nas Sprints 6 e 8, as regras de medição ficam escritas aqui antes da prim
    - O filtro One Euro roda sobre o centro do alvo, para a frente e depois para trás sobre o resultado. A segunda passada cancela o atraso de fase da primeira.
    - **Numa troca de cena**, as duas passadas recomeçam. A janela salta junto com a imagem e não desliza de um plano para o outro.
    - **Uma zona morta** fica sobre o resultado: a janela só se move quando o alvo suavizado sai dos 40% centrais da janela. Então ela o persegue com uma mola de amortecimento crítico e velocidade máxima de 0,6 largura de janela por segundo.
-   - Os parâmetros do One Euro (`min_cutoff`, `beta`, `d_cutoff`), a zona morta e a mola são ajustados na S9-T02, **só com as seeds de calibração** (item 20). O valor final e o motivo ficam registrados numa nota aqui.
+   - Os parâmetros do One Euro (`min_cutoff`, `beta`, `d_cutoff`), a zona morta e a mola são ajustados na S9-T02, **só com as seeds de calibração** (item 22). O valor final e o motivo ficam registrados numa nota aqui.
+   - **Nota de 2026-12-15, da calibração (S9-T02), escrita antes da primeira rodada com as seeds de medição.** Tudo foi ajustado só com as seeds 1 a 20.
+     - **A mola deu lugar a uma suavização gaussiana sem atraso** (desvio de 0,25 s), aplicada depois da zona morta e do limite do quadro. Ela arredonda o começo e o fim de cada movimento da janela. Como é uma média ponderada de posições dentro do quadro, o resultado também fica dentro. A velocidade máxima da mola saiu junto: a travessia mais rápida (0,27 largura de janela por segundo) não chegava perto dela.
+     - **Zona morta: os 20% centrais, não 40%.** Com 40%, a janela fica atrasada meia zona morta durante um movimento. Na oclusão em 9:16, isso somado à interpolação de 2 s sem detecção deixava o rosto fora em 4,3% dos quadros (95,7%). Com 20%, 100%, e um rosto parado continua dando janela parada.
+     - **Mediana de 5 avistamentos em cada trilha.** Com o rosto verdadeiro perdido, um rosto falso a 1,2 largura entrava na trilha, a janela andava e ficava deslocada pela zona morta: tremor de 0,52 pixel na troca de cena em 9:16. A mediana tira o avistamento isolado; numa linha reta, ela não muda nada. Nas pontas, a janela da mediana encolhe dos dois lados.
+     - **Associação:** os pares de trilha e detecção mais próximos se juntam primeiro (antes, os rostos maiores escolhiam primeiro, e um falso maior roubava a trilha). Uma detecção só entra numa trilha a até 1,0 largura do último avistamento (antes, 1,5).
+     - **Sem detecção no meio de uma cena,** a posição é interpolada entre o último avistamento antes da lacuna e o primeiro depois, em vez de ficar parada (o item 8 dizia "mantida"). A exportação conhece o futuro. Antes do primeiro e depois do último avistamento, a posição fica parada. Uma cena sem nenhum rosto fica com a janela no centro.
+     - **Valores finais:** One Euro com `min_cutoff` 0,5 Hz, `beta` 2,0 e `d_cutoff` 1,0 Hz, em larguras de janela por segundo; confiança mínima 0,6; NMS 0,3; trilha com 3 avistamentos ou mais; lacuna de até 1 s numa trilha.
+     - **Na calibração** (seeds 1 a 20), os 17 pares passaram: alvo dentro em 100% dos quadros, aceleração de no máximo 0,264 pixel de saída por quadro² e tremor parado 0,0.
 10. **O formato e os presets de exportação.**
     - O preset Vertical (ADR 0015, item 22) escala até cobrir 1080×1920 e mantém o centro. Ele passa a ser o reenquadramento 9:16 no modo `center`.
     - Com uma operação de formato no vídeo, a proporção vem dela. O preset escolhe só o tamanho, pela regra do lado menor (ADR 0015, item 21): no 1080p, 9:16 sai 1080×1920, 1:1 sai 1080×1080 e 4:5 sai 1080×1350.
@@ -216,6 +224,7 @@ Como nas Sprints 6 e 8, as regras de medição ficam escritas aqui antes da prim
 - O `OpKind` já tinha `Zoom`, `Reframe` e `Lut`. Nenhum schema muda: os parâmetros vão em `params`, como nas sprints anteriores. `AnalysisKind` ganha `Faces`.
 - **Seis arquivos de mock do e2e:** todos ganham as visões novas (formato, retângulos, cor, aviso do zoom). Na Sprint 7, um mock faltando quebrou o Playwright.
 - A ferramenta "Imagem" é nova no painel lateral: formato, enquadramento, zoom e cor.
+- **Crate novo, `ae-frame`:** as contas do passo 2 (janela, trilha do rosto, suavização e, depois, zoom e cor), sem depender do Tauri nem do FFmpeg. O app, o lote e a CLI chamam as mesmas funções (`ESPECIFICACAO.md` §2.1 permite criar crates com ADR).
 - **Ficam pendentes, se não fecharem nesta sprint:**
   - a detecção de rosto real, enquanto o B8 estiver aberto;
   - as medições com vídeos reais, pelo mesmo motivo;

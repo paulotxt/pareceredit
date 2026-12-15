@@ -154,6 +154,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ae-frame"
+version = "1.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ae-media"
 version = "1.0.0"
 dependencies = [

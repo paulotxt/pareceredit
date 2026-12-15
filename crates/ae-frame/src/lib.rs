@@ -1,0 +1,17 @@
+//! The picture transforms of step 2 of the render order
+//! (docs/ESPECIFICACAO.md §4): reframing, emphasis zoom and colour (v2,
+//! ADR 0020).
+//!
+//! This crate holds the arithmetic only: the window of each frame, the
+//! smoothing of the face track and, later, the colour table. Reading the
+//! project, decoding frames and running FFmpeg live in the callers, so the
+//! same functions serve the export and the preview.
+
+pub mod geometry;
+pub mod one_euro;
+pub mod plan;
+pub mod track;
+
+pub use geometry::{window_size, Aspect, Size};
+pub use plan::{centre_path, face_path, Centre, PlanParams};
+pub use track::Detection;
