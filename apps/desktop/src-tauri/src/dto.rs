@@ -190,6 +190,11 @@ pub enum TaskKind {
     Batch,
     /// A new version of the app; the subject is its number.
     Update,
+    /// The subtitles alone, with alpha; the subject is the output file.
+    CaptionVideo,
+    /// A sound recorded apart lined up with the video; the subject is its
+    /// file.
+    Sync,
 }
 
 impl TaskKind {
@@ -203,6 +208,8 @@ impl TaskKind {
             Self::VoicePreview => "voice",
             Self::Batch => "batch",
             Self::Update => "update",
+            Self::CaptionVideo => "captionVideo",
+            Self::Sync => "sync",
         }
     }
 
@@ -222,6 +229,8 @@ impl TaskKind {
             Self::VoicePreview,
             Self::Batch,
             Self::Update,
+            Self::CaptionVideo,
+            Self::Sync,
         ]
         .into_iter()
         .find(|kind| kind.tag() == tag)
@@ -434,6 +443,8 @@ pub enum ErrorCode {
     UpdateCheck,
     /// Refused while tasks run.
     TasksRunning,
+    /// The video has no subtitles to write alone.
+    NoCaptions,
     Io,
     Internal,
 }

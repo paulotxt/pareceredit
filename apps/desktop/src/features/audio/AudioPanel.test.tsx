@@ -1,14 +1,20 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import ptBR from "@/i18n/locales/pt-BR.json";
-import { disableAudioChain, renderVoicePreview, setAudioChain } from "@/lib/backend";
+import {
+  disableAudioChain,
+  removeExternalAudio,
+  renderVoicePreview,
+  setAudioChain,
+  syncExternalAudio,
+} from "@/lib/backend";
 import type { AudioView } from "@/lib/types";
 import { useAppStore } from "@/store/app";
 import { useUiStore } from "@/store/ui";
 import { makeAsset, makeProject, makeTask } from "@/test/fixtures";
 
-import { AudioPanel, DEFAULT_CHAIN, loudnessAt, meterFraction } from "./AudioPanel";
+import { AudioPanel, DEFAULT_CHAIN, formatOffset, loudnessAt, meterFraction } from "./AudioPanel";
 
 vi.mock("@/lib/backend");
 
@@ -29,6 +35,7 @@ function audio(overrides: Partial<AudioView> = {}): AudioView {
     chain: null,
     targetLufs: null,
     preview: null,
+    external: null,
     ...overrides,
   };
 }
@@ -47,6 +54,14 @@ describe("loudness at the playhead", () => {
     expect(meterFraction(-20)).toBe(0.5);
     expect(meterFraction(-70)).toBe(0);
     expect(meterFraction(3)).toBe(1);
+  });
+});
+
+describe("external sound offset", () => {
+  it("reads in seconds with its sign", () => {
+    expect(formatOffset(2500)).toBe("+2,500");
+    expect(formatOffset(-40.5)).toBe("-0,041");
+    expect(formatOffset(0)).toBe("0,000");
   });
 });
 
@@ -120,5 +135,50 @@ describe("AudioPanel", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("disco cheio");
     fireEvent.click(screen.getByRole("button", { name: ptBR.audio.retry }));
     expect(renderVoicePreview).toHaveBeenCalledExactlyOnceWith(1);
+  });
+
+  it("lines up a sound recorded apart and gives the camera's back", async () => {
+    vi.mocked(syncExternalAudio).mockResolvedValue("lapela.wav");
+    useAppStore.getState().setAudio(audio());
+    const { rerender } = render(<AudioPanel asset={asset} />);
+    expect(screen.getByText(ptBR.audio.external.none)).toBeVisible();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: ptBR.audio.external.sync }));
+    });
+    expect(syncExternalAudio).toHaveBeenCalledExactlyOnceWith(1);
+
+    // The task is named after the file chosen.
+    useAppStore
+      .getState()
+      .upsertTask(
+        makeTask({ id: 9, kind: "sync", subject: "lapela.wav", status: "running", progress: 0.5 }),
+      );
+    rerender(<AudioPanel asset={asset} />);
+    expect(screen.getByText(/50%/)).toBeVisible();
+    expect(screen.getByRole("button", { name: ptBR.audio.external.sync })).toBeDisabled();
+    useAppStore.getState().upsertTask(
+      makeTask({
+        id: 9,
+        kind: "sync",
+        subject: "lapela.wav",
+        status: "failed",
+        error: "sem par",
+      }),
+    );
+    rerender(<AudioPanel asset={asset} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("sem par");
+
+    useAppStore.getState().setAudio(
+      audio({
+        external: { path: "C:\\som\\lapela.wav", offsetMs: 2500, peak: 0.93, present: false },
+      }),
+    );
+    rerender(<AudioPanel asset={asset} />);
+    expect(screen.getByText(/lapela\.wav/)).toBeVisible();
+    expect(screen.getByText(/\+2,500 s/)).toBeVisible();
+    expect(screen.getByText(/93%/)).toBeVisible();
+    expect(screen.getByText(ptBR.audio.external.missing)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: ptBR.audio.external.remove }));
+    expect(removeExternalAudio).toHaveBeenCalledExactlyOnceWith(1);
   });
 });

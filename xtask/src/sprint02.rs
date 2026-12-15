@@ -699,9 +699,11 @@ fn joins_metric(fixtures: &Path, work: &Path, known: &Known) -> Result<Metric> {
         cuts: &map,
         gains: &[],
         subtitles: None,
+        sound: None,
         voice: None,
         effects: None,
         overlays: &[],
+        bumpers: Default::default(),
     };
     export_edited(&request, &edits, &CancelToken::new(), |_| {})?;
 

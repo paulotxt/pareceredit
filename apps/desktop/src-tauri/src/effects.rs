@@ -446,7 +446,7 @@ pub async fn effects_view(app: AppHandle, asset_id: u32) -> Result<EffectsView, 
 fn animated(enter: Effect) -> bool {
     match enter {
         Effect::None | Effect::Fade | Effect::Slide => false,
-        Effect::Pop | Effect::Typewriter | Effect::WordByWord => true,
+        Effect::Pop | Effect::Typewriter | Effect::WordByWord | Effect::WordPop => true,
     }
 }
 

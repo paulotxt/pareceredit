@@ -309,6 +309,7 @@ fn stage_change(root: &Path, work: &Path, fixture: &str) -> Result<StageChange> 
         cache_root: &work.join("cache-a2"),
         denoise_db: DEFAULT_DENOISE_DB,
         duration: Micros::from_millis(44_341),
+        offset: ae_core::time::Micros::ZERO,
     };
     let prepared = prepare_voice(&request, &cancel, |_| {})?;
     let treated = read_wav_f32(&prepared)?;

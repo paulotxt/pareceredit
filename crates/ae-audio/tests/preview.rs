@@ -40,6 +40,7 @@ fn the_preview_reaches_the_target_and_keeps_the_length() {
         cache_root: &cache,
         denoise_db: 0,
         duration: Micros::from_millis(6_000),
+        offset: ae_core::time::Micros::ZERO,
     };
     let prepared = prepare_voice(&prepare, &CancelToken::new(), |_| {}).unwrap();
     let chain = VoiceChain {

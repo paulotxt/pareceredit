@@ -190,9 +190,11 @@ fn export_with(
             cuts,
             gains: &[],
             subtitles: None,
+            sound: None,
             voice: None,
             effects: None,
             overlays: &[],
+            bumpers: Default::default(),
             framing: Some(Framing {
                 reframe,
                 zooms,

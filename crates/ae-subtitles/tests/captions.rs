@@ -255,6 +255,49 @@ fn word_by_word_shows_the_words_as_they_are_spoken() {
 }
 
 #[test]
+fn kinetic_pops_each_word_in_as_it_is_spoken() {
+    let mut engine = Engine::new(builtin_fonts());
+    let template = ae_subtitles::builtin_template("kinetic").unwrap();
+    assert_eq!(template.animation.enter, Effect::WordPop);
+    let at =
+        |engine: &mut Engine, ms| drawn(&render(engine, &template, &short_line(), ms, 1280, 720));
+    // "muda" starts at 1300 ms: small when it starts, at its size once the
+    // pop is over (160 ms), and nothing of it before.
+    let before = at(&mut engine, 1299);
+    let starting = at(&mut engine, 1300);
+    let settled = at(&mut engine, 1500);
+    assert!(before < starting, "{before} then {starting}");
+    assert!(starting < settled, "{starting} then {settled}");
+    // A pop on the way out is refused: it is an entry effect only.
+    let mut leaving = template.clone();
+    leaving.animation.exit = Effect::WordPop;
+    assert!(leaving.validate().is_err());
+}
+
+#[test]
+fn the_new_templates_draw_their_fonts_and_styles() {
+    let mut engine = Engine::new(builtin_fonts());
+    for id in ["documentario", "kinetic", "dinamico"] {
+        let template = ae_subtitles::builtin_template(id).unwrap();
+        let pixels = drawn(&render(
+            &mut engine,
+            &template,
+            &short_line(),
+            2000,
+            1280,
+            720,
+        ));
+        assert!(pixels > 1000, "{id}: {pixels} pixels");
+    }
+    let dinamico = ae_subtitles::builtin_template("dinamico").unwrap();
+    assert_eq!(
+        dinamico.style.highlight.unwrap().kind,
+        HighlightKind::Background
+    );
+    assert_eq!(dinamico.animation.enter, Effect::Slide);
+}
+
+#[test]
 fn a_block_style_replaces_the_template_style() {
     let mut engine = Engine::new(builtin_fonts());
     let template = ae_subtitles::builtin_template("minimalista").unwrap();

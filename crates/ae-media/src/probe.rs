@@ -227,16 +227,78 @@ pub fn parse_ffprobe_json(json: &str) -> Result<MediaInfo, MediaError> {
 
 /// Runs ffprobe on `input`.
 pub fn probe(ffprobe: &Path, input: &Path) -> Result<MediaInfo, MediaError> {
-    let mut command = Command::new(ffprobe);
-    command
-        .args([
+    let json = run_ffprobe(
+        ffprobe,
+        &[
             "-v",
             "error",
             "-show_streams",
             "-show_format",
             "-of",
             "json",
-        ])
+        ],
+        input,
+    )?;
+    parse_ffprobe_json(&json)
+}
+
+/// The start timecode of `input` (`01:00:00:00`, or `01:00:00;00` when it
+/// is drop frame), from the `timecode` tag of the container or of a stream;
+/// `None` when the file has none. Editors match a clip by it, so an
+/// interchange file that ignores it points at the wrong frames (ADR 0022,
+/// item 5).
+pub fn start_timecode(ffprobe: &Path, input: &Path) -> Result<Option<String>, MediaError> {
+    let json = run_ffprobe(
+        ffprobe,
+        &[
+            "-v",
+            "error",
+            "-show_entries",
+            "format_tags=timecode:stream_tags=timecode",
+            "-of",
+            "json",
+        ],
+        input,
+    )?;
+    parse_timecode_json(&json)
+}
+
+/// The timecode in ffprobe's JSON for [`start_timecode`]: the container's
+/// first, then the first stream that has one.
+pub fn parse_timecode_json(json: &str) -> Result<Option<String>, MediaError> {
+    #[derive(Deserialize)]
+    struct Tags {
+        timecode: Option<String>,
+    }
+    #[derive(Deserialize)]
+    struct Tagged {
+        #[serde(default)]
+        tags: Option<Tags>,
+    }
+    #[derive(Deserialize)]
+    struct Output {
+        #[serde(default)]
+        format: Option<Tagged>,
+        #[serde(default)]
+        streams: Vec<Tagged>,
+    }
+    let output: Output =
+        serde_json::from_str(json).map_err(|error| MediaError::Probe(error.to_string()))?;
+    let timecode = output
+        .format
+        .into_iter()
+        .chain(output.streams)
+        .find_map(|tagged| tagged.tags.and_then(|tags| tags.timecode))
+        .map(|timecode| timecode.trim().to_owned())
+        .filter(|timecode| !timecode.is_empty());
+    Ok(timecode)
+}
+
+/// Runs ffprobe with `args` on `input` and returns what it prints.
+fn run_ffprobe(ffprobe: &Path, args: &[&str], input: &Path) -> Result<String, MediaError> {
+    let mut command = Command::new(ffprobe);
+    command
+        .args(args)
         .arg(input)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -268,7 +330,7 @@ pub fn probe(ffprobe: &Path, input: &Path) -> Result<MediaInfo, MediaError> {
             stderr_tail,
         });
     }
-    parse_ffprobe_json(&String::from_utf8_lossy(&output.stdout))
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 /// Every flag of a media file: the ones derived from its streams plus where
@@ -321,6 +383,24 @@ pub fn tool_version(program: &Path, args: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_start_timecode_comes_from_the_container_then_a_stream() {
+        let both = r#"{"format":{"tags":{"timecode":"01:00:00:00"}},
+            "streams":[{"tags":{"timecode":"02:00:00:00"}}]}"#;
+        assert_eq!(
+            parse_timecode_json(both).unwrap().as_deref(),
+            Some("01:00:00:00")
+        );
+        let stream = r#"{"format":{},"streams":[{},{"tags":{"timecode":"00:59:58;02"}}]}"#;
+        assert_eq!(
+            parse_timecode_json(stream).unwrap().as_deref(),
+            Some("00:59:58;02")
+        );
+        let none = r#"{"format":{"tags":{}},"streams":[{}]}"#;
+        assert_eq!(parse_timecode_json(none).unwrap(), None);
+        assert!(parse_timecode_json("not json").is_err());
+    }
 
     #[test]
     fn parses_seconds_exactly() {

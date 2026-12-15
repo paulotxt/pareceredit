@@ -63,6 +63,12 @@ impl AppPaths {
         self.config.join("effects")
     }
 
+    /// The brand kits, with their logos and openers: user content
+    /// (docs/adr/0022-decisoes-da-sprint-10.md, item 14).
+    pub fn brands(&self) -> PathBuf {
+        self.config.join("brands")
+    }
+
     pub fn from_environment() -> Result<Self, String> {
         Self::resolve(
             std::env::var_os("LOCALAPPDATA"),

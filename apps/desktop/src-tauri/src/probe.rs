@@ -146,6 +146,8 @@ pub struct FlowProbeConfig {
     /// Where the export with subtitles goes; its SRT, VTT and ASS go beside it.
     pub captions_export_path: String,
     pub diagnostics_path: String,
+    /// Where the cuts go as an EDL for another editor.
+    pub interchange_path: String,
     /// Model file to import for the transcription steps.
     pub model_path: Option<String>,
 }
@@ -305,6 +307,7 @@ pub fn setup(app: &AppHandle) {
             text_export_path: file("exportado do texto.mp4"),
             captions_export_path: file("exportado com legendas.mp4"),
             diagnostics_path: file("diagnóstico.txt"),
+            interchange_path: file("para outro editor.edl"),
             model_path: std::env::var_os(MODEL_VAR)
                 .map(|path| PathBuf::from(path).to_string_lossy().into_owned()),
         });

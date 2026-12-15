@@ -23,6 +23,9 @@ pub(crate) struct FrameState {
     pub visible_chars: Vec<usize>,
     /// Index (reading order) of the word being spoken.
     pub active_word: Option<usize>,
+    /// Size multiplier of each word, in reading order: 1 at rest, below or
+    /// past it while the word pops in (`WordPop`).
+    pub word_scales: Vec<f32>,
 }
 
 /// Starting size of a block that pops in.
@@ -63,7 +66,7 @@ fn apply(effect: Effect, progress: f32, sign: f32) -> Applied {
         offset_y: 0.0,
     };
     match effect {
-        Effect::None | Effect::Typewriter | Effect::WordByWord => rest,
+        Effect::None | Effect::Typewriter | Effect::WordByWord | Effect::WordPop => rest,
         Effect::Fade => Applied {
             opacity: ease_out_cubic(progress),
             ..rest
@@ -107,7 +110,7 @@ pub(crate) fn frame_state(
         .map(|(index, word)| match animation.enter {
             // The first word is there from the start of the block, so the
             // block never shows empty.
-            Effect::WordByWord if index > 0 && at_us < word.start_us => 0,
+            Effect::WordByWord | Effect::WordPop if index > 0 && at_us < word.start_us => 0,
             Effect::Typewriter => {
                 let letters = word.text.chars().count();
                 let spoken = fraction(at_us - word.start_us, word.end_us - word.start_us);
@@ -120,6 +123,25 @@ pub(crate) fn frame_state(
     let active_word = words
         .iter()
         .position(|word| word.start_us <= at_us && at_us < word.end_us);
+    // Each word pops from its own start, for the length of the effect; the
+    // first one from the start of the block, when it shows.
+    let pop_length = i64::from(animation.duration_ms) * 1000;
+    let word_scales = words
+        .iter()
+        .enumerate()
+        .map(|(index, word)| match animation.enter {
+            Effect::WordPop => {
+                let from = if index == 0 {
+                    caption.start_us.min(word.start_us)
+                } else {
+                    word.start_us
+                };
+                let progress = fraction(at_us - from, pop_length);
+                POP_FROM + (1.0 - POP_FROM) * ease_out_back(progress)
+            }
+            _ => 1.0,
+        })
+        .collect();
 
     Some(FrameState {
         opacity: (opacity * 255.0 + 0.5) as u8,
@@ -127,6 +149,7 @@ pub(crate) fn frame_state(
         offset_y: enter.offset_y + exit.offset_y,
         visible_chars,
         active_word,
+        word_scales,
     })
 }
 
@@ -204,6 +227,32 @@ mod tests {
         let shown = |t| frame_state(&words, &caption(), t).unwrap().visible_chars;
         assert_eq!(shown(1_000_000), vec![usize::MAX, 0]);
         assert_eq!(shown(1_500_000), vec![usize::MAX, usize::MAX]);
+    }
+
+    #[test]
+    fn each_word_pops_in_when_it_is_spoken() {
+        let pop = animation(Effect::WordPop, Effect::None);
+        let state = |t| frame_state(&pop, &caption(), t).unwrap();
+        // The block is there at once, with its first word popping in.
+        let start = state(1_000_000);
+        assert_eq!(start.opacity, 255);
+        assert_eq!(start.scale, 1.0);
+        assert_eq!(start.visible_chars, vec![usize::MAX, 0]);
+        assert!((start.word_scales[0] - POP_FROM).abs() < 1e-6);
+        // The second word pops from its own start, past its size, then
+        // settles; the first is at rest by then.
+        let second = state(1_500_000);
+        assert_eq!(second.visible_chars, vec![usize::MAX, usize::MAX]);
+        assert_eq!(second.word_scales[0], 1.0);
+        assert!((second.word_scales[1] - POP_FROM).abs() < 1e-6);
+        assert!((1_500_000..1_700_000)
+            .step_by(10_000)
+            .any(|t| state(t).word_scales[1] > 1.0));
+        assert_eq!(state(1_700_000).word_scales, vec![1.0, 1.0]);
+        // Other effects leave every word at its size.
+        let fade = animation(Effect::Fade, Effect::None);
+        let rest = frame_state(&fade, &caption(), 1_000_000).unwrap();
+        assert_eq!(rest.word_scales, vec![1.0, 1.0]);
     }
 
     #[test]

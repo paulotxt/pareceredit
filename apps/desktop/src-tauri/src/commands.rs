@@ -568,6 +568,10 @@ pub async fn export_asset(
                 effect.sound.clone(),
             ));
         }
+        // A deleted kit or a missing opener is told now, with its name.
+        if let Some(brand) = &edits.brand {
+            ae_brand::check_brand(brand)?;
+        }
         if settings.plan(&asset.probe, &asset.flags).is_none() && asset.probe.video.is_some() {
             return Err(CommandError::new(
                 ErrorCode::InvalidExportSettings,
@@ -659,7 +663,7 @@ pub async fn export_asset(
     .await
 }
 
-fn batch_command_error(error: BatchError) -> CommandError {
+pub(crate) fn batch_command_error(error: BatchError) -> CommandError {
     match error {
         BatchError::Store(error) => error.into(),
         // A missing music file or an unanalysed video has its own message.

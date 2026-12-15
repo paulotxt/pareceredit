@@ -334,9 +334,11 @@ fn exports_with_cuts_and_gains() {
             cuts: &cuts,
             gains: &gains,
             subtitles: None,
+            sound: None,
             voice: None,
             effects: None,
             overlays: &[],
+            bumpers: Default::default(),
         },
         &CancelToken::new(),
         |fraction| last = fraction,
@@ -413,9 +415,11 @@ fn edits_that_change_nothing_or_remove_everything() {
             cuts: &whole,
             gains: &[],
             subtitles: None,
+            sound: None,
             voice: None,
             effects: None,
             overlays: &[],
+            bumpers: Default::default(),
         },
         &CancelToken::new(),
         |_| {},
@@ -437,9 +441,11 @@ fn edits_that_change_nothing_or_remove_everything() {
             cuts: &nothing,
             gains: &[],
             subtitles: None,
+            sound: None,
             voice: None,
             effects: None,
             overlays: &[],
+            bumpers: Default::default(),
         },
         &CancelToken::new(),
         |_| {},
@@ -654,9 +660,11 @@ fn burn_with(encoder: H264Encoder) {
                 scene: &scene,
                 fonts: &fonts,
             }),
+            sound: None,
             voice: None,
             effects: None,
             overlays: &[],
+            bumpers: Default::default(),
         },
         &CancelToken::new(),
         |_| {},
@@ -790,9 +798,11 @@ fn overlays_sit_in_output_time_over_the_picture_and_under_the_subtitles() {
                 scene: &scene,
                 fonts: &fonts,
             }),
+            sound: None,
             voice: None,
             effects: None,
             overlays: &overlays,
+            bumpers: Default::default(),
         },
         &CancelToken::new(),
         |_| {},
@@ -862,9 +872,11 @@ fn a_missing_subtitle_font_is_an_error_before_encoding() {
                 scene: &scene,
                 fonts: &fonts,
             }),
+            sound: None,
             voice: None,
             effects: None,
             overlays: &[],
+            bumpers: Default::default(),
         },
         &CancelToken::new(),
         |_| {},
@@ -911,9 +923,11 @@ fn cancelling_an_export_with_subtitles_stops_the_frame_writer() {
                 scene: &scene,
                 fonts: &fonts,
             }),
+            sound: None,
             voice: None,
             effects: None,
             overlays: &[],
+            bumpers: Default::default(),
         },
         &cancel,
         |_| {},
@@ -1084,6 +1098,7 @@ fn the_voice_chain_normalises_and_keeps_the_sound_on_the_picture() {
             cache_root: &cache,
             denoise_db,
             duration: info.duration,
+            offset: ae_core::time::Micros::ZERO,
         };
         prepare_voice(&request, &CancelToken::new(), |_| {}).unwrap()
     };
@@ -1126,9 +1141,11 @@ fn the_voice_chain_normalises_and_keeps_the_sound_on_the_picture() {
             cuts: &cuts,
             gains: &[],
             subtitles: None,
+            sound: None,
             voice,
             effects: None,
             overlays: &[],
+            bumpers: Default::default(),
         };
         export_edited(&request, &edits, &CancelToken::new(), |_| {}).unwrap();
         assert!(!scratch(&format!("{name}.audio.txt")).exists());
@@ -1148,6 +1165,90 @@ fn the_voice_chain_normalises_and_keeps_the_sound_on_the_picture() {
     );
     let untreated = export("sem cadeia de voz.mp4", None);
 
+    // A loud opener around the treated program: the export validates the
+    // loudness of the program alone, which keeps its target (ADR 0022,
+    // item 18); over the whole file it would not.
+    let opener = scratch("abertura alta.mp4");
+    let status = std::process::Command::new(ffmpeg())
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=red:s=320x240:r=30:d=2",
+        ])
+        .args([
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=500:duration=2,volume=14dB",
+        ])
+        .args(["-pix_fmt", "yuv420p", "-shortest"])
+        .arg(&opener)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let bumped = scratch("com abertura.mp4");
+    let _ = std::fs::remove_file(&bumped);
+    let request = ExportRequest {
+        ffmpeg: ffmpeg(),
+        ffprobe: ffprobe(),
+        input: &input,
+        output: &bumped,
+        info: &info,
+        flags: &flags,
+        voice_track: 0,
+        encoders: &encoders,
+        settings: ae_export::ExportSettings::default(),
+    };
+    let edits = Edits {
+        framing: None,
+        cuts: &cuts,
+        gains: &[],
+        subtitles: None,
+        sound: None,
+        voice: Some(Voice {
+            chain: &chain,
+            prepared: &plain,
+        }),
+        effects: None,
+        overlays: &[],
+        bumpers: ae_export::Bumpers {
+            intro: Some(ae_export::Bumper {
+                path: &opener,
+                duration: Micros::from_millis(2000),
+                has_audio: true,
+            }),
+            outro: None,
+        },
+    };
+    let report = export_edited(&request, &edits, &CancelToken::new(), |_| {}).unwrap();
+    assert_eq!(report.duration, Micros::from_millis(4600));
+    let program = ae_analysis::measure_loudness_between(
+        ffmpeg(),
+        &bumped,
+        0,
+        Some((Micros::from_millis(2000), Micros::from_millis(4600))),
+        &CancelToken::new(),
+    )
+    .unwrap()
+    .integrated_mlufs
+    .unwrap();
+    assert!(
+        (program + 16_000).abs() <= 500,
+        "program at {program} mLUFS"
+    );
+    let whole = ae_analysis::measure_loudness(ffmpeg(), &bumped, 0, &CancelToken::new())
+        .unwrap()
+        .integrated_mlufs
+        .unwrap();
+    assert!(
+        (whole + 16_000).abs() > 1_000,
+        "whole file at {whole} mLUFS"
+    );
+
     let loudness =
         ae_analysis::measure_loudness(ffmpeg(), &treated, 0, &CancelToken::new()).unwrap();
     let integrated = loudness.integrated_mlufs.unwrap();
@@ -1164,6 +1265,112 @@ fn the_voice_chain_normalises_and_keeps_the_sound_on_the_picture() {
     // the sound track 9600.
     let shift = lag(&untreated, &treated, 960);
     assert!(shift.abs() <= 2, "the treated sound is {shift} samples off");
+}
+
+#[test]
+fn an_external_recorder_replaces_the_camera_sound_on_the_picture() {
+    use ae_audio::{prepare_voice, PrepareRequest};
+
+    let Some(encoders) = encoders() else { return };
+    let input = late_voice_source("voz do gravador.mp4");
+    let info = probe(ffprobe(), &input).unwrap();
+    let flags = classify(&info, &input);
+    let cache = scratch("cache do gravador");
+    let _ = std::fs::remove_dir_all(&cache);
+
+    // The camera's sound on the source timeline (sample n at n / 48000 s),
+    // as the analyses decode it: the AAC start and priming are taken out.
+    let camera_voice = prepare_voice(
+        &PrepareRequest {
+            ffmpeg: ffmpeg(),
+            input: &input,
+            audio_stream: 0,
+            fast_hash: "camera-do-gravador",
+            cache_root: &cache,
+            denoise_db: 0,
+            duration: info.duration,
+            offset: Micros::ZERO,
+        },
+        &CancelToken::new(),
+        |_| {},
+    )
+    .unwrap();
+    // The recorder started 1.5 s before the camera, and its sound has the
+    // opposite polarity: what the export plays can only come from it.
+    let external = scratch("gravador externo.wav");
+    let mut args: Vec<&OsStr> = ["-y", "-v", "error", "-i"].map(OsStr::new).to_vec();
+    args.push(camera_voice.as_os_str());
+    args.extend(
+        [
+            "-af",
+            "aeval=-val(0),adelay=1500,apad=pad_dur=1",
+            "-c:a",
+            "pcm_s16le",
+        ]
+        .map(OsStr::new),
+    );
+    args.push(external.as_os_str());
+    run(&args);
+    let prepared = prepare_voice(
+        &PrepareRequest {
+            ffmpeg: ffmpeg(),
+            input: &external,
+            audio_stream: 0,
+            fast_hash: "gravador-externo",
+            cache_root: &cache,
+            denoise_db: 0,
+            duration: info.duration,
+            offset: Micros::from_millis(1500),
+        },
+        &CancelToken::new(),
+        |_| {},
+    )
+    .unwrap();
+
+    let cuts = TimeMap::from_cuts(Micros::from_millis(3000), &[ms(1000, 1400)]);
+    let export = |name: &str, sound: Option<&Path>| {
+        let output = scratch(name);
+        let _ = std::fs::remove_file(&output);
+        let request = ExportRequest {
+            ffmpeg: ffmpeg(),
+            ffprobe: ffprobe(),
+            input: &input,
+            output: &output,
+            info: &info,
+            flags: &flags,
+            voice_track: 0,
+            encoders: &encoders,
+            settings: ae_export::ExportSettings::default(),
+        };
+        let edits = Edits {
+            framing: None,
+            cuts: &cuts,
+            gains: &[],
+            subtitles: None,
+            sound,
+            voice: None,
+            effects: None,
+            overlays: &[],
+            bumpers: Default::default(),
+        };
+        export_edited(&request, &edits, &CancelToken::new(), |_| {}).unwrap();
+        decode_mono_f32(ffmpeg(), &output, 0, 48_000).unwrap()
+    };
+    let camera = export("som da camera.mp4", None);
+    let recorder = export("som do gravador.mp4", Some(&prepared));
+    assert!((camera.len() as i64 - recorder.len() as i64).abs() <= 1024);
+    // In step with the picture: the peak of the correlation with the sign
+    // turned back is where the camera's is, give or take the high-pass.
+    let flipped: Vec<f32> = recorder.iter().map(|value| -value).collect();
+    let shift = lag(&camera, &flipped, 960);
+    assert!(shift.abs() <= 2, "the recorder is {shift} samples off");
+    // And it is the recorder's sound, not the camera's.
+    let together: f64 = camera
+        .iter()
+        .zip(&recorder)
+        .map(|(a, b)| f64::from(*a) * f64::from(*b))
+        .sum();
+    assert!(together < 0.0, "the export plays the camera's sound");
 }
 
 #[test]
@@ -1199,9 +1406,11 @@ fn the_vertical_preset_fills_1080_by_1920_at_the_chosen_rate() {
             cuts: &cuts,
             gains: &[],
             subtitles: None,
+            sound: None,
             voice: None,
             effects: None,
             overlays: &[],
+            bumpers: Default::default(),
         },
         &CancelToken::new(),
         |_| {},
@@ -1291,6 +1500,7 @@ fn effects_added_to_a_treated_voice_keep_its_loudness() {
             cache_root: &cache,
             denoise_db: 0,
             duration: info.duration,
+            offset: ae_core::time::Micros::ZERO,
         },
         &CancelToken::new(),
         |_| {},
@@ -1330,12 +1540,14 @@ fn effects_added_to_a_treated_voice_keep_its_loudness() {
             scene: &scene,
             fonts: &fonts,
         }),
+        sound: None,
         voice: Some(Voice {
             chain: &chain,
             prepared: &prepared,
         }),
         effects: Some(&bus),
         overlays: &[],
+        bumpers: Default::default(),
     };
     let report = export_edited(&request, &edits, &CancelToken::new(), |_| {}).unwrap();
     assert!(!scratch("voz tratada com efeitos.mp4.audio.txt").exists());
@@ -1411,9 +1623,11 @@ fn effects_give_a_silent_picture_its_sound() {
         cuts: &cuts,
         gains: &[],
         subtitles: None,
+        sound: None,
         voice: None,
         effects: Some(&bus),
         overlays: &[],
+        bumpers: Default::default(),
     };
     let report = export_edited(&request, &edits, &CancelToken::new(), |_| {}).unwrap();
     assert_eq!(report.duration, Micros::from_millis(2400));

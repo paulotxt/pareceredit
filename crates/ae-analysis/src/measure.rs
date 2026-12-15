@@ -72,6 +72,29 @@ pub fn measure_loudness(
     audio_stream: u32,
     cancel: &CancelToken,
 ) -> Result<Loudness, MediaError> {
+    measure_loudness_between(ffmpeg, input, audio_stream, None, cancel)
+}
+
+/// Measures the loudness of one audio track of `input`, only from `start`
+/// to `end` when `window` is given: the program of an export between its
+/// opener and its closer.
+pub fn measure_loudness_between(
+    ffmpeg: &Path,
+    input: &Path,
+    audio_stream: u32,
+    window: Option<(Micros, Micros)>,
+    cancel: &CancelToken,
+) -> Result<Loudness, MediaError> {
+    let seconds = |time: Micros| format!("{}.{:06}", time.0 / 1_000_000, time.0 % 1_000_000);
+    let trim = window
+        .map(|(start, end)| {
+            format!(
+                "atrim=start={}:end={},asetpts=N/SR/TB,",
+                seconds(start),
+                seconds(end)
+            )
+        })
+        .unwrap_or_default();
     let mut args: Vec<OsString> = vec!["-i".into(), input.into()];
     args.extend(
         [
@@ -79,7 +102,7 @@ pub fn measure_loudness(
             &format!("0:a:{audio_stream}"),
             "-vn",
             "-af",
-            "ebur128=metadata=1:peak=true,ametadata=mode=print:file=-",
+            &format!("{trim}ebur128=metadata=1:peak=true,ametadata=mode=print:file=-"),
             "-f",
             "null",
             "-",

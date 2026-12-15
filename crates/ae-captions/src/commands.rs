@@ -34,6 +34,17 @@ pub fn set_template(
     asset: &MediaAsset,
     template: Template,
 ) -> Result<Applied, CaptionsError> {
+    let changes = template_changes(store, asset, template)?;
+    Ok(store.apply("captions.template", changes)?)
+}
+
+/// The changes [`set_template`] applies, for a command that does more in
+/// the same undo step (a brand kit, ADR 0022, item 16).
+pub fn template_changes(
+    store: &ProjectStore,
+    asset: &MediaAsset,
+    template: Template,
+) -> Result<Vec<Change>, CaptionsError> {
     template.validate()?;
     let params = params(&StyleParams { template });
     let existing = caption_ops(store, asset, OpKind::CaptionStyle)?;
@@ -70,7 +81,7 @@ pub fn set_template(
     }
     // Only one template per asset.
     changes.extend(existing.map(|op| Change::Delete { op }));
-    Ok(store.apply("captions.template", changes)?)
+    Ok(changes)
 }
 
 /// Turns the subtitles of `asset` off. The edited blocks stay, for when

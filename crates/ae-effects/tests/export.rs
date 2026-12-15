@@ -226,9 +226,11 @@ fn a_disabled_a_replaced_and_a_deleted_effect_in_a_real_export() {
         cuts: &cuts,
         gains: &[],
         subtitles: None,
+        sound: None,
         voice: None,
         effects: Some(&bus),
         overlays: &[],
+        bumpers: Default::default(),
     };
     export_edited(&request, &edits, &CancelToken::new(), |_| {}).unwrap();
 

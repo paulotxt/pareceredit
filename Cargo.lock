@@ -33,6 +33,7 @@ dependencies = [
  "ae-store",
  "ae-tasks",
  "deep_filter",
+ "rustfft",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -46,18 +47,35 @@ version = "1.0.0"
 dependencies = [
  "ae-analysis",
  "ae-audio",
+ "ae-brand",
  "ae-captions",
  "ae-core",
  "ae-cuts",
  "ae-effects",
  "ae-export",
  "ae-frame",
+ "ae-interop",
  "ae-media",
  "ae-store",
  "ae-subtitles",
  "ae-tasks",
  "ae-tracks",
  "ae-transcribe",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "ae-brand"
+version = "1.0.0"
+dependencies = [
+ "ae-captions",
+ "ae-core",
+ "ae-media",
+ "ae-store",
+ "ae-subtitles",
+ "ae-tracks",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -84,12 +102,14 @@ dependencies = [
  "ae-analysis",
  "ae-audio",
  "ae-batch",
+ "ae-brand",
  "ae-captions",
  "ae-core",
  "ae-cuts",
  "ae-effects",
  "ae-export",
  "ae-frame",
+ "ae-interop",
  "ae-media",
  "ae-store",
  "ae-subtitles",
@@ -147,6 +167,7 @@ dependencies = [
  "ae-analysis",
  "ae-audio",
  "ae-core",
+ "ae-cuts",
  "ae-frame",
  "ae-media",
  "ae-subtitles",
@@ -168,6 +189,18 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "ae-interop"
+version = "1.0.0"
+dependencies = [
+ "ae-core",
+ "ae-cuts",
+ "quick-xml",
+ "serde",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 
@@ -3181,12 +3214,14 @@ dependencies = [
  "ae-analysis",
  "ae-audio",
  "ae-batch",
+ "ae-brand",
  "ae-captions",
  "ae-core",
  "ae-cuts",
  "ae-effects",
  "ae-export",
  "ae-frame",
+ "ae-interop",
  "ae-media",
  "ae-store",
  "ae-subtitles",

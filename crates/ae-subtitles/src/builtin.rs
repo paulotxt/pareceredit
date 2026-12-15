@@ -2,14 +2,18 @@
 
 use crate::Template;
 
-/// The six templates of v1, as JSON, in the order the gallery shows them.
-const TEMPLATES: [&str; 6] = [
+/// The templates of v1 and the three of Sprint 10 (ADR 0022, items 20 to
+/// 22), as JSON, in the order the gallery shows them.
+const TEMPLATES: [&str; 9] = [
     include_str!("../templates/minimalista.json"),
     include_str!("../templates/podcast.json"),
     include_str!("../templates/social-media.json"),
     include_str!("../templates/highlight.json"),
     include_str!("../templates/cinematografico.json"),
     include_str!("../templates/institucional.json"),
+    include_str!("../templates/documentario.json"),
+    include_str!("../templates/kinetic.json"),
+    include_str!("../templates/dinamico.json"),
 ];
 
 /// The built-in templates. Each is checked by a test, so none is dropped.
@@ -73,7 +77,10 @@ mod tests {
                 "social-media",
                 "highlight",
                 "cinematografico",
-                "institucional"
+                "institucional",
+                "documentario",
+                "kinetic",
+                "dinamico"
             ]
         );
     }

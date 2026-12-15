@@ -2,7 +2,7 @@
 //! the preview plays beside the picture (docs/adr/0015-decisoes-da-sprint-5.md).
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, PoisonError};
 
 use ae_audio::chain::{AudioPreset, VoiceChain};
@@ -34,6 +34,16 @@ impl From<ChainError> for CommandError {
             ChainError::Denoise(_) | ChainError::Target(_) => {
                 Self::new(ErrorCode::InvalidAudio, detail)
             }
+        }
+    }
+}
+
+impl From<ae_audio::ExternalError> for CommandError {
+    fn from(error: ae_audio::ExternalError) -> Self {
+        let detail = error.to_string();
+        match error {
+            ae_audio::ExternalError::Store(error) => error.into(),
+            ae_audio::ExternalError::Params(_) => Self::new(ErrorCode::Corrupt, detail),
         }
     }
 }
@@ -75,6 +85,21 @@ pub struct AudioView {
     pub target_lufs: Option<f64>,
     /// The treated voice of the chain in effect, once it has been rendered.
     pub preview: Option<VoicePreviewView>,
+    /// The sound recorded apart that replaces the camera's, if any.
+    pub external: Option<ExternalAudioView>,
+}
+
+/// A sound recorded apart, lined up with the video.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ExternalAudioView {
+    pub path: String,
+    /// Its time minus the video's for the same sound, in milliseconds.
+    pub offset_ms: f64,
+    /// How sure the line-up was: the correlation at the peak, 0 to 1.
+    pub peak: f32,
+    /// False when the file is no longer where it was lined up.
+    pub present: bool,
 }
 
 pub(crate) fn chain_from(view: &AudioChainView) -> Result<VoiceChain, CommandError> {
@@ -95,19 +120,56 @@ pub(crate) fn chain_view(chain: &VoiceChain) -> AudioChainView {
     }
 }
 
+/// The sound the chain starts from: the camera's or, when the video has
+/// one, the sound recorded apart, moved onto the video as the export does
+/// (docs/adr/0022-decisoes-da-sprint-10.md, item 13).
+struct VoiceInput {
+    path: PathBuf,
+    stream: u32,
+    hash: String,
+    offset: ae_core::time::Micros,
+}
+
+fn voice_input(store: &ProjectStore, asset: &MediaAsset) -> Result<VoiceInput, CommandError> {
+    match ae_audio::external_of(store, asset)? {
+        Some(sound) => {
+            let hash = ae_store::fast_hash(&sound.path).map_err(|error| {
+                CommandError::new(
+                    ErrorCode::MissingFile,
+                    format!("{}: {error}", sound.path.display()),
+                )
+            })?;
+            Ok(VoiceInput {
+                offset: sound.offset(),
+                stream: sound.stream,
+                path: sound.path,
+                hash,
+            })
+        }
+        None => Ok(VoiceInput {
+            path: PathBuf::from(&asset.original_path),
+            stream: asset.voice_track,
+            hash: asset.fast_hash.clone(),
+            offset: ae_core::time::Micros::ZERO,
+        }),
+    }
+}
+
 fn prepare_request<'a>(
     state: &'a AppState,
-    asset: &'a MediaAsset,
+    asset: &MediaAsset,
+    input: &'a VoiceInput,
     chain: &VoiceChain,
 ) -> PrepareRequest<'a> {
     PrepareRequest {
         ffmpeg: &state.tools.ffmpeg,
-        input: Path::new(&asset.original_path),
-        audio_stream: asset.voice_track,
-        fast_hash: &asset.fast_hash,
+        input: &input.path,
+        audio_stream: input.stream,
+        fast_hash: &input.hash,
         cache_root: &state.paths.cache,
         denoise_db: chain.denoise_db,
         duration: asset.probe.duration,
+        offset: input.offset,
     }
 }
 
@@ -144,13 +206,26 @@ fn view(
 ) -> Result<AudioView, CommandError> {
     let chain = ae_audio::chain_of(store, asset)?;
     let state = app.state::<AppState>();
-    let preview = chain.as_ref().and_then(|chain| {
-        let prepared = prepare_request(&state, asset, chain).path();
-        cached_preview(&paths.cache, &prepared, chain)
-            .map(|preview| preview_view(app, asset, preview))
+    // Without the file of the external sound there is no preview; the view
+    // says the file is missing.
+    let input = voice_input(store, asset).ok();
+    let preview = chain
+        .as_ref()
+        .zip(input.as_ref())
+        .and_then(|(chain, input)| {
+            let prepared = prepare_request(&state, asset, input, chain).path();
+            cached_preview(&paths.cache, &prepared, chain)
+                .map(|preview| preview_view(app, asset, preview))
+        });
+    let external = ae_audio::external_of(store, asset)?.map(|sound| ExternalAudioView {
+        present: sound.path.is_file(),
+        path: sound.path.to_string_lossy().into_owned(),
+        offset_ms: sound.offset_us as f64 / 1000.0,
+        peak: sound.peak,
     });
     Ok(AudioView {
         asset_id: u32::try_from(asset.id.0).unwrap_or(u32::MAX),
+        external,
         has_audio: !asset.probe.audio.is_empty(),
         target_lufs: chain.as_ref().map(VoiceChain::target_lufs),
         chain: chain.as_ref().map(chain_view),
@@ -210,6 +285,20 @@ pub async fn disable_audio_chain(app: AppHandle, asset_id: u32) -> Result<AudioV
     .await
 }
 
+/// Gives the camera's sound back: the sound recorded apart is no longer
+/// used. One undoable step.
+#[tauri::command]
+pub async fn remove_external_audio(
+    app: AppHandle,
+    asset_id: u32,
+) -> Result<AudioView, CommandError> {
+    audio_edit(app, asset_id, |store, asset| {
+        ae_audio::remove_external(store, asset)?;
+        Ok(())
+    })
+    .await
+}
+
 /// The preview task running for each asset: a new chain cancels the render
 /// of the old one, whose sound nobody will hear.
 static PREVIEW_TASKS: LazyLock<Mutex<HashMap<u32, TaskId>>> =
@@ -232,10 +321,11 @@ pub async fn render_voice_preview(
 ) -> Result<Option<u32>, CommandError> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        let (asset, chain) = state.with_project(|open| {
+        let (asset, chain, input) = state.with_project(|open| {
             let asset = asset_of(&open.store, asset_id)?;
             let chain = ae_audio::chain_of(&open.store, &asset)?;
-            Ok((asset, chain))
+            let input = voice_input(&open.store, &asset)?;
+            Ok((asset, chain, input))
         })?;
         let Some(chain) = chain else {
             return Ok(None);
@@ -243,7 +333,7 @@ pub async fn render_voice_preview(
         if asset.probe.audio.is_empty() {
             return Err(CommandError::new(ErrorCode::NoAudio, asset_id.to_string()));
         }
-        let prepared = prepare_request(&state, &asset, &chain).path();
+        let prepared = prepare_request(&state, &asset, &input, &chain).path();
         if cached_preview(&state.paths.cache, &prepared, &chain).is_some() {
             return Ok(None);
         }
@@ -269,7 +359,7 @@ pub async fn render_voice_preview(
             // DeepFilterNet is most of the work, and its result is kept for
             // the export and for every other chain with the same reduction.
             context.progress(0.0, "denoise");
-            let request = prepare_request(&state, &asset, &chain);
+            let request = prepare_request(&state, &asset, &input, &chain);
             let prepared = prepare_voice(&request, cancel, |fraction| {
                 context.progress(fraction * 0.7, "denoise");
             })

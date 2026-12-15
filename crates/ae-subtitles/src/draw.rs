@@ -265,13 +265,15 @@ impl Engine {
             .weight(Weight(style.font_weight))
     }
 
-    /// Shapes one line at `font_px`, the active word at its highlight scale.
+    /// Shapes one line at `font_px`, the active word at its highlight scale
+    /// and each word at its own scale while it pops in.
     fn shape_line(
         &mut self,
         line: &LineText,
         style: &Style,
         font_px: f32,
         active: Option<usize>,
+        word_scales: &[f32],
     ) -> Buffer {
         let metrics = Metrics::new(font_px, font_px * LINE_HEIGHT);
         let mut buffer = Buffer::new(&mut self.fonts, metrics);
@@ -289,7 +291,12 @@ impl Engine {
                 spans.push((&line.text[cursor..start], base.clone()));
             }
             let mut attrs = base.clone().metadata(index + 1);
-            if let (Some(size), true) = (scaled, active == Some(index)) {
+            let size = match (scaled, active == Some(index)) {
+                (Some(size), true) => size,
+                _ => font_px,
+            };
+            let size = size * word_scales.get(index).copied().unwrap_or(1.0);
+            if size != font_px {
                 attrs = attrs.metrics(Metrics::new(size, size * LINE_HEIGHT));
             }
             spans.push((&line.text[start..end], attrs));
@@ -310,7 +317,7 @@ impl Engine {
         lines
             .iter()
             .map(|line| {
-                let buffer = self.shape_line(line, style, font_px, active);
+                let buffer = self.shape_line(line, style, font_px, active, &[]);
                 buffer
                     .layout_runs()
                     .map(|run| run.line_w)
@@ -342,10 +349,9 @@ impl Engine {
         let shaped: Vec<(Buffer, &LineText)> = lines
             .iter()
             .map(|line| {
-                (
-                    self.shape_line(line, style, laid_px, state.active_word),
-                    line,
-                )
+                let buffer =
+                    self.shape_line(line, style, laid_px, state.active_word, &state.word_scales);
+                (buffer, line)
             })
             .collect();
         let heights: Vec<f32> = shaped

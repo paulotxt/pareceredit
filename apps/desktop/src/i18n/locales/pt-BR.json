@@ -201,7 +201,9 @@
       "transcription": "Transcrição de {{subject}}",
       "voicePreview": "Voz tratada de {{subject}}",
       "batch": "Lote com a receita {{subject}}",
-      "update": "Atualização para a versão {{subject}}"
+      "update": "Atualização para a versão {{subject}}",
+      "captionVideo": "Legendas com transparência em {{subject}}",
+      "sync": "Sincronização de {{subject}}"
     },
     "status": {
       "queued": "Na fila",
@@ -310,7 +312,15 @@
     "sound": "Sons (WAV, MP3, FLAC, OGG, M4A)",
     "music": "Músicas (MP3, WAV, FLAC, OGG, M4A)",
     "overlay": "Vídeos e imagens",
-    "lut": "LUT de cor (.cube)"
+    "lut": "LUT de cor (.cube)",
+    "externalAudio": "Áudio do gravador (WAV, MP3, FLAC, M4A, ou um vídeo)",
+    "logo": "Imagens (PNG, JPG, WEBP)",
+    "exportTargets": {
+      "captions": "{{name}} - legendas.mov",
+      "fcpxml": "{{name}} - ParecerEdit.fcpxml",
+      "edl": "{{name}} - ParecerEdit.edl",
+      "premiere": "{{name}} - ParecerEdit.xml"
+    }
   },
   "errors": {
     "title": "Algo deu errado",
@@ -340,7 +350,8 @@
     "invalidAudio": "Esse ajuste de áudio não pode ser usado. A redução de ruído vai de 0 a 100 dB e o alvo de volume, de −40 a −5 LUFS.",
     "invalidSound": "Esse arquivo não pode virar um efeito sonoro: ele precisa ter som, durar até 30 segundos e ter a licença informada.",
     "missingSound": "Um efeito usa um som que não está mais na biblioteca. Importe o som de novo ou troque o efeito por outro som.",
-    "missingFile": "Um arquivo de música ou de sobreposição não está mais onde foi adicionado, ou mudou. Ponha o arquivo de volta ou tire o item da timeline.",
+    "missingFile": "Um arquivo de música, de sobreposição ou do kit de marca não está mais onde foi adicionado, ou mudou. Ponha o arquivo de volta, aplique o kit de novo ou tire o item.",
+    "noCaptions": "Este vídeo não tem legendas. Ligue as legendas antes de exportá-las sozinhas.",
     "cloudOnly": "O arquivo está só na nuvem do OneDrive. Marque-o para ficar sempre neste computador e tente de novo.",
     "invalidMedia": "O arquivo não tem o som ou a imagem de que esse uso precisa.",
     "overlap": "Duas músicas não tocam ao mesmo tempo na faixa de música. Mova uma delas.",
@@ -364,7 +375,8 @@
   },
   "notices": {
     "label": "Avisos",
-    "dismiss": "Fechar aviso"
+    "dismiss": "Fechar aviso",
+    "written": "Arquivo gravado em {{path}}"
   },
   "panel": {
     "label": "Painel de ferramentas",
@@ -511,7 +523,8 @@
     },
     "effects": "Efeitos",
     "tracks": "Faixas",
-    "image": "Imagem"
+    "image": "Imagem",
+    "brand": "Marca"
   },
   "transcript": {
     "title": "Transcrição",
@@ -681,7 +694,8 @@
       "pop": "Pop",
       "slide": "Deslizar",
       "typewriter": "Máquina de escrever",
-      "word_by_word": "Palavra a palavra"
+      "word_by_word": "Palavra a palavra",
+      "word_pop": "Pop a cada palavra"
     },
     "blocks": {
       "title": "Blocos",
@@ -722,8 +736,72 @@
       "social-media": "Redes sociais"
     }
   },
+  "brand": {
+    "title": "Kit de marca",
+    "loading": "Carregando os kits…",
+    "noneApplied": "Nenhum kit aplicado a este vídeo.",
+    "applied": "Kit aplicado: {{name}}",
+    "missing": "O kit foi apagado ou um arquivo dele sumiu. A exportação para até você aplicar um kit de novo ou tirar este.",
+    "remove": "Tirar o kit do vídeo",
+    "empty": "Nenhum kit ainda. Crie um com o nome do cliente.",
+    "kits": "Kits",
+    "apply": "Aplicar ao vídeo",
+    "newName": "Nome do novo kit",
+    "create": "Criar kit",
+    "name": "Nome",
+    "colours": {
+      "title": "Cores",
+      "primary": "Principal",
+      "secondary": "Secundária",
+      "text": "Texto",
+      "accent": "Destaque"
+    },
+    "template": "Template de legenda",
+    "font": "Fonte",
+    "fontOfTemplate": "A do template",
+    "templateColours": "Cores da legenda",
+    "templateColour": {
+      "text": "Letra da legenda",
+      "outline": "Contorno da letra",
+      "highlight": "Palavra falada"
+    },
+    "files": {
+      "logo": "Logo",
+      "intro": "Abertura",
+      "outro": "Encerramento",
+      "none": "nenhum",
+      "import": "Escolher arquivo de {{what}}",
+      "remove": "Tirar {{what}} do kit"
+    },
+    "logo": {
+      "title": "Logo no vídeo (% da saída)",
+      "x": "Centro X",
+      "y": "Centro Y",
+      "width": "Largura",
+      "opacity": "Opacidade"
+    },
+    "glossary": "Glossário do cliente",
+    "glossaryHint": "Um termo por linha: nomes, marcas e siglas que a transcrição deve escrever certo.",
+    "save": "Salvar kit",
+    "delete": "Apagar kit",
+    "confirmDelete": "Confirmar: apagar {{name}}"
+  },
   "audio": {
     "title": "Áudio",
+    "external": {
+      "title": "Gravador externo",
+      "none": "O som é o da câmera. Se a voz foi gravada à parte (gravador, lapela, celular), sincronize o arquivo: ele entra no lugar do som da câmera, na prévia e na exportação.",
+      "sync": "Sincronizar áudio externo…",
+      "again": "Trocar o arquivo…",
+      "remove": "Voltar ao som da câmera",
+      "syncing": "Procurando o ponto em comum… {{percent}}%",
+      "failed": "A sincronização falhou: {{detail}}",
+      "cancelled": "A sincronização foi cancelada.",
+      "offset": "Deslocamento: {{value}} s",
+      "confidence": "Confiança: {{value}}%",
+      "missing": "O arquivo não está mais neste lugar. Ponha-o de volta ou volte ao som da câmera.",
+      "using": "Usando {{name}}"
+    },
     "loading": "Carregando o áudio…",
     "noAudio": "Este vídeo não tem áudio para tratar.",
     "enable": "Tratar a voz",
@@ -774,6 +852,20 @@
   },
   "export": {
     "title": "Exportar vídeo",
+    "target": "O que exportar",
+    "targets": {
+      "video": "Vídeo editado (MP4)",
+      "captions": "Só as legendas, com transparência (ProRes 4444)",
+      "fcpxml": "Projeto para Final Cut Pro ou DaVinci Resolve (FCPXML)",
+      "edl": "Lista de cortes (EDL CMX 3600)",
+      "premiere": "Projeto para Premiere Pro (XML)"
+    },
+    "targetHints": {
+      "captions": "Um arquivo .mov com fundo transparente, no tamanho e nos quadros por segundo da exportação, para pôr sobre o vídeo em outro editor.",
+      "fcpxml": "Só os cortes vão para o arquivo, que aponta para o vídeo original. Legendas, áudio tratado e efeitos ficam de fora.",
+      "edl": "Só os cortes vão para o arquivo, que aponta para o vídeo original. Legendas, áudio tratado e efeitos ficam de fora.",
+      "premiere": "Só os cortes vão para o arquivo, que aponta para o vídeo original. Legendas, áudio tratado e efeitos ficam de fora."
+    },
     "preset": "Formato",
     "presets": {
       "original": "Original",

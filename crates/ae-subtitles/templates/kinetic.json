@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "kinetic",
+  "name": "Kinetic Typography",
+  "style": {
+    "font_family": "Anton",
+    "font_weight": 400,
+    "font_size": 0.095,
+    "color": "#FFFFFF",
+    "uppercase": true,
+    "outline": { "color": "#000000", "width": 0.07 },
+    "shadow": { "color": "#00000080", "offset_x": 0.0, "offset_y": 0.06, "blur": 0.0 },
+    "position": { "align": "center", "bottom": 0.62, "max_width": 0.8 }
+  },
+  "animation": { "enter": "word_pop", "exit": "none", "duration_ms": 160 },
+  "segmentation": {
+    "mode": "dynamic",
+    "max_words": 3,
+    "max_chars_per_line": 16,
+    "min_duration_ms": 400,
+    "max_duration_ms": 2000
+  }
+}

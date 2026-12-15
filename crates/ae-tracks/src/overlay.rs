@@ -134,6 +134,42 @@ pub fn add_overlay(
     Ok(store.apply("overlay.add", vec![Change::Insert { op }])?)
 }
 
+/// A logo over the whole video on the top layer, for a command that does
+/// more in the same undo step (a brand kit, ADR 0022, item 16). The span
+/// ends at the length of the source, which no edit makes shorter than the
+/// output; the export stops every overlay at the end of the output.
+pub fn logo_overlay(
+    asset: &MediaAsset,
+    file: FileRef,
+    x: f32,
+    y: f32,
+    width: f32,
+    opacity: f32,
+) -> Result<Operation, TracksError> {
+    if !file.has_picture() {
+        return Err(TracksError::NoPicture(file.path));
+    }
+    let params = OverlayParams {
+        file,
+        trim_us: 0,
+        x,
+        y,
+        width,
+        opacity,
+        layer: MAX_LAYER,
+    };
+    params.check()?;
+    let end_us = asset.probe.duration.0.max(1);
+    common::check_span(0, end_us, 0, params.available_us())?;
+    Ok(common::manual_on_timeline(
+        asset,
+        OpKind::Overlay,
+        0,
+        end_us,
+        common::json(&params, WHAT)?,
+    ))
+}
+
 /// Moves or trims an overlay, as [`crate::music::set_music_span`] does.
 pub fn set_overlay_span(
     store: &mut ProjectStore,

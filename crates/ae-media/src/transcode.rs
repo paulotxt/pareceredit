@@ -403,7 +403,7 @@ pub fn encode_h264_mp4(
                 .and_then(|run| run.wait(cancel, &mut report)),
             Some(overlay) => {
                 RunningFfmpeg::spawn_with_input(spec.ffmpeg, args).and_then(|(run, stdin)| {
-                    run_with_overlay(run, stdin, overlay, cancel, &mut report)
+                    run_with_frames(run, stdin, overlay.write, cancel, &mut report)
                 })
             }
         };
@@ -433,16 +433,16 @@ pub fn encode_h264_mp4(
 /// is a consequence, and the FFmpeg error is the one returned. When FFmpeg
 /// succeeds, a broken pipe only means it had read every frame it needed and
 /// closed its input; any other write error fails the encode.
-fn run_with_overlay(
+fn run_with_frames(
     run: RunningFfmpeg,
     mut stdin: ChildStdin,
-    overlay: OverlayInput<'_>,
+    write: &WriteFrames<'_>,
     cancel: &CancelToken,
     report: &mut impl FnMut(crate::Progress),
 ) -> Result<(), MediaError> {
     std::thread::scope(|scope| {
         let writer = scope.spawn(move || {
-            let written = (overlay.write)(&mut stdin);
+            let written = write(&mut stdin);
             drop(stdin);
             written
         });
@@ -458,6 +458,20 @@ fn run_with_overlay(
             ))),
         }
     })
+}
+
+/// Runs FFmpeg with `args`, which read frames from `pipe:0`, while `write`
+/// produces them on another thread: a video made only of frames drawn
+/// here, such as the subtitles with alpha (ADR 0022, item 8).
+pub fn encode_frames(
+    ffmpeg: &Path,
+    args: Vec<OsString>,
+    write: &WriteFrames<'_>,
+    cancel: &CancelToken,
+    mut report: impl FnMut(crate::Progress),
+) -> Result<(), MediaError> {
+    let (run, stdin) = RunningFfmpeg::spawn_with_input(ffmpeg, args)?;
+    run_with_frames(run, stdin, write, cancel, &mut report)
 }
 
 #[cfg(test)]
