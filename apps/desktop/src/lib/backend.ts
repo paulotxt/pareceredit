@@ -1092,6 +1092,29 @@ export function loadFrame(assetId: number): Promise<void> {
   });
 }
 
+/**
+ * The warnings of the resolution available if `assetId` were exported with
+ * `preset`, for the summary of the export. Null when the view cannot be
+ * read; the error is reported.
+ */
+export async function exportUpscale(
+  assetId: number,
+  preset: string,
+): Promise<{ format: number | null; zooms: number[] } | null> {
+  try {
+    const frame = frameFrom(assetId, preset, await commands.frameView(assetId, preset));
+    return {
+      format: frame.formatUpscale,
+      zooms: frame.zooms.flatMap((zoom) =>
+        zoom.upscale === null || zoom.cut ? [] : [zoom.upscale],
+      ),
+    };
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
+}
+
 /** Sets the format ("9:16", "1:1", "4:5"), or keeps the source's with null. */
 export function setFrameFormat(assetId: number, aspect: string | null): Promise<void> {
   return frameChanging(assetId, (preset) =>

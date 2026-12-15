@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -64,6 +64,7 @@ function frame(overrides: Partial<Frame> = {}): Frame {
     colourTableUrl: null,
     colourTableSize: 65,
     colourError: null,
+    hdr: false,
     ...overrides,
   };
 }
@@ -201,5 +202,14 @@ describe("ImagePanel", () => {
       );
     render(<ImagePanel asset={asset} />);
     expect(screen.getByRole("alert")).toHaveTextContent(/A cor não aparece na prévia/);
+  });
+
+  it("says that an HDR source is exported in SDR", () => {
+    useAppStore.getState().setFrame(frame({ hdr: true }));
+    render(<ImagePanel asset={asset} />);
+    expect(screen.getByText(/Vídeo HDR: a exportação sai em SDR/)).toBeInTheDocument();
+    // An SDR source says nothing.
+    act(() => useAppStore.getState().setFrame(frame()));
+    expect(screen.queryByText(/Vídeo HDR/)).toBeNull();
   });
 });

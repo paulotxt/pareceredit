@@ -249,6 +249,11 @@ function ColourSection({ asset, colour }: { asset: AssetView; colour: Colour | n
           </Button>
         )}
       </div>
+      {frame?.hdr === true && (
+        <p role="status" className="text-xs text-warning">
+          {t("frame.colour.hdr")}
+        </p>
+      )}
       {frame?.colourError !== null && frame?.colourError !== undefined && (
         <p role="alert" className="text-xs text-danger">
           {t("frame.colour.missing", { detail: frame.colourError })}

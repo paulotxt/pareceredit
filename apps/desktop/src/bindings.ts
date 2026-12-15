@@ -1209,6 +1209,11 @@ export type FrameView = FrameView_Serialize | FrameView_Deserialize;
 export type FrameView_Deserialize = {
 	sourceWidth: number,
 	sourceHeight: number,
+	/**
+	 *  The source is HDR (HLG or PQ): the export, and the proxy the
+	 *  preview shows, are SDR BT.709 (ADR 0020, item 20).
+	 */
+	hdr: boolean,
 	format?: FormatView | null,
 	/**
 	 *  Whether "follow the face" can be offered: never until the face
@@ -1243,6 +1248,11 @@ export type FrameView_Deserialize = {
 export type FrameView_Serialize = {
 	sourceWidth: number,
 	sourceHeight: number,
+	/**
+	 *  The source is HDR (HLG or PQ): the export, and the proxy the
+	 *  preview shows, are SDR BT.709 (ADR 0020, item 20).
+	 */
+	hdr: boolean,
 	format: FormatView | null,
 	/**
 	 *  Whether "follow the face" can be offered: never until the face

@@ -21,6 +21,19 @@ export const FRAME_RATES: readonly (readonly [number, number])[] = [
 
 type QualityMode = "preset" | "quality" | "bitrate";
 
+/** The warnings of the resolution available for one preset (ADR 0020, item 15). */
+export interface Upscale {
+  /** The format alone enlarges the picture this much. */
+  format: number | null;
+  /** The enlargement at the peak of each zoom past the resolution available. */
+  zooms: number[];
+}
+
+/** A factor as the warnings say it: "1,78". */
+function factor(value: number): string {
+  return value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 const FIELD = "h-8 w-full rounded-sm border border-border bg-background px-2 text-sm";
 
 export function formatRate([num, den]: readonly [number, number]): string {
@@ -49,10 +62,13 @@ export function ExportDialog({
   options,
   onExport,
   onClose,
+  upscaleFor,
 }: {
   options: ExportOptions;
   onExport: (options: ExportOptions) => void;
   onClose: () => void;
+  /** The warnings for a preset; null when they cannot be read (the error is reported). */
+  upscaleFor?: (preset: string) => Promise<Upscale | null>;
 }) {
   const { t } = useTranslation();
   const [preset, setPreset] = useState(options.preset);
@@ -67,6 +83,21 @@ export function ExportDialog({
   );
   const [quality, setQuality] = useState(options.quality ?? 20);
   const [bitrate, setBitrate] = useState(options.bitrateKbps ?? 8_000);
+  // Kept with the preset it was read for: another preset shows nothing
+  // until its own warnings arrive.
+  const [found, setFound] = useState<{ preset: string; upscale: Upscale | null } | null>(null);
+  const upscale = found !== null && found.preset === preset ? found.upscale : null;
+
+  useEffect(() => {
+    if (upscaleFor === undefined) return;
+    let current = true;
+    void upscaleFor(preset).then((result) => {
+      if (current) setFound({ preset, upscale: result });
+    });
+    return () => {
+      current = false;
+    };
+  }, [preset, upscaleFor]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
@@ -152,6 +183,21 @@ export function ExportDialog({
               onChange={(event) => setBitrate(Number(event.target.value))}
             />
           </label>
+        )}
+        {upscale !== null && (upscale.format !== null || upscale.zooms.length > 0) && (
+          <div role="status" className="flex flex-col gap-1 text-xs text-warning">
+            {upscale.format !== null && (
+              <p>{t("export.upscaleFormat", { factor: factor(upscale.format) })}</p>
+            )}
+            {upscale.zooms.length > 0 && (
+              <p>
+                {t("export.upscaleZooms", {
+                  count: upscale.zooms.length,
+                  factor: factor(Math.max(...upscale.zooms)),
+                })}
+              </p>
+            )}
+          </div>
         )}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" size="sm" onClick={onClose}>

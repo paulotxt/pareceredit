@@ -789,7 +789,10 @@
     "qualityValue": "Qualidade (0 é a melhor, 51 a pior)",
     "bitrateValue": "Bitrate em kbit/s",
     "cancel": "Cancelar",
-    "confirm": "Escolher destino e exportar"
+    "confirm": "Escolher destino e exportar",
+    "upscaleFormat": "O formato amplia a imagem {{factor}}× para caber na saída.",
+    "upscaleZooms_one": "{{count}} zoom passa da resolução disponível: ampliação de até {{factor}}×.",
+    "upscaleZooms_other": "{{count}} zooms passam da resolução disponível: ampliação de até {{factor}}×."
   },
   "recipes": {
     "list": "Receitas salvas",
@@ -979,7 +982,8 @@
       "exposure": "Exposição",
       "contrast": "Contraste",
       "saturation": "Saturação",
-      "reset": "Tirar a cor"
+      "reset": "Tirar a cor",
+      "hdr": "Vídeo HDR: a exportação sai em SDR (BT.709), com ou sem cor, como a prévia mostra."
     }
   },
   "tracks": {

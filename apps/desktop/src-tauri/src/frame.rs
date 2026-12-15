@@ -127,6 +127,9 @@ pub struct LutView {
 pub struct FrameView {
     pub source_width: u32,
     pub source_height: u32,
+    /// The source is HDR (HLG or PQ): the export, and the proxy the
+    /// preview shows, are SDR BT.709 (ADR 0020, item 20).
+    pub hdr: bool,
     pub format: Option<FormatView>,
     /// Whether "follow the face" can be offered: never until the face
     /// model exists (B8, ADR 0020 item 4).
@@ -344,6 +347,7 @@ fn view(
     Ok(FrameView {
         source_width: sw,
         source_height: sh,
+        hdr: asset.flags.hdr.is_some(),
         format: reframe.as_ref().map(|reframe| FormatView {
             aspect: reframe.aspect.label().to_owned(),
             mode: mode_name(reframe.mode).to_owned(),

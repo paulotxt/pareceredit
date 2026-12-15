@@ -55,4 +55,33 @@ describe("export options", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onClose).toHaveBeenCalledOnce();
   });
+
+  it("warns about the resolution available for the chosen preset", async () => {
+    const upscaleFor = vi.fn((preset: string) =>
+      Promise.resolve(
+        preset === "vertical"
+          ? { format: 1.776, zooms: [2.1, 2.664] }
+          : { format: null, zooms: [] },
+      ),
+    );
+    render(
+      <ExportDialog
+        options={DEFAULT_EXPORT_OPTIONS}
+        onExport={vi.fn()}
+        onClose={vi.fn()}
+        upscaleFor={upscaleFor}
+      />,
+    );
+    expect(upscaleFor).toHaveBeenLastCalledWith(DEFAULT_EXPORT_OPTIONS.preset);
+    expect(screen.queryByRole("status")).toBeNull();
+    fireEvent.change(screen.getByLabelText(ptBR.export.preset), {
+      target: { value: "vertical" },
+    });
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "O formato amplia a imagem 1,78× para caber na saída.",
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "2 zooms passam da resolução disponível: ampliação de até 2,66×.",
+    );
+  });
 });

@@ -37,6 +37,7 @@ describe("frameFrom", () => {
       colourTableUrl: null,
       colourTableSize: 65,
       colourError: null,
+      hdr: false,
     });
     // An unknown proportion is not shown as a format.
     expect(frame.format).toBeNull();

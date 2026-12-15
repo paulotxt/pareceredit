@@ -61,6 +61,7 @@ import {
   pickFolderToImport,
   redoEdit,
   undoEdit,
+  exportUpscale,
 } from "@/lib/backend";
 import { cn } from "@/lib/cn";
 import { isTyping } from "@/lib/keys";
@@ -228,6 +229,11 @@ export function AppShell() {
   const overlayLayer = useRef<OverlayLayerHandle>(null);
   const windowOutline = useRef<WindowOutlineHandle>(null);
   const playing = useRef(false);
+  const upscaleFor = useCallback(
+    (preset: string) =>
+      selectedAssetId === null ? Promise.resolve(null) : exportUpscale(selectedAssetId, preset),
+    [selectedAssetId],
+  );
   const onPlayingChange = useCallback(
     (now: boolean) => {
       playing.current = now;
@@ -636,6 +642,7 @@ export function AppShell() {
       {exporting && selected !== null && (
         <ExportDialog
           options={exportOptions}
+          upscaleFor={upscaleFor}
           onClose={() => setExporting(false)}
           onExport={(options) => {
             setExporting(false);

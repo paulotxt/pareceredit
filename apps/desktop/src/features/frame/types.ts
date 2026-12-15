@@ -94,6 +94,8 @@ export interface Frame {
   colourTableUrl: string | null;
   colourTableSize: number;
   colourError: string | null;
+  /** HDR source: the export is SDR, with or without colour. */
+  hdr: boolean;
 }
 
 const or = (value: number | null, fallback: number): number => value ?? fallback;
@@ -150,6 +152,7 @@ export function frameFrom(assetId: number, preset: string, view: FrameView_Seria
     colourTableUrl: view.colourTableUrl,
     colourTableSize: view.colourTableSize,
     colourError: view.colourError,
+    hdr: view.hdr === true,
   };
 }
 
