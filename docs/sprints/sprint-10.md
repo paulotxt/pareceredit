@@ -44,18 +44,18 @@ Pela ordem das tarefas de `docs/PROGRESSO.md`. As decisões e as regras de medi�
 
 ## Resultados
 
-`cargo xtask accept --sprint 10` sobre o código de 149770c (rodado com as correções de 53e14d8 e 149770c ainda no working tree, commitadas logo depois sem outra mudança; log em `logs/accept-s10.log`; métricas em `docs/sprints/sprint-10-metricas.json`): exit code 0, 10 de 10 métricas, fixtures sem mudança.
+`cargo xtask accept --sprint 10` sobre 711e9ce, com as correções do 1º ciclo de auditoria (log em `logs/accept-s10.log`; métricas em `docs/sprints/sprint-10-metricas.json`): exit code 0, 10 de 10 métricas, fixtures sem mudança. A rodada anterior, sobre o código de 149770c, deu os mesmos números.
 
 | Critério | Medição | Alvo | Resultado |
 |---|---|---|---|
 | S10-A1 | 20 de 20 casos com os cortes idênticos nos três formatos, 2 deles da fixture real; controle: um corte e uma entrada de origem movidos em 1 quadro são vistos em todos | 20 de 20 | ok |
-| S10-A2 | pior erro de 0,067 ms em 4 deslocamentos (+2,5 s, −1,25 s, +12,3 ms e +7,777 s); controles: ruído e tom recusados | ≤ 33,33 ms (1 quadro da fixture, a 30 fps) | ok |
+| S10-A2 | pior erro de 0,067 ms em 4 deslocamentos (+2,5 s, −1,25 s, +12,3 ms e +7,777 s); controles: ruído e tom recusados; o estimador zero erra 7777 ms e falha a regra | ≤ 33,33 ms (1 quadro da fixture, a 30 fps) | ok |
 | S10-A3 | pior quadro com 0,399 %, em 10 quadros; controles: sem a sobreposição, 0,918 % no mínimo; deslocada 16 px, 1,848 % | ≤ 0,5 % | ok |
 | Kits de marca | 2 testes, 0 falhas | ≥ 2 | ok |
 | Vinhetas e loudness do programa | 2 testes, 0 falhas | ≥ 2 | ok |
 | Templates e WordPop | 64 testes, 0 falhas | ≥ 60 | ok |
 | Paridade wasm dos 3 templates novos | 0 pixels diferentes em 36 quadros 1080×1920 (2.137.543 pixels desenhados) | = 0 | ok |
-| CLI real | 6 de 6: os três formatos gravados, kit aplicado e tirado, áudio externo a +1500,0 ms (erro de 0,00 ms) e `captions-video` pula vídeo sem legendas | 6 de 6 | ok |
+| CLI real | 6 de 6: os três formatos gravados, com a EDL lida de volta (um evento com os 1330 quadros), kit aplicado e tirado, áudio externo a +1500,0 ms (erro de 0,00 ms) e `captions-video` pula vídeo sem legendas | 6 de 6 | ok |
 | App (sonda de fluxo) | 2 de 2 passos: kit aplicado, tirado e apagado; EDL gravada pelo comando do app | 2 de 2 | ok |
 | INV-dados | 0 entradas fora de `ParecerEdit`; 207 arquivos dentro, com o perfil do WebView2; as pastas reais do usuário ficaram intactas | = 0 | ok |
 

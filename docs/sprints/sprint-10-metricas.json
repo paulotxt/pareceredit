@@ -16,9 +16,9 @@
       "description": "pior erro da sincronização de áudio externo nas cópias da fixture com deslocamento conhecido",
       "value": 0.067,
       "unit": "ms",
-      "target": "<= 33.367 (1 quadro a 29,97 fps)",
+      "target": "<= 33.333 (1 quadro da fixture, a 30 fps)",
       "pass": true,
-      "note": "4 deslocamentos; controles: ruído e tom recusados (2 de 2); sem sincronizar, o erro seria o deslocamento inteiro; log em logs/accept-s10-sync.log"
+      "note": "4 deslocamentos; controles: ruído e tom recusados (2 de 2); o estimador zero erra 7777.0 ms e falha a regra; log em logs/accept-s10-sync.log"
     },
     {
       "id": "S10-A3",
@@ -72,7 +72,7 @@
       "unit": "verificações",
       "target": "= 6, 0 problemas",
       "pass": true,
-      "note": "fcpxml gravado; edl gravado; premiere gravado; kit aplicado e tirado; áudio externo a +1500.0 ms (erro 0.00 ms); captions-video sem legendas avisa e pula"
+      "note": "fcpxml gravado; edl gravado (1330 quadros, conferidos); premiere gravado; kit aplicado e tirado; áudio externo a +1500.0 ms (erro 0.00 ms); captions-video sem legendas avisa e pula"
     },
     {
       "id": "S10-app",
