@@ -32,9 +32,9 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 Sprint 9 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- **Tarefa atual:** S9-T02 (One Euro e plano de recorte, S9-A1)
+- **Tarefa atual:** S9-T03 (detecção YuNet pelo `tract`, atrás do modelo; B8)
 - [x] S9-T01 (5f96330) — ADR 0020: modelo das operações `Reframe`, `Zoom` e `Lut`/cor, plano de recorte, limiar de jitter e regras de medição do S9-A1, S9-A2 e S9-A3 fixadas antes de medir; modelo de rosto (YuNet pelo `tract`, B8)
-- [ ] S9-T02 — filtro One Euro e plano de recorte a partir de detecções: alvo dentro do quadro e jitter, medidos com trajetórias simuladas com ruído (S9-A1)
+- [x] S9-T02 (42c2c32) — filtro One Euro e plano de recorte a partir de detecções: alvo dentro do quadro e jitter, medidos com trajetórias simuladas com ruído (S9-A1)
 - [ ] S9-T03 — detecção de rosto YuNet pelo `tract` em CPU, sobre quadros decodificados pelo FFmpeg, atrás de uma flag até o modelo existir (B8)
 - [ ] S9-T04 — operação `Reframe` (9:16, 1:1, 4:5), enquadramento manual e pelo alvo, áreas seguras; passo 2 do grafo de exportação
 - [ ] S9-T05 — zoom de ênfase nas palavras destacadas, ancorado em `Word`; aviso quando passa da resolução disponível (S9-A2)
@@ -44,6 +44,7 @@ Sprint 9 (as tarefas das sprints anteriores estão nos relatórios em `docs/spri
 
 ## Diário
 
+- 2026-12-15 — Sprint 9: S9-T02 (42c2c32). Crate novo `ae-frame`: janela do formato, One Euro em duas passadas, trilhas de rosto por cena (mediana de 5, histerese), zona morta, limite do quadro e gaussiana sem atraso. Calibrado só nas seeds 1 a 20; as mudanças (zona morta de 20%, gaussiana no lugar da mola, mediana, associação pelo mais próximo, lacuna interpolada) foram escritas no ADR 0020, item 9, antes de medir. S9-A1 nas seeds 1001 a 1010: 17 de 17 pares com o alvo dentro em 100% dos quadros, aceleração máxima 0,264 px de saída/quadro² (limiar 1,0), tremor parado 0,0 (limiar 0,25). Controles: a detecção crua dá 35 a 110 px de aceleração; a trajetória verdadeira passa (até 0,605, pelos cantos do limite do quadro). As linhas `METRIC` saem misturadas com testes em paralelo: o `accept` deve rodar com `--test-threads=1`. `verify --quick` exit 0 (`logs/vq0902.log`). Próximo passo: S9-T03.
 - 2026-12-15 — Sprint 9: S9-T01. ADR 0020 com as regras de medição antes de medir (5f96330): YuNet pelo `tract` (hipótese a provar na T03; B8 continua aberto), caminho da janela derivado com One Euro em duas passadas, aviso de zoom relativo à ampliação do formato, cor numa LUT 3D só de 65³ usada pela exportação e pela prévia, S9-A1 a S9-A3 com controles. `verify --quick` exit 0 (`logs/vq0901.log`). Próximo passo: S9-T02.
 - 2026-12-11 — Sprint 8 encerrada: merge em `main` (cc5a34d), tag `sprint-08` e push. Sprint 9 iniciada: branch `sprint/09-reframe-zoom-color`, 8 tarefas listadas. Bloqueio B8: o modelo YuNet depende de autorização de download; o resto da sprint segue sem ele. Próximo passo: S9-T01.
 - 2026-12-11 — Sprint 8, 3º ciclo de auditoria: APROVADA. Achados não bloqueantes corrigidos antes do merge (80a9566): a batida só é julgada em 10 s ou mais (ruído curto ainda ganhava grade), teste com ruídos de 4,5 a 12 s de seeds fora da calibração, erro de oitava nas pendências, `verify` completo 11 de 11 (`logs/verify08b.log`) e `accept --sprint 8` 9 de 9 (`logs/accept08e.log`) sobre o commit final. Próximo passo: merge, tag `sprint-08`, push e Sprint 9.
