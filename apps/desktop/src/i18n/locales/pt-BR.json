@@ -681,7 +681,8 @@
       "pop": "Pop",
       "slide": "Deslizar",
       "typewriter": "Máquina de escrever",
-      "word_by_word": "Palavra a palavra"
+      "word_by_word": "Palavra a palavra",
+      "word_pop": "Pop a cada palavra"
     },
     "blocks": {
       "title": "Blocos",

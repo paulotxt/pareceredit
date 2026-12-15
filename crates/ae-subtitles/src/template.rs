@@ -152,6 +152,9 @@ pub enum Effect {
     Typewriter,
     /// Each word appears when it starts being spoken (entry only).
     WordByWord,
+    /// Each word appears with its own pop when it starts being spoken
+    /// (entry only; ADR 0022, item 21).
+    WordPop,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -284,8 +287,11 @@ impl Template {
         if self.animation.duration_ms > 2000 {
             return invalid("animation.duration_ms must be at most 2000");
         }
-        if matches!(self.animation.exit, Effect::Typewriter | Effect::WordByWord) {
-            return invalid("typewriter and word_by_word are entry effects only");
+        if matches!(
+            self.animation.exit,
+            Effect::Typewriter | Effect::WordByWord | Effect::WordPop
+        ) {
+            return invalid("typewriter, word_by_word and word_pop are entry effects only");
         }
         let (min, max) = match self.segmentation {
             Segmentation::Traditional {
