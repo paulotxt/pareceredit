@@ -4,7 +4,7 @@
 
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
-- **Sprint atual:** 9
+- **Sprint atual:** 10
 - **Última verificação completa:** 2026-12-15, `verify` com exit code 0, 11 de 11 passos, e `accept --sprint 9` com 12 de 13 métricas (exit code 1 só pela ressalva do S9-A3 na imagem colorida), os dois rodados pelo 3º ciclo de auditoria sobre ada8f73 (`logs/audit09c-verify.log`, `logs/audit09c-accept.log`), na máquina principal
 
 ## Sprints
@@ -23,30 +23,29 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 7 | Sound effects (v2) | CONCLUÍDA COM RESSALVAS | 2026-12-11 | 2026-12-11 | REPROVADA no 3º e último ciclo, só por C4 (PROGRESSO desatualizado), corrigido depois (ADR 0018) | [sprint-07.md](sprints/sprint-07.md) | sprint-07 |
 | 8 | Música, ducking e timeline multipista (v2) | CONCLUÍDA | 2026-12-11 | 2026-12-11 | APROVADA (3ª auditoria) | [sprint-08.md](sprints/sprint-08.md) | sprint-08 |
 | 9 | Reenquadramento, zoom e cor (v2) | CONCLUÍDA COM RESSALVAS | 2026-12-11 | 2026-12-15 | APROVADA COM RESSALVAS (3ª auditoria) | [sprint-09.md](sprints/sprint-09.md) | sprint-09 |
-| 10 | Kit de marca e interoperabilidade (v2) | PENDENTE | | | | | |
+| 10 | Kit de marca e interoperabilidade (v2) | EM ANDAMENTO | 2026-12-15 | | | | |
 | 11 | Estabilidade da v2 e release 2.0 | PENDENTE | | | | | |
 
 ## Tarefas da sprint atual
 
 (O agente lista aqui as tarefas da sprint em andamento: `- [ ]` pendente, `- [x]` feita com o hash do commit.)
 
-Sprint 9 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
+Sprint 10 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- **Tarefa atual:** S9-T08 (`accept --sprint 9`, documentação, relatório e auditoria)
-- [x] S9-T01 (5f96330) — ADR 0020: modelo das operações `Reframe`, `Zoom` e `Lut`/cor, plano de recorte, limiar de jitter e regras de medição do S9-A1, S9-A2 e S9-A3 fixadas antes de medir; modelo de rosto (YuNet pelo `tract`, B8)
-- [x] S9-T02 (42c2c32) — filtro One Euro e plano de recorte a partir de detecções: alvo dentro do quadro e jitter, medidos com trajetórias simuladas com ruído (S9-A1)
-- [x] S9-T03 (dedd76f; sem o modelo, B8) — detecção de rosto YuNet pelo `tract` em CPU, sobre quadros decodificados pelo FFmpeg, sem nenhum controle de rosto na interface até o modelo existir (B8; não há mecanismo de feature flag, ADR 0020, item 4)
-- [x] S9-T04 (eec2774) — operação `Reframe` (9:16, 1:1, 4:5), enquadramento manual e pelo alvo, áreas seguras; passo 2 do grafo de exportação
-- [x] S9-T05 (0553247) — zoom de ênfase nas palavras destacadas, ancorado em `Word`; aviso quando passa da resolução disponível (S9-A2)
-- [x] S9-T06 (24175f1) — cor: leitura de LUT `.cube`, exposição, contraste e saturação; `lut3d` na exportação (os ajustes entram na própria tabela, sem `eq`), a mesma conta na prévia (S9-A3)
-- [x] S9-T07a (67d9941) — comandos do app para formato, enquadramentos fixos, zooms e cor, com a visão da imagem (janelas por quadro e grade de cor em binário)
-- [x] S9-T07b (47e147e; correção c28a6e0) — ferramenta "Imagem" (formato, enquadramento, zoom, cor, avisos), Vitest e mocks do e2e
-- [x] S9-T07c (fe345a6; legendas 2044d94 e d59ec54) — prévia no player: proporção de saída, janela por quadro, áreas seguras e cor em WebGL2
-- [x] S9-T07d — S9-A3 no Playwright: o shader real contra a exportação, com os controles (9ebb549)
-- [x] S9-T08 (a7352a3, 37d8b7b, 425e7b1, 5f85074, 0dbeb05; auditoria em eb9c696, e2703e0 e ada8f73) — `accept --sprint 9`, documentação do usuário, relatório e auditoria
+- **Tarefa atual:** S10-T01
+- [ ] S10-T01 — ADR 0022: kit de marca, formatos de intercâmbio, legendas com alfa, sincronização, templates e diarização; regras de medição do S10-A1, S10-A2 e S10-A3 fixadas antes de medir, com controles de efeito grande
+- [ ] S10-T02 — exportação FCPXML, EDL (CMX 3600) e XML do Premiere (xmeml), lidas de volta por um parser independente e comparadas ao mapa de tempo (S10-A1)
+- [ ] S10-T03 — sincronização de áudio externo por correlação cruzada, medida com cópias deslocadas da fixture em `target/` (S10-A2)
+- [ ] S10-T04 — legendas como vídeo com alfa (ProRes 4444), sobrepostas à exportação sem legendas e comparadas à exportação com legendas (S10-A3)
+- [ ] S10-T05 — kits de marca: fontes, cores, logo, vinhetas, templates e glossário por cliente, guardados em `%APPDATA%\ParecerEdit`, com o glossário no prompt da transcrição
+- [ ] S10-T06 — templates Documentário, Kinetic Typography e Dinâmico, iguais na prévia (wasm) e na exportação
+- [ ] S10-T07 — diarização opcional: modelo fora das fontes do §15, registrado como bloqueio, sem interface até o modelo ser autorizado
+- [ ] S10-T08 — comandos do app e interface: kit de marca, exportações de intercâmbio, sincronização e legendas com alfa; opções da CLI
+- [ ] S10-T09 — `accept --sprint 10` (com o invariante INV-dados de volta, como prometido no relatório da Sprint 9), documentação do usuário, relatório e auditoria
 
 ## Diário
 
+- 2026-12-15 — Sprint 10 iniciada no branch `sprint/10-brand-kit-interop`, a partir do main com a Sprint 9 (7dd0cfa). Tarefas S10-T01 a S10-T09 listadas acima. O ADR da sprint é o 0022: o número 0021 já está em uso no branch `docs/frontend-nextjs`, de outra sessão, e não é reaproveitado.
 - 2026-12-15 — Sprint 9: 3º ciclo de auditoria APROVADO COM RESSALVAS sobre ada8f73. `verify` completo exit 0, 11 de 11 (`logs/audit09c-verify.log`). `accept` 12 de 13 (`logs/audit09c-accept.log`): só o S9-A3 da imagem colorida reprova, 1,22 % contra 1,0 %, ressalva do ADR 0020, item 24. Achados não bloqueantes corrigidos antes do merge: "decisão humana" no relatório; alternativa adotada e recorte do critério proposto declarados na nota do 3º ciclo do ADR 0020; resultados citados sobre ada8f73. O INV-dados volta ao `accept` na Sprint 10. Sprint 9 CONCLUÍDA COM RESSALVAS, merge `--no-ff` em main e tag `sprint-09`.
 - 2026-12-15 — Sprint 9: 2º ciclo de auditoria REPROVADO, só pelo C4 (documentação). Os critérios técnicos fecharam na rodada do auditor sobre e2703e0: `verify` completo exit 0 (`logs/audit09b-verify.log`), `accept` 12 de 13 com a ressalva (`logs/audit09b-accept.log`). Achado do histórico: outra sessão do usuário, no branch `docs/frontend-nextjs` (ADR 0021, Next.js), trocou o checkout às 11:56, e os commits 0a43f31 e e82fd31 desta sessão caíram nele com os arquivos dela; às 12:06 ela refez as correções da Sprint 9 em eb9c696 e e2703e0, com o mesmo código, e guardou os originais em `backup/docs-frontend-nextjs-misturado`. Daqui em diante os commits desta sessão nomeiam os arquivos, sem `git add -A`. Correções: commits citados, "Última verificação completa", lista de arquivos completa (98), mocks de `frame_view` (10), teste do mapeamento de erros de enquadramento e LUT, `AnalysisKind::Faces`, "flag" e "`eq`". `verify --quick` exit 0 (`logs/vq0909b.log`). Próximo passo: `verify` completo e 3º ciclo.
 - 2026-12-15 — Sprint 9: 1º ciclo de auditoria REPROVADO, só pelo C1 (`verify` completo com os testes de 60 fps abaixo de 58, sem bloqueio registrado). Correções em eb9c696 (o commit original, 0a43f31, foi para o branch errado porque o checkout mudou durante a sessão; ver a nota do 2º ciclo): B9 registrado; prévia que imita o 4:2:0 medida (piora, 1,38 %) e saída 4:4:4 descartada (ADR 0020, nota do 1º ciclo); códigos de erro próprios para enquadramento e LUT; título da LUT ausente pelo i18n; teste pela tabela neutra renomeado como guarda; relatório corrigido; `HANDOFF.md` ignorado. O teto de quadros voltou a 57,7 fps, e o B9 foi resolvido: `verify` completo exit 0 (`logs/verify09b.log`); `accept` 12 de 13, exit 1 só pela ressalva do S9-A3 da imagem colorida (`logs/accept09b.log`). Próximo passo: 2º ciclo de auditoria.
