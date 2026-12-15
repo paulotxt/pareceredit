@@ -28,6 +28,7 @@ ae-cuts = { version = "1.0.0", path = "../../../crates/ae-cuts" }
 ae-tracks = { version = "1.0.0", path = "../../../crates/ae-tracks" }
 ae-effects = { version = "1.0.0", path = "../../../crates/ae-effects" }
 ae-export = { version = "1.0.0", path = "../../../crates/ae-export" }
+ae-frame = { version = "1.0.0", path = "../../../crates/ae-frame" }
 ae-media = { version = "1.0.0", path = "../../../crates/ae-media" }
 ae-store = { version = "1.0.0", path = "../../../crates/ae-store" }
 ae-subtitles = { version = "1.0.0", path = "../../../crates/ae-subtitles" }

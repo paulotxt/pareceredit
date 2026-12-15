@@ -389,6 +389,36 @@ pub fn grid_file(
     Ok(path)
 }
 
+/// The table of `params` for the preview: `GRID_SIZE`³ points of three
+/// little-endian 32-bit floats, red fastest, in `cache` next to the
+/// `.cube` file of [`grid_file`]. It is read back from that file's text,
+/// so the shader of the preview sees the very numbers `lut3d` reads
+/// (ADR 0020, item 19).
+pub fn grid_binary_file(
+    cache: &Path,
+    params: &ColourParams,
+    lut: Option<&Cube>,
+) -> Result<PathBuf, FrameError> {
+    let text_file = grid_file(cache, params, lut)?;
+    let path = text_file.with_extension("f32");
+    if !path.exists() {
+        let text = std::fs::read_to_string(&text_file).map_err(io(&text_file))?;
+        let cube = parse_cube(&text).map_err(|error| FrameError::Cube {
+            file: text_file.display().to_string(),
+            error,
+        })?;
+        let mut bytes = Vec::with_capacity(cube.data.len() * 12);
+        for point in &cube.data {
+            for value in point {
+                bytes.extend_from_slice(&(*value as f32).to_le_bytes());
+            }
+        }
+        ae_media::write_atomically(&path, |part| std::fs::write(part, &bytes))
+            .map_err(io(&path))?;
+    }
+    Ok(path)
+}
+
 /// The colour of a video from its operations; `None` without one.
 pub fn read_colour(operations: &[Operation]) -> Result<Option<ColourParams>, FrameError> {
     let mut out = None;

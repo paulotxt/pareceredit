@@ -159,20 +159,41 @@ struct Reframing {
 const SCALE_NAME: &str = "scale@frame";
 const CROP_NAME: &str = "crop@frame";
 
-fn reframing(
-    request: &ExportRequest<'_>,
-    framing: &Framing<'_>,
+/// What the export makes of the frame of a video: the framing it applies
+/// (the Vertical preset forces 9:16 and gives a format to a video without
+/// one, ADR 0020, item 10), the window, the output size, the zooms left in
+/// the output and the warnings. The preview asks the same function, so
+/// the two never disagree on the window (ADR 0020, item 14).
+#[derive(Debug, Clone)]
+pub struct FramePlan {
+    pub reframe: Option<Reframe>,
+    pub zooms: ZoomTrack,
+    /// The frame as shown, upright.
+    pub source: Size,
+    /// The reframing window; the whole frame without a format.
+    pub window: Size,
+    pub output: (u32, u32),
+    pub upscale: UpscaleReport,
+}
+
+/// The [`FramePlan`] of a video exported with `settings`. Fails like the
+/// export would: no picture, or a frame rate out of range.
+pub fn frame_plan(
+    settings: &ExportSettings,
+    info: &MediaInfo,
+    flags: &MediaFlags,
+    reframe: Option<&Reframe>,
+    zooms: &[Zoom],
     cuts: &TimeMap,
-) -> Result<Reframing, ExportError> {
-    // The checks of the plain plan: a picture, a frame rate in range.
-    let plain = plan(request)?;
-    let video = request.info.video.as_ref().ok_or(MediaError::NoVideo)?;
+) -> Result<FramePlan, ExportError> {
+    let video = info.video.as_ref().ok_or(MediaError::NoVideo)?;
+    let plain = settings
+        .plan(info, flags)
+        .ok_or(ExportError::InvalidFrameRate)?;
     let (width, height) = video.display_size();
     let source = Size::new(width, height);
-    let mut reframe = framing.reframe.cloned();
-    // The Vertical preset wins over the format of the video (ADR 0020,
-    // item 10), and gives one to a video without.
-    if request.settings.preset == ExportPreset::Vertical {
+    let mut reframe = reframe.cloned();
+    if settings.preset == ExportPreset::Vertical {
         let reframe = reframe.get_or_insert(Reframe {
             aspect: Aspect::Vertical,
             mode: FollowMode::Center,
@@ -180,35 +201,25 @@ fn reframing(
         });
         reframe.aspect = Aspect::Vertical;
     }
-    let (window_width, output) = match &reframe {
+    let (window, output) = match &reframe {
         Some(reframe) => {
             let window = window_size(source, reframe.aspect);
-            let output = request
-                .settings
+            let output = settings
                 .preset
                 .reframed_size(reframe.aspect, (window.width, window.height));
-            (window.width, output)
+            (window, output)
         }
         // The size of the plain export: never enlarged.
-        None => (width, (plain.width, plain.height)),
+        None => (source, (plain.width, plain.height)),
     };
-    let mut plan = plan_frame(
-        request.info,
-        request.flags,
-        Frame::Stretch { width, height },
-        request.settings.frame_rate,
-    )
-    .ok_or(ExportError::InvalidFrameRate)?;
-    plan.width = output.0;
-    plan.height = output.1;
-    let zooms = ZoomTrack::new(framing.zooms, |at| cuts.to_output(at).is_some());
+    let zooms = ZoomTrack::new(zooms, |at| cuts.to_output(at).is_some());
     let upscale = UpscaleReport {
-        format: upscale(window_width, output.0, 1.0).format,
+        format: upscale(window.width, output.0, 1.0).format,
         zooms: zooms
             .spans
             .iter()
             .filter_map(|span| {
-                let factor = upscale(window_width, output.0, span.scale).zoom?;
+                let factor = upscale(window.width, output.0, span.scale).zoom?;
                 Some(ZoomWarning {
                     ids: span.ids.clone(),
                     at: cuts.to_output_clamped(span.peak_start),
@@ -217,6 +228,51 @@ fn reframing(
             })
             .collect(),
     };
+    Ok(FramePlan {
+        reframe,
+        zooms,
+        source,
+        window,
+        output,
+        upscale,
+    })
+}
+
+fn reframing(
+    request: &ExportRequest<'_>,
+    framing: &Framing<'_>,
+    cuts: &TimeMap,
+) -> Result<Reframing, ExportError> {
+    // The checks of the plain plan: a picture, a frame rate in range.
+    plan(request)?;
+    let video = request.info.video.as_ref().ok_or(MediaError::NoVideo)?;
+    let FramePlan {
+        reframe,
+        zooms,
+        source,
+        output,
+        upscale,
+        ..
+    } = frame_plan(
+        &request.settings,
+        request.info,
+        request.flags,
+        framing.reframe,
+        framing.zooms,
+        cuts,
+    )?;
+    let mut plan = plan_frame(
+        request.info,
+        request.flags,
+        Frame::Stretch {
+            width: source.width,
+            height: source.height,
+        },
+        request.settings.frame_rate,
+    )
+    .ok_or(ExportError::InvalidFrameRate)?;
+    plan.width = output.0;
+    plan.height = output.1;
     let colour = match framing.colour {
         Some(grid) => colour_filter(grid, video, request.flags.hdr.is_some()),
         None => String::new(),

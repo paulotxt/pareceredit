@@ -213,6 +213,28 @@ export const commands = {
 	setOverlaySpan: (assetId: number, overlayId: number, startMs: number, endMs: number, trimMs: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("set_overlay_span", { assetId, overlayId, startMs, endMs, trimMs }, options),
 	setOverlayPlacement: (assetId: number, overlayId: number, x: number | null, y: number | null, width: number | null, opacity: number | null, layer: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("set_overlay_placement", { assetId, overlayId, x, y, width, opacity, layer }, options),
 	deleteOverlay: (assetId: number, overlayId: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("delete_overlay", { assetId, overlayId }, options),
+	frameView: (assetId: number, preset: string, options?: InvokeOptions) => __TAURI_INVOKE<FrameView_Serialize>("frame_view", { assetId, preset }, options),
+	/** Sets the format of the video, or takes it away with `None`. */
+	setFrameFormat: (assetId: number, preset: string, format: FormatView | null, options?: InvokeOptions) => __TAURI_INVOKE<FrameView_Serialize>("set_frame_format", { assetId, preset, format }, options),
+	/**
+	 * Keeps the window on the point `x`, `y` (fractions of the frame) over
+	 * `start_ms..end_ms` of the source.
+	 */
+	addFrameHold: (assetId: number, preset: string, startMs: number, endMs: number, x: number | null, y: number | null, options?: InvokeOptions) => __TAURI_INVOKE<FrameView_Serialize>("add_frame_hold", { assetId, preset, startMs, endMs, x, y }, options),
+	setFrameHold: (assetId: number, preset: string, holdId: number, startMs: number, endMs: number, x: number | null, y: number | null, options?: InvokeOptions) => __TAURI_INVOKE<FrameView_Serialize>("set_frame_hold", { assetId, preset, holdId, startMs, endMs, x, y }, options),
+	deleteFrameHold: (assetId: number, preset: string, holdId: number, options?: InvokeOptions) => __TAURI_INVOKE<FrameView_Serialize>("delete_frame_hold", { assetId, preset, holdId }, options),
+	addWordZoom: (assetId: number, preset: string, wordId: number, zoom: ZoomInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<FrameView_Serialize>("add_word_zoom", { assetId, preset, wordId, zoom }, options),
+	setWordZoom: (assetId: number, preset: string, zoomId: number, zoom: ZoomInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<FrameView_Serialize>("set_word_zoom", { assetId, preset, zoomId, zoom }, options),
+	deleteWordZoom: (assetId: number, preset: string, zoomId: number, options?: InvokeOptions) => __TAURI_INVOKE<FrameView_Serialize>("delete_word_zoom", { assetId, preset, zoomId }, options),
+	/** "Zoom nas palavras marcadas": a zoom on each accepted emphasis mark. */
+	zoomMarkedWords: (assetId: number, preset: string, options?: InvokeOptions) => __TAURI_INVOKE<FrameView_Serialize>("zoom_marked_words", { assetId, preset }, options),
+	/** Sets the colour of the video, or takes it away with `None`. */
+	setColour: (assetId: number, preset: string, colour: ColourView_Deserialize | null, options?: InvokeOptions) => __TAURI_INVOKE<FrameView_Serialize>("set_colour", { assetId, preset, colour }, options),
+	/**
+	 * Copies a `.cube` file into the LUT folder (the original is only read)
+	 * and returns how the colour names it.
+	 */
+	importLut: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<LutView>("import_lut", { path }, options),
 	/** Turns the subtitles on with `template` (JSON), or changes the template. */
 	setCaptionTemplate: (assetId: number, template: string, options?: InvokeOptions) => __TAURI_INVOKE<CaptionsView_Serialize>("set_caption_template", { assetId, template }, options),
 	/** Turns the subtitles off. The edited blocks are kept. */
@@ -720,6 +742,27 @@ export type CaptionsView_Serialize = {
 	keptFrames: FrameSpanView[],
 };
 
+/**  The colour of a video as the panel shows it. */
+export type ColourView = ColourView_Serialize | ColourView_Deserialize;
+
+/**  The colour of a video as the panel shows it. */
+export type ColourView_Deserialize = {
+	lut?: LutView | null,
+	intensity: number | null,
+	exposure: number | null,
+	contrast: number | null,
+	saturation: number | null,
+};
+
+/**  The colour of a video as the panel shows it. */
+export type ColourView_Serialize = {
+	lut: LutView | null,
+	intensity: number | null,
+	exposure: number | null,
+	contrast: number | null,
+	saturation: number | null,
+};
+
 /**
  *  Failure of a command. `code` selects the message shown to the user;
  *  `detail` is technical and goes to the log.
@@ -1145,6 +1188,13 @@ export type FontView_Serialize = {
 	faces: FontFaceView_Serialize[],
 };
 
+/**  The format of a video: `aspect` is "9:16", "1:1" or "4:5". */
+export type FormatView = {
+	aspect: string,
+	/**  "center" (the only one until the face model exists, B8) or "face". */
+	mode: string,
+};
+
 /**
  *  Frames `[start, end)` of the source kept in the output, at the rate of
  *  the export: how the preview turns the time of a frame into output time.
@@ -1152,6 +1202,76 @@ export type FontView_Serialize = {
 export type FrameSpanView = {
 	start: number,
 	end: number,
+};
+
+export type FrameView = FrameView_Serialize | FrameView_Deserialize;
+
+export type FrameView_Deserialize = {
+	sourceWidth: number,
+	sourceHeight: number,
+	format?: FormatView | null,
+	/**
+	 *  Whether "follow the face" can be offered: never until the face
+	 *  model exists (B8, ADR 0020 item 4).
+	 */
+	facesAvailable: boolean,
+	/**
+	 *  The format the export applies with the chosen preset: the Vertical
+	 *  preset gives 9:16 even to a video without a format.
+	 */
+	effectiveAspect?: string | null,
+	outputWidth: number,
+	outputHeight: number,
+	/**  The reframing window enlarges the picture by this factor. */
+	formatUpscale?: number | null,
+	holds: HoldView[],
+	zooms: ZoomView_Deserialize[],
+	/**  Empty when every frame shows the whole picture. */
+	windows: WindowKey[],
+	colour?: ColourView_Deserialize | null,
+	/**
+	 *  The colour table for the preview (`GRID_SIZE`³ RGB points of
+	 *  little-endian 32-bit floats, red fastest); none when the colour
+	 *  changes nothing or its LUT is missing.
+	 */
+	colourTableUrl?: string | null,
+	colourTableSize: number,
+	/**  Why the colour cannot be shown: the LUT is gone. */
+	colourError?: string | null,
+};
+
+export type FrameView_Serialize = {
+	sourceWidth: number,
+	sourceHeight: number,
+	format: FormatView | null,
+	/**
+	 *  Whether "follow the face" can be offered: never until the face
+	 *  model exists (B8, ADR 0020 item 4).
+	 */
+	facesAvailable: boolean,
+	/**
+	 *  The format the export applies with the chosen preset: the Vertical
+	 *  preset gives 9:16 even to a video without a format.
+	 */
+	effectiveAspect: string | null,
+	outputWidth: number,
+	outputHeight: number,
+	/**  The reframing window enlarges the picture by this factor. */
+	formatUpscale: number | null,
+	holds: HoldView[],
+	zooms: ZoomView_Serialize[],
+	/**  Empty when every frame shows the whole picture. */
+	windows: WindowKey[],
+	colour: ColourView_Serialize | null,
+	/**
+	 *  The colour table for the preview (`GRID_SIZE`³ RGB points of
+	 *  little-endian 32-bit floats, red fastest); none when the colour
+	 *  changes nothing or its LUT is missing.
+	 */
+	colourTableUrl: string | null,
+	colourTableSize: number,
+	/**  Why the colour cannot be shown: the LUT is gone. */
+	colourError: string | null,
 };
 
 export type HdrView = "hlg" | "pq" | "dolbyVision";
@@ -1165,6 +1285,18 @@ export type HistoryEntryView = {
 	at: number,
 	/**  Undone, and still there to be redone. */
 	undone: boolean,
+};
+
+/**
+ *  A stretch of the source where the window stays on a point. Times in
+ *  source milliseconds, the point in fractions of the frame.
+ */
+export type HoldView = {
+	id: number,
+	startMs: number,
+	endMs: number,
+	x: number | null,
+	y: number | null,
 };
 
 export type ImportIssue = {
@@ -1196,6 +1328,12 @@ export type LayoutReport = {
 	heading: string,
 	panelLabel: string,
 	timelineLabel: string,
+};
+
+export type LutView = {
+	sha256: string,
+	title: string,
+	size: number,
 };
 
 export type MarkView = {
@@ -1823,6 +1961,18 @@ export type WaveformWindow = {
 	peaks: number[],
 };
 
+/**
+ *  The window of the frames from `at_us` of the source on, as fractions of
+ *  the frame as shown, until the next key.
+ */
+export type WindowKey = {
+	atUs: number | null,
+	x: number | null,
+	y: number | null,
+	width: number | null,
+	height: number | null,
+};
+
 export type WordView = WordView_Serialize | WordView_Deserialize;
 
 export type WordView_Deserialize = {
@@ -1851,6 +2001,71 @@ export type WordView_Serialize = {
 	removed: boolean,
 	/**  A cut suggested over it (filler or take), not yet decided. */
 	suggestion: number | null,
+};
+
+/**  A zoom as the panel sends it. */
+export type ZoomInput = ZoomInput_Serialize | ZoomInput_Deserialize;
+
+/**  A zoom as the panel sends it. */
+export type ZoomInput_Deserialize = {
+	scale: number | null,
+	style: string,
+	point?: [(number | null), (number | null)] | null,
+};
+
+/**  A zoom as the panel sends it. */
+export type ZoomInput_Serialize = {
+	scale: number | null,
+	style: string,
+	point: [(number | null), (number | null)] | null,
+};
+
+export type ZoomView = ZoomView_Serialize | ZoomView_Deserialize;
+
+export type ZoomView_Deserialize = {
+	id: number,
+	wordId: number,
+	word: string,
+	/**  The word, in source milliseconds. */
+	startMs: number,
+	endMs: number,
+	scale: number | null,
+	/**  "smooth" or "punch". */
+	style: string,
+	/**  A fixed point of the window, as fractions; none follows the target. */
+	point?: [(number | null), (number | null)] | null,
+	/**  Made by "Zoom nas palavras marcadas". */
+	auto: boolean,
+	/**  The word is cut: the zoom is kept but leaves the output. */
+	cut: boolean,
+	/**
+	 *  How much the picture is enlarged at its peak, when that passes the
+	 *  resolution available (ADR 0020, item 15).
+	 */
+	upscale?: number | null,
+};
+
+export type ZoomView_Serialize = {
+	id: number,
+	wordId: number,
+	word: string,
+	/**  The word, in source milliseconds. */
+	startMs: number,
+	endMs: number,
+	scale: number | null,
+	/**  "smooth" or "punch". */
+	style: string,
+	/**  A fixed point of the window, as fractions; none follows the target. */
+	point: [(number | null), (number | null)] | null,
+	/**  Made by "Zoom nas palavras marcadas". */
+	auto: boolean,
+	/**  The word is cut: the zoom is kept but leaves the output. */
+	cut: boolean,
+	/**
+	 *  How much the picture is enlarged at its peak, when that passes the
+	 *  resolution available (ADR 0020, item 15).
+	 */
+	upscale: number | null,
 };
 
 /* Tauri Specta runtime */

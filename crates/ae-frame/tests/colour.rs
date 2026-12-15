@@ -120,3 +120,33 @@ fn the_colour_is_set_checked_removed_and_undone() {
         Err(FrameError::Invalid(_))
     ));
 }
+
+#[test]
+fn the_preview_table_holds_the_numbers_the_export_reads() {
+    let dir = dir("tabela da prévia");
+    let params = ColourParams {
+        exposure: 0.5,
+        contrast: 20.0,
+        saturation: 130.0,
+        ..ColourParams::default()
+    };
+    let binary = ae_frame::colour::grid_binary_file(&dir, &params, None).unwrap();
+    let text = ae_frame::colour::grid_file(&dir, &params, None).unwrap();
+    let cube = ae_frame::colour::parse_cube(&std::fs::read_to_string(&text).unwrap()).unwrap();
+    let bytes = std::fs::read(&binary).unwrap();
+    let n = ae_frame::colour::GRID_SIZE;
+    assert_eq!(cube.size, n);
+    assert_eq!(bytes.len(), n * n * n * 3 * 4);
+    for (index, point) in cube.data.iter().enumerate() {
+        for (channel, value) in point.iter().enumerate() {
+            let at = (index * 3 + channel) * 4;
+            let read = f32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
+            assert_eq!(read, *value as f32, "point {index}, channel {channel}");
+        }
+    }
+    // Written once: a second call finds the same file.
+    assert_eq!(
+        ae_frame::colour::grid_binary_file(&dir, &params, None).unwrap(),
+        binary
+    );
+}
