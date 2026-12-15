@@ -411,6 +411,12 @@ pub enum ErrorCode {
     InvalidMedia,
     /// Two pieces of music at the same time on the one music track.
     Overlap,
+    /// Two fixed framings of the picture over the same stretch.
+    HoldOverlap,
+    /// A fixed framing that is not one of this video's (any more).
+    UnknownHold,
+    /// The LUT of the colour is no longer in the LUT folder.
+    MissingLut,
     /// A position, length or level out of its range.
     InvalidValue,
     /// A recipe that cannot be saved or run as it is.

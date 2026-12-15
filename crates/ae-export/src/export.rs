@@ -11,22 +11,26 @@ use ae_audio::chain::{
 use ae_audio::loudness::{integrated_lufs, measure_graph, MEASURE_FILTERS};
 use ae_audio::VoiceChain;
 use ae_core::media::{MediaFlags, MediaInfo};
-use ae_core::ops::SourceRange;
+use ae_core::ops::{OpId, SourceRange};
 use ae_core::time::{FrameRate, Micros, Rational};
 use ae_core::timemap::TimeMap;
+use ae_frame::{
+    final_window, upscale, window_size, Aspect, Centre, FollowMode, Reframe, Size, Zoom, ZoomTrack,
+};
 use ae_media::{
-    encode_h264_mp4, write_atomically, EncodeSpec, GraphArgs, H264Encoder, MediaError,
-    OverlayInput, PictureInput, TranscodePlan,
+    encode_h264_mp4, plan_frame, write_atomically, EncodeSpec, Frame, GraphArgs, H264Encoder,
+    MediaError, OverlayInput, PictureInput, TranscodePlan,
 };
 use ae_subtitles::{Canvas, Engine, Scene};
 use ae_tasks::CancelToken;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::cut_graph::{
     build_cut_graph_from, AudioMix, CutGraphError, FrameRange, GraphSources, AUDIO_LABEL,
     VIDEO_LABEL,
 };
-use crate::presets::{ExportSettings, MAX_FRAME_RATE};
+use crate::presets::{ExportPreset, ExportSettings, MAX_FRAME_RATE};
 use crate::validate::{validate_export, ExpectedLoudness, ExpectedOutput};
 
 #[derive(Debug, Error)]
@@ -79,6 +83,326 @@ pub struct Edits<'a> {
     /// Pictures laid over the cut video, from the lowest layer up, under
     /// the subtitles (step 3 of docs/ESPECIFICACAO.md §4, ADR 0019).
     pub overlays: &'a [Overlay<'a>],
+    /// The window of each frame: reframing and emphasis zoom (step 2 of
+    /// docs/ESPECIFICACAO.md §4, ADR 0020).
+    pub framing: Option<Framing<'a>>,
+}
+
+/// The window of each frame of a video: its format and its zooms.
+#[derive(Clone, Copy)]
+pub struct Framing<'a> {
+    /// The format and the holds; `None` keeps the proportions of the source.
+    pub reframe: Option<&'a Reframe>,
+    /// The accepted zooms, in source time. The ones whose word is cut
+    /// leave the output here.
+    pub zooms: &'a [Zoom],
+    /// The centre of the reframing window outside the holds at a moment of
+    /// the source, in pixels of the frame as shown: the middle, or the face.
+    pub follow: &'a dyn Fn(Micros) -> Centre,
+    /// The colour of the video as one table of 65³ points in a `.cube`
+    /// file (`ae_frame::colour::grid_file`), after the window.
+    pub colour: Option<&'a Path>,
+}
+
+impl std::fmt::Debug for Framing<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Framing")
+            .field("reframe", &self.reframe)
+            .field("zooms", &self.zooms)
+            .field("colour", &self.colour)
+            .finish_non_exhaustive()
+    }
+}
+
+/// A zoom that enlarges the picture past the resolution available (ADR
+/// 0020, item 15).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ZoomWarning {
+    /// The zooms, more than one when close ones merged.
+    pub ids: Vec<OpId>,
+    /// Where the peak starts, in output time.
+    pub at: Micros,
+    /// How much the picture is enlarged at the peak.
+    pub factor: f64,
+}
+
+/// How much the export enlarges the picture, when it does. No warning
+/// stops the export: the choice is the user's.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct UpscaleReport {
+    /// The reframing window has fewer pixels than the output, by this factor.
+    pub format: Option<f64>,
+    pub zooms: Vec<ZoomWarning>,
+}
+
+impl UpscaleReport {
+    pub fn is_empty(&self) -> bool {
+        self.format.is_none() && self.zooms.is_empty()
+    }
+}
+
+/// What the export does for the window of each frame.
+struct Reframing {
+    /// Keeps the picture at the size shown (the scale of each frame comes
+    /// after); `width` and `height` are those of the output.
+    plan: TranscodePlan,
+    reframe: Option<Reframe>,
+    zooms: ZoomTrack,
+    source: Size,
+    output: (u32, u32),
+    upscale: UpscaleReport,
+    /// The colour filters, after the crop; empty without colour.
+    colour: String,
+}
+
+/// Names of the scale and the crop that [`crop_filter`] drives.
+const SCALE_NAME: &str = "scale@frame";
+const CROP_NAME: &str = "crop@frame";
+
+/// What the export makes of the frame of a video: the framing it applies
+/// (the Vertical preset forces 9:16 and gives a format to a video without
+/// one, ADR 0020, item 10), the window, the output size, the zooms left in
+/// the output and the warnings. The preview asks the same function, so
+/// the two never disagree on the window (ADR 0020, item 14).
+#[derive(Debug, Clone)]
+pub struct FramePlan {
+    pub reframe: Option<Reframe>,
+    pub zooms: ZoomTrack,
+    /// The frame as shown, upright.
+    pub source: Size,
+    /// The reframing window; the whole frame without a format.
+    pub window: Size,
+    pub output: (u32, u32),
+    pub upscale: UpscaleReport,
+}
+
+/// The [`FramePlan`] of a video exported with `settings`. Fails like the
+/// export would: no picture, or a frame rate out of range.
+pub fn frame_plan(
+    settings: &ExportSettings,
+    info: &MediaInfo,
+    flags: &MediaFlags,
+    reframe: Option<&Reframe>,
+    zooms: &[Zoom],
+    cuts: &TimeMap,
+) -> Result<FramePlan, ExportError> {
+    let video = info.video.as_ref().ok_or(MediaError::NoVideo)?;
+    let plain = settings
+        .plan(info, flags)
+        .ok_or(ExportError::InvalidFrameRate)?;
+    let (width, height) = video.display_size();
+    let source = Size::new(width, height);
+    let mut reframe = reframe.cloned();
+    if settings.preset == ExportPreset::Vertical {
+        let reframe = reframe.get_or_insert(Reframe {
+            aspect: Aspect::Vertical,
+            mode: FollowMode::Center,
+            holds: Vec::new(),
+        });
+        reframe.aspect = Aspect::Vertical;
+    }
+    let (window, output) = match &reframe {
+        Some(reframe) => {
+            let window = window_size(source, reframe.aspect);
+            let output = settings
+                .preset
+                .reframed_size(reframe.aspect, (window.width, window.height));
+            (window, output)
+        }
+        // The size of the plain export: never enlarged.
+        None => (source, (plain.width, plain.height)),
+    };
+    let zooms = ZoomTrack::new(zooms, |at| cuts.to_output(at).is_some());
+    let upscale = UpscaleReport {
+        format: upscale(window.width, output.0, 1.0).format,
+        zooms: zooms
+            .spans
+            .iter()
+            .filter_map(|span| {
+                let factor = upscale(window.width, output.0, span.scale).zoom?;
+                Some(ZoomWarning {
+                    ids: span.ids.clone(),
+                    at: cuts.to_output_clamped(span.peak_start),
+                    factor,
+                })
+            })
+            .collect(),
+    };
+    Ok(FramePlan {
+        reframe,
+        zooms,
+        source,
+        window,
+        output,
+        upscale,
+    })
+}
+
+fn reframing(
+    request: &ExportRequest<'_>,
+    framing: &Framing<'_>,
+    cuts: &TimeMap,
+) -> Result<Reframing, ExportError> {
+    // The checks of the plain plan: a picture, a frame rate in range.
+    plan(request)?;
+    let video = request.info.video.as_ref().ok_or(MediaError::NoVideo)?;
+    let FramePlan {
+        reframe,
+        zooms,
+        source,
+        output,
+        upscale,
+        ..
+    } = frame_plan(
+        &request.settings,
+        request.info,
+        request.flags,
+        framing.reframe,
+        framing.zooms,
+        cuts,
+    )?;
+    let mut plan = plan_frame(
+        request.info,
+        request.flags,
+        Frame::Stretch {
+            width: source.width,
+            height: source.height,
+        },
+        request.settings.frame_rate,
+    )
+    .ok_or(ExportError::InvalidFrameRate)?;
+    plan.width = output.0;
+    plan.height = output.1;
+    let colour = match framing.colour {
+        Some(grid) => colour_filter(grid, video, request.flags.hdr.is_some()),
+        None => String::new(),
+    };
+    Ok(Reframing {
+        plan,
+        reframe,
+        zooms,
+        source,
+        output,
+        upscale,
+        colour,
+    })
+}
+
+/// `path` as an option value inside a filtergraph: forward slashes, quoted,
+/// with the colon of the drive and any quote escaped.
+pub fn filter_path(path: &Path) -> String {
+    let text = path.to_string_lossy().replace('\\', "/");
+    // Two levels read it: the graph takes the quotes away and keeps what is
+    // inside as it is; the options then read `\:` as a colon and `\'` as
+    // a quote. A quote in the path closes the quoting, gives `\'` and opens
+    // it again.
+    let escaped = text.replace(':', "\\:").replace('\'', "'\\\\\\''");
+    format!("'{escaped}'")
+}
+
+/// The colour table applied in RGB (ADR 0020, item 19): the conversion to
+/// RGB and back is explicit, with the matrix and the range of the source
+/// (BT.709 and limited when it does not say; BT.709 and limited after the
+/// tone mapping of an HDR source). The table is applied in 32-bit float
+/// with the trilinear interpolation the preview repeats.
+fn colour_filter(grid: &Path, video: &ae_core::media::VideoStream, hdr: bool) -> String {
+    let (matrix, range) = if hdr {
+        ("bt709", "tv")
+    } else {
+        let matrix = match video.color_space.as_deref() {
+            Some("smpte170m" | "bt470bg") => "bt601",
+            Some("bt2020nc" | "bt2020c") => "bt2020",
+            Some("fcc") => "fcc",
+            Some("smpte240m") => "smpte240m",
+            _ => "bt709",
+        };
+        let range = match video.color_range.as_deref() {
+            Some("pc" | "jpeg") => "pc",
+            _ => "tv",
+        };
+        (matrix, range)
+    };
+    format!(
+        "scale=in_color_matrix={matrix}:in_range={range}:flags=accurate_rnd+full_chroma_int+full_chroma_inp,format=gbrpf32le,\
+         lut3d=file={}:interp=trilinear,\
+         scale=out_color_matrix={matrix}:out_range={range}:flags=accurate_rnd+full_chroma_int,format=yuv420p",
+        filter_path(grid)
+    )
+}
+
+/// The scale and the crop of each frame of the source at `rate` that
+/// `keep` keeps: the whole picture is scaled so that the final window of
+/// the frame ([`final_window`]) has the output size, then the window is
+/// cut out. A still window is one scale and one crop; a moving one is
+/// driven by `sendcmd`, with a command at each frame where it changes,
+/// half a frame early so that rounding never puts it on the wrong frame.
+/// The crop moves in steps of one output pixel.
+fn crop_filter(
+    reframing: &Reframing,
+    follow: &dyn Fn(Micros) -> Centre,
+    keep: &[FrameRange],
+    rate: FrameRate,
+) -> String {
+    let fps = rate.as_rational();
+    let (num, den) = (i128::from(fps.num()), i128::from(fps.den()));
+    let (sw, sh) = (
+        f64::from(reframing.source.width),
+        f64::from(reframing.source.height),
+    );
+    let (ow, oh) = reframing.output;
+    let even = |value: f64, least: u32| ((value / 2.0).round() * 2.0).max(f64::from(least)) as u32;
+    let state = |frame: i64| {
+        let at = i64::try_from(i128::from(frame) * 1_000_000 * den / num).unwrap_or(i64::MAX);
+        let rect = final_window(
+            reframing.reframe.as_ref(),
+            &reframing.zooms,
+            reframing.source,
+            follow,
+            Micros(at),
+        );
+        let scaled_w = even(sw * f64::from(ow) / rect.width, ow);
+        let scaled_h = even(sh * f64::from(oh) / rect.height, oh);
+        let x = (rect.x * f64::from(scaled_w) / sw)
+            .round()
+            .clamp(0.0, f64::from(scaled_w - ow)) as u32;
+        let y = (rect.y * f64::from(scaled_h) / sh)
+            .round()
+            .clamp(0.0, f64::from(scaled_h - oh)) as u32;
+        (scaled_w, scaled_h, x, y)
+    };
+    let mut moves: Vec<(i64, (u32, u32, u32, u32))> = Vec::new();
+    for range in keep {
+        for frame in range.start..range.end {
+            let here = state(frame);
+            if moves.last().map(|last| last.1) != Some(here) {
+                moves.push((frame, here));
+            }
+        }
+    }
+    let (w0, h0, x0, y0) = moves.first().map_or((ow, oh, 0, 0), |first| first.1);
+    let filters =
+        format!("{SCALE_NAME}={w0}:{h0}:flags=bicubic,{CROP_NAME}={ow}:{oh}:{x0}:{y0}:exact=1");
+    let filters = if reframing.colour.is_empty() {
+        filters
+    } else {
+        format!("{filters},{}", reframing.colour)
+    };
+    if moves.len() <= 1 {
+        return filters;
+    }
+    let rate_f = fps.num() as f64 / fps.den() as f64;
+    let mut commands = String::new();
+    for pair in moves.windows(2) {
+        let (before, (frame, (w, h, x, y))) = (pair[0].1, pair[1]);
+        let time = (frame as f64 - 0.5).max(0.0) / rate_f;
+        let mut parts = Vec::new();
+        if (w, h) != (before.0, before.1) {
+            parts.push(format!("{SCALE_NAME} w {w}, {SCALE_NAME} h {h}"));
+        }
+        parts.push(format!("{CROP_NAME} x {x}, {CROP_NAME} y {y}"));
+        commands.push_str(&format!("{time:.6} {};", parts.join(", ")));
+    }
+    format!("sendcmd=c='{commands}',{filters}")
 }
 
 /// A B-roll or a logo over the picture, in output time.
@@ -295,13 +619,15 @@ pub struct ExportRequest<'a> {
     pub settings: ExportSettings,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ExportReport {
     pub width: u32,
     pub height: u32,
     pub frame_rate: Rational,
     pub duration: Micros,
     pub encoder: H264Encoder,
+    /// Where the picture is enlarged (ADR 0020, item 15).
+    pub upscale: UpscaleReport,
 }
 
 /// Writes the subtitles of `scene` next to `output` as `<name>.srt`,
@@ -415,6 +741,7 @@ pub fn export_unedited(
         frame_rate: plan.frame_rate,
         duration: request.info.duration,
         encoder,
+        upscale: UpscaleReport::default(),
     })
 }
 
@@ -493,6 +820,7 @@ fn voice_filters(
             &GraphSources {
                 video_pad: None,
                 video_filters: "",
+                video_source_filters: "",
                 audio_pad: Some("0:a"),
                 audio_filters: gains,
                 audio_post_filters: &post,
@@ -566,6 +894,7 @@ pub fn export_edited(
         && edits.voice.is_none()
         && edits.effects.is_none()
         && edits.overlays.is_empty()
+        && edits.framing.is_none()
     {
         return export_unedited(request, cancel, on_progress);
     }
@@ -583,7 +912,14 @@ pub fn export_edited(
             return Err(ExportError::WouldOverwriteSource);
         }
     }
-    let plan = plan(request)?;
+    let reframing = match &edits.framing {
+        Some(framing) => Some(reframing(request, framing, edits.cuts)?),
+        None => None,
+    };
+    let plan = match &reframing {
+        Some(reframing) => reframing.plan.clone(),
+        None => plan(request)?,
+    };
     let (quality, bitrate_kbps) = request.settings.encoder_quality();
     let video = request.info.video.as_ref().ok_or(MediaError::NoVideo)?;
     let audio = request.info.audio.get(request.voice_track as usize);
@@ -624,6 +960,10 @@ pub fn export_edited(
         Some(_) => Some(format!("{voice_input}:a")),
         None => audio.map(|audio| format!("0:{}", audio.index)),
     };
+    let crop = match (&reframing, &edits.framing) {
+        (Some(reframing), Some(framing)) => crop_filter(reframing, framing.follow, &keep, rate),
+        _ => String::new(),
+    };
     let graph = build_cut_graph_from(
         &keep,
         rate,
@@ -632,6 +972,7 @@ pub fn export_edited(
         &GraphSources {
             video_pad: Some(&video_pad),
             video_filters: &plan.filter,
+            video_source_filters: &crop,
             audio_pad: audio_pad.as_deref(),
             audio_filters: &gains,
             audio_post_filters: &pre_mix,
@@ -748,6 +1089,9 @@ pub fn export_edited(
         frame_rate: plan.frame_rate,
         duration,
         encoder: result?,
+        upscale: reframing
+            .map(|reframing| reframing.upscale)
+            .unwrap_or_default(),
     })
 }
 

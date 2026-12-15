@@ -1,0 +1,123 @@
+{
+  "sprint": 9,
+  "fixtures_unchanged": true,
+  "metrics": [
+    {
+      "id": "S9-A1",
+      "description": "quadros com o rosto verdadeiro inteiro dentro da janela, pior par trajetória × formato, somando as 10 seeds de medição",
+      "value": 100.0,
+      "unit": "%",
+      "target": ">= 98",
+      "pass": true,
+      "note": "17 pares; pior em parada 9:16; detecções simuladas a 10 por segundo, ruído de 12 px e 5%, 10% perdidas e 2% falsas, seeds 1001 a 1010; controles: a trajetória verdadeira passa em todos os 17 pares com 100% dos quadros (ok); a detecção crua falha os dois limites nas trajetórias 1 a 3 (ok; menor aceleração 36.0 px/quadro²); amostras reais: não medido (B8, sem o modelo de rosto)"
+    },
+    {
+      "id": "S9-A1-aceleracao",
+      "description": "jitter: raiz da média quadrática da segunda diferença do centro da janela, em pixels de saída, pior par",
+      "value": 0.2644664425508892,
+      "unit": "px/quadro²",
+      "target": "<= 1",
+      "pass": true,
+      "note": "pior em oclusao 9:16; a detecção crua fica em 36.0 ou mais, o que prova que a métrica vê o ruído"
+    },
+    {
+      "id": "S9-A1-tremor",
+      "description": "jitter parado: raiz da média quadrática da primeira diferença do centro onde o rosto está parado, pior par",
+      "value": 0.0,
+      "unit": "px/quadro",
+      "target": "<= 0.25",
+      "pass": true,
+      "note": "pior em troca_de_cena 4:5 (trajetória parada e patamares da troca de cena)"
+    },
+    {
+      "id": "S9-A2",
+      "description": "avisos de resolução na conta da janela final: 4K e HD para 9:16, HD sem formato, escala fora da faixa recusada",
+      "value": 2.0,
+      "unit": "testes",
+      "target": ">= 2, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-frame --lib -- the_resolution_warnings_of_s9_a2 scales_out_of_range_are_refused_not_clamped: 2 passaram, 0 falharam"
+    },
+    {
+      "id": "S9-A2-exportacao",
+      "description": "os avisos no resultado de uma exportação real, com a imagem do recorte conferida",
+      "value": 2.0,
+      "unit": "testes",
+      "target": ">= 2, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-export --test reframe -- a_zoom_closes_in_on_the_reframing_window_and_warns a_vertical_window_of_hd_warns_about_the_format: 2 passaram, 0 falharam"
+    },
+    {
+      "id": "S9-A2-lote",
+      "description": "o formato, o zoom e a cor do projeto chegam ao arquivo e ao relatório do lote",
+      "value": 3.0,
+      "unit": "testes",
+      "target": ">= 3, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-batch --test framing: 3 passaram, 0 falharam"
+    },
+    {
+      "id": "S9-A2-interface",
+      "description": "a ferramenta Imagem mostra o aviso do formato e o do zoom, com o fator",
+      "value": 9.0,
+      "unit": "testes",
+      "target": ">= 8, 0 falhas",
+      "pass": true,
+      "note": "Vitest src/features/frame/ImagePanel.test.tsx"
+    },
+    {
+      "id": "S9-A2-cli",
+      "description": "o aviso do formato e o do zoom no JSON da CLI real (`ae process --reframe 1:1 --lut`), num projeto 1280x720 com zoom de 1,25 exportado em 1080p",
+      "value": 1.875,
+      "unit": "x",
+      "target": "formato 1,5x e zoom 1,875x",
+      "pass": true,
+      "note": "exported.upscale = {\"format\":1.5,\"zooms\":[{\"at\":1000000,\"factor\":1.875,\"ids\":[1]}]}; formato pelo --reframe 1:1; LUT do --lut no projeto: Some((\"Inverte\", 100.0)); a palavra e o zoom são gravados pelo ae-store e pelo ae-frame, como o teste do lote faz"
+    },
+    {
+      "id": "S9-A3-conta",
+      "description": "guardas da conta da cor, fora do critério do S9-A3: leitura de .cube, grade de 65 pontos, lut3d contra o lookup em Rust sem perdas e pela exportação pela tabela neutra",
+      "value": 5.0,
+      "unit": "testes",
+      "target": ">= 3, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-export --test colour -p ae-frame --test colour: 5 passaram, 0 falharam"
+    },
+    {
+      "id": "S9-A3-speech",
+      "description": "fala base: o shader real da prévia sobre a exportação sem cor contra a exportação com a cor, pior de 5 quadros e de 3 ajustes, média da diferença absoluta",
+      "value": 0.5836809810729847,
+      "unit": "%",
+      "target": "<= 1 em cada quadro",
+      "pass": true,
+      "note": "(a) 0.46% (p99 22; pela tabela neutra 0.35%; controle B×E 16.93%); (b) 0.58% (p99 58; pela tabela neutra 0.45%; controle B×E 4.09%); (c) 0.55% (p99 48; pela tabela neutra 0.41%; controle B×E 3.06%); diagnóstico, fora do critério: decodificador do Edge contra o FFmpeg, sem cor, 0.59% (ADR 0020, item 24, nota da S9-T07)"
+    },
+    {
+      "id": "S9-A3-picture",
+      "description": "imagem colorida: o shader real da prévia sobre a exportação sem cor contra a exportação com a cor, pior de 5 quadros e de 3 ajustes, média da diferença absoluta",
+      "value": 1.2203312227668843,
+      "unit": "%",
+      "target": "<= 1 em cada quadro",
+      "pass": false,
+      "note": "(a) 0.87% (p99 38; pela tabela neutra 0.46%; controle B×E 16.41%); (b) 1.22% (p99 72; pela tabela neutra 0.92%; controle B×E 4.71%); (c) 1.15% (p99 60; pela tabela neutra 0.81%; controle B×E 3.63%); diagnóstico, fora do critério: decodificador do Edge contra o FFmpeg, sem cor, 4.03% (ADR 0020, item 24, nota da S9-T07)"
+    },
+    {
+      "id": "S9-A3-hlg",
+      "description": "HLG: o shader real da prévia sobre a exportação sem cor contra a exportação com a cor, pior de 5 quadros e de 3 ajustes, média da diferença absoluta",
+      "value": 0.4367607343863472,
+      "unit": "%",
+      "target": "<= 1 em cada quadro",
+      "pass": true,
+      "note": "(a) 0.42% (p99 7; pela tabela neutra 0.41%; controle B×E 15.42%); (b) 0.38% (p99 26; pela tabela neutra 0.37%; controle B×E 7.46%); (c) 0.44% (p99 20; pela tabela neutra 0.43%; controle B×E 6.11%); diagnóstico, fora do critério: decodificador do Edge contra o FFmpeg, sem cor, 0.67% (ADR 0020, item 24, nota da S9-T07)"
+    },
+    {
+      "id": "S9-A3-paridade",
+      "description": "o shader real contra o lut3d do FFmpeg na mesma imagem, sem codificação, pior dos 3 ajustes",
+      "value": 0.1560900054466231,
+      "unit": "%",
+      "target": "<= 1, no máximo 1 nível por pixel; vizinho mais próximo e tabela deslocada acima de 1 nível",
+      "pass": true,
+      "note": "maior desvio de um pixel: (a) 1, (b) 1, (c) 1; controles: vizinho mais próximo 3 níveis (0.26%), tabela deslocada em uma célula 4 níveis (0.41%). O controle por pixel foi escrito depois da medição, porque os controles pela média não passaram de 1% (ADR 0020, item 24, nota da S9-T07)"
+    }
+  ]
+}

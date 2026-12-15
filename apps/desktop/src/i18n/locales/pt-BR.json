@@ -136,6 +136,7 @@
     "pause": "Pausar",
     "position": "Posição",
     "waitingProxy": "O vídeo aparece aqui quando o proxy ficar pronto.",
+    "colourError": "A cor não pode ser mostrada na prévia: {{detail}}",
     "noProxy": "O proxy deste vídeo não foi gerado.",
     "proxyFailed": "Não foi possível gerar o proxy deste vídeo.",
     "makeProxy": "Gerar o proxy",
@@ -308,7 +309,8 @@
     "font": "Fontes TTF ou OTF",
     "sound": "Sons (WAV, MP3, FLAC, OGG, M4A)",
     "music": "Músicas (MP3, WAV, FLAC, OGG, M4A)",
-    "overlay": "Vídeos e imagens"
+    "overlay": "Vídeos e imagens",
+    "lut": "LUT de cor (.cube)"
   },
   "errors": {
     "title": "Algo deu errado",
@@ -342,6 +344,9 @@
     "cloudOnly": "O arquivo está só na nuvem do OneDrive. Marque-o para ficar sempre neste computador e tente de novo.",
     "invalidMedia": "O arquivo não tem o som ou a imagem de que esse uso precisa.",
     "overlap": "Duas músicas não tocam ao mesmo tempo na faixa de música. Mova uma delas.",
+    "holdOverlap": "Dois enquadramentos fixos não podem ocupar o mesmo trecho. Leve o cursor para fora do enquadramento que já existe ou mude o início e o fim dele.",
+    "unknownHold": "Esse enquadramento fixo não existe mais neste vídeo. A lista da ferramenta Imagem foi atualizada.",
+    "missingLut": "A LUT de cor do vídeo não está mais na pasta de LUTs. Importe o arquivo .cube de novo.",
     "invalidValue": "Um valor fora do permitido: posição, duração ou nível.",
     "invalidRecipe": "Essa receita não pode ser salva assim. Dê um nome de 1 a 60 caracteres e escolha ao menos uma etapa.",
     "unknownRecipe": "Essa receita não existe mais. Atualize a lista de receitas.",
@@ -505,7 +510,8 @@
       "off": "desligado"
     },
     "effects": "Efeitos",
-    "tracks": "Faixas"
+    "tracks": "Faixas",
+    "image": "Imagem"
   },
   "transcript": {
     "title": "Transcrição",
@@ -786,7 +792,10 @@
     "qualityValue": "Qualidade (0 é a melhor, 51 a pior)",
     "bitrateValue": "Bitrate em kbit/s",
     "cancel": "Cancelar",
-    "confirm": "Escolher destino e exportar"
+    "confirm": "Escolher destino e exportar",
+    "upscaleFormat": "O formato amplia a imagem {{factor}}× para caber na saída.",
+    "upscaleZooms_one": "{{count}} zoom passa da resolução disponível: ampliação de até {{factor}}×.",
+    "upscaleZooms_other": "{{count}} zooms passam da resolução disponível: ampliação de até {{factor}}×."
   },
   "recipes": {
     "list": "Receitas salvas",
@@ -920,6 +929,65 @@
     },
     "keep": "Manter",
     "keepHint": "Fixa o efeito: sugerir de novo não o troca nem o tira."
+  },
+  "frame": {
+    "loading": "Carregando a imagem do vídeo…",
+    "format": {
+      "title": "Formato",
+      "label": "Proporção da saída",
+      "source": "Original (a do vídeo)",
+      "9x16": "9:16 (vertical)",
+      "1x1": "1:1 (quadrado)",
+      "4x5": "4:5 (retrato)",
+      "output": "Saída com o preset atual: {{width}}×{{height}}",
+      "presetWins": "O preset Vertical da exportação usa {{aspect}}, que vale sobre o formato escolhido aqui.",
+      "upscale": "A imagem será ampliada {{factor}}× para caber na saída."
+    },
+    "holds": {
+      "title": "Enquadramento fixo",
+      "needFormat": "Escolha um formato para enquadrar a imagem.",
+      "add": "Fixar enquadramento no cursor",
+      "empty": "A janela fica no centro da imagem.",
+      "start": "Início",
+      "end": "Fim",
+      "x": "Centro X",
+      "y": "Centro Y",
+      "delete": "Apagar o enquadramento fixo de {{at}}"
+    },
+    "zooms": {
+      "title": "Zoom de ênfase",
+      "marked": "Zoom nas palavras marcadas",
+      "add": "Zoom na palavra do cursor",
+      "needWords": "O zoom fica nas palavras: transcreva o vídeo primeiro.",
+      "noWord": "Nenhuma palavra mantida no cursor.",
+      "empty": "Nenhum zoom.",
+      "auto": "automático",
+      "cut": "A palavra foi cortada: o zoom fica guardado, mas não sai no vídeo.",
+      "upscale": "Passa da resolução disponível: a imagem será ampliada {{factor}}× no pico.",
+      "scale": "Escala",
+      "style": "Entrada",
+      "smooth": "Suave",
+      "punch": "Seco",
+      "delete": "Apagar o zoom em “{{word}}”"
+    },
+    "whole": {
+      "label": "Mostrar o quadro inteiro",
+      "outline": "Janela que a exportação mantém"
+    },
+    "colour": {
+      "title": "Cor",
+      "noLut": "Sem LUT",
+      "lut": "LUT: {{title}} ({{size}}³)",
+      "importLut": "Importar LUT",
+      "removeLut": "Tirar a LUT",
+      "missing": "A LUT “{{title}}” não está mais na pasta de LUTs: a cor não aparece na prévia nem na exportação. Importe o arquivo .cube de novo.",
+      "intensity": "Intensidade da LUT",
+      "exposure": "Exposição",
+      "contrast": "Contraste",
+      "saturation": "Saturação",
+      "reset": "Tirar a cor",
+      "hdr": "Vídeo HDR: a exportação sai em SDR (BT.709), com ou sem cor, como a prévia mostra."
+    }
   },
   "tracks": {
     "title": "Música e sobreposições",

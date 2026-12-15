@@ -330,6 +330,7 @@ fn exports_with_cuts_and_gains() {
     let report = export_edited(
         &request,
         &Edits {
+            framing: None,
             cuts: &cuts,
             gains: &gains,
             subtitles: None,
@@ -408,6 +409,7 @@ fn edits_that_change_nothing_or_remove_everything() {
     let report = export_edited(
         &request,
         &Edits {
+            framing: None,
             cuts: &whole,
             gains: &[],
             subtitles: None,
@@ -431,6 +433,7 @@ fn edits_that_change_nothing_or_remove_everything() {
     let result = export_edited(
         &request,
         &Edits {
+            framing: None,
             cuts: &nothing,
             gains: &[],
             subtitles: None,
@@ -644,6 +647,7 @@ fn burn_with(encoder: H264Encoder) {
     let report = export_edited(
         &request,
         &Edits {
+            framing: None,
             cuts: &cuts,
             gains: &[],
             subtitles: Some(Subtitles {
@@ -779,6 +783,7 @@ fn overlays_sit_in_output_time_over_the_picture_and_under_the_subtitles() {
     let report = export_edited(
         &request,
         &Edits {
+            framing: None,
             cuts: &cuts,
             gains: &[],
             subtitles: Some(Subtitles {
@@ -850,6 +855,7 @@ fn a_missing_subtitle_font_is_an_error_before_encoding() {
     let result = export_edited(
         &request,
         &Edits {
+            framing: None,
             cuts: &whole,
             gains: &[],
             subtitles: Some(Subtitles {
@@ -898,6 +904,7 @@ fn cancelling_an_export_with_subtitles_stops_the_frame_writer() {
     let result = export_edited(
         &request,
         &Edits {
+            framing: None,
             cuts: &whole,
             gains: &[],
             subtitles: Some(Subtitles {
@@ -1115,6 +1122,7 @@ fn the_voice_chain_normalises_and_keeps_the_sound_on_the_picture() {
             settings: ae_export::ExportSettings::default(),
         };
         let edits = Edits {
+            framing: None,
             cuts: &cuts,
             gains: &[],
             subtitles: None,
@@ -1187,6 +1195,7 @@ fn the_vertical_preset_fills_1080_by_1920_at_the_chosen_rate() {
     let report = export_edited(
         &request,
         &Edits {
+            framing: None,
             cuts: &cuts,
             gains: &[],
             subtitles: None,
@@ -1314,6 +1323,7 @@ fn effects_added_to_a_treated_voice_keep_its_loudness() {
     scene.template.style.font_size = 0.15;
     let fonts = ae_subtitles::builtin_fonts();
     let edits = Edits {
+        framing: None,
         cuts: &cuts,
         gains: &[],
         subtitles: Some(Subtitles {
@@ -1397,6 +1407,7 @@ fn effects_give_a_silent_picture_its_sound() {
     let bus = tone_bus("bus sem som.flac", "2.4");
     let cuts = TimeMap::from_cuts(Micros::from_millis(3000), &[ms(400, 1000)]);
     let edits = Edits {
+        framing: None,
         cuts: &cuts,
         gains: &[],
         subtitles: None,

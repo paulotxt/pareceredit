@@ -16,7 +16,16 @@ export const SECTIONS = [
 export type Section = (typeof SECTIONS)[number];
 
 /** Tools of the panel on the right. */
-export const TOOLS = ["cuts", "text", "captions", "audio", "effects", "tracks", "review"] as const;
+export const TOOLS = [
+  "cuts",
+  "text",
+  "captions",
+  "audio",
+  "effects",
+  "tracks",
+  "image",
+  "review",
+] as const;
 
 export type Tool = (typeof TOOLS)[number];
 
@@ -27,6 +36,9 @@ interface UiState {
   setTool: (tool: Tool) => void;
   /** The platform whose safe area is shaded over the player, if any. */
   safeArea: SafeAreaPlatform | null;
+  /** The player shows the whole source with the window over it. */
+  wholeFrame: boolean;
+  setWholeFrame: (wholeFrame: boolean) => void;
   setSafeArea: (platform: SafeAreaPlatform | null) => void;
   /** The preview plays the voice as recorded instead of treated. */
   audioBypass: boolean;
@@ -64,6 +76,8 @@ export const useUiStore = create<UiState>((set) => ({
   setTool: (tool) => set({ tool }),
   safeArea: null,
   setSafeArea: (safeArea) => set({ safeArea }),
+  wholeFrame: false,
+  setWholeFrame: (wholeFrame) => set({ wholeFrame }),
   audioBypass: false,
   setAudioBypass: (audioBypass) => set({ audioBypass }),
   exportOptions: savedExportOptions(),

@@ -105,6 +105,7 @@ fn a_damaged_file_fails_alone() {
         encoders: &encoders,
         use_gpu: false,
         sounds: &ae_effects::Catalog::default(),
+        luts: &dir.join("luts"),
     };
     let output = inputs.join("editados");
     let mut heard = Vec::new();
@@ -189,6 +190,7 @@ fn a_cancelled_batch_reports_the_files_it_did_not_finish() {
         encoders: &[],
         use_gpu: false,
         sounds: &ae_effects::Catalog::default(),
+        luts: &dir.join("luts"),
     };
     let cancel = CancelToken::new();
     cancel.cancel();

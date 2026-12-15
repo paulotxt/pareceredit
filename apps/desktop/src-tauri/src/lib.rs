@@ -8,6 +8,7 @@ mod diagnostics;
 mod dto;
 mod edits;
 mod effects;
+mod frame;
 mod monitor;
 mod paths;
 mod preferences;
@@ -131,6 +132,17 @@ fn specta_builder() -> Builder<tauri::Wry> {
         tracks::set_overlay_span,
         tracks::set_overlay_placement,
         tracks::delete_overlay,
+        frame::frame_view,
+        frame::set_frame_format,
+        frame::add_frame_hold,
+        frame::set_frame_hold,
+        frame::delete_frame_hold,
+        frame::add_word_zoom,
+        frame::set_word_zoom,
+        frame::delete_word_zoom,
+        frame::zoom_marked_words,
+        frame::set_colour,
+        frame::import_lut,
         captions::set_caption_template,
         captions::disable_captions,
         captions::edit_caption_blocks,

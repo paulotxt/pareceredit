@@ -111,6 +111,24 @@ test("the subtitles panel turns them on, styles and edits them", async ({ page }
           targetLufs: null,
           preview: null,
         }),
+        // No format, no zoom and no colour.
+        frame_view: () => ({
+          sourceWidth: 1920,
+          sourceHeight: 1080,
+          format: null,
+          facesAvailable: false,
+          effectiveAspect: null,
+          outputWidth: 1920,
+          outputHeight: 1080,
+          formatUpscale: null,
+          holds: [],
+          zooms: [],
+          windows: [],
+          colour: null,
+          colourTableUrl: null,
+          colourTableSize: 65,
+          missingLut: null,
+        }),
         // No music and no overlays; the default ducking.
         tracks_view: () => ({
           assetId: 1,

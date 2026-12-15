@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 ae-core = { path = "../ae-core" }
+ae-frame = { path = "../ae-frame" }
 ae-media = { path = "../ae-media" }
 ae-store = { path = "../ae-store" }
 ae-tasks = { path = "../ae-tasks" }

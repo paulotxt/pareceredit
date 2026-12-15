@@ -54,6 +54,9 @@ function NumberField({
   const commit = (): void => {
     if (text === null) return;
     setText(null);
+    // An emptied field changes nothing: `Number("")` would be a zero, then
+    // the low end of the range.
+    if (text.trim() === "") return;
     const number = Number(text.replace(",", "."));
     if (!Number.isFinite(number)) return;
     const clamped = Math.min(max, Math.max(min, number));

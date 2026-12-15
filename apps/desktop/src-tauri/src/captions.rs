@@ -129,7 +129,21 @@ fn view(store: &ProjectStore, asset: &MediaAsset) -> Result<CaptionsView, Comman
     let (map, _) = ae_cuts::edits(store, asset)?;
     let (width, height, rate) =
         if ae_media::plan_transcode(&asset.probe, &asset.flags, u32::MAX).is_some() {
-            output_format(asset)?
+            let (width, height, rate) = output_format(asset)?;
+            // The export burns the subtitles on the reframed picture: the
+            // preview lays them out at its proportions (ADR 0020, item 11),
+            // at the size the Original preset gives.
+            let operations = store.operations(Some(asset.id))?;
+            match ae_frame::reframe::read(&operations)? {
+                Some(reframe) => {
+                    let window =
+                        ae_frame::window_size(ae_frame::Size::new(width, height), reframe.aspect);
+                    let (width, height) = ae_export::ExportPreset::Original
+                        .reframed_size(reframe.aspect, (window.width, window.height));
+                    (width, height, rate)
+                }
+                None => (width, height, rate),
+            }
         } else {
             // Sound only: no picture to put subtitles on.
             (
@@ -417,4 +431,68 @@ pub async fn import_caption_font(app: AppHandle, path: String) -> Result<FontVie
     })
     .await
     .map_err(|error| CommandError::new(ErrorCode::Internal, error.to_string()))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ae_core::media::{MediaFlags, MediaInfo, VideoStream};
+    use ae_core::time::{Micros, Rational};
+
+    #[test]
+    fn the_preview_lays_subtitles_out_at_the_proportions_of_the_format() {
+        let dir = std::env::temp_dir().join(format!(
+            "pareceredit-legendas-formato-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut store =
+            ProjectStore::create(&dir.join("projeto.autoedit"), "projeto", "test").unwrap();
+        let info = MediaInfo {
+            container: "mp4".into(),
+            duration: Micros(10_000_000),
+            start_time: Micros::ZERO,
+            size_bytes: 1,
+            video: Some(VideoStream {
+                index: 0,
+                codec: "h264".into(),
+                width: 1920,
+                height: 1080,
+                pix_fmt: Some("yuv420p".into()),
+                frame_rate: Rational::new(30, 1).ok(),
+                avg_frame_rate: Rational::new(30, 1).ok(),
+                color_transfer: None,
+                color_primaries: None,
+                color_space: None,
+                color_range: None,
+                rotation: 0,
+                dolby_vision: false,
+                duration: None,
+            }),
+            audio: Vec::new(),
+        };
+        let asset = store
+            .add_asset(ae_store::NewAsset {
+                original_path: "C:\\vídeos\\fala.mp4",
+                fast_hash: "hash",
+                probe: &info,
+                flags: MediaFlags::default(),
+            })
+            .unwrap();
+        let shown = view(&store, &asset).unwrap();
+        assert_eq!((shown.width, shown.height), (1920, 1080));
+        ae_frame::reframe::set_format(
+            &mut store,
+            &asset,
+            Some((ae_frame::Aspect::Vertical, ae_frame::FollowMode::Center)),
+            false,
+        )
+        .unwrap();
+        let shown = view(&store, &asset).unwrap();
+        // The 9:16 window of 1920×1080, as the Original preset exports it.
+        assert_eq!((shown.width, shown.height), (608, 1080));
+        drop(store);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

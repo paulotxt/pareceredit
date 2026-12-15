@@ -63,6 +63,10 @@ pub struct GraphSources<'a> {
     /// Filters applied to the picture before it is cut (scaling, tone
     /// mapping), as a comma-separated chain; may be empty.
     pub video_filters: &'a str,
+    /// Filters applied to the picture after its frame rate is made constant
+    /// and before it is cut, in source time with the first frame at zero
+    /// (the reframing window, which moves with the source); may be empty.
+    pub video_source_filters: &'a str,
     /// Input pad of the sound; `None` gives a graph without audio.
     pub audio_pad: Option<&'a str>,
     /// Filters applied to the sound before it is cut, while its time is
@@ -90,6 +94,7 @@ impl Default for GraphSources<'_> {
         Self {
             video_pad: Some("0:v"),
             video_filters: "",
+            video_source_filters: "",
             audio_pad: Some("0:a"),
             audio_filters: "",
             audio_post_filters: "",
@@ -161,9 +166,14 @@ pub fn build_cut_graph_from(
         } else {
             format!("{},", sources.video_filters)
         };
+        let source_filters = if sources.video_source_filters.is_empty() {
+            String::new()
+        } else {
+            format!("{},", sources.video_source_filters)
+        };
         let _ = write!(
             filter,
-            "[{}]{video_filters}fps={fps_num}/{fps_den}:start_time=0,split={}",
+            "[{}]{video_filters}fps={fps_num}/{fps_den}:start_time=0,{source_filters}split={}",
             video_pad,
             keep.len()
         );

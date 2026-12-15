@@ -618,6 +618,7 @@ pub async fn export_asset(
             context.progress(0.0, "encoding");
             // Only what the export needs: no model is loaded.
             let models = ModelStore::new(state.paths.local.join("models"));
+            let luts = state.paths.luts();
             let env = Environment {
                 ffmpeg: &state.tools.ffmpeg,
                 ffprobe: &state.tools.ffprobe,
@@ -627,6 +628,7 @@ pub async fn export_asset(
                 encoders: &state.encoders(),
                 use_gpu: false,
                 sounds: &sounds,
+                luts: &luts,
             };
             let exported = export_edits(
                 &asset,

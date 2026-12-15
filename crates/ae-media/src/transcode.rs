@@ -99,6 +99,10 @@ pub enum Frame {
     /// Exactly this size: the picture is scaled to cover it and the middle
     /// is kept (vertical video from a landscape source, for example).
     Fill { width: u32, height: u32 },
+    /// Exactly this size, the proportions not kept: the reframing scales
+    /// the whole picture so that its window has the size of the output,
+    /// then crops the window (ADR 0020, item 16).
+    Stretch { width: u32, height: u32 },
 }
 
 /// Plans the re-encode of a source, or `None` when it has no picture.
@@ -169,6 +173,17 @@ pub fn plan_frame(
                     "scale={width}:{height}:force_original_aspect_ratio=increase:flags=bicubic,\
                      crop={width}:{height}"
                 ),
+            )
+        }
+        Frame::Stretch { width, height } => {
+            let (width, height) = (even(width), even(height));
+            if width == 0 || height == 0 {
+                return None;
+            }
+            (
+                width,
+                height,
+                format!("scale={width}:{height}:flags=bicubic"),
             )
         }
     };
@@ -468,6 +483,8 @@ mod tests {
                 avg_frame_rate: rational(30_000, 1_001),
                 color_transfer: None,
                 color_primaries: None,
+                color_space: None,
+                color_range: None,
                 rotation,
                 dolby_vision: false,
                 duration: None,

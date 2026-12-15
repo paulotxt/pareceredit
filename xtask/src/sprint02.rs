@@ -695,6 +695,7 @@ fn joins_metric(fixtures: &Path, work: &Path, known: &Known) -> Result<Metric> {
         settings: ae_export::ExportSettings::default(),
     };
     let edits = Edits {
+        framing: None,
         cuts: &map,
         gains: &[],
         subtitles: None,
@@ -716,6 +717,7 @@ fn joins_metric(fixtures: &Path, work: &Path, known: &Known) -> Result<Metric> {
         })
         .collect();
     let sources = GraphSources {
+        video_source_filters: "",
         video_pad: Some("0:v"),
         video_filters: &plan.filter,
         audio_pad: Some("0:a"),

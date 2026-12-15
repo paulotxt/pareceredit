@@ -32,6 +32,12 @@ pub struct VideoStream {
     pub avg_frame_rate: Option<Rational>,
     pub color_transfer: Option<String>,
     pub color_primaries: Option<String>,
+    /// The YUV matrix (`color_space`, as FFprobe names it), when tagged.
+    #[serde(default)]
+    pub color_space: Option<String>,
+    /// `tv` (limited) or `pc` (full), when tagged.
+    #[serde(default)]
+    pub color_range: Option<String>,
     /// Clockwise rotation needed to display the picture upright: 0, 90, 180 or 270.
     pub rotation: u16,
     pub dolby_vision: bool,
@@ -155,6 +161,8 @@ mod tests {
             avg_frame_rate: rational(30, 1),
             color_transfer: Some("bt709".into()),
             color_primaries: Some("bt709".into()),
+            color_space: None,
+            color_range: None,
             rotation: 0,
             dolby_vision: false,
             duration: None,

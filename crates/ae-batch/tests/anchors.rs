@@ -216,6 +216,7 @@ fn a_b_roll_stays_on_the_timeline_while_a_subtitle_moves_with_its_word() {
         encoders: &encoders,
         use_gpu: false,
         sounds: &sounds,
+        luts: &dir.join("luts"),
     };
     let output = dir.join("exportado.mp4");
     export_asset(

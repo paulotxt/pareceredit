@@ -259,6 +259,17 @@ fn fonts_folder(args: &[String]) -> Result<PathBuf> {
     Ok(PathBuf::from(roaming).join("ParecerEdit").join("fonts"))
 }
 
+/// The folder of the LUTs imported in the desktop app.
+fn luts_folder(args: &[String]) -> Result<PathBuf> {
+    if let Some(folder) = option(args, "--luts")? {
+        return Ok(PathBuf::from(folder));
+    }
+    let roaming = std::env::var_os("APPDATA")
+        .filter(|value| !value.is_empty())
+        .context("APPDATA is not set: pass --luts <folder>")?;
+    Ok(PathBuf::from(roaming).join("ParecerEdit").join("luts"))
+}
+
 /// The models folder the desktop app uses.
 fn default_models() -> Result<PathBuf> {
     let local = std::env::var_os("LOCALAPPDATA")
@@ -345,6 +356,55 @@ fn transcript_command(args: &[String]) -> Result<()> {
 const STEP_OPTIONS: &str = "[--cuts <soft|balanced|dynamic>] [--transcribe] [--model <id>] \
      [--captions <template>] [--audio <preset> [--denoise <dB>] [--loudness <LUFS>]]";
 
+const FRAME_OPTIONS: &str = "[--reframe <9:16|1:1|4:5>] [--lut <file.cube>]";
+
+/// The format of `--reframe`. The window stays in the centre: following the
+/// face needs the face model (docs/BLOQUEIOS.md, B8).
+fn reframe_from_args(args: &[String]) -> Result<Option<ae_frame::Aspect>> {
+    let Some(text) = option(args, "--reframe")? else {
+        return Ok(None);
+    };
+    let aspect = ae_frame::Aspect::ALL
+        .into_iter()
+        .find(|aspect| aspect.label() == text)
+        .with_context(|| format!("unknown format `{text}`\n{FRAME_OPTIONS}"))?;
+    Ok(Some(aspect))
+}
+
+/// Writes `--reframe` and `--lut` into the project, as the "Imagem" tool
+/// would: one undoable command each (docs/adr/0020, item 21). The LUT goes
+/// in at full intensity and keeps the exposure, contrast and saturation
+/// the file already has.
+fn frame_asset(
+    store: &mut ProjectStore,
+    asset: &ae_core::project::MediaAsset,
+    reframe: Option<ae_frame::Aspect>,
+    lut: Option<&ae_frame::LutRef>,
+) -> Result<()> {
+    if let Some(aspect) = reframe {
+        ae_frame::reframe::set_format(
+            store,
+            asset,
+            Some((aspect, ae_frame::FollowMode::Center)),
+            false,
+        )?;
+    }
+    if let Some(lut) = lut {
+        let operations = store.operations(Some(asset.id))?;
+        let current = ae_frame::colour::read_colour(&operations)?.unwrap_or_default();
+        ae_frame::colour::set_colour(
+            store,
+            asset,
+            Some(ae_frame::ColourParams {
+                lut: Some(lut.clone()),
+                intensity: 100.0,
+                ..current
+            }),
+        )?;
+    }
+    Ok(())
+}
+
 /// Reads the editing steps from the options.
 fn steps_from_args(args: &[String]) -> Result<Steps> {
     let cuts = match option(args, "--cuts")? {
@@ -406,6 +466,8 @@ struct Folders {
     fonts: Vec<Vec<u8>>,
     /// The sounds the effects of a project may name, when it is exported.
     sounds: ae_effects::Catalog,
+    /// The LUTs imported in the desktop app, when a project is exported.
+    luts: PathBuf,
 }
 
 /// The sound effects of the desktop app: its built-in library and the
@@ -442,19 +504,26 @@ fn folders(args: &[String], need_fonts: bool, exporting: bool) -> Result<Folders
         } else {
             ae_effects::Catalog::default()
         },
+        luts: if exporting {
+            luts_folder(args)?
+        } else {
+            PathBuf::new()
+        },
     })
 }
 
 fn process_command(args: &[String]) -> Result<()> {
     let usage = format!(
-        "usage: ae process <project> {STEP_OPTIONS} [--fonts <folder>] [--models <folder>] \
-         [--export <folder> {EXPORT_OPTIONS}] [--cache <folder>]"
+        "usage: ae process <project> {STEP_OPTIONS} {FRAME_OPTIONS} [--fonts <folder>] \
+         [--models <folder>] [--export <folder> {EXPORT_OPTIONS}] [--cache <folder>]"
     );
     let Some(project) = args.first().filter(|arg| !arg.starts_with("--")) else {
         bail!("{usage}");
     };
     let steps = steps_from_args(args).with_context(|| usage.clone())?;
-    if steps.is_empty() {
+    let reframe = reframe_from_args(args).with_context(|| usage.clone())?;
+    let lut = option(args, "--lut")?.map(PathBuf::from);
+    if steps.is_empty() && reframe.is_none() && lut.is_none() {
         bail!("{usage}");
     }
     let export_to = option(args, "--export")?.map(PathBuf::from);
@@ -477,8 +546,18 @@ fn process_command(args: &[String]) -> Result<()> {
         // The CLI runs on the CPU: a GPU build is the app's (docs/adr/0013).
         use_gpu: false,
         sounds: &folders.sounds,
+        luts: &folders.luts,
+    };
+    // Imported once, by its content, into the folder of the LUTs.
+    let lut = match lut {
+        Some(file) => Some(
+            ae_frame::colour::import_lut(&file, &luts_folder(args)?)
+                .with_context(|| format!("cannot use the LUT `{}`", file.display()))?,
+        ),
+        None => None,
     };
     for asset in store.assets()? {
+        frame_asset(&mut store, &asset, reframe, lut.as_ref())?;
         let path = asset.original_path.clone();
         let output = export_to.as_ref().map(|folder| {
             let stem = Path::new(&path)
@@ -515,6 +594,7 @@ fn process_command(args: &[String]) -> Result<()> {
                 "validated": true,
                 "duration_us": exported.report.duration,
                 "encoder": exported.report.encoder.ffmpeg_name(),
+                "upscale": exported.report.upscale,
                 "subtitle_files": exported.subtitle_files,
             })
         });
@@ -628,6 +708,7 @@ fn batch_command(args: &[String]) -> Result<()> {
         encoders: &encoders,
         use_gpu: false,
         sounds: &folders.sounds,
+        luts: &folders.luts,
     };
     let report = run_batch(
         &inputs,
@@ -769,6 +850,7 @@ fn export_command(args: &[String]) -> Result<()> {
             "frame_rate": report.frame_rate,
             "duration_us": report.duration,
             "encoder": report.encoder.ffmpeg_name(),
+            "upscale": report.upscale,
         })
     );
     Ok(())

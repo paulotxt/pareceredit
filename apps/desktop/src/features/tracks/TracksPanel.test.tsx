@@ -105,6 +105,9 @@ describe("TracksPanel", () => {
     useAppStore.getState().setTracks(tracks());
     render(<TracksPanel asset={asset} />);
     const volume = screen.getByLabelText("Volume (dB)");
+    // An emptied field sends nothing.
+    fireEvent.change(volume, { target: { value: "" } });
+    fireEvent.keyDown(volume, { key: "Enter" });
     fireEvent.change(volume, { target: { value: "-6" } });
     fireEvent.change(volume, { target: { value: "-60" } });
     expect(setMusicVolume).not.toHaveBeenCalled();

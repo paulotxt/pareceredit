@@ -300,6 +300,7 @@ pub async fn start_batch(
             let state = task_app.state::<AppState>();
             let task = u32::try_from(context.id().0).unwrap_or(u32::MAX);
             let models = ModelStore::new(models_dir);
+            let luts = state.paths.luts();
             let env = Environment {
                 ffmpeg: &state.tools.ffmpeg,
                 ffprobe: &state.tools.ffprobe,
@@ -309,6 +310,7 @@ pub async fn start_batch(
                 encoders: &state.encoders(),
                 use_gpu,
                 sounds: &sounds,
+                luts: &luts,
             };
             context.progress(0.0, "batch");
             let report = run_recipe(

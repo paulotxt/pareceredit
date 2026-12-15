@@ -6,6 +6,7 @@ import ptBR from "@/i18n/locales/pt-BR.json";
 import {
   closeProject,
   exportAsset,
+  exportUpscale,
   loadEdits,
   openProject,
   redoEdit,
@@ -25,6 +26,8 @@ const app = () => useAppStore.getState();
 describe("AppShell", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // The export dialog asks for the resolution warnings of its preset.
+    vi.mocked(exportUpscale).mockResolvedValue(null);
     useUiStore.setState({ section: "home", exportOptions: DEFAULT_EXPORT_OPTIONS });
     useAppStore.setState(useAppStore.getInitialState(), true);
   });

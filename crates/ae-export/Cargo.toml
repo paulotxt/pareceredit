@@ -11,6 +11,7 @@ publish.workspace = true
 ae-analysis = { path = "../ae-analysis" }
 ae-audio = { path = "../ae-audio" }
 ae-core = { path = "../ae-core" }
+ae-frame = { path = "../ae-frame" }
 ae-media = { path = "../ae-media" }
 ae-subtitles = { path = "../ae-subtitles" }
 ae-tasks = { path = "../ae-tasks" }

@@ -11,6 +11,8 @@ import {
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
+import { ColourRenderer, fetchTable } from "@/features/frame/colourGl";
+import { windowAt, type WindowKey } from "@/features/frame/types";
 import { playMedia, reportMediaError } from "@/lib/backend";
 import { formatTimecode, framesPerSecond } from "@/lib/format";
 import { isTyping } from "@/lib/keys";
@@ -23,6 +25,22 @@ export interface PlayerHandle {
 }
 
 /** A stretch of the media that playback jumps over, in seconds. */
+/**
+ * What the export does to the picture, shown the same way (ADR 0020,
+ * items 14, 17 and 19): the output proportions, the window of each frame
+ * and the colour table.
+ */
+export interface PlayerFrame {
+  /** Output width over height. */
+  aspect: number;
+  /** The window by source time; empty shows the whole picture. */
+  windows: WindowKey[];
+  /** The colour table Rust serves, or null without colour. */
+  colour: { url: string; size: number } | null;
+}
+
+const WHOLE: WindowKey = { atUs: 0, x: 0, y: 0, width: 1, height: 1 };
+
 export interface Skip {
   start: number;
   end: number;
@@ -145,9 +163,12 @@ export function Player({
   voice = null,
   onCutRange,
   onPlayingChange,
+  frame = null,
   ref,
 }: {
   asset: Pick<AssetView, "proxyUrl" | "proxyFrameRate" | "durationMs">;
+  /** The format, window and colour of the export; null shows the source. */
+  frame?: PlayerFrame | null;
   skips?: readonly Skip[];
   /** Drawn over the picture, at its size (subtitles, safe areas). */
   overlay?: ReactNode;
@@ -174,6 +195,49 @@ export function Player({
     frameListener.current = onFrame;
   }, [onFrame]);
   const [pictureBox, setPictureBox] = useState<CSSProperties>({ display: "none" });
+  const stage = useRef<HTMLDivElement>(null);
+  const colourCanvas = useRef<HTMLCanvasElement>(null);
+  const renderer = useRef<ColourRenderer | null>(null);
+  const [colourError, setColourError] = useState<string | null>(null);
+  const framed = frame !== null && frame.windows.length > 0;
+  const coloured = frame?.colour !== null && frame?.colour !== undefined;
+  // Read on every frame, outside React.
+  const frameNow = useRef(frame);
+  useEffect(() => {
+    frameNow.current = frame;
+  }, [frame]);
+  /** The box of the output picture inside the stage, in framed mode. */
+  const viewport = useRef({ left: 0, top: 0, width: 0, height: 0 });
+  /**
+   * Places the picture for the frame at `mediaTime` and draws its colour:
+   * the window of the frame fills the viewport (a scale and a translation
+   * of the whole picture), and the canvas of the colour lies exactly over
+   * the video.
+   */
+  const showFrame = useRef((mediaTime: number): void => {
+    const element = video.current;
+    const current = frameNow.current;
+    if (element === null || current === null || element.videoWidth === 0) return;
+    const canvas = colourCanvas.current;
+    if (current.windows.length > 0) {
+      const box = viewport.current;
+      const shown = windowAt(current.windows, mediaTime) ?? WHOLE;
+      const scale = 1 / shown.width;
+      const width = box.width;
+      const height = (box.width * element.videoHeight) / element.videoWidth;
+      const x = box.left - shown.x * width * scale;
+      const y = box.top - shown.y * height * scale;
+      for (const target of [element, canvas]) {
+        if (target === null) continue;
+        target.style.width = `${width}px`;
+        target.style.height = `${height}px`;
+        target.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+      }
+    }
+    if (canvas !== null && renderer.current?.hasTable === true) {
+      renderer.current.draw(element, element.videoWidth, element.videoHeight);
+    }
+  });
   const timecode = useRef<HTMLSpanElement>(null);
   const position = useRef<HTMLInputElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -233,12 +297,14 @@ export function Player({
     let handle = 0;
     const onFrame = (_now: number, metadata: VideoFrameCallbackMetadata): void => {
       // The time of the frame itself: `currentTime` has already moved on.
+      showFrame.current(metadata.mediaTime);
       frameListener.current?.(metadata.mediaTime, element.playbackRate);
       jumpIfDue(metadata.mediaTime);
       show();
       handle = element.requestVideoFrameCallback(onFrame);
     };
     const onSeeked = (): void => {
+      showFrame.current(element.currentTime);
       frameListener.current?.(element.currentTime, element.playbackRate);
       show();
     };
@@ -319,11 +385,31 @@ export function Player({
   }, [asset.proxyUrl, voiceUrl, bypass]);
 
   // The overlay covers exactly the picture, whatever the size of the panel.
+  // Framed, the picture is the output's: the largest box of its
+  // proportions inside the stage.
+  const aspect = framed ? frame.aspect : null;
   useEffect(() => {
     const element = video.current;
-    if (element === null) return;
+    const area = stage.current;
+    if (element === null || area === null) return;
     const measure = (): void => {
       if (element.videoWidth === 0) return;
+      if (aspect !== null) {
+        const width = Math.min(area.clientWidth, area.clientHeight * aspect);
+        const height = width / aspect;
+        const left = (area.clientWidth - width) / 2;
+        const top = (area.clientHeight - height) / 2;
+        viewport.current = { left, top, width, height };
+        setPictureBox({ left, top, width, height });
+        showFrame.current(element.currentTime);
+        return;
+      }
+      for (const target of [element, colourCanvas.current]) {
+        if (target === null) continue;
+        target.style.width = "";
+        target.style.height = "";
+        target.style.transform = "";
+      }
       setPictureBox({
         left: element.offsetLeft,
         top: element.offsetTop,
@@ -333,13 +419,45 @@ export function Player({
     };
     const observer = new ResizeObserver(measure);
     observer.observe(element);
+    observer.observe(area);
     element.addEventListener("loadedmetadata", measure);
     measure();
     return () => {
       observer.disconnect();
       element.removeEventListener("loadedmetadata", measure);
     };
-  }, [asset.proxyUrl]);
+  }, [asset.proxyUrl, aspect]);
+
+  // A new window track: the paused frame moves at once.
+  useEffect(() => {
+    const element = video.current;
+    if (element !== null) showFrame.current(element.currentTime);
+  }, [frame?.windows]);
+
+  // The colour table, fetched once per change of the colour.
+  const colourUrl = frame?.colour?.url ?? null;
+  const colourSize = frame?.colour?.size ?? 0;
+  useEffect(() => {
+    const canvas = colourCanvas.current;
+    if (colourUrl === null || canvas === null) return;
+    let cancelled = false;
+    setColourError(null);
+    void (async () => {
+      try {
+        renderer.current ??= new ColourRenderer(canvas);
+        const table = await fetchTable(colourUrl, colourSize);
+        if (cancelled) return;
+        renderer.current.setTable(table, colourSize);
+        const element = video.current;
+        if (element !== null) showFrame.current(element.currentTime);
+      } catch (error) {
+        if (!cancelled) setColourError(error instanceof Error ? error.message : String(error));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [colourUrl, colourSize]);
 
   // Space, arrows, J/K/L, I/O and Delete, as in every editor.
   useEffect(() => {
@@ -463,7 +581,10 @@ export function Player({
       role="group"
       className="flex min-h-0 w-full flex-1 flex-col gap-2"
     >
-      <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-lg bg-black">
+      <div
+        ref={stage}
+        className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-lg bg-black"
+      >
         <video
           // A new element per source: no frame of the previous asset lingers.
           key={asset.proxyUrl}
@@ -471,7 +592,10 @@ export function Player({
           src={asset.proxyUrl}
           preload="auto"
           playsInline
-          className="max-h-full max-w-full"
+          className={
+            framed ? "absolute top-0 left-0 max-w-none origin-top-left" : "max-h-full max-w-full"
+          }
+          data-framed={framed ? "true" : undefined}
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
           onClick={(event) => {
@@ -480,6 +604,20 @@ export function Player({
           }}
           onError={(event) => reportMediaError(event.currentTarget)}
         />
+        {coloured && (
+          <canvas
+            ref={colourCanvas}
+            aria-hidden
+            data-testid="colour-preview"
+            className="pointer-events-none absolute top-0 left-0 origin-top-left"
+            style={framed ? undefined : pictureBox}
+          />
+        )}
+        {colourError !== null && (
+          <p role="alert" className="absolute bottom-2 left-2 text-xs text-danger">
+            {t("player.colourError", { detail: colourError })}
+          </p>
+        )}
         {voiceUrl !== null && (
           <audio
             key={voiceUrl}
