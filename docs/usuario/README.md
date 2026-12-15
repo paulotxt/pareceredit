@@ -11,11 +11,12 @@ O ParecerEdit edita vídeos de fala no seu computador: corta silêncios e vício
 5. [Áudio](audio.md): tratamento da voz e loudness.
 6. [Efeitos sonoros](efeitos.md): biblioteca, sugestões e prévia.
 7. [Música, sobreposições e timeline multipista](faixas.md): ducking, batida, B-roll e logo.
-8. [Exportação](exportacao.md).
-9. [Receitas e lote](receitas-e-lote.md).
-10. [Atalhos de teclado](atalhos.md).
-11. [Configurações](configuracoes.md): modelos, pastas, cache, FFmpeg e encoder.
-12. [Problemas comuns e onde ficam os dados](problemas.md).
+8. [Imagem](imagem.md): formato, enquadramento, zoom de ênfase e cor.
+9. [Exportação](exportacao.md).
+10. [Receitas e lote](receitas-e-lote.md).
+11. [Atalhos de teclado](atalhos.md).
+12. [Configurações](configuracoes.md): modelos, pastas, cache, FFmpeg e encoder.
+13. [Problemas comuns e onde ficam os dados](problemas.md).
 
 ## Requisitos
 

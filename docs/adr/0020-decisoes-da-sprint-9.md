@@ -133,6 +133,10 @@ Como nas Sprints 6 e 8, as regras de medição ficam escritas aqui antes da prim
       - **Aviso do zoom:** o zoom passa da resolução disponível quando a largura da janela final, em pixels da fonte, fica abaixo da largura de saída **e** abaixo da largura da janela do formato. Em outras palavras: o zoom aumenta a ampliação além do que o formato já fazia, ou cria uma ampliação que não existia.
       - O aviso do zoom dá o fator final e aparece no zoom, na timeline, no resumo da exportação, no JSON do lote e na saída da CLI.
     - Nenhum aviso bloqueia a exportação: a decisão é do usuário.
+    - **Nota de 2026-12-15, da S9-T08: onde o aviso chegou.**
+      - Uma conferência do item contra o código, antes do relatório, achou o aviso só na ferramenta "Imagem", no relatório do lote e no JSON da CLI.
+      - O resumo da exportação passou a mostrá-lo: o diálogo de exportação pede a visão da imagem para o preset escolhido e mostra o fator do formato e o maior fator dos zooms (teste no Vitest).
+      - **A timeline não mostra o aviso,** porque ela não desenha os zooms. Desenhar os zooms na timeline é trabalho novo de interface e fica nas pendências da sprint. O aviso continua visível antes de exportar, na ferramenta e no diálogo.
 16. **Lugar na exportação (passo 2 da §4).**
     - Depois dos cortes e antes das sobreposições (passo 3) e das legendas (passo 4).
     - Os retângulos por quadro de saída vão ao FFmpeg num arquivo de comandos, porque o filtergraph já vai num arquivo (`CLAUDE.md` §6). O `crop` recebe x, y, largura e altura por quadro, e um `scale` bicúbico leva ao tamanho de saída.
@@ -186,10 +190,15 @@ Como nas Sprints 6 e 8, as regras de medição ficam escritas aqui antes da prim
     - Com cor num vídeo HLG ou PQ, a exportação converte para SDR BT.709 com o **mesmo** tonemap do proxy, antes do passo 2. A prévia mostra o proxy, que já é SDR por essa conta. A LUT age então nos mesmos valores dos dois lados.
     - A ferramenta "Imagem" avisa que a saída de um vídeo HDR com cor será SDR.
     - O reenquadramento e o zoom não mudam o HDR.
+    - **Nota de 2026-12-15, da S9-T08:** o aviso de saída em SDR não tinha entrado na ferramenta. Agora `frame_view` diz se a fonte é HDR, e a ferramenta mostra o aviso com ou sem cor (teste no Vitest).
 
 ### Lote e CLI
 
 21. O formato, os enquadramentos fixos, os zooms e a cor entram em `read_edits` e `AssetEdits`. O lote e a CLI exportam o que o projeto tem, e nada é deixado de fora em silêncio. O `ae process` ganha `--reframe 9:16|1:1|4:5` (modo `center`) e `--lut <arquivo>`.
+    - **Nota de 2026-12-15, da S9-T08:** as duas opções não tinham entrado na CLI e entraram agora.
+      - Elas gravam no projeto o formato e a cor, como a ferramenta "Imagem" faz, antes dos passos. A LUT é importada pelo conteúdo e entra a 100 %, mantendo a exposição, o contraste e a saturação que o projeto já tem.
+      - Elas valem só para o `ae process`, como o item diz, e não entram nas receitas. O editor de receitas do app não as mostra, e uma receita gravada pela CLI com elas perderia os campos ao ser salva pelo app.
+      - O `accept --sprint 9` roda a CLI real com `--reframe 1:1 --lut` e confere o aviso no JSON e a LUT no projeto.
 
 ## Regras de medição (fixadas antes de medir)
 
