@@ -16,6 +16,7 @@ mod sprint07;
 mod sprint08;
 mod sprint09;
 mod sprint10;
+mod sprint11;
 mod util;
 mod verify;
 mod wer;

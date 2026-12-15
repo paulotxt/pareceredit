@@ -83,6 +83,7 @@ fn measure(sprint: u32, root: &Path) -> Result<Vec<Metric>> {
         8 => crate::sprint08::measure(root),
         9 => crate::sprint09::measure(root),
         10 => crate::sprint10::measure(root),
+        11 => crate::sprint11::measure(root),
         _ => bail!("sprint {sprint} has no acceptance measurements registered"),
     }
 }
@@ -107,8 +108,24 @@ pub fn run(args: &[String]) -> Result<()> {
     };
     fs::write(&out_path, serde_json::to_string_pretty(&report)? + "\n")?;
 
+    // Sprint 11 (ADR 0023, item 6): a regression metric that fails under a
+    // registered caveat, with its condition met, is shown as such and does
+    // not fail the run; S11-A1 lists it.
+    let caveat = |metric: &Metric| {
+        if sprint == 11 && !metric.pass {
+            crate::sprint11::caveat(&metric.id, &metrics)
+        } else {
+            None
+        }
+    };
     for metric in &metrics {
-        let mark = if metric.pass { "ok  " } else { "FAIL" };
+        let mark = if metric.pass {
+            "ok  "
+        } else if caveat(metric).is_some() {
+            "RESS"
+        } else {
+            "FAIL"
+        };
         println!(
             "[{mark}] {}: {:.3} {} (target {}) - {}",
             metric.id, metric.value, metric.unit, metric.target, metric.description
@@ -119,7 +136,7 @@ pub fn run(args: &[String]) -> Result<()> {
 
     let failed: Vec<&str> = metrics
         .iter()
-        .filter(|m| !m.pass)
+        .filter(|m| !m.pass && caveat(m).is_none())
         .map(|m| m.id.as_str())
         .collect();
     if !fixtures_unchanged {
