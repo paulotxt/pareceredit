@@ -41,7 +41,7 @@ Pela ordem das tarefas de `docs/PROGRESSO.md`. As decisões e as regras de medi�
 
 ## Resultados
 
-`cargo xtask accept --sprint 9` sobre 0a43f31, depois das correções do 1º ciclo de auditoria (log em `logs/accept09b.log`; a rodada sobre 5f85074, `logs/accept09.log`, deu os mesmos números; métricas em `docs/sprints/sprint-09-metricas.json`): exit code 1, 12 de 13 métricas, com a única reprovação na ressalva do S9-A3 (imagem colorida).
+`cargo xtask accept --sprint 9` sobre e2703e0, rodado pelo 2º ciclo de auditoria (log em `logs/audit09b-accept.log`; as rodadas sobre 5f85074 e sobre o mesmo código de eb9c696, `logs/accept09.log` e `logs/accept09b.log`, deram os mesmos números; métricas em `docs/sprints/sprint-09-metricas.json`): exit code 1, 12 de 13 métricas, com a única reprovação na ressalva do S9-A3 (imagem colorida).
 
 | Critério | Medição | Alvo | Resultado |
 |---|---|---|---|
@@ -64,7 +64,7 @@ As fixtures não mudaram (hash BLAKE3 antes e depois). Os testes de exportação
 
 A primeira rodada do `accept` reprovou também o S9-A1, com todos os números dentro dos limites: o parser perdia a primeira linha `METRIC` (a6a9ef5).
 
-`cargo xtask verify` completo sobre 0a43f31 (log em `logs/verify09b.log`): exit code 0, 11 de 11 passos (rustfmt, clippy, cargo test, eslint, typecheck, prettier, Vitest, Playwright, licenças npm, cargo deny e lista de terceiros). A Vitest dá 208 testes em 38 arquivos; o Playwright, 23 testes e 1 pulado (`colour-parity.spec.ts`, que só roda no `accept`, com os quadros gravados).
+`cargo xtask verify` completo sobre e2703e0, rodado pelo 2º ciclo de auditoria (log em `logs/audit09b-verify.log`; a rodada anterior, sobre o mesmo código, em `logs/verify09b.log`): exit code 0, 11 de 11 passos (rustfmt, clippy, cargo test, eslint, typecheck, prettier, Vitest, Playwright, licenças npm, cargo deny e lista de terceiros). A Vitest dá 208 testes em 38 arquivos; o Playwright, 23 testes e 1 pulado (`colour-parity.spec.ts`, que só roda no `accept`, com os quadros gravados).
 
 A primeira rodada completa, sobre 5f85074 (`logs/verify09.log`), falhou em dois pontos:
 
@@ -101,21 +101,110 @@ A primeira rodada completa, sobre 5f85074 (`logs/verify09.log`), falhou em dois 
 
 ## Arquivos criados e alterados
 
-- **Novos:**
-  - crate `crates/ae-frame/` (`geometry.rs`, `one_euro.rs`, `plan.rs`, `track.rs`, `reframe.rs`, `zoom.rs`, `colour.rs`) e os testes `colour.rs`, `operations.rs`, `reframe.rs`, `zoom.rs`;
-  - `crates/ae-analysis/src/faces.rs` e `tests/faces.rs`; `crates/ae-media/src/frames.rs`;
-  - `crates/ae-export/tests/reframe.rs` e `tests/colour.rs`; `crates/ae-batch/tests/framing.rs`;
-  - `apps/desktop/src-tauri/src/frame.rs`;
-  - `apps/desktop/src/features/frame/` (`ImagePanel`, `WindowOutline`, `colourGl.ts`, `types.ts`, com testes) e `src/features/probe/colourProbe.ts`;
-  - e2e `image-tool.spec.ts`, `frame-preview.spec.ts` e `colour-parity.spec.ts`;
-  - `xtask/src/sprint09.rs`, `docs/adr/0020-decisoes-da-sprint-9.md`, `docs/usuario/imagem.md`.
-- **Alterados:**
-  - `ae-export` (`export.rs` com `frame_plan`, `cut_graph.rs`, `presets.rs`), `ae-batch` (pipeline e lote), `ae-cli` (`--reframe`, `--lut`, `--luts`), `ae-core` (`media.rs`), `ae-media` (sondagem de cor, transcodificação);
-  - app: `captions.rs`, `commands.rs`, `lib.rs`, `paths.rs`, `batch.rs`, bindings;
-  - frontend: `Player.tsx`, `AppShell.tsx`, `ExportDialog.tsx`, `TracksPanel.tsx`, `backend.ts`, stores, `main.tsx`, `pt-BR.json` e os mocks de `frame_view` em 8 arquivos do e2e;
-  - frontend, testes: `ExportDialog.test.tsx` e `AppShell.test.tsx` (aviso de resolução no diálogo);
-  - testes de sprints anteriores que montam as estruturas com os campos novos: `ae-store/tests/project.rs` e `ae-effects/tests/export.rs` (`color_space`, `color_range`, `framing`), `xtask/src/sprint02.rs` e `sprint04.rs`;
-  - `xtask` (`accept.rs`, `main.rs`, `Cargo.toml`), `docs/PROGRESSO.md`, `docs/BLOQUEIOS.md` (B9), `docs/DECISOES.md` (índice do ADR 0020), `docs/usuario/README.md`, `.gitignore` (`HANDOFF.md`, arquivo de passagem de sessão, local).
+Lista completa de `git diff --name-status main...HEAD` (98 arquivos).
+
+- **Novos (36):**
+  - `apps/desktop/e2e/colour-parity.spec.ts`
+  - `apps/desktop/e2e/frame-preview.spec.ts`
+  - `apps/desktop/e2e/image-tool.spec.ts`
+  - `apps/desktop/src-tauri/src/frame.rs`
+  - `apps/desktop/src/features/frame/ImagePanel.test.tsx`
+  - `apps/desktop/src/features/frame/ImagePanel.tsx`
+  - `apps/desktop/src/features/frame/WindowOutline.test.tsx`
+  - `apps/desktop/src/features/frame/WindowOutline.tsx`
+  - `apps/desktop/src/features/frame/colourGl.ts`
+  - `apps/desktop/src/features/frame/types.test.ts`
+  - `apps/desktop/src/features/frame/types.ts`
+  - `apps/desktop/src/features/probe/colourProbe.ts`
+  - `crates/ae-analysis/src/faces.rs`
+  - `crates/ae-analysis/tests/faces.rs`
+  - `crates/ae-batch/tests/framing.rs`
+  - `crates/ae-export/tests/colour.rs`
+  - `crates/ae-export/tests/reframe.rs`
+  - `crates/ae-frame/Cargo.toml`
+  - `crates/ae-frame/src/colour.rs`
+  - `crates/ae-frame/src/geometry.rs`
+  - `crates/ae-frame/src/lib.rs`
+  - `crates/ae-frame/src/one_euro.rs`
+  - `crates/ae-frame/src/plan.rs`
+  - `crates/ae-frame/src/reframe.rs`
+  - `crates/ae-frame/src/track.rs`
+  - `crates/ae-frame/src/zoom.rs`
+  - `crates/ae-frame/tests/colour.rs`
+  - `crates/ae-frame/tests/operations.rs`
+  - `crates/ae-frame/tests/reframe.rs`
+  - `crates/ae-frame/tests/zoom.rs`
+  - `crates/ae-media/src/frames.rs`
+  - `docs/adr/0020-decisoes-da-sprint-9.md`
+  - `docs/sprints/sprint-09-metricas.json`
+  - `docs/sprints/sprint-09.md`
+  - `docs/usuario/imagem.md`
+  - `xtask/src/sprint09.rs`
+- **Alterados (62):**
+  - `.gitignore`
+  - `Cargo.lock`
+  - `apps/desktop/e2e/caption-preview.spec.ts`
+  - `apps/desktop/e2e/captions-panel.spec.ts`
+  - `apps/desktop/e2e/proxy-progress.spec.ts`
+  - `apps/desktop/e2e/timeline-edit.spec.ts`
+  - `apps/desktop/e2e/timeline-fps.spec.ts`
+  - `apps/desktop/e2e/timeline-tracks-fps.spec.ts`
+  - `apps/desktop/e2e/timeline-tracks.spec.ts`
+  - `apps/desktop/e2e/treated-voice.ts`
+  - `apps/desktop/src-tauri/Cargo.toml`
+  - `apps/desktop/src-tauri/src/batch.rs`
+  - `apps/desktop/src-tauri/src/captions.rs`
+  - `apps/desktop/src-tauri/src/commands.rs`
+  - `apps/desktop/src-tauri/src/dto.rs`
+  - `apps/desktop/src-tauri/src/lib.rs`
+  - `apps/desktop/src-tauri/src/paths.rs`
+  - `apps/desktop/src/bindings.ts`
+  - `apps/desktop/src/features/export/ExportDialog.test.tsx`
+  - `apps/desktop/src/features/export/ExportDialog.tsx`
+  - `apps/desktop/src/features/layout/AppShell.test.tsx`
+  - `apps/desktop/src/features/layout/AppShell.tsx`
+  - `apps/desktop/src/features/player/Player.tsx`
+  - `apps/desktop/src/features/tracks/TracksPanel.test.tsx`
+  - `apps/desktop/src/features/tracks/TracksPanel.tsx`
+  - `apps/desktop/src/i18n/locales/pt-BR.json`
+  - `apps/desktop/src/lib/backend.ts`
+  - `apps/desktop/src/main.tsx`
+  - `apps/desktop/src/store/app.ts`
+  - `apps/desktop/src/store/ui.ts`
+  - `crates/ae-analysis/Cargo.toml`
+  - `crates/ae-analysis/src/lib.rs`
+  - `crates/ae-batch/Cargo.toml`
+  - `crates/ae-batch/src/batch.rs`
+  - `crates/ae-batch/src/pipeline.rs`
+  - `crates/ae-batch/tests/anchors.rs`
+  - `crates/ae-batch/tests/batch.rs`
+  - `crates/ae-batch/tests/effects.rs`
+  - `crates/ae-batch/tests/music.rs`
+  - `crates/ae-cli/Cargo.toml`
+  - `crates/ae-cli/src/main.rs`
+  - `crates/ae-core/src/media.rs`
+  - `crates/ae-effects/tests/export.rs`
+  - `crates/ae-export/Cargo.toml`
+  - `crates/ae-export/src/cut_graph.rs`
+  - `crates/ae-export/src/export.rs`
+  - `crates/ae-export/src/lib.rs`
+  - `crates/ae-export/src/presets.rs`
+  - `crates/ae-export/tests/export.rs`
+  - `crates/ae-media/src/lib.rs`
+  - `crates/ae-media/src/probe.rs`
+  - `crates/ae-media/src/transcode.rs`
+  - `crates/ae-store/tests/project.rs`
+  - `docs/BLOQUEIOS.md`
+  - `docs/DECISOES.md`
+  - `docs/PROGRESSO.md`
+  - `docs/usuario/README.md`
+  - `xtask/Cargo.toml`
+  - `xtask/src/accept.rs`
+  - `xtask/src/main.rs`
+  - `xtask/src/sprint02.rs`
+  - `xtask/src/sprint04.rs`
+
+Os testes e os `xtask` de sprints anteriores que aparecem como alterados só montam as estruturas com os campos novos (`color_space`, `color_range`, `framing`, `video_source_filters`) ou ganham o mock de `frame_view`.
 
 ## Auditoria
 
@@ -123,9 +212,9 @@ A primeira rodada completa, sobre 5f85074 (`logs/verify09.log`), falhou em dois 
 
 O auditor rodou o `verify` completo e o `accept` sobre 0dbeb05. O `verify` saiu com exit code 1 pelos dois testes de 60 fps (56,75 e 56,83 fps), sem bloqueio registrado. S9-A1 e S9-A2 ok. S9-A3 da imagem colorida aceito como ressalva documentada; o controle por pixel do S9-A3 também, por estar declarado como posterior à medição. Fixtures iguais antes e depois.
 
-Achados e correções (0a43f31, salvo onde dito):
+Achados e correções (eb9c696, salvo onde dito):
 
-1. **C1, bloqueante:** registrado o B9, com as medições. O teto do ambiente voltou, e o `verify` completo fechou com exit code 0 sobre 0a43f31.
+1. **C1, bloqueante:** registrado o B9, com as medições. O teto do ambiente voltou, e o `verify` completo fechou com exit code 0 sobre o código de eb9c696.
 2. **Alternativas do S9-A3:** medida a prévia que imita o 4:2:0 da exportação, que piora (1,38 % no pior caso). A exportação em 4:4:4 foi descartada por compatibilidade com as redes e os players. O critério proposto deixou de ser "para decisão humana" e segue o protocolo. ADR 0020, item 24, nota do 1º ciclo.
 3. **Mensagens de erro:** enquadramentos sobrepostos, enquadramento inexistente e LUT ausente ganharam códigos e textos próprios (`holdOverlap`, `unknownHold`, `missingLut`). Antes, mostravam as mensagens de música ou de conflito.
 4. **Texto em inglês na interface:** a visão manda só o título da LUT ausente, e a frase é montada pelo i18n.
@@ -133,6 +222,23 @@ Achados e correções (0a43f31, salvo onde dito):
 6. **Relatório:** período, commits do `accept` e do `verify` e lista de arquivos corrigidos.
 7. **ADR e repositório:** "oito arquivos de mock" no ADR 0020; `HANDOFF.md` no `.gitignore`.
 
-### Ciclo 2
+### Ciclo 2: REPROVADA, só pelo C4 (documentação)
 
-AUDITORIA_2_PENDENTE
+O auditor rodou o `verify` completo (exit code 0, 11 de 11) e o `accept` (12 de 13, só a ressalva) sobre e2703e0. C1, C2, C3, C5, S9-A1 e S9-A2 ok; S9-A3 com a ressalva aceita.
+
+**O que aconteceu com o histórico.** Durante a sessão, outra sessão do usuário trabalhava no mesmo repositório, no branch `docs/frontend-nextjs` (ADR 0021, troca do frontend para Next.js). Às 11:56 o checkout mudou para esse branch, e o commit das correções do 1º ciclo (0a43f31) e o da documentação (e82fd31) foram feitos nele, levando junto os arquivos daquela sessão. Às 12:06 a outra sessão separou os dois trabalhos: as correções da Sprint 9 foram refeitas em `sprint/09-reframe-zoom-color` como eb9c696 e e2703e0, com o mesmo código, e o ADR 0021 ficou só em `docs/frontend-nextjs` (33dcbba). Os commits antigos ficaram em `backup/docs-frontend-nextjs-misturado`. Nada disso entra no main com esta sprint.
+
+Achados e correções:
+
+1. **Commits citados fora do branch:** as referências a 0a43f31 e e82fd31 passaram a eb9c696 e e2703e0.
+2. **"Última verificação completa"** do `PROGRESSO.md` atualizada para a Sprint 9.
+3. **Lista de arquivos** refeita a partir do `git diff --name-status main...HEAD`.
+4. (Não bloqueante) O alvo da auditoria mudou de e82fd31 para e2703e0 durante a rodada; o código é o mesmo.
+5. (Não bloqueante) Os mocks de `frame_view` são 10, e não 8: corrigido no ADR 0020.
+6. (Não bloqueante) Teste novo da passagem de `FrameError` para os códigos de erro, em `frame.rs`.
+7. (Não bloqueante) "`AnalysisKind` ganha `Faces`" corrigido no ADR 0020: ele entra com o modelo.
+8. (Não bloqueante) "Flag desligada" e "`lut3d` e `eq`" corrigidos no `PROGRESSO.md` e no `BLOQUEIOS.md`.
+
+### Ciclo 3
+
+AUDITORIA_3_PENDENTE

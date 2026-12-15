@@ -315,8 +315,8 @@ Como nas Sprints 6 e 8, as regras de medição ficam escritas aqui antes da prim
 
 ## Consequências
 
-- O `OpKind` já tinha `Zoom`, `Reframe` e `Lut`. Nenhum schema muda: os parâmetros vão em `params`, como nas sprints anteriores. `AnalysisKind` ganha `Faces`.
-- **Oito arquivos de mock do e2e** (eram seis quando este ADR foi escrito; a Sprint 9 acrescentou `image-tool.spec.ts` e `frame-preview.spec.ts`): todos ganham as visões novas (formato, retângulos, cor, aviso do zoom). Na Sprint 7, um mock faltando quebrou o Playwright.
+- O `OpKind` já tinha `Zoom`, `Reframe` e `Lut`. Nenhum schema muda: os parâmetros vão em `params`, como nas sprints anteriores. `AnalysisKind::Faces` entra com o modelo (nota do item 4).
+- **Dez arquivos de mock do e2e** (os oito que já existiam e os novos `image-tool.spec.ts` e `frame-preview.spec.ts`): todos ganham as visões novas (formato, retângulos, cor, aviso do zoom). Na Sprint 7, um mock faltando quebrou o Playwright.
 - A ferramenta "Imagem" é nova no painel lateral: formato, enquadramento, zoom e cor.
 - **Crate novo, `ae-frame`:** as contas do passo 2 (janela, trilha do rosto, suavização e, depois, zoom e cor), sem depender do Tauri nem do FFmpeg. O app, o lote e a CLI chamam as mesmas funções (`ESPECIFICACAO.md` §2.1 permite criar crates com ADR).
 - **Ficam pendentes, se não fecharem nesta sprint:**

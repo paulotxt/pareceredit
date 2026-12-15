@@ -677,6 +677,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn framing_and_lut_errors_have_their_own_codes() {
+        let code = |error: FrameError| CommandError::from(error).code;
+        assert_eq!(code(FrameError::Overlap), ErrorCode::HoldOverlap);
+        assert_eq!(code(FrameError::NotAHold), ErrorCode::UnknownHold);
+        assert_eq!(
+            code(FrameError::LutMissing("Quente".into())),
+            ErrorCode::MissingLut
+        );
+        assert_eq!(code(FrameError::Invalid("x")), ErrorCode::InvalidValue);
+        assert_eq!(code(FrameError::FacesUnavailable), ErrorCode::ModelMissing);
+    }
+
+    #[test]
     fn a_zoom_scale_keeps_its_hundredth() {
         let params = zoom_params(&ZoomInput {
             scale: 1.12,
