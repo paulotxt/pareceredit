@@ -1,6 +1,7 @@
-//! Waveform, VAD, scene detection, loudness and breath detection.
+//! Waveform, VAD, scene detection, loudness, breath detection and faces.
 
 mod breath;
+pub mod faces;
 mod measure;
 mod run;
 mod vad;

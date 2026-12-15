@@ -13,6 +13,7 @@ name = "ae-analysis"
 version = "1.0.0"
 dependencies = [
  "ae-core",
+ "ae-frame",
  "ae-media",
  "ae-store",
  "ae-tasks",

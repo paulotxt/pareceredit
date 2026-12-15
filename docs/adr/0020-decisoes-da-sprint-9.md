@@ -46,6 +46,16 @@ Como nas Sprints 6 e 8, as regras de medição ficam escritas aqui antes da prim
    - Não há mecanismo de feature flag no projeto (a busca por "flag" no código não acha nenhum), e esta sprint não cria um.
    - O backend expõe se a detecção está disponível: modelo instalado, SHA-256 conferido e carregado pelo `tract`. Enquanto isso for falso, o modo "Seguir o rosto" não é desenhado, e a análise `Faces` não roda.
    - Isso cumpre o invariante 8: nenhum botão leva a uma função que não existe. O enquadramento central e o manual funcionam sem o modelo.
+   - **Nota de 2026-12-15, da S9-T03, feita sem o modelo (B8 aberto).**
+     - **Pronto e testado:**
+       - a leitura dos quadros pelo FFmpeg em RGB (`ae_media::VideoFrames`), sem pular nem repetir quadro, com a rotação aplicada;
+       - a agenda do detector: o primeiro quadro de cada décimo de segundo e o primeiro de cada cena, inclusive a 25 e a 29,97 quadros por segundo;
+       - o tamanho de análise: lado maior de 640, proporção mantida, nunca maior que a fonte;
+       - o executor `detect_faces`, que se cancela, informa o progresso e devolve as caixas em fração do quadro. Ele foi testado ponta a ponta com um detector simulado sobre um vídeo sintético 1280×720, numa pasta com acento: os 41 quadros esperados, com erro de no máximo 3 pixels da fonte;
+       - o pré-processamento (BGR planar, preenchido até múltiplos de 32) e a decodificação das saídas do YuNet. A decodificação segue o `FaceDetectorYN` do OpenCV e foi conferida com tensores sintéticos.
+     - **Ainda não conferido:** o carregamento do YuNet pelo `tract` (`YuNet::load`) só foi testado nos casos de erro, com arquivo ausente e com bytes que não são um modelo. A conferência do item 1 com o modelo real fica para quando o B8 for resolvido.
+     - **`YUNET_SHA256` é `None`**, então `detection_available` é sempre falso. Nenhum controle de rosto aparece.
+     - **`AnalysisKind::Faces` ainda não foi criado.** Hoje toda análise da lista entra sozinha na fila da importação. Criar o tipo sem o modelo poria na fila uma análise que não pode rodar. Ele entra junto com o modelo.
 
 ### Reenquadramento
 
