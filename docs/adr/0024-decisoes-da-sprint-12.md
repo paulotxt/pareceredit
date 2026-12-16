@@ -23,7 +23,7 @@ Os critérios são S12-A1, S12-A2 e S12-A3 (`docs/SPRINTS.md`). Este ADR fixa as
 
 ### Modelo
 
-1. **Dois modos de tempo.** A timeline ganha o modo **Editado**, o padrão, e mantém o modo **Fonte**, igual ao das Sprints 2 a 11, com todas as interações de antes. Um botão alterna os dois. A escolha vale para a sessão do app.
+1. **Dois modos de tempo.** A timeline ganha o modo **Editado**, o padrão, e mantém o modo **Fonte**, igual ao das Sprints 2 a 11, com todas as interações de antes. Um botão alterna os dois. A escolha vale para a sessão do app. Ao alternar, uma vista que mostrava o vídeo inteiro continua mostrando o vídeo inteiro; uma vista aproximada mantém o zoom e o ponto do meio na mídia.
 2. **Nada muda no núcleo.** O projeto, as operações, o player e a exportação não mudam. O player continua no tempo da fonte, pulando os cortes. A timeline converte nos dois sentidos pelo mapa de tempo dos cortes aceitos (`features/tracks/timemap.ts`, o mesmo do `TimeMap` do Rust).
 3. **Clipe.** No modo Editado, um clipe é um trecho mantido entre dois cortes aceitos, ou entre um corte e a ponta do vídeo. Os clipes são desenhados encostados, com uma emenda visível no lugar de cada corte.
 4. **Divisões.** Uma divisão (Ctrl+B ou S no playhead) parte um clipe em dois sem tirar nada do vídeo.
@@ -43,6 +43,7 @@ Os critérios são S12-A1, S12-A2 e S12-A3 (`docs/SPRINTS.md`). Este ADR fixa as
    - Um corte nunca fica menor que 40 ms (`MIN_REGION_MS`), e um clipe nunca fica menor que 40 ms.
    - Na ponta do vídeo, aparar cria um corte, como o "aparar a mídia" de antes.
    - O comando é o de ajustar a borda do corte (`adjust_operation`) ou o de cortar um trecho (`cut_range`), os mesmos de antes, desfazíveis.
+   - Limite conhecido: quando dois cortes aceitos se sobrepõem (por exemplo 10–15 s e 11–12 s), aparar ajusta só um deles; o desenho ao vivo funde os cortes como a exportação funde, e o resultado pode não acompanhar o ponteiro até o outro corte. O caso não entra no S12-A2.
 9. **Apagar com ripple.** Delete apaga o clipe escolhido: o trecho dele na fonte vira um corte (`cut_range`), e o resto encosta.
 10. **Marcar um trecho.** Shift + arrastar marca um trecho no tempo editado. Delete corta o trecho da fonte que vai do início ao fim marcado. Os cortes que já estão dentro dele se fundem com o novo.
 
@@ -51,14 +52,14 @@ Os critérios são S12-A1, S12-A2 e S12-A3 (`docs/SPRINTS.md`). Este ADR fixa as
 11. **Roda.** A roda e Shift + roda rolam a timeline. Ctrl + roda, e a pinça do touchpad (que o Chromium entrega como Ctrl + roda), aproximam em torno do ponteiro. As teclas + e − e os botões continuam. É a convenção do CapCut, que o usuário usa. Os testes de 60 fps passam a aproximar com Ctrl + roda; a medição não muda.
 12. **Percorrer.** Arrastar no ruler, ou na cabeça do playhead, leva o playhead junto com o ponteiro, com no máximo um pedido de posição por quadro de animação.
 13. **Ímã.** Ao mover ou aparar, a borda arrastada gruda no ponto mais próximo a até 8 px.
-    - Os pontos são as bordas dos clipes, o playhead, as bordas das peças de todas as faixas e as batidas da música.
+    - Os pontos são as bordas dos clipes, o playhead, as bordas das peças de todas as faixas e as batidas da música. A peça arrastada não é ímã de si mesma, e uma música não gruda nas próprias batidas.
     - N liga e desliga o ímã, e um botão mostra o estado. Alt solta o ímã enquanto é apertado, como já fazia com as batidas.
     - O ponto em que a borda grudou aparece como uma linha.
 14. **Seguir o playhead.** Continua como antes: a timeline acompanha o playhead quando ele anda, e nunca quando é a pessoa que rola.
 
 ### Interface
 
-15. **Cabeçalho das faixas.** Uma coluna à esquerda, desenhada no mesmo canvas, dá o nome de cada faixa (Vídeo, Sobreposição N, Música, Efeitos, Legendas) pelo i18n.
+15. **Cabeçalho das faixas.** Uma coluna à esquerda do canvas, em HTML (o texto passa pelo i18n e o canvas não muda de coordenadas), dá o nome de cada faixa: Vídeo, Sobreposição N, Música, Efeitos, Legendas. A coluna dos botões tem largura fixa, para o rótulo do modo não mudar a largura do canvas.
 16. **Menu do botão direito.** O menu mostra só o que vale no ponto clicado:
     - dividir no playhead;
     - apagar o clipe;
@@ -92,3 +93,4 @@ Os critérios são S12-A1, S12-A2 e S12-A3 (`docs/SPRINTS.md`). Este ADR fixa as
 - O modo padrão muda: um usuário da v2.0 abre a timeline no modo Editado. O modo Fonte continua a um clique, com tudo o que fazia.
 - As divisões não sobrevivem ao fechamento do projeto até a Sprint 13. A interface diz isso na dica do atalho.
 - Os testes e2e que clicam em posições da timeline passam a escolher o modo Fonte antes, ou a calcular as posições no modo Editado.
+- O canvas fica cerca de 130 px mais estreito por causa da coluna de nomes. Três testes antigos de faixas tinham alvos a frações de pixel de outro ponto do ímã ou do limite de 100 ms de uma peça; eles passam a usar alvos com folga ou Alt (sem ímã), sem mudar o que verificam.

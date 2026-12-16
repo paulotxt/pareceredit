@@ -278,6 +278,8 @@ test("the six tracks of a two hour project run at 60 fps", async ({ page }) => {
   const canvas = page.getByRole("img", { name: /Linha do tempo de aula de duas horas\.mp4/ });
   await expect(canvas).toBeVisible();
   await expect(canvas).toHaveAccessibleName(/2000 cortes aceitos, 1000 sugestões/);
+  // Measured on the source, as before the edited mode (ADR 0024, item 20).
+  await page.getByRole("button", { name: "Ver a fonte" }).click();
   // The six tracks have what the project has.
   await expect(canvas).toHaveAttribute(
     "aria-description",
@@ -287,7 +289,7 @@ test("the six tracks of a two hour project run at 60 fps", async ({ page }) => {
   await expect(page.getByRole("alert")).toHaveCount(0);
 
   const result = await page.evaluate(async (seconds) => {
-    const element = document.querySelector("canvas");
+    const element = document.querySelector<HTMLCanvasElement>('canvas[role="img"]');
     if (element === null) throw new Error("there is no canvas");
     const box = element.getBoundingClientRect();
     /** Number of pixels of the canvas that are not the plain background. */
@@ -321,6 +323,8 @@ test("the six tracks of a two hour project run at 60 fps", async ({ page }) => {
           clientX: box.left + x,
           clientY: box.top + box.height / 2,
           shiftKey,
+          // The wheel scrolls and Ctrl + wheel zooms (ADR 0024, item 11).
+          ctrlKey: !shiftKey,
           bubbles: true,
           cancelable: true,
         }),

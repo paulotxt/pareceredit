@@ -253,6 +253,8 @@ async function open(page: Page): Promise<void> {
   );
   await page.goto("/");
   await expect(page.getByRole("img", { name: /Linha do tempo de um minuto\.mp4/ })).toBeVisible();
+  // These tests place pieces on the source, with the cuts over it (ADR 0024, item 1).
+  await page.getByRole("button", { name: "Ver a fonte" }).click();
   await expect(page.locator("canvas")).toHaveAttribute(
     "aria-description",
     "1 músicas, 1 sobreposições, 1 efeitos, 2 blocos de legenda",
@@ -330,7 +332,11 @@ test("Delete removes the selected overlay; a click alone sends nothing", async (
 test("an effect moves by its offset, the envelope by its depth", async ({ page }) => {
   await open(page);
   const { lane, view, at } = await geometry(page);
+  // Alt: free of the magnet, which would pull the effect onto the edge of a
+  // subtitle block near where it lands (ADR 0024, item 13).
+  await page.keyboard.down("Alt");
   await drag(page, at(45_500, lane("effects")), 50);
+  await page.keyboard.up("Alt");
   const moved = Math.round(timeAt(view, xAt(view, 45_500) + 50) - 45_500);
   // The envelope of the region at 10-14 s, dragged 10 pixels down: 5 dB deeper.
   await drag(page, at(12_000, lane("music"), ENVELOPE_HEIGHT / 2), 0, 10);
@@ -409,8 +415,9 @@ test("a dragged overlay lands on a beat of the music, unless Alt is held", async
   await open(page);
   const { lane, view, at } = await geometry(page);
   const overlay = lane("overlay", 1);
-  // Its start, at 30 s, dragged to about 23.77 s: 230 ms from the beat at 24 s.
-  const pixels = Math.round((23_770 - 30_000) / view.msPerPixel);
+  // Its start, at 30 s, dragged to about 23.85 s: 150 ms from the beat at
+  // 24 s, 350 ms from the one at 23.5 s.
+  const pixels = Math.round((23_850 - 30_000) / view.msPerPixel);
   const free = Math.round(timeAt(view, xAt(view, 35_000) + pixels) - 35_000);
   expect(Math.abs(30_000 + free - 24_000)).toBeLessThan(8 * view.msPerPixel);
   await drag(page, at(35_000, overlay), pixels);
@@ -446,8 +453,8 @@ test("Delete removes the selected music and effect; overlays and effects trim at
   await page.keyboard.press("Delete");
   // The end of the logo (40 s), 40 pixels earlier: far from any beat.
   await drag(page, at(40_000, lane("overlay", 1)), -40);
-  // The end of the effect (46 s), 8 pixels earlier: the sound is shorter.
-  await drag(page, at(46_000, lane("effects")), -8);
+  // The end of the effect (46 s), 4 pixels earlier: the sound is shorter.
+  await drag(page, at(46_000, lane("effects")), -4);
   const recorded = await calls(page);
   expect(recorded.map((call) => call.command)).toEqual([
     "delete_music",
@@ -463,7 +470,7 @@ test("Delete removes the selected music and effect; overlays and effects trim at
   expect(Math.abs((logo.endMs ?? 0) - logoEnd)).toBeLessThanOrEqual(2);
   const timing = recorded[3]?.args as Record<string, number>;
   expect(timing).toMatchObject({ assetId: 1, effectId: 41, offsetMs: 0, trimStartMs: 0 });
-  const length = timeAt(view, xAt(view, 46_000) - 8) - 45_000;
+  const length = timeAt(view, xAt(view, 46_000) - 4) - 45_000;
   expect(Math.abs((timing.lengthMs ?? 0) - length)).toBeLessThanOrEqual(2);
   expect(timing.lengthMs).toBeLessThan(1000);
 });
