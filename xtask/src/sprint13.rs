@@ -182,8 +182,24 @@ pub(crate) fn compat_metric(root: &Path) -> Result<Metric> {
         !old_knows.ok,
     ));
 
-    // 1. A project of the v2.0 opens the same in the new version.
+    let process = |exe: &Path, intensity: &str| -> Result<String> {
+        ok(
+            exe,
+            &[
+                "process".into(),
+                p(),
+                "--cuts".into(),
+                intensity.into(),
+                "--cache".into(),
+                cache.clone().into(),
+            ],
+        )
+    };
+
+    // 1. A project of the v2.0 (imported, cuts processed) opens the same in
+    // the new version: the same media fields and the same operations.
     ok(&old, &["import".into(), p(), media.clone().into()])?;
+    process(&old, "balanced")?;
     let old_list = lines(&ok(&old, &args(&["list"]))?)?;
     let new_list = lines(&ok(&new, &args(&["list"]))?)?;
     let same_list = old_list.len() == new_list.len()
@@ -191,35 +207,33 @@ pub(crate) fn compat_metric(root: &Path) -> Result<Metric> {
             .iter()
             .zip(&new_list)
             .all(|(a, b)| same_fields(a, b));
+    let ops_by_old = ok(&old, &args(&["operations"]))?;
+    let ops_by_new = ok(&new, &args(&["operations"]))?;
+    let old_count = lines(&ops_by_old)?.len();
     checks.push((
         format!(
-            "{OLD_TAG} project read by the new version: {} media, same fields",
-            new_list.len()
+            "{OLD_TAG} project read by the new version: {} media with the same fields, \
+             {old_count} operations, same text: {}",
+            new_list.len(),
+            ops_by_old == ops_by_new
         ),
-        same_list && !new_list.is_empty(),
+        same_list && !new_list.is_empty() && old_count > 0 && ops_by_old == ops_by_new,
     ));
 
-    // 2. The new version edits only cuts; the v2.0 reads them.
-    ok(
-        &new,
-        &[
-            "process".into(),
-            p(),
-            "--cuts".into(),
-            "balanced".into(),
-            "--cache".into(),
-            cache.clone().into(),
-        ],
-    )?;
+    // 2. The new version edits only cuts (another intensity); the v2.0
+    // reads them.
+    process(&new, "dynamic")?;
     let cuts_new = ok(&new, &args(&["operations"]))?;
     let cuts_old = ae(&old, &args(&["operations"]))?;
     let count = lines(&cuts_new)?.len();
     checks.push((
         format!(
-            "cuts of the new version read by {OLD_TAG}: {count} operations, same text: {}",
+            "cuts edited by the new version read by {OLD_TAG}: {count} operations, \
+             changed: {}, same text: {}",
+            cuts_new != ops_by_old,
             cuts_old.out == cuts_new
         ),
-        cuts_old.ok && cuts_old.out == cuts_new && count > 0,
+        cuts_old.ok && cuts_old.out == cuts_new && count > 0 && cuts_new != ops_by_old,
     ));
 
     // 3. A sequence: the v2.0 refuses the project, with a message.
@@ -255,7 +269,7 @@ pub(crate) fn compat_metric(root: &Path) -> Result<Metric> {
             if refused.ok { "0" } else { "non-zero" },
             refused.err
         ),
-        !refused.ok && !refused.err.is_empty() && clips == 1,
+        !refused.ok && refused.err.contains("`clip`") && clips == 1,
     ));
 
     // 4. "Desfazer a sequência": the v2.0 reads it again, as before.
