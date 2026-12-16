@@ -686,7 +686,8 @@ export async function runFlowProbe(config: FlowProbeConfig): Promise<void> {
           const id = asset().id;
           const templates = await commands.captionTemplates();
           const first = templates[0];
-          if (templates.length !== 6 || first === undefined) {
+          // The 6 templates of the v1 and the 3 of Sprint 10.
+          if (templates.length !== 9 || first === undefined) {
             throw new Error(`${templates.length} templates`);
           }
           const view = await commands.setCaptionTemplate(id, first);
