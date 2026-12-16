@@ -36,12 +36,13 @@ export type ShortcutId =
   | "confirmWord"
   | "cancelText";
 
-/** One row of the table. Its text is `shortcuts.items.<id>`. */
+/**
+ * One row of the table. Its text is `shortcuts.items.<id>`, and the keys as
+ * the user reads them (the first column of the guide) are `shortcuts.keys.<id>`.
+ */
 export interface Shortcut {
   id: ShortcutId;
   scope: ShortcutScope;
-  /** How the keys are written for the user (the first column of the guide). */
-  label: string;
   /**
    * The keys as the handlers read them (`KeyboardEvent.key`, letters in
    * lower case), with the modifiers first: `Ctrl+Shift+z`. A pointer gesture
@@ -51,35 +52,34 @@ export interface Shortcut {
 }
 
 export const SHORTCUTS: readonly Shortcut[] = [
-  { id: "playPause", scope: "player", label: "Espaço", keys: [" "] },
-  { id: "forward", scope: "player", label: "L", keys: ["l"] },
-  { id: "backward", scope: "player", label: "J", keys: ["j"] },
-  { id: "stop", scope: "player", label: "K", keys: ["k"] },
-  { id: "marks", scope: "player", label: "I e O", keys: ["i", "o"] },
-  { id: "cutMarked", scope: "player", label: "Delete", keys: ["Delete", "Backspace"] },
-  { id: "unmark", scope: "player", label: "Esc", keys: ["Escape"] },
-  { id: "frame", scope: "player", label: "← e →", keys: ["ArrowLeft", "ArrowRight"] },
+  { id: "playPause", scope: "player", keys: [" "] },
+  { id: "forward", scope: "player", keys: ["l"] },
+  { id: "backward", scope: "player", keys: ["j"] },
+  { id: "stop", scope: "player", keys: ["k"] },
+  { id: "marks", scope: "player", keys: ["i", "o"] },
+  { id: "cutMarked", scope: "player", keys: ["Delete", "Backspace"] },
+  { id: "unmark", scope: "player", keys: ["Escape"] },
+  { id: "frame", scope: "player", keys: ["ArrowLeft", "ArrowRight"] },
   {
     id: "second",
     scope: "player",
-    label: "Shift+← e Shift+→",
     keys: ["Shift+ArrowLeft", "Shift+ArrowRight"],
   },
-  { id: "zoom", scope: "timeline", label: "+ e -", keys: ["+", "=", "-"] },
-  { id: "deleteItem", scope: "timeline", label: "Delete", keys: ["Delete", "Backspace"] },
-  { id: "unselect", scope: "timeline", label: "Esc", keys: ["Escape"] },
-  { id: "markDrag", scope: "timeline", label: "Shift + arrastar", keys: [] },
-  { id: "freeDrag", scope: "timeline", label: "Alt + arrastar", keys: [] },
-  { id: "undo", scope: "edit", label: "Ctrl+Z", keys: ["Ctrl+z"] },
-  { id: "redo", scope: "edit", label: "Ctrl+Shift+Z ou Ctrl+Y", keys: ["Ctrl+Shift+z", "Ctrl+y"] },
-  { id: "export", scope: "edit", label: "Ctrl+E", keys: ["Ctrl+e"] },
-  { id: "palette", scope: "anywhere", label: "Ctrl+K", keys: ["Ctrl+k"] },
-  { id: "decide", scope: "review", label: "A e R", keys: ["a", "r"] },
-  { id: "walk", scope: "review", label: "↑ e ↓", keys: ["ArrowUp", "ArrowDown"] },
-  { id: "seekItem", scope: "review", label: "Enter", keys: ["Enter"] },
-  { id: "deleteWords", scope: "transcript", label: "Delete", keys: ["Delete", "Backspace"] },
-  { id: "confirmWord", scope: "transcript", label: "Enter", keys: ["Enter"] },
-  { id: "cancelText", scope: "transcript", label: "Esc", keys: ["Escape"] },
+  { id: "zoom", scope: "timeline", keys: ["+", "=", "-"] },
+  { id: "deleteItem", scope: "timeline", keys: ["Delete", "Backspace"] },
+  { id: "unselect", scope: "timeline", keys: ["Escape"] },
+  { id: "markDrag", scope: "timeline", keys: [] },
+  { id: "freeDrag", scope: "timeline", keys: [] },
+  { id: "undo", scope: "edit", keys: ["Ctrl+z"] },
+  { id: "redo", scope: "edit", keys: ["Ctrl+Shift+z", "Ctrl+y"] },
+  { id: "export", scope: "edit", keys: ["Ctrl+e"] },
+  { id: "palette", scope: "anywhere", keys: ["Ctrl+k"] },
+  { id: "decide", scope: "review", keys: ["a", "r"] },
+  { id: "walk", scope: "review", keys: ["ArrowUp", "ArrowDown"] },
+  { id: "seekItem", scope: "review", keys: ["Enter"] },
+  { id: "deleteWords", scope: "transcript", keys: ["Delete", "Backspace"] },
+  { id: "confirmWord", scope: "transcript", keys: ["Enter"] },
+  { id: "cancelText", scope: "transcript", keys: ["Escape"] },
 ];
 
 /** The places in the order the dialog shows them. */

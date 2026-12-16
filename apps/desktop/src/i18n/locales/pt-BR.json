@@ -1168,6 +1168,32 @@
       "confirmWord": "Confirma a correção da palavra",
       "cancelText": "Desfaz a seleção ou cancela a correção"
     },
+    "keys": {
+      "playPause": "Espaço",
+      "forward": "L",
+      "backward": "J",
+      "stop": "K",
+      "marks": "I e O",
+      "cutMarked": "Delete",
+      "unmark": "Esc",
+      "frame": "← e →",
+      "second": "Shift+← e Shift+→",
+      "zoom": "+ e -",
+      "deleteItem": "Delete",
+      "unselect": "Esc",
+      "markDrag": "Shift + arrastar",
+      "freeDrag": "Alt + arrastar",
+      "undo": "Ctrl+Z",
+      "redo": "Ctrl+Shift+Z ou Ctrl+Y",
+      "export": "Ctrl+E",
+      "palette": "Ctrl+K",
+      "decide": "A e R",
+      "walk": "↑ e ↓",
+      "seekItem": "Enter",
+      "deleteWords": "Delete",
+      "confirmWord": "Enter",
+      "cancelText": "Esc"
+    },
     "typing": "Num campo de texto, Ctrl+Z e Ctrl+Y desfazem e refazem o que você digitou, e não a edição do vídeo. Num campo que se edita na lista (texto de um bloco, um número), Enter confirma e Esc cancela."
   }
 }

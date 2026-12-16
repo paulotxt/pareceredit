@@ -83,7 +83,7 @@ describe("the table of keyboard shortcuts", () => {
       const shortcut = SHORTCUTS[index];
       expect(shortcut).toBeDefined();
       if (shortcut === undefined) return;
-      expect((row[1] ?? "").replaceAll("`", "")).toBe(shortcut.label);
+      expect((row[1] ?? "").replaceAll("`", "")).toBe(i18n.t(`shortcuts.keys.${shortcut.id}`));
       expect(row[2] ?? "").toMatch(new RegExp(`^${i18n.t(`shortcuts.scope.${shortcut.scope}`)}`));
     });
   });
@@ -91,6 +91,7 @@ describe("the table of keyboard shortcuts", () => {
   it("has a text for every row and every place", () => {
     for (const shortcut of SHORTCUTS) {
       expect(i18n.exists(`shortcuts.items.${shortcut.id}`), shortcut.id).toBe(true);
+      expect(i18n.exists(`shortcuts.keys.${shortcut.id}`), shortcut.id).toBe(true);
     }
     for (const scope of SHORTCUT_SCOPES) {
       expect(i18n.exists(`shortcuts.scope.${scope}`), scope).toBe(true);

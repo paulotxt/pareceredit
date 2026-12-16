@@ -1,10 +1,13 @@
 //! S11-A2: the v2 installer installs over the v1 and keeps the projects and
 //! the settings (ADR 0023, items 13 to 18, with the note on item 17).
 //!
-//! The v1 state is made by the v1 itself: its installer (kept from Sprint 6
-//! in `target/accept/v1-installer/`), its CLI and its app, under fake
-//! `%APPDATA%` and `%LOCALAPPDATA%` folders. Then the v2 installer goes over
-//! it in the same folder, and the v2 CLI and app use what the v1 left.
+//! The v1 installation and project are made by the v1 itself: its installer
+//! (kept from Sprint 6 in `target/accept/v1-installer/`), its CLI and its
+//! app, under fake `%APPDATA%` and `%LOCALAPPDATA%` folders. The v1 app only
+//! writes `settings.json` when the user changes a preference, so the test
+//! writes that file in the v1 format (ADR 0023, note on item 15). Then the
+//! v2 installer goes over it in the same folder, and the v2 CLI and app use
+//! what was left.
 
 use std::ffi::OsString;
 use std::fs;
@@ -198,6 +201,8 @@ fn sequence(root: &Path, dir: &Path, checks: &mut Vec<String>) -> Result<bool> {
 
     let opened = open_app(&setup, "1.0.0")?;
     check(opened, format!("app da v1 abriu: {opened}"), checks);
+    // The v1 app writes no settings on its own (measured: false); the file
+    // in its format comes from the test (ADR 0023, note on item 15).
     let written_by_v1 = setup.settings().is_file();
     let mut settings: serde_json::Map<String, Value> = if written_by_v1 {
         serde_json::from_slice(&fs::read(setup.settings())?)?

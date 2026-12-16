@@ -61,7 +61,7 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
                   <div key={shortcut.id} className="contents">
                     <dt>
                       <kbd className="rounded border border-border px-1.5 py-0.5 font-mono text-xs">
-                        {shortcut.label}
+                        {t(`shortcuts.keys.${shortcut.id}`)}
                       </kbd>
                     </dt>
                     <dd className="text-muted">{t(`shortcuts.items.${shortcut.id}`)}</dd>
