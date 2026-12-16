@@ -1035,14 +1035,14 @@ fn preview_metrics(
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct TimelineReport {
-    frames: u32,
-    fps: f64,
-    p95_ms: f64,
-    worst_ms: f64,
-    slow_frames: u32,
-    picture_changed: bool,
-    canvas_width: u32,
+pub(crate) struct TimelineReport {
+    pub(crate) frames: u32,
+    pub(crate) fps: f64,
+    pub(crate) p95_ms: f64,
+    pub(crate) worst_ms: f64,
+    pub(crate) slow_frames: u32,
+    pub(crate) picture_changed: bool,
+    pub(crate) canvas_width: u32,
 }
 
 /// S2-A7, second half: frames per second of the timeline while it is zoomed

@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 /** Length of the simulated project: two hours. */
 const DURATION_MS = 2 * 60 * 60 * 1000;
@@ -19,9 +19,20 @@ test.use({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1.5 });
  * The test zooms and scrolls on every frame and measures the time between
  * animation frames.
  */
-test("the timeline of a two hour project runs at 60 fps", async ({ page }) => {
+/**
+ * One measurement. In the source mode (S2-A7) a third of the cuts are
+ * suggestions drawn over the media; in the edited mode (S12-A3, ADR 0024,
+ * item 20) all 3000 are accepted and closed, and the video is a row of 3000
+ * clips with a seam each.
+ */
+async function measure(
+  page: Page,
+  mode: "source" | "edited",
+  reportVariable: string,
+  pictureVariable: string,
+): Promise<void> {
   await page.addInitScript(
-    ({ durationMs, cuts }) => {
+    ({ durationMs, cuts, allAccepted }) => {
       // A sprite of 240 thumbnails, one per 30 s, painted here.
       const sheet = document.createElement("canvas");
       sheet.width = 12 * 160;
@@ -68,7 +79,7 @@ test("the timeline of a two hour project runs at 60 fps", async ({ page }) => {
         kind: "cut",
         startMs: index * 2400 + 1500,
         endMs: index * 2400 + 2300,
-        state: index % 3 === 0 ? "suggested" : "accepted",
+        state: allAccepted || index % 3 !== 0 ? "accepted" : "suggested",
         manual: false,
         confidence: 90,
         gainCdb: null,
@@ -209,18 +220,22 @@ test("the timeline of a two hour project runs at 60 fps", async ({ page }) => {
         },
       });
     },
-    { durationMs: DURATION_MS, cuts: CUTS },
+    { durationMs: DURATION_MS, cuts: CUTS, allAccepted: mode === "edited" },
   );
 
   await page.goto("/");
   const canvas = page.getByRole("img", { name: /Linha do tempo de aula de duas horas\.mp4/ });
   await expect(canvas).toBeVisible();
-  await expect(canvas).toHaveAccessibleName(/2000 cortes aceitos, 1000 sugestões/);
+  await expect(canvas).toHaveAccessibleName(
+    mode === "edited" ? /3000 cortes aceitos, 0 sugestões/ : /2000 cortes aceitos, 1000 sugestões/,
+  );
   // No error notice: every command the page needed was answered.
   await expect(page.getByRole("alert")).toHaveCount(0);
+  // The timeline opens in the edited mode; the source is one click away.
+  if (mode === "source") await page.getByRole("button", { name: "Ver a fonte" }).click();
 
   const result = await page.evaluate(async (seconds) => {
-    const element = document.querySelector("canvas");
+    const element = document.querySelector<HTMLCanvasElement>('canvas[role="img"]');
     if (element === null) throw new Error("there is no canvas");
     const box = element.getBoundingClientRect();
     /** Number of pixels of the canvas that are not the plain background. */
@@ -254,6 +269,8 @@ test("the timeline of a two hour project runs at 60 fps", async ({ page }) => {
           clientX: box.left + x,
           clientY: box.top + box.height / 2,
           shiftKey,
+          // The wheel scrolls and Ctrl + wheel zooms (ADR 0024, item 11).
+          ctrlKey: !shiftKey,
           bubbles: true,
           cancelable: true,
         }),
@@ -310,13 +327,13 @@ test("the timeline of a two hour project runs at 60 fps", async ({ page }) => {
   }, SECONDS);
 
   // A picture of the result, for the sprint report, when asked for.
-  const picture = process.env.PARECEREDIT_TIMELINE_PICTURE;
+  const picture = process.env[pictureVariable];
   if (picture !== undefined) {
     await page.mouse.move(400, 300);
     await page.screenshot({ path: picture });
   }
 
-  const report = process.env.PARECEREDIT_TIMELINE_REPORT;
+  const report = process.env[reportVariable];
   if (report !== undefined) writeFileSync(report, JSON.stringify(result));
 
   // The timeline did draw (ruler, waveform, cuts) and reacted to the input.
@@ -328,4 +345,17 @@ test("the timeline of a two hour project runs at 60 fps", async ({ page }) => {
   expect(result.fps).toBeGreaterThanOrEqual(58);
   // Fewer than 5 frames in 100 took more than one and a half refreshes.
   expect(result.slowFrames).toBeLessThanOrEqual(Math.ceil(result.frames * 0.05));
+}
+
+test("the timeline of a two hour project runs at 60 fps", async ({ page }) => {
+  await measure(page, "source", "PARECEREDIT_TIMELINE_REPORT", "PARECEREDIT_TIMELINE_PICTURE");
+});
+
+test("the edited timeline of a two hour project runs at 60 fps", async ({ page }) => {
+  await measure(
+    page,
+    "edited",
+    "PARECEREDIT_EDITED_TIMELINE_REPORT",
+    "PARECEREDIT_EDITED_TIMELINE_PICTURE",
+  );
 });

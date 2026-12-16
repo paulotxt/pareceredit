@@ -123,7 +123,7 @@ struct CeilingReport {
 /// ADR 0023, item 7: the frame rate of an empty page in the same Edge, with
 /// the timing loop of the timeline tests. Diagnostic: always passes when it
 /// was measured.
-fn ceiling(root: &Path, id: &str) -> Result<Metric> {
+pub(crate) fn ceiling(root: &Path, id: &str) -> Result<Metric> {
     let work = root.join("target/accept/sprint11");
     fs::create_dir_all(&work)?;
     let report = work.join(format!("{id}.json"));

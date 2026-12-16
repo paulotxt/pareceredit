@@ -25,6 +25,11 @@ export type ShortcutId =
   | "unselect"
   | "markDrag"
   | "freeDrag"
+  | "split"
+  | "magnet"
+  | "scrub"
+  | "wheel"
+  | "menu"
   | "undo"
   | "redo"
   | "export"
@@ -70,6 +75,11 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { id: "unselect", scope: "timeline", keys: ["Escape"] },
   { id: "markDrag", scope: "timeline", keys: [] },
   { id: "freeDrag", scope: "timeline", keys: [] },
+  { id: "split", scope: "timeline", keys: ["s", "Ctrl+b"] },
+  { id: "magnet", scope: "timeline", keys: ["n"] },
+  { id: "scrub", scope: "timeline", keys: [] },
+  { id: "wheel", scope: "timeline", keys: [] },
+  { id: "menu", scope: "timeline", keys: [] },
   { id: "undo", scope: "edit", keys: ["Ctrl+z"] },
   { id: "redo", scope: "edit", keys: ["Ctrl+Shift+z", "Ctrl+y"] },
   { id: "export", scope: "edit", keys: ["Ctrl+e"] },

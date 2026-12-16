@@ -394,7 +394,31 @@
     "zoomOut": "Afastar (−)",
     "fit": "Ver tudo",
     "canvas": "Linha do tempo de {{file}}: {{cuts}} cortes aceitos, {{suggested}} sugestões",
-    "help": "Clique para ir a um ponto ou escolher um item. Arraste um item para mover e a borda para aparar; sobreposições e efeitos param na batida da música (Alt solta). Delete exclui o escolhido. Arraste a borda de um corte para ajustar; Shift + arrastar no vídeo marca um trecho para cortar. Na faixa de música, arraste o envelope para cima ou para baixo. Role para aproximar; Shift + rolar desloca.",
+    "canvasEdited": "Linha do tempo de {{file}}: {{cuts}} cortes aceitos, {{suggested}} sugestões, {{clips}} clipes no vídeo editado",
+    "help": "Fonte: o vídeo inteiro, com os cortes por cima. Clique para ir a um ponto ou escolher um item; arraste o ruler para percorrer. Arraste um item para mover e a borda para aparar; com o ímã (N), as bordas param nas outras bordas, no playhead e nas batidas da música (Alt solta). Delete exclui o escolhido. Arraste a borda de um corte para ajustar; Shift + arrastar no vídeo marca um trecho para cortar. Na faixa de música, arraste o envelope para cima ou para baixo. A roda desloca; Ctrl + roda aproxima.",
+    "helpEdited": "Editado: os cortes fecham e o vídeo vira clipes encostados. Clique num clipe para escolher; Delete apaga o clipe e o resto encosta. Arraste a borda de um clipe para aparar; S ou Ctrl+B divide no playhead (as divisões duram até fechar o projeto). Arraste o ruler para percorrer. Com o ímã (N), as bordas param nas outras bordas, no playhead e nas batidas (Alt solta). Shift + arrastar no vídeo marca um trecho para cortar. A roda desloca; Ctrl + roda aproxima. Botão direito: menu.",
+    "sourceMode": "Ver a fonte",
+    "sourceModeHint": "Alterna entre o vídeo editado, com os cortes fechados, e a fonte inteira, com os cortes por cima",
+    "modeEdited": "Editado",
+    "modeSource": "Fonte",
+    "magnet": "Ímã (N)",
+    "lane": {
+      "video": "Vídeo",
+      "overlay": "Sobreposição {{layer}}",
+      "music": "Música",
+      "effects": "Efeitos",
+      "captions": "Legendas"
+    },
+    "menu": {
+      "label": "Ações da linha do tempo",
+      "split": "Dividir no playhead",
+      "deleteClip": "Apagar o clipe",
+      "join": "Juntar com o clipe seguinte",
+      "cutRange": "Cortar o trecho marcado",
+      "deleteItem": "Excluir o item escolhido",
+      "toSource": "Ver a fonte inteira",
+      "toEdited": "Ver o vídeo editado"
+    },
     "tracks": "{{music}} músicas, {{overlays}} sobreposições, {{effects}} efeitos, {{blocks}} blocos de legenda"
   },
   "history": {
@@ -415,6 +439,10 @@
         "state": "mudar corte"
       },
       "other": "última edição",
+      "timeline": {
+        "split": "dividir o clipe",
+        "join": "juntar os clipes"
+      },
       "transcript": {
         "set": "transcrever"
       },
@@ -1153,10 +1181,15 @@
       "frame": "Um quadro para trás ou para a frente",
       "second": "1 s para trás ou para a frente",
       "zoom": "Aproxima e afasta",
-      "deleteItem": "Exclui o item escolhido, esconde o bloco de legenda, desliga o ducking do trecho ou corta o trecho marcado",
+      "deleteItem": "Exclui o item escolhido, apaga o clipe escolhido (o resto encosta), esconde o bloco de legenda, desliga o ducking do trecho ou corta o trecho marcado",
       "unselect": "Desfaz a escolha",
       "markDrag": "Na faixa do vídeo, marca um trecho para cortar",
-      "freeDrag": "Move sobreposições e efeitos sem parar na batida da música",
+      "freeDrag": "Arrasta sem o ímã: a borda não para nas outras bordas, no playhead nem na batida da música",
+      "split": "No modo Editado, divide o clipe no playhead",
+      "magnet": "Liga e desliga o ímã: a borda arrastada para nas outras bordas, no playhead e nas batidas",
+      "scrub": "Percorre o vídeo com o playhead",
+      "wheel": "Desloca e aproxima",
+      "menu": "Abre o menu com o que vale no ponto clicado",
       "undo": "Desfaz",
       "redo": "Refaz",
       "export": "Abre a exportação",
@@ -1183,6 +1216,11 @@
       "unselect": "Esc",
       "markDrag": "Shift + arrastar",
       "freeDrag": "Alt + arrastar",
+      "split": "S ou Ctrl+B",
+      "magnet": "N",
+      "scrub": "Arrastar no ruler",
+      "wheel": "Roda e Ctrl + roda",
+      "menu": "Botão direito",
       "undo": "Ctrl+Z",
       "redo": "Ctrl+Shift+Z ou Ctrl+Y",
       "export": "Ctrl+E",

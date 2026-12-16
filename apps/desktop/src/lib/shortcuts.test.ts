@@ -48,15 +48,21 @@ describe("the table of keyboard shortcuts", () => {
   });
 
   it("lists every key the handlers react to", () => {
-    const same = (key: string): string => key;
-    const places: [string, RegExp, ShortcutScope[], (key: string) => string][] = [
+    const same = (key: string): string[] => [key];
+    const places: [string, RegExp, ShortcutScope[], (key: string) => string[]][] = [
       ["../features/player/Player.tsx", CASES, ["player"], same],
-      ["../features/timeline/Timeline.tsx", COMPARISONS, ["timeline"], same],
+      // The timeline reads keys alone and with Ctrl (Ctrl+B).
+      [
+        "../features/timeline/Timeline.tsx",
+        COMPARISONS,
+        ["timeline"],
+        (key) => [key, `Ctrl+${key}`],
+      ],
       [
         "../features/layout/AppShell.tsx",
         COMPARISONS,
         ["anywhere", "edit"],
-        (key) => `Ctrl+${key}`,
+        (key) => [`Ctrl+${key}`],
       ],
       ["../features/cuts/CutsPanel.tsx", COMPARISONS, ["review"], same],
       ["../features/review/ReviewQueue.tsx", COMPARISONS, ["review"], same],
@@ -67,7 +73,9 @@ describe("the table of keyboard shortcuts", () => {
       const keys = handled(read(file), pattern);
       expect(keys.length, file).toBeGreaterThan(0);
       for (const key of keys) {
-        const known = table.has(written(key).toLowerCase()) || FIELD_KEYS.has(key.toLowerCase());
+        const known =
+          written(key).some((form) => table.has(form.toLowerCase())) ||
+          FIELD_KEYS.has(key.toLowerCase());
         expect(known, `${file}: "${key}"`).toBe(true);
       }
     }

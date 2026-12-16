@@ -182,6 +182,8 @@ async function open(page: Page, spriteUrl: string | null = null): Promise<void> 
   await page.goto("/");
   await expect(page.getByRole("img", { name: /Linha do tempo de um minuto\.mp4/ })).toBeVisible();
   await expect(page.getByRole("img", { name: /3 cortes aceitos/ })).toBeVisible();
+  // These tests are about the source, with the cuts over it (ADR 0024, item 1).
+  await page.getByRole("button", { name: "Ver a fonte" }).click();
 }
 
 const adjustments = (page: Page): Promise<Record<string, number>[]> =>
@@ -193,7 +195,7 @@ const adjustments = (page: Page): Promise<Record<string, number>[]> =>
 const pixel = (page: Page, x: number, y: number): Promise<number[]> =>
   page.evaluate(
     (at) => {
-      const canvas = document.querySelector("canvas");
+      const canvas = document.querySelector<HTMLCanvasElement>('canvas[role="img"]');
       const context = canvas?.getContext("2d");
       if (canvas === null || context === null || context === undefined) return [];
       const ratio = canvas.width / canvas.clientWidth;
@@ -215,7 +217,19 @@ test("dragging the edge of a cut adjusts it where the view was left", async ({ p
   await page.mouse.move(middle.x, middle.y);
   let view = fitView(DURATION_MS, box.width);
   for (let notch = 0; notch < 6; notch += 1) {
-    await page.mouse.wheel(0, -100);
+    // Ctrl + wheel zooms (ADR 0024, item 11).
+    await page.evaluate(({ x, y }) => {
+      document.querySelector('canvas[role="img"]')?.dispatchEvent(
+        new WheelEvent("wheel", {
+          deltaY: -100,
+          clientX: x,
+          clientY: y,
+          ctrlKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    }, middle);
     view = zoomAt(view, 1 / ZOOM_STEP, box.width / 2, DURATION_MS, box.width);
   }
   // Several frames go by: the view must stay where the user put it, not

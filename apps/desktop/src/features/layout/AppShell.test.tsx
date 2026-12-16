@@ -13,6 +13,7 @@ import {
   setVoiceTrack,
   undoEdit,
 } from "@/lib/backend";
+import { resetSplits, setSplits, splitsOf } from "@/features/timeline/splits";
 import { useAppStore } from "@/store/app";
 import { DEFAULT_EXPORT_OPTIONS, useUiStore } from "@/store/ui";
 import { makeAsset, makeProject, makeTask } from "@/test/fixtures";
@@ -290,11 +291,38 @@ describe("AppShell", () => {
     // The timeline describes what it draws, and the cuts panel is there.
     expect(
       screen.getByRole("img", {
-        name: i18n.t("timeline.canvas", { file: asset.fileName, cuts: 1, suggested: 0 }),
+        name: i18n.t("timeline.canvasEdited", {
+          file: asset.fileName,
+          cuts: 1,
+          suggested: 0,
+          clips: 2,
+        }),
       }),
     ).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: ptBR.cuts.title })).toBeVisible();
     expect(screen.getByRole("button", { name: ptBR.timeline.fit })).toBeVisible();
+
+    // A split of the timeline, the last thing done: undo takes it first,
+    // without the project, and redo puts it back (ADR 0024, item 4).
+    act(() => setSplits(asset.id, [8000]));
+    expect(undo).toHaveAttribute(
+      "title",
+      i18n.t("topbar.undoHint", { action: ptBR.edits.action.timeline.split }),
+    );
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    expect(splitsOf(asset.id)).toEqual([]);
+    expect(undoEdit).toHaveBeenCalledTimes(2);
+    fireEvent.keyDown(window, { key: "y", ctrlKey: true });
+    expect(splitsOf(asset.id)).toEqual([8000]);
+    expect(redoEdit).toHaveBeenCalledTimes(2);
+    // Once the project changed, undo is the project's again.
+    const edits = app().edits;
+    if (edits === null) throw new Error("the edits are gone");
+    act(() => app().setEdits({ ...edits, revision: 5 }));
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    expect(undoEdit).toHaveBeenCalledTimes(3);
+    expect(splitsOf(asset.id)).toEqual([8000]);
+    act(() => resetSplits());
   });
 
   it("shows the state of the cuts, subtitles and audio on their tabs", () => {

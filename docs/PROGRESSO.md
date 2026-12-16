@@ -3,9 +3,9 @@
 > Atualizado pelo agente a cada tarefa. É a fonte da verdade para retomar o trabalho depois de uma interrupção ou compactação de contexto.
 
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
-- **Escopo:** v1 + v2, Sprints 0 a 11
-- **Sprint atual:** nenhuma; as Sprints 0 a 11 do escopo estão concluídas
-- **Última verificação completa:** 2026-12-16, `verify` com exit code 0, 11 de 11 passos, sobre o código de bb5437c (`logs/verify11b.log`), e `accept --sprint 11` com exit code 0 sobre 97b34bc: 110 métricas, 107 aprovadas e 3 com a ressalva do ADR 0023 (`logs/accept-s11c.log`), na máquina principal. Depois das correções do 1º ciclo de auditoria, o `verify` completo passou de novo, 11 de 11, sobre 8de1f88 (`logs/verify11c.log`)
+- **Escopo:** v1 + v2, Sprints 0 a 11; ampliado em 2026-12-16 com as Sprints 12 e 13 (timeline de edição e sequência de vários vídeos, `DECISOES.md` item 15)
+- **Sprint atual:** 13 (Sprint 12 CONCLUÍDA)
+- **Última verificação completa:** 2026-12-16, `verify` com exit code 0, 11 de 11 passos, sobre 1bfc0e6 (`logs/verify12c.log`), e `accept --sprint 12` com exit code 0: 5 métricas, 5 aprovadas, S12-A3 a 59,6 fps com a página vazia a 60,0 (`logs/accept-s12c.log`)
 
 ## Sprints
 
@@ -25,24 +25,42 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 9 | Reenquadramento, zoom e cor (v2) | CONCLUÍDA COM RESSALVAS | 2026-12-11 | 2026-12-15 | APROVADA COM RESSALVAS (3ª auditoria) | [sprint-09.md](sprints/sprint-09.md) | sprint-09 |
 | 10 | Kit de marca e interoperabilidade (v2) | CONCLUÍDA | 2026-12-15 | 2026-12-15 | APROVADA (2ª auditoria) | [sprint-10.md](sprints/sprint-10.md) | sprint-10 |
 | 11 | Estabilidade da v2 e release 2.0 | CONCLUÍDA | 2026-12-15 | 2026-12-16 | APROVADA (2ª auditoria) | [sprint-11.md](sprints/sprint-11.md) | sprint-11, v2.0.0 |
+| 12 | Timeline de edição de um vídeo (tempo editado) | CONCLUÍDA | 2026-12-16 | 2026-12-16 | APROVADA (3ª auditoria) | [sprint-12.md](sprints/sprint-12.md) | sprint-12 |
+| 13 | Sequência de vários vídeos | PENDENTE | | | | | |
 
 ## Tarefas da sprint atual
 
 (O agente lista aqui as tarefas da sprint em andamento: `- [ ]` pendente, `- [x]` feita com o hash do commit.)
 
-Sprint 11 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
+Sprint 12 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- **Tarefa atual:** nenhuma; a Sprint 11 é a última do escopo
-- [x] S11-T01 (e33f879) — ADR 0023: regras da regressão (S11-A1) com o mapa de ressalvas, do perfil de memória e CPU, da instalação da v2 sobre a v1 (S11-A2), do relatório final (S11-A3), da revisão de UX e do caso da Sprint 7, fixadas antes de medir
-- [x] S11-T02 (eb8ab82, 1d6e310) — `accept --sprint 11`: regressão das Sprints 1 a 10 num JSON só, com a sonda de teto de quadros; primeira rodada e correção de harness
-- [x] S11-T03 (227693a, 9da2061, bb5437c) — perfil de memória e CPU de uma exportação de 10 min com tudo o que a v2 soma, num Job Object
-- [x] S11-T04 (1c662ce) — revisão de UX: chaves de texto, mapa de atalhos e estados de erro, com testes
-- [x] S11-T05 (227693a, bb5437c) — versão 2.0.0, instalador da v2 e teste da v2 instalada sobre a v1 com migração do schema (S11-A2)
-- [x] S11-T06 (fb6dd15, bb5437c) — documentação do usuário da v2: novidades, atalhos e notas da versão
-- [x] S11-T07 (fe87e2f, c14f6c1, 8de1f88, c5ff7e9, 34b62a1) — `verify` e `accept` completos, relatório da sprint, auditoria, merge, tags `sprint-11` e `v2.0.0` e relatório final (S11-A3)
+- **Tarefa atual:** nenhuma (a lista da Sprint 13 entra com o S13-T01)
+- [x] S12-T01 (7b2ede6) — ampliação do escopo (`DECISOES.md` item 15), Sprints 12 e 13 em `SPRINTS.md` e ADR 0024 com as decisões e as regras de medição, fixadas antes de medir
+- [x] S12-T02 (7255d41) — geometria do tempo editado: trechos mantidos, ida e volta fonte↔editado em O(log n), clipes entre cortes e divisões, pontos do ímã; testes de propriedade (S12-A1)
+- [x] S12-T03 (e0530e2) — timeline no tempo editado: clipes encostados com miniaturas e waveform, sugestões de corte dentro dos clipes, faixas sem conversão para a fonte, playhead e clique pelo mapa; botão "Editado / Fonte"
+- [x] S12-T04 (e0530e2) — edição no tempo editado: escolher clipe, aparar bordas com prévia ao vivo, apagar com ripple, dividir no playhead (Ctrl+B e S), marcar trecho; tudo desfazível (a divisão e a junção pelo histórico próprio de `splits.ts`, ddc3666, depois do 1º ciclo de auditoria)
+- [x] S12-T05 (e0530e2) — navegação: roda rola e Ctrl+roda aproxima, arrastar no ruler e no playhead percorre, ímã (N) nas bordas, playhead, peças e batidas
+- [x] S12-T06 (e0530e2) — cabeçalho das faixas, menu do botão direito, atalhos no guia e no diálogo, i18n
+- [x] S12-T07 (e0530e2) — e2e: dividir, apagar com ripple, aparar e desfazer (S12-A2); timeline de 2 h a ≥ 58 fps no tempo editado (S12-A3); testes antigos ajustados ao modo novo
+- [x] S12-T08 (062a5c5, d9ef1de, ddc3666, 1bfc0e6, 0e979c4 e o commit de fechamento) — `accept --sprint 12`, documentação do usuário, relatório, três ciclos de auditoria, merge e tag
 
 ## Diário
 
+- 2026-12-16 — Sprint 12 CONCLUÍDA. 3º ciclo de auditoria (sobre 0e979c4): APROVADA, sem ressalvas. Três imprecisões menores de documentação foram corrigidas no commit de fechamento. Merge `--no-ff` em `main` (que traz junto b1e721d, a correção do PR #1), tag `sprint-12` e push. Próximo passo: Sprint 13 (sequência de vários vídeos), começando pelo S13-T01.
+- 2026-12-16 — Sprint 12: 2º ciclo de auditoria (sobre 1bfc0e6): PENDENTE DE MEDIÇÃO. As correções do 1º ciclo foram conferidas, e o código foi aprovado.
+  - **Rodada sobre ddc3666 (B14):** o `verify` completo (`logs/verify12b.log`) passou 10 de 11, e o `accept` (`logs/accept-s12b.log`) passou 4 de 5. Só falharam as medições de quadros: ~56 fps, com a página vazia a 56,0–56,3. Isso é bloqueio de ambiente, registrado como B14.
+  - **Com o ambiente livre:** o usuário fechou os programas, e a página vazia deu 60,0. Sobre 1bfc0e6, o `verify` completo passou 11 de 11 (`logs/verify12c.log`) e o `accept` 5 de 5 (`logs/accept-s12c.log`), com o S12-A3 a 59,6 fps. B14 resolvido.
+  - **Documentação:** os dois ajustes do 2º ciclo foram feitos: este registro e "meia hora antes" no B14 e no problema 8 do relatório.
+  - **Próximo passo:** 3º ciclo, que confere só as métricas e este arquivo; depois o merge e a tag `sprint-12`.
+- 2026-12-16 — Sprint 12: 1º ciclo de auditoria (sobre d9ef1de): REPROVADA. S12-A1 e S12-A3 passaram; S12-A2, C4 e C5 falharam. Os seis apontamentos e as correções, todas em ddc3666:
+  1. A divisão não se desfazia, e Ctrl+Z depois dela desfazia a edição anterior do projeto. Agora as divisões e as junções têm histórico próprio (`features/timeline/splits.ts`), que Ctrl+Z, Ctrl+Shift+Z, os botões e a paleta pegam primeiro enquanto o projeto continua na revisão da divisão (ADR 0024, item 4).
+  2. O e2e do S12-A2 conferia o desenho só no primeiro caso. Agora confere as emendas depois de cada edição e de cada desfazer, e um quinto caso desfaz e refaz a divisão e a junção sem o backend.
+  3. Os rótulos de tecla do menu estavam fora do i18n. Agora vêm de `shortcuts.keys.*`.
+  4. Este arquivo deixava a sprint EM ANDAMENTO e dizia "tudo desfazível". Corrigido nesta entrada.
+  5. O relatório não tratava a falha isolada do teste do menu e não citava "Juntar". A causa foi achada: depois de um desfazer, a vista deixava de mostrar o vídeo inteiro e, ao seguir o playhead, rolava para o clipe B. Uma vista inteira agora continua inteira quando o comprimento muda (ADR 0024, item 1). "Juntar" entrou no ADR, no relatório e no e2e.
+  6. O controle do S12-A1 errava em todo o resto do vídeo e bastava ser pego uma vez. Agora erra num único trecho e precisa ser pego em todos os conjuntos elegíveis.
+- 2026-12-16 — Sprint 12: tarefas S12-T01 a S12-T07 feitas; `accept --sprint 12` com 5 de 5 métricas e `verify` completo 11 de 11. Relatório em `docs/sprints/sprint-12.md`; próximo passo: auditoria.
+- 2026-12-16 — Sprint 12 iniciada no branch `sprint/12-timeline-editor`, a partir de b1e721d (a correção da camada de legendas, ainda no PR #1). O usuário pediu uma timeline mais próxima de um editor, com vários vídeos em sequência, e aprovou o plano em duas sprints: a 12 (um vídeo no tempo editado) e a 13 (sequência). Escopo ampliado em `DECISOES.md`, item 15. Próximo passo: S12-T01.
 - 2026-12-16 — Sprint 11 CONCLUÍDA. 2º ciclo de auditoria (sobre 34b62a1): APROVADA, sem ressalvas e sem problemas novos. O auditor confirmou que o `accept` sobre 97b34bc continua valendo, porque as correções não mudam o que ele mede. Merge `--no-ff` em `main`, tags `sprint-11` e `v2.0.0` e push. Relatório final em `docs/sprints/relatorio-final.md` (S11-A3).
 - 2026-12-16 — Sprint 11: S11-T07 em andamento, 1º ciclo de auditoria.
   - **Verify completo:** a primeira rodada (`logs/verify11.log`) falhou só no Playwright, com as timelines a 56,8 e 56,6 quadros por segundo e a página vazia a 56,3, com outros programas abertos. Isso ficou registrado como B13 (277976f). Com os programas fechados, a página vazia deu 60,0 e o `verify` passou, 11 de 11 (`logs/verify11b.log`). O B13 foi marcado como resolvido (97b34bc).

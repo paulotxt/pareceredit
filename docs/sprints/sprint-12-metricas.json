@@ -1,0 +1,51 @@
+{
+  "sprint": 12,
+  "fixtures_unchanged": true,
+  "metrics": [
+    {
+      "id": "S12-A1",
+      "description": "ida e volta entre fonte e tempo editado: conversão rápida igual à de referência em 500 projetos aleatórios, exata em toda borda de clipe, com controle de 1 ms",
+      "value": 12.0,
+      "unit": "testes",
+      "target": ">= 12, 0 falhas",
+      "pass": true,
+      "note": "logs/accept-s12-edited-time.log"
+    },
+    {
+      "id": "S12-A2",
+      "description": "dividir, apagar com ripple, aparar as duas bordas, desfazer e o menu mandam os comandos esperados, e as emendas aparecem no lugar novo depois de cada edição e de cada desfazer; a divisão e a junção se desfazem e se refazem sem o backend (e2e com IPC simulado)",
+      "value": 5.0,
+      "unit": "testes",
+      "target": "= 5, 0 falhas",
+      "pass": true,
+      "note": "logs/accept-s12-editor.log"
+    },
+    {
+      "id": "S12-teto-fps",
+      "description": "quadros por segundo de uma página vazia no mesmo Edge (teto da máquina)",
+      "value": 60.00079735278874,
+      "unit": "fps",
+      "target": "diagnóstico, sem limite",
+      "pass": true,
+      "note": "301 quadros, 0 acima de 25 ms; janela de 1920x1080 a 150%"
+    },
+    {
+      "id": "S12-A3",
+      "description": "quadros por segundo da timeline no modo Editado, 2 h com 3000 cortes aceitos fechados",
+      "value": 59.59880802383952,
+      "unit": "fps",
+      "target": ">= 58, no máximo 5% dos quadros acima de 25 ms",
+      "pass": true,
+      "note": "298 quadros; 95% em até 16.8 ms, pior 49.9 ms, 1 acima de 25 ms; 3000 clipes com emenda, 240 miniaturas, canvas de 1704 pixels do dispositivo (janela de 1920x1080 a 150%); zoom e rolagem a cada quadro; Edge com IPC simulado"
+    },
+    {
+      "id": "S12-INV-dados",
+      "description": "entries the app created in %LOCALAPPDATA% and %APPDATA% outside ParecerEdit",
+      "value": 0.0,
+      "unit": "entries",
+      "target": "= 0",
+      "pass": true,
+      "note": "139 files under ParecerEdit, WebView2 profile included; the folders started empty and the user's real folders were left untouched"
+    }
+  ]
+}

@@ -31,6 +31,7 @@ import { ProjectStart } from "@/features/project/ProjectStart";
 import { SettingsView } from "@/features/settings/SettingsView";
 import { TaskList } from "@/features/tasks/TaskList";
 import { Timeline, type TimelineEdit } from "@/features/timeline/Timeline";
+import { redoSplit, undoSplit, useSplitHistory } from "@/features/timeline/splits";
 import { MusicPreview } from "@/features/tracks/musicPreview";
 import { OverlayLayer, type OverlayLayerHandle } from "@/features/tracks/OverlayLayer";
 import { removedStretches } from "@/features/tracks/timemap";
@@ -160,6 +161,16 @@ function ToolTabs({
       })}
     </div>
   );
+}
+
+/** Undo: the split of the timeline first, when it is the last thing done. */
+function undo(assetId: number): void {
+  if (!undoSplit(assetId)) void undoEdit(assetId);
+}
+
+/** Redo: the split of the timeline first, when it is the last thing undone. */
+function redo(assetId: number): void {
+  if (!redoSplit(assetId)) void redoEdit(assetId);
 }
 
 export function AppShell() {
@@ -357,6 +368,9 @@ export function AppShell() {
         .map((operation) => ({ start: operation.startMs / 1000, end: operation.endMs / 1000 })),
     [edits],
   );
+  // Undo and redo take the splits of the timeline first, while one is the
+  // last thing done (ADR 0024, item 4); then the project.
+  const { undo: localUndo, redo: localRedo } = useSplitHistory(selected?.id ?? null);
   const seek = (seconds: number): void => {
     setSection("home");
     playhead.seconds = seconds;
@@ -375,8 +389,8 @@ export function AppShell() {
       else if (key === "e" && !event.shiftKey) setExporting(true);
       // In a text field, undo and redo are the field's own.
       else if (isTyping(event.target)) return;
-      else if (key === "z" && !event.shiftKey) void undoEdit(selected.id);
-      else if ((key === "z" && event.shiftKey) || key === "y") void redoEdit(selected.id);
+      else if (key === "z" && !event.shiftKey) undo(selected.id);
+      else if ((key === "z" && event.shiftKey) || key === "y") redo(selected.id);
       else return;
       event.preventDefault();
     };
@@ -394,9 +408,10 @@ export function AppShell() {
     };
     if (selected !== null) {
       add("export", t("palette.export"), () => setExporting(true), "Ctrl+E");
-      if (edits?.undo) add("undo", t("palette.undo"), () => void undoEdit(selected.id), "Ctrl+Z");
-      if (edits?.redo)
-        add("redo", t("palette.redo"), () => void redoEdit(selected.id), "Ctrl+Shift+Z");
+      if (localUndo !== null || edits?.undo)
+        add("undo", t("palette.undo"), () => undo(selected.id), "Ctrl+Z");
+      if (localRedo !== null || edits?.redo)
+        add("redo", t("palette.redo"), () => redo(selected.id), "Ctrl+Shift+Z");
       for (const name of TOOLS) {
         add(`tool-${name}`, t("palette.tool", { tool: t(`tools.${name}`) }), () => {
           setSection("home");
@@ -419,7 +434,7 @@ export function AppShell() {
       );
     }
     return list;
-  }, [t, selected, edits, hasProject, setSection, setTool]);
+  }, [t, selected, edits, localUndo, localRedo, hasProject, setSection, setTool]);
 
   let content: ReactNode;
   if (section === "settings") {
@@ -520,14 +535,14 @@ export function AppShell() {
                   variant="ghost"
                   size="icon"
                   className="size-8"
-                  disabled={edits === null || edits.undo === null}
+                  disabled={localUndo === null && (edits === null || edits.undo === null)}
                   aria-label={t("topbar.undo")}
                   title={
-                    edits?.undo
-                      ? t("topbar.undoHint", { action: actionName(edits.undo) })
+                    (localUndo ?? edits?.undo)
+                      ? t("topbar.undoHint", { action: actionName(localUndo ?? edits?.undo ?? "") })
                       : t("topbar.nothingToUndo")
                   }
-                  onClick={() => void undoEdit(selected.id)}
+                  onClick={() => undo(selected.id)}
                 >
                   <Undo2 aria-hidden />
                 </Button>
@@ -535,14 +550,14 @@ export function AppShell() {
                   variant="ghost"
                   size="icon"
                   className="size-8"
-                  disabled={edits === null || edits.redo === null}
+                  disabled={localRedo === null && (edits === null || edits.redo === null)}
                   aria-label={t("topbar.redo")}
                   title={
-                    edits?.redo
-                      ? t("topbar.redoHint", { action: actionName(edits.redo) })
+                    (localRedo ?? edits?.redo)
+                      ? t("topbar.redoHint", { action: actionName(localRedo ?? edits?.redo ?? "") })
                       : t("topbar.nothingToRedo")
                   }
-                  onClick={() => void redoEdit(selected.id)}
+                  onClick={() => redo(selected.id)}
                 >
                   <Redo2 aria-hidden />
                 </Button>
