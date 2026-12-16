@@ -488,6 +488,10 @@ pub fn export_edits(
         ae_brand::check_brand(brand)?;
     }
     // Never over a source: the video, and every music or overlay it plays.
+    // The check resolves the folder of the output, so it must exist first.
+    if let Some(folder) = output.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
     let sources = edits
         .music
         .iter()

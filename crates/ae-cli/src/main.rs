@@ -546,7 +546,10 @@ fn process_command(args: &[String]) -> Result<()> {
         bail!("{usage}");
     }
     let export_to = option(args, "--export")?.map(PathBuf::from);
-    let folders = folders(args, steps.captions.is_some(), export_to.is_some())?;
+    // An export draws the subtitles the project already has, even when this
+    // run does not touch them, so it needs the fonts too.
+    let need_fonts = steps.captions.is_some() || export_to.is_some();
+    let folders = folders(args, need_fonts, export_to.is_some())?;
     let export = export_settings(args)?;
 
     let mut store = ProjectStore::open(Path::new(project))
