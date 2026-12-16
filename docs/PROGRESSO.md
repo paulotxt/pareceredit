@@ -35,7 +35,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
 - [x] S13-T01 (320c84b e o commit da nota) — ADR 0025 (decisões e regras de medição, antes de qualquer código) e prova da reprodução sem pausa entre dois vídeos (S13-A1, item 12 e 19)
-- [ ] S13-T02 — modelo: `OpKind::Clip`, `Anchor::Sequence`, `SequenceMap` em Rust e TypeScript com testes de propriedade; CLI da v2.0.0 compilada da tag e teste de compatibilidade (S13-A5)
+- [x] S13-T02 (c42b87e) — modelo: `OpKind::Clip`, `Anchor::Sequence`, `SequenceMap` em Rust com testes de propriedade (o espelho em TypeScript entra com a timeline, no S13-T04; o teste de compatibilidade com a v2.0.0, no S13-T03, que cria a sequência)
 - [ ] S13-T03 — comandos do app e da CLI: montar e desfazer a sequência, inserir, mover, aparar, dividir, apagar, trecho; importar acrescenta ao fim
 - [ ] S13-T04 — timeline de sequência: clipes de vários vídeos, arrastar da lista, reordenar com ripple, ímã, clique escolhe o vídeo; 60 fps com 20 clipes (S13-A4)
 - [ ] S13-T05 — player da sequência (resultado da prova)
