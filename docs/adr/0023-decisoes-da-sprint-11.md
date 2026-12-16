@@ -111,6 +111,16 @@ O primeiro ponto do item 17 passa a ser este:
 
 Os demais pontos do item 17 continuam como estavam. O critério S11-A2 ("instala sobre a v1 preservando projetos e configurações") não muda.
 
+## Nota sobre o item 15: a v1 não grava configurações sozinha
+
+O item 15 previa que o app da v1, aberto uma vez, gravasse as próprias configurações, e que o teste só mudasse valores nelas. Na rodada medida (`logs/accept-s11c.log`), o app da v1 abriu e não gravou nada: a nota do S11-A2 diz "arquivo gravado pela v1 ao abrir: false". A causa está no código da tag `v1.0.0`: a v1 só chama `settings::save` quando o usuário muda uma preferência (`preferences.rs` e `transcription.rs`).
+
+Por isso, o teste escreve o `settings.json` no formato da v1, com três dos quatro campos dela: modelo de transcrição, limite do cache e encoder. O teste não muda a regra: a v2 instalada por cima tem de manter o arquivo com os mesmos valores, sem cópia `.damaged`.
+
+Isso tem um limite. O teste espera a linha `starting` do log do app da v2 e fecha o app logo depois, mas o app lê as configurações depois dessa linha. Assim, a falta de cópia `.damaged` não prova sozinha que a v2 leu o arquivo. A leitura é provada por um teste de unidade: `the_settings_file_of_the_v1_is_read_with_its_values`, em `apps/desktop/src-tauri/src/settings.rs`. Ele lê um arquivo como o `save` da v1 o grava, com os quatro campos, e confere todos os valores e a falta de cópia `.damaged`.
+
+Esta nota foi escrita depois do 1º ciclo de auditoria da Sprint 11, que apontou a mudança. O critério S11-A2 não muda.
+
 ## Notas de harness da primeira regressão
 
 A primeira rodada (`logs/accept-s11a.log`) reprovou quatro métricas. Em todas, o produto fazia o que devia, e o que estava desatualizado era o teste. Nenhum limite mudou (item 6).
@@ -119,12 +129,18 @@ A primeira rodada (`logs/accept-s11a.log`) reprovou quatro métricas. Em todas, 
 - **S3-app-fluxo e S4-app-fluxo:** a sonda do app exigia exatamente 6 templates. A Sprint 10 somou Documentário, Kinetic e Dinâmico no fim da lista, e agora são 9. O primeiro template, que a sonda usa, é o mesmo. No S4, as falhas seguintes (estilos, blocos fixados e arquivos exportados) vinham desse passo, que parava o fluxo.
 - **S6-A5:** os bloqueios B8 e B10, abertos nas Sprints 9 e 10, não estavam classificados em `docs/v1-pendencias.md`. Os quatro bloqueios novos (B8 a B11) entraram na tabela com o tipo e a situação de `BLOQUEIOS.md`.
 
+## Nota sobre a rodada parcial: medidas de tempo da prévia
+
+A rodada parcial `logs/accept-s11b.log` (`AE_S11_SPRINTS=2,3,4`, só para desenvolvimento) deixou três medidas de tempo abaixo do limite: S2-previa-pulos com 43 de 50 (limite 48), S2-previa-longos com 21 de 24 (limite 23) e S4-A4 com 94,2 % (limite 97 %). Na rodada anterior, elas tinham passado.
+
+A hipótese é a carga da máquina, como no B13: essas medidas contam quadros apresentados em tempo real pelo player do app. Nenhum limite mudou. Na rodada completa e válida, `logs/accept-s11c.log`, com os programas fechados, as três passaram: 50 de 50, 24 de 24 e 100 %.
+
 ## Defeitos do produto achados pelo perfil
 
-A primeira montagem do perfil (itens 10 a 12) exportou pela CLI, numa pasta nova, um projeto com tudo o que a v2 soma. Ela achou dois defeitos do produto, que foram corrigidos com teste:
+A primeira montagem do perfil (itens 10 a 12) exportou pela CLI, numa pasta nova, um projeto com tudo o que a v2 soma. Ela achou dois defeitos do produto, ambos corrigidos:
 
 - **Pasta de saída nova:** antes de exportar, o pipeline confere que a saída não é nenhuma das fontes (vídeo, música, sobreposições, vinhetas). Essa conferência resolve a pasta da saída, e ela ainda não existia. Resultado: `ae process --export <pasta nova>` falhava com "arquivo não encontrado" sempre que o projeto tinha música ou sobreposição. A pasta agora é criada antes da conferência, e o teste `the_music_exports_into_a_folder_that_does_not_exist_yet` cobre isso (ele falha sem a correção). É o mesmo tipo de defeito que a Sprint 10 corrigiu no `ae interchange`.
-- **Fontes na exportação:** a CLI só carregava as fontes quando o comando trazia `--captions`. Um projeto que já tinha legendas falhava ao exportar sem essa opção ("the subtitle font is not available"). Agora toda exportação carrega as fontes.
+- **Fontes na exportação:** a CLI só carregava as fontes quando o comando trazia `--captions`. Um projeto que já tinha legendas falhava ao exportar sem essa opção ("the subtitle font is not available"). Agora toda exportação carrega as fontes. Esta correção não tem teste no `cargo test`. Quem a cobre é o S11-perfil-ram: o perfil põe as legendas com `--captions` e exporta, na medição, sem essa opção (`xtask/src/sprint11.rs`). Sem a correção, essa exportação falha.
 
 O app não passava por nenhum dos dois: ele exporta numa pasta que já existe, escolhida pelo usuário, e carrega as fontes sempre que o projeto tem legendas (`commands.rs`, `edits.scene`).
 

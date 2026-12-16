@@ -70,7 +70,9 @@ Na mesma rodada, o S2-A7-timeline deu 59,995 fps, com a sonda a 59,99 fps. A tim
   2. A CLI da v1 fez um projeto com 7 operações, `user_version` 3.
   3. A v2 instalada por cima diz `ae 2.0.0` e lista as mesmas 7 operações. Operações, revisão e histórico de desfazer ficaram iguais aos da v1.
   4. O `user_version` continua 3, que é o da v2: o schema não mudou (ADR 0023, nota do item 17).
-  5. O app da v2 abriu com as mesmas pastas. As configurações da v1 (modelo, limite do cache e encoder) foram preservadas, sem cópia `.damaged`.
+  5. O app da v2 abriu com as mesmas pastas. As configurações no formato da v1 (modelo, limite do cache e encoder) foram preservadas, sem cópia `.damaged`.
+     - O app da v1 não grava configurações sozinho, só quando o usuário muda uma preferência. Na rodada, ele abriu e não gravou nada ("arquivo gravado pela v1 ao abrir: false"), e o teste escreveu o `settings.json` no formato da v1 (ADR 0023, nota sobre o item 15).
+     - O app da v2 lê as configurações depois da linha de log que o teste espera. Por isso, a leitura do arquivo da v1 pela v2 é provada pelo teste de unidade `the_settings_file_of_the_v1_is_read_with_its_values`, com os quatro campos da v1.
   6. A v2 reenquadrou o projeto em 9:16 e exportou 38,7 s.
   7. A v1 ainda abre o projeto só reenquadrado, porque o tipo `Reframe` já existia nela.
   8. Com um kit de marca aplicado pela v2, a v1 recusa o projeto com uma mensagem (`unknown variant `brand``), e a v2 continua abrindo o arquivo.
@@ -101,13 +103,30 @@ A primeira rodada completa (`logs/verify11.log`) falhou no Playwright. As duas t
 
   Tudo foi corrigido no harness e nos documentos, com nota no ADR 0023. Nenhum limite mudou.
 - **Pasta de saída nova (9da2061).** `ae process --export <pasta nova>` falhava com "arquivo não encontrado" quando o projeto tinha música ou sobreposição. A conferência "a saída não é uma fonte" resolvia uma pasta que ainda não existia. Agora a pasta é criada antes. O teste `the_music_exports_into_a_folder_that_does_not_exist_yet` falha sem a correção e passa com ela.
-- **Fontes na exportação pela CLI (9da2061).** A CLI só carregava as fontes com `--captions`. Um projeto com legendas falhava ao exportar sem essa opção. Agora toda exportação carrega as fontes. O app não tinha nenhum dos dois defeitos.
+- **Fontes na exportação pela CLI (9da2061).** A CLI só carregava as fontes com `--captions`. Um projeto com legendas falhava ao exportar sem essa opção. Agora toda exportação carrega as fontes. Essa correção não tem teste no `cargo test`: quem a cobre é o S11-perfil-ram, que põe as legendas com `--captions` e exporta, na medição, sem essa opção. O app não tinha nenhum dos dois defeitos.
+- **Medidas de tempo da prévia na rodada parcial.** A rodada parcial `logs/accept-s11b.log` (`AE_S11_SPRINTS=2,3,4`, só para desenvolvimento) deixou três medidas abaixo do limite, depois de terem passado na primeira rodada:
+  - S2-previa-pulos: 43 de 50, com limite de 48;
+  - S2-previa-longos: 21 de 24, com limite de 23;
+  - S4-A4: 94,2 %, com limite de 97 %.
+
+  A hipótese é a carga da máquina, como no B13: as três contam quadros apresentados em tempo real pelo player. Nenhum limite mudou. A rodada válida é a completa, `logs/accept-s11c.log`, feita com os programas fechados, e nela as três passaram: 50 de 50, 24 de 24 e 100 % (ADR 0023, nota sobre a rodada parcial).
 - **Teste de atualização.** A primeira versão do S11-A2 tinha dois erros:
   - Conferia o app aberto pela data do log, que o Windows só atualiza quando o arquivo fecha. Agora confere a linha `starting version="X"`.
   - Esperava que a v1 recusasse o projeto reenquadrado, mas o `Reframe` já existia na v1. Agora o teste usa um kit de marca (bb5437c).
 - **Disco cheio (B12).** Depois da troca de versão, o link de um teste falhou (`LNK1318`) com 3,6 GB livres. O usuário autorizou uma limpeza única das pastas de build antigas: 947 pastas apagadas, 80 GB livres. Resolvido.
 - **Teto de quadros (B13).** Ver "Verify". Resolvido com os programas fechados.
 - **Arquivos com fim de linha CRLF.** Um script de edição gravou CRLF em três arquivos LF. Eles foram corrigidos antes do commit.
+
+## Auditoria
+
+- **1º ciclo (sobre c14f6c1): REPROVADA.** Os critérios S11-A1 e S11-A2 passaram pela medição, e a Sprint 7 foi conferida (ver abaixo). Os cinco apontamentos foram corrigidos no mesmo dia:
+  1. O `PROGRESSO.md` estava desatualizado: cabeçalho de verificação, status e diário da T07. Foi atualizado, com o ciclo de auditoria.
+  2. O item 15 do ADR 0023 mudou sem nota: a v1 não grava configurações sozinha. A nota foi acrescentada no ADR, aqui e no comentário de `xtask/src/upgrade.rs`, com o teste de unidade da leitura.
+  3. Os rótulos das teclas dos atalhos ("Espaço", "I e O", "Shift + arrastar"…) estavam fora do i18n. Foram para `shortcuts.keys.<id>` no `pt-BR.json`, e o teste compara o texto traduzido com o guia do usuário.
+  4. A instabilidade da rodada parcial não constava no relatório. Agora consta em "Problemas encontrados".
+  5. O ADR dizia que as duas correções da exportação tinham teste. A das fontes não tem teste no `cargo test`, e o texto agora cita o S11-perfil-ram como cobertura.
+
+  As correções mudam o diálogo de atalhos do app, um teste de unidade, um comentário e documentos. Nenhuma muda o que o `accept` mede: o diálogo de atalhos não entra em nenhuma métrica, e o `upgrade.rs` só mudou no comentário. Por isso, o `accept` sobre 97b34bc continua valendo. O `verify` completo foi repetido sobre o código corrigido (ver "Verify").
 
 ## Sprint 7
 
@@ -121,7 +140,7 @@ O ADR 0023, item 9, pede que esta auditoria confira o item que ficou aberto na S
 
 ## Arquivos criados e alterados
 
-Lista de `git diff --name-status main...HEAD`, com este relatório (36 arquivos).
+Lista de `git diff --name-status main...HEAD`, com este relatório (37 arquivos).
 
 - **Novos (11):**
   - `apps/desktop/e2e/fps-ceiling.spec.ts`
@@ -135,11 +154,12 @@ Lista de `git diff --name-status main...HEAD`, com este relatório (36 arquivos)
   - `docs/usuario/novidades-2.0.md`
   - `xtask/src/sprint11.rs`
   - `xtask/src/upgrade.rs`
-- **Alterados (25):**
+- **Alterados (26):**
   - `Cargo.lock`
   - `Cargo.toml`
   - `apps/desktop/package.json`
   - `apps/desktop/src-tauri/Cargo.toml`
+  - `apps/desktop/src-tauri/src/settings.rs`
   - `apps/desktop/src/features/layout/AppShell.tsx`
   - `apps/desktop/src/features/probe/flowProbe.ts`
   - `apps/desktop/src/i18n/locales/pt-BR.json`

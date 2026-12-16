@@ -5,7 +5,7 @@
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
 - **Sprint atual:** 11
-- **Última verificação completa:** 2026-12-15, `verify` com exit code 0, 11 de 11 passos, sobre efe4003 (`logs/verify10b.log`; o 1º ciclo de auditoria repetiu sobre 8e2278e, `logs/audit10-verify.log`), e `accept --sprint 10` com 10 de 10 métricas (`logs/accept-s10.log`, repetido em `logs/audit10-accept.log`), na máquina principal
+- **Última verificação completa:** 2026-12-16, `verify` com exit code 0, 11 de 11 passos, sobre o código de bb5437c (`logs/verify11b.log`), e `accept --sprint 11` com exit code 0 sobre 97b34bc: 110 métricas, 107 aprovadas e 3 com a ressalva do ADR 0023 (`logs/accept-s11c.log`), na máquina principal. O `verify` completo é repetido sobre as correções do 1º ciclo de auditoria
 
 ## Sprints
 
@@ -20,11 +20,11 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 4 | Legendas | CONCLUÍDA | 2026-12-10 | 2026-12-10 | APROVADA (1ª auditoria) | [sprint-04.md](sprints/sprint-04.md) | sprint-04 |
 | 5 | Áudio essencial, receitas e lote | CONCLUÍDA COM RESSALVAS | 2026-12-10 | 2026-12-10 | APROVADA COM RESSALVAS (1ª auditoria) | [sprint-05.md](sprints/sprint-05.md) | sprint-05 |
 | 6 | Estabilidade e distribuição da v1 | CONCLUÍDA | 2026-12-10 | 2026-12-11 | APROVADA (2ª auditoria) | [sprint-06.md](sprints/sprint-06.md) | sprint-06, v1.0.0 |
-| 7 | Sound effects (v2) | CONCLUÍDA COM RESSALVAS | 2026-12-11 | 2026-12-11 | REPROVADA no 3º e último ciclo, só por C4 (PROGRESSO desatualizado), corrigido depois (ADR 0018) | [sprint-07.md](sprints/sprint-07.md) | sprint-07 |
+| 7 | Sound effects (v2) | CONCLUÍDA COM RESSALVAS | 2026-12-11 | 2026-12-11 | APROVADA COM RESSALVAS (conferida pela auditoria da Sprint 11, ADR 0023); o 3º ciclo da Sprint 7 reprovou só por C4, corrigido depois (ADR 0018) | [sprint-07.md](sprints/sprint-07.md) | sprint-07 |
 | 8 | Música, ducking e timeline multipista (v2) | CONCLUÍDA | 2026-12-11 | 2026-12-11 | APROVADA (3ª auditoria) | [sprint-08.md](sprints/sprint-08.md) | sprint-08 |
 | 9 | Reenquadramento, zoom e cor (v2) | CONCLUÍDA COM RESSALVAS | 2026-12-11 | 2026-12-15 | APROVADA COM RESSALVAS (3ª auditoria) | [sprint-09.md](sprints/sprint-09.md) | sprint-09 |
 | 10 | Kit de marca e interoperabilidade (v2) | CONCLUÍDA | 2026-12-15 | 2026-12-15 | APROVADA (2ª auditoria) | [sprint-10.md](sprints/sprint-10.md) | sprint-10 |
-| 11 | Estabilidade da v2 e release 2.0 | EM ANDAMENTO | 2026-12-15 | | | | |
+| 11 | Estabilidade da v2 e release 2.0 | EM AUDITORIA | 2026-12-15 | | 1º ciclo REPROVADO (C4, C5); correções feitas, 2º ciclo a seguir | [sprint-11.md](sprints/sprint-11.md) | |
 
 ## Tarefas da sprint atual
 
@@ -43,9 +43,22 @@ Sprint 11 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
 
 ## Diário
 
+- 2026-12-16 — Sprint 11: S11-T07 em andamento, 1º ciclo de auditoria.
+  - **Verify completo:** a primeira rodada (`logs/verify11.log`) falhou só no Playwright, com as timelines a 56,8 e 56,6 quadros por segundo e a página vazia a 56,3, com outros programas abertos. Isso ficou registrado como B13 (277976f). Com os programas fechados, a página vazia deu 60,0 e o `verify` passou, 11 de 11 (`logs/verify11b.log`). O B13 foi marcado como resolvido (97b34bc).
+  - **Accept completo** sobre 97b34bc (`logs/accept-s11c.log`): exit code 0, 110 métricas, fixtures sem mudança.
+    - S11-A1: 0 problemas. As três ressalvas do mapa (S5-A2-speech −1,030 LU, S8-A3 56,865 fps com a página vazia a 56,37, S9-A3-picture 1,220 %) tiveram a condição cumprida na mesma rodada.
+    - As três medidas de tempo da prévia que caíram na rodada parcial passaram: 50 de 50, 24 de 24 e 100 %.
+    - S11-perfil-ram 733,1 MiB; S11-perfil-cpu 91,7 s em 131 s de relógio; S11-A2 passou.
+    - Métricas em fe87e2f, sem nomes reais. Relatório da sprint em c14f6c1.
+  - **1º ciclo de auditoria (sobre c14f6c1): REPROVADA**, por C4 e C5. S11-A1 e S11-A2 passaram pela medição. O auditor confirmou a correção da Sprint 7 (ADR 0023, item 9), e a linha dela na tabela passou a dizer "APROVADA COM RESSALVAS (conferida pela auditoria da Sprint 11, ADR 0023)". Os cinco apontamentos e as correções:
+    1. Este arquivo estava desatualizado (cabeçalho, status e diário da T07). Corrigido nesta entrada.
+    2. O item 15 do ADR 0023 mudou sem nota: a v1 não grava configurações sozinha, e o teste escreve o arquivo no formato dela. Corrigido com a nota no ADR, no relatório e no comentário do `upgrade.rs`, e com o teste de unidade `the_settings_file_of_the_v1_is_read_with_its_values`.
+    3. Os rótulos das teclas dos atalhos estavam fora do i18n. Foram para `shortcuts.keys.<id>`, e o teste compara o texto traduzido com o guia.
+    4. A instabilidade da rodada parcial não estava no relatório. Corrigido, com nota no ADR 0023.
+    5. O ADR dizia que as duas correções da exportação tinham teste. O texto agora cita o S11-perfil-ram como cobertura da correção das fontes.
 - 2026-12-16 — Sprint 11: S11-T02 a S11-T06 concluídas.
   - **Regressão (T02):** a primeira rodada das Sprints 1 a 10 (`logs/accept-s11a.log`) passou, com as três ressalvas do mapa do ADR 0023 (S5-A2-speech, S8-A3 com a página vazia a 56,6 quadros por segundo, S9-A3-picture). Quatro métricas reprovaram por harness desatualizado: S2, S3 e S4-app-fluxo e S6-A5. Correção em 1d6e310, nota no ADR 0023. Rodada parcial das Sprints 2 a 4 (`logs/accept-s11b.log`): os três fluxos do app passaram (8 de 8, 6 de 6, 4 de 4). Na mesma rodada, S2-previa-pulos (43 de 50), S2-previa-longos (21 de 24) e S4-A4 (94,2 %) ficaram abaixo do limite, depois de passar na primeira rodada; a rodada completa da T07 mede de novo.
-  - **Perfil (T03):** a exportação de 10 min em 1080p com cortes, legendas Kinetic, cadeia da voz, música com ducking, 10 efeitos, B-roll, 9:16, LUT e kit teve pico de 762,6 MiB (limite 1.536) e 86,2 s de CPU em 132 s de relógio (`logs/accept-s11-perfil.log`). Ela achou dois defeitos do produto, corrigidos com teste em 9da2061: exportar numa pasta nova com música ou sobreposição, e as fontes da CLI sem `--captions`.
+  - **Perfil (T03):** a exportação de 10 min em 1080p com cortes, legendas Kinetic, cadeia da voz, música com ducking, 10 efeitos, B-roll, 9:16, LUT e kit teve pico de 762,6 MiB (limite 1.536) e 86,2 s de CPU em 132 s de relógio (`logs/accept-s11-perfil.log`). Ela achou dois defeitos do produto, corrigidos em 9da2061 (o da pasta nova com teste; o das fontes coberto pelo S11-perfil-ram, ADR 0023): exportar numa pasta nova com música ou sobreposição, e as fontes da CLI sem `--captions`.
   - **UX (T04):** atalhos num mapa único com diálogo na paleta, e testes de chaves de texto, atalhos e estados de erro.
   - **Versão 2.0.0 e S11-A2 (T05):** o S11-A2 passou (`logs/accept-s11-atualizacao.log`): a v1 instalada pelo instalador da Sprint 6, a v2 por cima, o projeto, o histórico e as configurações da v1 preservados, a exportação pela v2, a v1 recusando com mensagem um projeto com kit de marca e a desinstalação. O schema não mudou na v2 (nota do item 17 no ADR 0023).
   - **Docs (T06):** novidades da 2.0 e atalhos.
