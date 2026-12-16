@@ -107,6 +107,32 @@ Os critérios são S13-A1 a S13-A5 (`docs/SPRINTS.md`). Este ADR fixa as decisõ
     - o e2e da timeline de sequência;
     - o INV-dados.
 
+## Nota sobre o item 12: resultado da prova (S13-T01)
+
+A prova rodou fora do app, no Edge do Playwright (o motor do WebView2), numa página com dois `<video>` sobre proxies gerados pelo `ae proxy`:
+- um de 30 quadros por segundo, a partir de `fala-base.mp4`;
+- um de 25 quadros por segundo, a partir de uma cópia convertida da mesma fixture.
+
+As 51 peças de 10, 15 e 20 quadros alternam os dois vídeos, com 50 emendas por rodada. Os arquivos ficaram em `target/spike-s13`, e o resultado em `logs/spike-s13-dois-videos.log`.
+
+**O que a prova mostrou sobre o caminho do item 12:**
+1. **Hora da troca.** Ela não pode acontecer no próprio callback do último quadro, que então fica só um vsync na tela (atraso de −0,7 a −1,2 quadro). A troca espera o último quadro ficar o tempo dele na tela: no primeiro `requestAnimationFrame` depois de `expectedDisplayTime + 1/taxa de saída`. Nesse momento:
+   - o vídeo que sai pausa assim que apresenta o último quadro;
+   - o que entra aparece e toca.
+2. **Hora de posicionar o vídeo que saiu.** Ele não pode se posicionar no clipe seguinte enquanto o que entra começa a tocar. Com as duas buscas ao mesmo tempo, o decodificador perdeu o segundo quadro do clipe que entra em 2 de 300 emendas. Ele se posiciona depois que o que entra apresentou 2 quadros.
+3. **O quadro da entrada não passa pelo callback.** O quadro em que o vídeo que espera foi posicionado é apresentado na busca e fica na tela quando o vídeo aparece. O `requestVideoFrameCallback` só informa a partir do quadro seguinte.
+
+**Como a regra do item 19 identifica os quadros, sem mudar os limites:**
+- **Quadro de depois:** o primeiro quadro que o vídeo que entra informa depois da troca, com índice diferente do da entrada. É o segundo quadro do clipe que entra (o primeiro é o da entrada, já na tela), e precisa ser o seguinte ao da entrada.
+- **Quadro de antes:** o último quadro do clipe que sai, informado antes do quadro de depois.
+- **Quadro errado** (acréscimo, mais estrito): qualquer quadro do vídeo que sai além do fim do clipe, mostrado antes do quadro de depois.
+
+**Resultado, com os ajustes 1 e 2:**
+- 18 rodadas, 900 emendas, 0 quadros errados, 100 % em dia, atraso de 0,29 a 0,82 quadro.
+- O controle sem espera (o segundo vídeo só é posicionado na hora da emenda) deu de 80 % a 86 % em dia, abaixo da regra: a espera é o que faz passar.
+
+**Decisão:** o player segue o item 12, e a alternativa do item 13 não é necessária. A medição que vale para o S13-A1 é a do app (WebView2 com os proxies do projeto), na tarefa do player.
+
 ## Consequências
 
 - O ADR 0024, item 4, previa que as divisões virariam clipes gravados. Ficou assim: só as divisões **dentro** de uma sequência são gravadas. Num projeto sem sequência, elas continuam só na sessão, com o histórico de `splits.ts` e o teste e2e dele, que não mudam. O motivo é não fazer a v2.0 recusar um projeto em que o usuário só dividiu um clipe.
