@@ -86,6 +86,8 @@ Na mesma rodada, o S2-A7-timeline deu 59,995 fps, com a sonda a 59,99 fps. A tim
 - Vitest: 222 testes em 41 arquivos.
 - Playwright: 23 testes e 2 pulados, que só rodam no `accept`: `colour-parity.spec.ts` e `fps-ceiling.spec.ts`.
 
+Depois das correções do 1º ciclo de auditoria, o `verify` completo rodou de novo sobre 8de1f88 (`logs/verify11c.log`; c5ff7e9 só muda documentos): exit code 0, 11 de 11 passos. O `cargo test` deu 570 testes, 0 falhas e 5 ignorados, com o teste novo das configurações da v1. A Vitest deu 222 testes em 41 arquivos, e o Playwright 23 testes, com os mesmos 2 pulados.
+
 A primeira rodada completa (`logs/verify11.log`) falhou no Playwright. As duas timelines deram 56,8 e 56,6 fps, e a sonda de teto deu 56,3 fps, com outros programas abertos na máquina. Isso ficou registrado como B13. Com os programas fechados, a sonda deu 60,0 fps e o `verify` passou. Nenhum limite mudou.
 
 ## Critérios de aceite

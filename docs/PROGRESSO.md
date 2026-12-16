@@ -5,7 +5,7 @@
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
 - **Sprint atual:** 11
-- **Última verificação completa:** 2026-12-16, `verify` com exit code 0, 11 de 11 passos, sobre o código de bb5437c (`logs/verify11b.log`), e `accept --sprint 11` com exit code 0 sobre 97b34bc: 110 métricas, 107 aprovadas e 3 com a ressalva do ADR 0023 (`logs/accept-s11c.log`), na máquina principal. O `verify` completo é repetido sobre as correções do 1º ciclo de auditoria
+- **Última verificação completa:** 2026-12-16, `verify` com exit code 0, 11 de 11 passos, sobre o código de bb5437c (`logs/verify11b.log`), e `accept --sprint 11` com exit code 0 sobre 97b34bc: 110 métricas, 107 aprovadas e 3 com a ressalva do ADR 0023 (`logs/accept-s11c.log`), na máquina principal. Depois das correções do 1º ciclo de auditoria, o `verify` completo passou de novo, 11 de 11, sobre 8de1f88 (`logs/verify11c.log`)
 
 ## Sprints
 
@@ -56,6 +56,7 @@ Sprint 11 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
     3. Os rótulos das teclas dos atalhos estavam fora do i18n. Foram para `shortcuts.keys.<id>`, e o teste compara o texto traduzido com o guia.
     4. A instabilidade da rodada parcial não estava no relatório. Corrigido, com nota no ADR 0023.
     5. O ADR dizia que as duas correções da exportação tinham teste. O texto agora cita o S11-perfil-ram como cobertura da correção das fontes.
+  - **Correções** em 8de1f88 (código) e c5ff7e9 (documentos). `verify --quick` exit 0 (`logs/vq1107.log`; a rodada `vq1106` falhou só no rustfmt do teste novo). `verify` completo exit 0, 11 de 11, sobre 8de1f88 (`logs/verify11c.log`): 570 testes Rust, 222 Vitest, 23 Playwright.
 - 2026-12-16 — Sprint 11: S11-T02 a S11-T06 concluídas.
   - **Regressão (T02):** a primeira rodada das Sprints 1 a 10 (`logs/accept-s11a.log`) passou, com as três ressalvas do mapa do ADR 0023 (S5-A2-speech, S8-A3 com a página vazia a 56,6 quadros por segundo, S9-A3-picture). Quatro métricas reprovaram por harness desatualizado: S2, S3 e S4-app-fluxo e S6-A5. Correção em 1d6e310, nota no ADR 0023. Rodada parcial das Sprints 2 a 4 (`logs/accept-s11b.log`): os três fluxos do app passaram (8 de 8, 6 de 6, 4 de 4). Na mesma rodada, S2-previa-pulos (43 de 50), S2-previa-longos (21 de 24) e S4-A4 (94,2 %) ficaram abaixo do limite, depois de passar na primeira rodada; a rodada completa da T07 mede de novo.
   - **Perfil (T03):** a exportação de 10 min em 1080p com cortes, legendas Kinetic, cadeia da voz, música com ducking, 10 efeitos, B-roll, 9:16, LUT e kit teve pico de 762,6 MiB (limite 1.536) e 86,2 s de CPU em 132 s de relógio (`logs/accept-s11-perfil.log`). Ela achou dois defeitos do produto, corrigidos em 9da2061 (o da pasta nova com teste; o das fontes coberto pelo S11-perfil-ram, ADR 0023): exportar numa pasta nova com música ou sobreposição, e as fontes da CLI sem `--captions`.
