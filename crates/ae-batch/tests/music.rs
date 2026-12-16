@@ -199,6 +199,23 @@ fn the_music_plays_where_the_timeline_puts_it_whatever_the_cuts() {
     assert!(during > before + 12.0, "{during} against {before}");
 }
 
+/// Found by the Sprint 11 profile: the check that the output is none of
+/// the sources resolved the folder of the output before anything made it,
+/// so `ae process --export <new folder>` failed with "file not found".
+#[test]
+fn the_music_exports_into_a_folder_that_does_not_exist_yet() {
+    if !require_h264() {
+        return;
+    }
+    let dir = scratch("pasta nova");
+    let (mut store, asset, _) = project_with_music(&dir);
+    let piece = first_piece(&store, &asset);
+    set_music_ducked(&mut store, &asset, piece, false).unwrap();
+    let target = dir.join("ainda não existe").join("exportado.mp4");
+    let output = export(&dir, &store, &asset, &target).unwrap();
+    assert!(output.is_file(), "{}", output.display());
+}
+
 #[test]
 fn a_ducked_piece_needs_the_voice_activity_of_the_video() {
     if !require_h264() {

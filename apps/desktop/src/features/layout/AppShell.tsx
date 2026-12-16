@@ -74,6 +74,7 @@ import { SECTIONS, TOOLS, type Tool, useUiStore } from "@/store/ui";
 import { CommandPalette, type PaletteCommand } from "./CommandPalette";
 import { type StatefulTool, useModuleStates } from "./moduleState";
 import { Notices } from "./Notices";
+import { ShortcutsDialog } from "./ShortcutsDialog";
 import { Sidebar } from "./Sidebar";
 
 const NO_WORDS: WordView[] = [];
@@ -304,6 +305,7 @@ export function AppShell() {
   const setExportOptions = useUiStore((state) => state.setExportOptions);
   const [exporting, setExporting] = useState(false);
   const [palette, setPalette] = useState(false);
+  const [shortcuts, setShortcuts] = useState(false);
   const [projectSettings, setProjectSettings] = useState(false);
   const voiceUrl = audio?.chain !== null ? (audio?.preview?.url ?? null) : null;
   const voice = useMemo(
@@ -408,6 +410,7 @@ export function AppShell() {
       add("import-folder", t("palette.importFolder"), () => void pickFolderToImport());
       add("close", t("palette.close"), () => void closeProject());
     }
+    add("shortcuts", t("palette.shortcuts"), () => setShortcuts(true));
     add("new", t("palette.newProject"), () => void createProject());
     add("open", t("palette.openProject"), () => void openProject());
     for (const name of SECTIONS) {
@@ -641,6 +644,7 @@ export function AppShell() {
         <ProjectSettings onClose={() => setProjectSettings(false)} />
       )}
       {palette && <CommandPalette commands={paletteCommands} onClose={() => setPalette(false)} />}
+      {shortcuts && <ShortcutsDialog onClose={() => setShortcuts(false)} />}
       {exporting && selected !== null && (
         <ExportDialog
           options={exportOptions}

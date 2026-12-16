@@ -105,4 +105,33 @@ mod tests {
         );
         std::fs::remove_dir_all(&dir).unwrap();
     }
+
+    /// S11-A2 (ADR 0023, note on item 15): the file the v1 writes, as its
+    /// `save` lays it out (`to_string_pretty` of its four fields), is read by
+    /// this version with every value and without a `.damaged` copy. The
+    /// upgrade test cannot show this through the installed app, which reads
+    /// the settings after the log line it waits for.
+    #[test]
+    fn the_settings_file_of_the_v1_is_read_with_its_values() {
+        let dir =
+            std::env::temp_dir().join(format!("pareceredit-settings-v1-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("settings.json");
+        let v1 = "{\n  \"transcription_model\": \"base-q5_1\",\n  \"ffmpeg_folder\": \"C:/ferramentas/ffmpeg ação\",\n  \"cache_limit_gb\": 7,\n  \"encoder\": \"libx264\"\n}";
+        std::fs::write(&file, v1).unwrap();
+        assert_eq!(
+            load(&file),
+            Settings {
+                transcription_model: Some("base-q5_1".into()),
+                ffmpeg_folder: Some("C:/ferramentas/ffmpeg ação".into()),
+                cache_limit_gb: Some(7),
+                encoder: Some("libx264".into()),
+                effects_mode: None,
+                effects_intensity: None,
+            }
+        );
+        assert!(damaged_copies(&dir).is_empty());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

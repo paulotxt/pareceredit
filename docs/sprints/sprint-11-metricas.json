@@ -1,0 +1,994 @@
+{
+  "sprint": 11,
+  "fixtures_unchanged": true,
+  "metrics": [
+    {
+      "id": "S1-A1",
+      "description": "fixtures imported and stored in the project as in the answer key",
+      "value": 8.0,
+      "unit": "of 8",
+      "target": "= 8",
+      "pass": true,
+      "note": "vfr, hdr, rotation, audio tracks and coded size read back from the project file; 8 assets stored"
+    },
+    {
+      "id": "S1-A2",
+      "description": "mean luma of the HDR proxy against the SDR reference",
+      "value": -3.117692225760241,
+      "unit": "%",
+      "target": "within +-10",
+      "pass": true,
+      "note": "proxy 121.9, reference 125.8 (8-bit luma, fixture hdr_hlg)"
+    },
+    {
+      "id": "S1-A3-sondagem",
+      "description": "slowest open and probe of one fixture, process start included",
+      "value": 0.0747669,
+      "unit": "s",
+      "target": "< 2",
+      "pass": true,
+      "note": "slowest: rot90; 8 files"
+    },
+    {
+      "id": "S1-A3-proxy",
+      "description": "time to make the proxy of 10 min of 1080p30, as a fraction of its duration",
+      "value": 0.025586431333333333,
+      "unit": "x",
+      "target": "<= 0.5",
+      "pass": true,
+      "note": "15 s with h264_nvenc (hardware), encoder detection included; proxy of 215 MB; synthetic source (testsrc2)"
+    },
+    {
+      "id": "S1-A4",
+      "description": "fixtures exported without edits that passed the validation",
+      "value": 8.0,
+      "unit": "of 8",
+      "target": "= 8",
+      "pass": true,
+      "note": "streams, duration within 1 frame and 5 decoded points"
+    },
+    {
+      "id": "S1-app-fluxo",
+      "description": "steps of create, import, proxy, play, export and reopen done by the built app",
+      "value": 9.0,
+      "unit": "of 9",
+      "target": "= 9",
+      "pass": true,
+      "note": "create project: C:\\dev\\pareceredit\\target/accept/sprint01\\sonda ação\\projeto da sonda.autoedit; import: fala base.mp4, 1280x720, 44340 ms; proxy and thumbnails: http://stream.localhost/proxy-b16308a5503933ee11714e9571b9091920907b779829ef494ff7372c9d852d3d; sprite of 23 tiles; play through stream://: 1280x720, reached 0.54 s; refuse to export over the source: refused; export: 1853 ms; export diagnostics: C:\\dev\\pareceredit\\target/accept/sprint01\\sonda ação\\diagnóstico.txt; close and reopen: Sonda, 1 asset, proxy from the cache, listed as recent; second project reuses the cache: proxy from the cache, no proxy task after 1 s"
+    },
+    {
+      "id": "S1-A5-ram",
+      "description": "private working set of the idle app, WebView2 processes included",
+      "value": 85.015625,
+      "unit": "MB",
+      "target": "< 300",
+      "pass": true,
+      "note": "7 processes, 20 s after start, debug build, no project open"
+    },
+    {
+      "id": "S1-INV-dados",
+      "description": "entries the app created in %LOCALAPPDATA% and %APPDATA% outside ParecerEdit",
+      "value": 0.0,
+      "unit": "entries",
+      "target": "= 0",
+      "pass": true,
+      "note": "226 files under ParecerEdit, WebView2 profile included; the folders started empty and the user's real folders were left untouched"
+    },
+    {
+      "id": "S1-A5-longtasks",
+      "description": "longest main-thread task while a proxy reports progress",
+      "value": 0.0,
+      "unit": "ms",
+      "target": "<= 50 (no long task)",
+      "pass": true,
+      "note": "182 progress events in 7.3 s (25 per second), 0 long tasks; control block of 120 ms seen as 120 ms; Edge with simulated IPC"
+    },
+    {
+      "id": "S11-teto-fps-s2",
+      "description": "quadros por segundo de uma página vazia no mesmo Edge (teto da máquina)",
+      "value": 59.99280086389634,
+      "unit": "fps",
+      "target": "diagnóstico, sem limite",
+      "pass": true,
+      "note": "300 quadros, 0 acima de 25 ms; janela de 1920x1080 a 150%"
+    },
+    {
+      "id": "S2-A1-soft",
+      "description": "cut edges within 50 ms of where the answer key puts them",
+      "value": 1.0,
+      "unit": "ratio",
+      "target": ">= 0.95",
+      "pass": true,
+      "note": "4 of 4 edges, worst 3 ms; 2 cuts for 2 expected; 2 silences at the minimum length left out"
+    },
+    {
+      "id": "S2-A2-soft",
+      "description": "longest stretch of a word taken by a cut",
+      "value": 0.0,
+      "unit": "ms",
+      "target": "<= 30",
+      "pass": true,
+      "note": "3 cuts against the words of the answer key"
+    },
+    {
+      "id": "S2-A1-balanced",
+      "description": "cut edges within 50 ms of where the answer key puts them",
+      "value": 1.0,
+      "unit": "ratio",
+      "target": ">= 0.95",
+      "pass": true,
+      "note": "8 of 8 edges, worst 5 ms; 5 cuts for 5 expected; 0 silences at the minimum length left out"
+    },
+    {
+      "id": "S2-A2-balanced",
+      "description": "longest stretch of a word taken by a cut",
+      "value": 0.0,
+      "unit": "ms",
+      "target": "<= 30",
+      "pass": true,
+      "note": "5 cuts against the words of the answer key"
+    },
+    {
+      "id": "S2-A1-dynamic",
+      "description": "cut edges within 50 ms of where the answer key puts them",
+      "value": 1.0,
+      "unit": "ratio",
+      "target": ">= 0.95",
+      "pass": true,
+      "note": "16 of 16 edges, worst 25 ms; 9 cuts for 9 expected; 2 silences at the minimum length left out"
+    },
+    {
+      "id": "S2-A2-dynamic",
+      "description": "longest stretch of a word taken by a cut",
+      "value": 0.0,
+      "unit": "ms",
+      "target": "<= 30",
+      "pass": true,
+      "note": "9 cuts against the words of the answer key"
+    },
+    {
+      "id": "S2-A1-deteccao",
+      "description": "edges of the pauses of the answer key found within 50 ms by the detector",
+      "value": 1.0,
+      "unit": "ratio",
+      "target": ">= 0.95, no word invaded by more than 30 ms",
+      "pass": true,
+      "note": "28 of 28 edges of the 15 pauses of 200 ms or more in the answer key, worst 10 ms; 17 silences detected; longest stretch of a word taken for silence 15 ms"
+    },
+    {
+      "id": "S2-INFO-ruido",
+      "description": "the same edges on the fixture with noise at 10 dB of signal to noise",
+      "value": 0.8214285714285714,
+      "unit": "ratio",
+      "target": "informative (docs/adr/0011)",
+      "pass": true,
+      "note": "23 of 28 edges of the 15 pauses of 200 ms or more in the answer key, worst 182 ms; 17 silences detected; longest stretch of a word taken for silence 182 ms; the cuts take at most 0, 0, 122 ms of a word in the soft, balanced and dynamic intensities (S2-A2 allows 30 on the clean fixture); 0 of the 2 breaths of the answer key detected"
+    },
+    {
+      "id": "S2-A5-reabrir",
+      "description": "analyses found in the cache when the project is opened again",
+      "value": 10.0,
+      "unit": "of 10",
+      "target": "= 10",
+      "pass": true,
+      "note": "5 analyses computed on the first run, 0 on the 2 later ones, each a new process that opens the project file"
+    },
+    {
+      "id": "S2-A5-versao",
+      "description": "algorithms whose new version invalidated only their own result",
+      "value": 5.0,
+      "unit": "of 5",
+      "target": "= 5",
+      "pass": true,
+      "note": "for each analysis in turn: its version raised by one leaves it alone pending, and running it adds one file to the cache and changes no other"
+    },
+    {
+      "id": "S2-A6-duracao",
+      "description": "exported length minus the sum of the kept pieces",
+      "value": -16.0,
+      "unit": "ms",
+      "target": "within +-33.4 (1 frame)",
+      "pass": true,
+      "note": "9 cuts (dynamic), exported by `ae process`; file of 36.900 s, kept pieces add up to 36.916 s"
+    },
+    {
+      "id": "S2-A6-emendas",
+      "description": "largest step between samples within 2 ms of a join made inside a word",
+      "value": 0.00408935546875,
+      "unit": "of full scale",
+      "target": "<= 0.02, and above it without the fades",
+      "pass": true,
+      "note": "12 joins inside words, exported by the product; the same joins without the fades step 0.163, 40 times more"
+    },
+    {
+      "id": "S2-A7-analise",
+      "description": "initial analysis of 10 min of 1080p30, from an empty cache",
+      "value": 13.9894943,
+      "unit": "s",
+      "target": "<= 60",
+      "pass": true,
+      "note": "5 analyses (waveform, loudness, vad, scenes, breaths), scenes read from the original; synthetic source (testsrc2 and a sine tone)"
+    },
+    {
+      "id": "S2-app-fluxo",
+      "description": "steps of analyse, cut, review, preview, export and reopen done by the built app",
+      "value": 8.0,
+      "unit": "of 8",
+      "target": "= 8",
+      "pass": true,
+      "note": "analysis: waveform of 1109 pairs, loudest peak 19029; suggest cuts: 9 cuts and 2 gains suggested; accept, undo and redo: 44340 ms cut down to 36916 ms; adjust, reject and suggest again: after three more runs: 8 cuts accepted, the adjusted one and the rejected one untouched; preview skips the cuts: cut of 22 frames: 0 of them shown; last frame before it was frame 215, first after it frame 238, 17 ms apart; timeline stays fluid: 60.0 frames per second while zooming and scrolling (60.0 with the window idle), 95% of the frames within 16.9 ms, at display scale 1; export with cuts: 1832 ms; edits survive reopening: 11 operations, undo is cuts.accept_all; from the outside: 8 accepted cuts, 1 adjusted and 1 rejected in the project, 5 analyses recorded in each project, export of 37.256 s"
+    },
+    {
+      "id": "S2-previa-pulos",
+      "description": "jumps of the preview resumed within 1 frame, on the cut list of the proof P1",
+      "value": 50.0,
+      "unit": "of 50",
+      "target": ">= 48",
+      "pass": true,
+      "note": "delay from -0.51 to 0.01 frames; 0 jumps resumed on the wrong frame; pieces of 10, 15 and 20 frames, cuts of 3, 7, 11 and 15; proxy of the fixture"
+    },
+    {
+      "id": "S2-previa-curtos",
+      "description": "jumps of the preview resumed within 1 frame, around kept pieces of 1 and 2 frames",
+      "value": 9.0,
+      "unit": "of 12",
+      "target": "no wrong frame; the timing is informative (docs/adr/0012, item 15)",
+      "pass": true,
+      "note": "delay from -1.88 to 0.87 frames; 0 jumps resumed on the wrong frame; pieces of 15 frames alternating with pieces of 1 and 2, cuts of 5; proxy of the fixture"
+    },
+    {
+      "id": "S2-previa-longos",
+      "description": "jumps of the preview resumed within 1 frame, over cuts of about 20 s",
+      "value": 24.0,
+      "unit": "of 24",
+      "target": ">= 23",
+      "pass": true,
+      "note": "delay from -0.51 to 0.50 frames; 0 jumps resumed on the wrong frame; pieces of 15 frames, cuts of 19 to 23 s; proxy of 10 min of 1080p30 (synthetic)"
+    },
+    {
+      "id": "S2-INV-dados",
+      "description": "entries the app created in %LOCALAPPDATA% and %APPDATA% outside ParecerEdit",
+      "value": 0.0,
+      "unit": "entries",
+      "target": "= 0",
+      "pass": true,
+      "note": "237 files under ParecerEdit, WebView2 profile included; the folders started empty and the user's real folders were left untouched"
+    },
+    {
+      "id": "S2-A7-timeline",
+      "description": "frames per second of the timeline on a project of 2 h",
+      "value": 59.99520038396928,
+      "unit": "fps",
+      "target": ">= 58 (60 Hz display)",
+      "pass": true,
+      "note": "300 frames; 95% within 17.0 ms, worst 17.1 ms, 0 over 25 ms; 3000 cuts, 240 thumbnails, canvas of 1872 device pixels (window of 1920x1080 at 150%); zoom and scroll on every frame; Edge with simulated IPC"
+    },
+    {
+      "id": "S3-A1",
+      "description": "word error rate on the TTS fixture",
+      "value": 0.0,
+      "unit": "ratio",
+      "target": "<= 0.10",
+      "pass": true,
+      "note": "75 words heard, 75 in the answer key, model small-q5_1 on the CPU, 8.8 s for 43 s of speech"
+    },
+    {
+      "id": "S3-A2",
+      "description": "median error of the start of a word against the answer key",
+      "value": 34.0,
+      "unit": "ms",
+      "target": "<= 80",
+      "pass": true,
+      "note": "75 words matched of 75; 90% within 148 ms; worst 201 ms"
+    },
+    {
+      "id": "S3-A4",
+      "description": "fillers inserted in the fixture: precision and recall of the suggestions",
+      "value": 1.0,
+      "unit": "lower of the two",
+      "target": "precision >= 0.9 and recall >= 0.7",
+      "pass": true,
+      "note": "precision 1.00 (2 of 2 suggestions), recall 1.00 (2 of 2 fillers); the cuts take at most 0 ms of the words around; only 2 fillers in the fixture"
+    },
+    {
+      "id": "S3-A5",
+      "description": "repeated takes of the fixture where the last one is kept",
+      "value": 1.0,
+      "unit": "of 1",
+      "target": "= 1, and no other take suggested",
+      "pass": true,
+      "note": "cut 5.10-8.01 s over the take of 5.10-7.10 s, the take of 8.00 s kept; 0 other take suggestions"
+    },
+    {
+      "id": "S3-faixa-voz",
+      "description": "voice track chosen by the speech found, with the voice on the second track",
+      "value": 2.0,
+      "unit": "track",
+      "target": "= 2",
+      "pass": true,
+      "note": "track 2 of 2 recorded as detected; 5 cuts found in its speech (the other track is a 220 Hz tone)"
+    },
+    {
+      "id": "S3-A7",
+      "description": "transcription of 10 min of speech, analyses included, from an empty cache",
+      "value": 112.4556453,
+      "unit": "s",
+      "target": "<= 600 (CPU profile, model small)",
+      "pass": true,
+      "note": "1014 words, 101 per minute; 5.34x real time on the CPU (12th Gen Intel(R) Core(TM) i5-12400F); the fixture repeated"
+    },
+    {
+      "id": "S3-INFO-reais",
+      "description": "the user's own recordings: words the model was unsure of",
+      "value": 0.0,
+      "unit": "ratio",
+      "target": "informative: no answer key, so no error rate (docs/adr/0013)",
+      "pass": true,
+      "note": "no real recordings listed in config-local/amostras-reais.txt"
+    },
+    {
+      "id": "S3-app-fluxo",
+      "description": "steps of model import, transcription and editing by the text done by the built app",
+      "value": 6.0,
+      "unit": "of 6",
+      "target": "= 6",
+      "pass": true,
+      "note": "import a model: small-q5_1 copied and checked in 414 ms, in use; transcribe: 75 words in 7362 ms with small-q5_1, as one undoable step; delete words: 10 words deleted in 2 cuts (9 of a phrase and 1 alone), exactly them removed, undone and redone; export without the words: 2774 ms; correct and replace: 1 word corrected, 2 replaced, the cuts untouched; both undone; fillers and takes: 2 fillers and 1 take suggested; accepting the take removed its 4 words; undone"
+    },
+    {
+      "id": "S3-A3",
+      "description": "the export after deleting words, transcribed again, against the text that was left",
+      "value": 0.0,
+      "unit": "ratio",
+      "target": "<= 0.10, and the cuts are the deleted words",
+      "pass": true,
+      "note": "65 words heard in the export; 10 words deleted in 2 cuts (9 of a phrase and 1 alone), exactly them removed, undone and redone"
+    },
+    {
+      "id": "S3-INV-dados",
+      "description": "entries the app created in %LOCALAPPDATA% and %APPDATA% outside ParecerEdit",
+      "value": 0.0,
+      "unit": "entries",
+      "target": "= 0",
+      "pass": true,
+      "note": "218 files under ParecerEdit, WebView2 profile included; the folders started empty and the user's real folders were left untouched"
+    },
+    {
+      "id": "S4-paridade",
+      "description": "pixels that differ between native and wasm, all templates and animation instants",
+      "value": 0.0,
+      "unit": "pixels",
+      "target": "= 0, and something drawn",
+      "pass": true,
+      "note": "108 frames at 1080x1920, 6673290 drawn pixels, all identical"
+    },
+    {
+      "id": "S4-A1",
+      "description": "pixels that differ between the preview layer of the app and the export, worst of 20 frames",
+      "value": 0.037085262345679014,
+      "unit": "% of the frame",
+      "target": "<= 0.5, on the output frame the export shows",
+      "pass": true,
+      "note": "highlight template, 18 blocks, cuts joining at 4, 9 and 14 s of output; tolerance 32 per channel (4:2:0 export); per frame: 0.036, 0.014, 0.030, 0.014, 0.030, 0.030, 0.013, 0.036, 0.009, 0.030, 0.007, 0.033, 0.014, 0.022, 0.009, 0.030, 0.007, 0.033, 0.024, 0.037; every capture showed the output time of its own frame"
+    },
+    {
+      "id": "S4-A1-controle",
+      "description": "the same captures against the export frame before: comparisons that fail, as they must",
+      "value": 20.0,
+      "unit": "of 20",
+      "target": "= 20 (a preview one frame off is caught)",
+      "pass": true,
+      "note": "least difference one frame off: 0.774% of the frame; per frame: 1.386, 0.949, 1.276, 0.949, 1.276, 1.276, 0.774, 1.386, 1.894, 1.885, 1.193, 2.226, 1.830, 1.574, 1.894, 1.885, 1.193, 2.226, 1.907, 2.502"
+    },
+    {
+      "id": "S4-A4",
+      "description": "frames presented by the player of the app while the highlight subtitles animate, 30 fps (requestVideoFrameCallback), worst of the layer passes",
+      "value": 100.0,
+      "unit": "%",
+      "target": ">= 97, and the layer redrawn as it plays",
+      "pass": true,
+      "note": "15 s from 2 s of source, across the joins, four passes in one launch, layer and still in turn; pass 1 (layer): 449 of 449 (100.0%), 0 dropped, missing [], 59 redraws (p95 9.9 ms), 0 long tasks (longest 0 ms), animation frames p95 16.8 ms max 17.2 ms, focus (true, true), visible (true, true); pass 2 (still): 449 of 449 (100.0%), 0 dropped, missing [], 0 redraws (p95 0.0 ms), 0 long tasks (longest 0 ms), animation frames p95 16.9 ms max 17.2 ms, focus (true, true), visible (true, true); pass 3 (layer): 450 of 450 (100.0%), 0 dropped, missing [], 60 redraws (p95 10.7 ms), 0 long tasks (longest 0 ms), animation frames p95 16.9 ms max 17.3 ms, focus (true, true), visible (true, true); pass 4 (still): 449 of 449 (100.0%), 0 dropped, missing [], 0 redraws (p95 0.0 ms), 0 long tasks (longest 0 ms), animation frames p95 16.9 ms max 17.2 ms, focus (true, true), visible (true, true)"
+    },
+    {
+      "id": "S4-previa-sincronia",
+      "description": "presented frames whose own subtitle frame the worker drew, worst of the layer passes",
+      "value": 100.0,
+      "unit": "%",
+      "target": ">= 95",
+      "pass": true
+    },
+    {
+      "id": "S4-A5",
+      "description": "SRT, VTT and ASS cues read by ffprobe whose times match the edited timeline",
+      "value": 24.0,
+      "unit": "of 24",
+      "target": "= 24, three files of 8 cues",
+      "pass": true,
+      "note": "fala-base.mp4 transcribed and cut (7 cuts) by the CLI, minimalista; each cue starts on its first word through the cuts (1 ms, ASS 10 ms) and ends after its last word and before the next"
+    },
+    {
+      "id": "S4-A6",
+      "description": "export of 10 min of 1080p with cuts and subtitles, time over duration",
+      "value": 0.18444541666666667,
+      "unit": "x",
+      "target": "<= 1.0 with a hardware encoder",
+      "pass": true,
+      "note": "101.8 s for 552.0 s of output, validation included; 60 cuts, 551 blocks of social-media (pop and highlight); encoder h264_nvenc; 12th Gen Intel(R) Core(TM) i5-12400F; NVIDIA GeForce RTX 4060"
+    },
+    {
+      "id": "S4-app-fluxo",
+      "description": "steps of subtitles on, template, block edit, preview and export done by the built app",
+      "value": 4.0,
+      "unit": "of 4",
+      "target": "= 4",
+      "pass": true,
+      "note": "captions on: 9 blocks at 1280x720, 9 kept spans, one undoable step; caption template and block: highlight in use; block of 2 words split in two pinned blocks; undo (captions.template) and redo; caption preview draws: the WebAssembly engine drew the block at source frame 33 in the worker; export with captions: 2405 ms; from the outside: 1 style and 2 pinned blocks in the project, export files: mp4 24699679 B, srt 1247 B, vtt 1103 B, ass 2088 B"
+    },
+    {
+      "id": "S4-INV-dados",
+      "description": "entries the app created in %LOCALAPPDATA% and %APPDATA% outside ParecerEdit",
+      "value": 0.0,
+      "unit": "entries",
+      "target": "= 0",
+      "pass": true,
+      "note": "239 files under ParecerEdit, WebView2 profile included; the folders started empty and the user's real folders were left untouched"
+    },
+    {
+      "id": "S5-A1-lufs",
+      "description": "largest distance of an export's integrated loudness from its target",
+      "value": 0.07199999999999918,
+      "unit": "LU",
+      "target": "<= 0.5",
+      "pass": true,
+      "note": "18 of 18 exports (5 presets and the -14 LUFS social media target, on fala-base.mp4, ação e vídeos/fala base.mp4, fala-ruido-snr10.mp4), quick_test preset; integrated LUFS per run: natural_voice -16: -16.00, -16.00, -16.00; podcast -16: -16.04, -16.04, -16.00; interview -16: -16.01, -16.01, -16.00; corporate -16: -16.01, -16.01, -15.99; cinematic -18: -18.00, -18.00, -18.00; social_media -14: -14.07, -14.07, -14.03"
+    },
+    {
+      "id": "S5-A1-truepeak",
+      "description": "highest true peak among the same exports",
+      "value": -1.483,
+      "unit": "dBTP",
+      "target": "<= -1",
+      "pass": true,
+      "note": "18 exports, as above"
+    },
+    {
+      "id": "S5-A2-noise",
+      "description": "change of the noise floor between the words",
+      "value": -19.770883740378373,
+      "unit": "dB",
+      "target": "<= -15",
+      "pass": true,
+      "note": "RMS of 8 pauses of at least 400 ms, 150 ms in from each side (6.3 s); rule of ADR 0015 item 7: after the 80 Hz high-pass and DeepFilterNet at the default limit of 20 dB, against the stage input; fala-ruido-snr10.mp4"
+    },
+    {
+      "id": "S5-A2-speech",
+      "description": "change of the loudness of the words, before normalisation, against the noisy stage input",
+      "value": -1.0295414638825306,
+      "unit": "LU",
+      "target": "within +/-1.0",
+      "pass": false,
+      "note": "K-weighted (BS.1770, no gating) over the 75 words; rule of ADR 0015 item 7: after the 80 Hz high-pass and DeepFilterNet at the default limit of 20 dB, against the stage input; fala-ruido-snr10.mp4. The reference holds the noise as well: the words of the noisy input are +0.802 LU louder than the clean words they were made from, noise the model takes out (ADR 0015 item 37)"
+    },
+    {
+      "id": "S5-A2-speech-vs-clean",
+      "description": "proposed measure: the treated words of the noisy fixture against the clean words they were made from",
+      "value": -0.22739796214817787,
+      "unit": "LU",
+      "target": "within +/-1.0 (proposed in ADR 0015 item 37)",
+      "pass": true,
+      "note": "same stage and words; clean words through the high-pass -22.544 dB, noisy words -21.742 dB, treated noisy words -22.772 dB; on the clean fixture the stage changes the words by -0.249 LU; fails if the model lowers or damages the speech itself"
+    },
+    {
+      "id": "S5-A3",
+      "description": "files of a batch exported and validated without interaction",
+      "value": 3.0,
+      "unit": "files",
+      "target": "3 of the 3 fixtures, and the damaged copy failing alone",
+      "pass": true,
+      "note": "ae batch with cuts, Podcast and 1080p on fala-base.mp4, ação e vídeos/fala base.mp4, fala-ruido-snr10.mp4 plus a copy of fala-base.mp4 cut to a quarter; done 3, failed 1, cancelled 0; the failure: \"the file is cut short or damaged: only 10.9 s of its 44.3 s can be read\"; exit code non-zero as documented"
+    },
+    {
+      "id": "S5-A4",
+      "description": "interruptions of playback while before and after are swapped twice",
+      "value": 0.0,
+      "unit": "interruptions",
+      "target": "0",
+      "pass": true,
+      "note": "121 frames sampled over 2.00 s: media advanced 2.00 s, largest step 18 ms, drift of the voice from the picture -24 ms on average and 58 ms at most, 0 seeks of the voice, events []; Edge with simulated IPC"
+    },
+    {
+      "id": "S5-T01-pop-S4-A4",
+      "description": "frames presented by the player of the app while the social-media subtitles animate, 30 fps (requestVideoFrameCallback), worst of the layer passes",
+      "value": 100.0,
+      "unit": "%",
+      "target": ">= 97, and the layer redrawn as it plays",
+      "pass": true,
+      "note": "15 s from 2 s of source, across the joins, four passes in one launch, layer and still in turn; pass 1 (layer): 449 of 449 (100.0%), 0 dropped, missing [], 135 redraws (p95 17.4 ms), 0 long tasks (longest 0 ms), animation frames p95 16.9 ms max 17.2 ms, focus (true, true), visible (true, true); pass 2 (still): 449 of 449 (100.0%), 0 dropped, missing [], 0 redraws (p95 0.0 ms), 0 long tasks (longest 0 ms), animation frames p95 16.9 ms max 17.2 ms, focus (true, true), visible (true, true); pass 3 (layer): 449 of 449 (100.0%), 0 dropped, missing [], 135 redraws (p95 15.8 ms), 0 long tasks (longest 0 ms), animation frames p95 17.0 ms max 17.3 ms, focus (true, true), visible (true, true); pass 4 (still): 449 of 449 (100.0%), 0 dropped, missing [], 0 redraws (p95 0.0 ms), 0 long tasks (longest 0 ms), animation frames p95 16.9 ms max 17.3 ms, focus (true, true), visible (true, true)"
+    },
+    {
+      "id": "S5-T01-pop-S4-previa-sincronia",
+      "description": "presented frames whose own subtitle frame the worker drew, worst of the layer passes",
+      "value": 100.0,
+      "unit": "%",
+      "target": ">= 95",
+      "pass": true
+    },
+    {
+      "id": "S5-INV-dados",
+      "description": "entries the app created in %LOCALAPPDATA% and %APPDATA% outside ParecerEdit",
+      "value": 0.0,
+      "unit": "entries",
+      "target": "= 0",
+      "pass": true,
+      "note": "177 files under ParecerEdit, WebView2 profile included; the folders started empty and the user's real folders were left untouched"
+    },
+    {
+      "id": "S6-A2",
+      "description": "reopenings with the project whole and every confirmed command, after the app was killed while editing",
+      "value": 20.0,
+      "unit": "of 20",
+      "target": "= 20",
+      "pass": true,
+      "note": "rule of ADR 0016 items 7 to 9, seed 0x5eed0006; undo and redo checked on 21 reopenings; kill 1 (seed 1747714226, 1863 ms into the edits, 283 commands): confirmed revision 286, reopened 286 with the same operations, integrity ok; kill 2 (seed 1005466471, 2860 ms into the edits, 719 commands): confirmed revision 1007, reopened 1008 (the command in flight), integrity ok; kill 3 (seed 3498327867, 1054 ms into the edits, 267 commands): confirmed revision 1277, reopened 1278 (the command in flight), integrity ok; kill 4 (seed 3156133762, 1473 ms into the edits, 350 commands): confirmed revision 1630, reopened 1631 (the command in flight), integrity ok; kill 5 (seed 1654061464, 2704 ms into the edits, 549 commands): confirmed revision 2182, reopened 2182 with the same operations, integrity ok; kill 6 (seed 2333728198, 2360 ms into the edits, 350 commands): confirmed revision 2534, reopened 2534 with the same operations, integrity ok; kill 7 (seed 396399802, 1614 ms into the edits, 227 commands): confirmed revision 2763, reopened 2764 (the command in flight), integrity ok; kill 8 (seed 4253215569, 2960 ms into the edits, 404 commands): confirmed revision 3170, reopened 3171 (the command in flight), integrity ok; kill 9 (seed 2098157236, 845 ms into the edits, 96 commands): confirmed revision 3269, reopened 3270 (the command in flight), integrity ok; kill 10 (seed 3414377086, 2571 ms into the edits, 313 commands): confirmed revision 3585, reopened 3586 (the command in flight), integrity ok; kill 11 (seed 429149168, 1413 ms into the edits, 167 commands): confirmed revision 3755, reopened 3756 (the command in flight), integrity ok; kill 12 (seed 817825415, 2962 ms into the edits, 352 commands): confirmed revision 4110, reopened 4111 (the command in flight), integrity ok; kill 13 (seed 3869208093, 1365 ms into the edits, 155 commands): confirmed revision 4268, reopened 4269 (the command in flight), integrity ok; kill 14 (seed 3823024606, 2685 ms into the edits, 301 commands): confirmed revision 4572, reopened 4572 with the same operations, integrity ok; kill 15 (seed 197628782, 2126 ms into the edits, 232 commands): confirmed revision 4806, reopened 4806 with the same operations, integrity ok; kill 16 (seed 2275169545, 876 ms into the edits, 91 commands): confirmed revision 4899, reopened 4900 (the command in flight), integrity ok; kill 17 (seed 2531079968, 314 ms into the edits, 30 commands): confirmed revision 4932, reopened 4932 with the same operations, integrity ok; kill 18 (seed 793173435, 1415 ms into the edits, 143 commands): confirmed revision 5077, reopened 5077 with the same operations, integrity ok; kill 19 (seed 2540188422, 2949 ms into the edits, 275 commands): confirmed revision 5354, reopened 5355 (the command in flight), integrity ok; kill 20 (seed 3302615792, 2881 ms into the edits, 286 commands): confirmed revision 5643, reopened 5644 (the command in flight), integrity ok"
+    },
+    {
+      "id": "S6-INV-dados",
+      "description": "entries the app created in %LOCALAPPDATA% and %APPDATA% outside ParecerEdit",
+      "value": 0.0,
+      "unit": "entries",
+      "target": "= 0",
+      "pass": true,
+      "note": "231 files under ParecerEdit, WebView2 profile included; the folders started empty and the user's real folders were left untouched"
+    },
+    {
+      "id": "S6-A3",
+      "description": "the installer installs, the installed app opens, and the installed CLI imports and exports a fixture",
+      "value": 1.0,
+      "unit": "pass",
+      "target": "= 1",
+      "pass": true,
+      "note": "rule of ADR 0016 item 15; ParecerEdit_2.0.0_x64-setup.exe (39.0 MiB); installer exit Some(0); app, CLI and uninstaller installed: true; app opened and kept running: true; installed CLI imported and exported 38.7 s; ae 2.0.0, ffmpeg ffmpeg (PATH); uninstalled: true"
+    },
+    {
+      "id": "S6-A4",
+      "description": "packages of the app and the CLI (Rust and npm) listed in THIRD_PARTY.md with their version and license",
+      "value": 1.0,
+      "unit": "ratio",
+      "target": "= 1",
+      "pass": true,
+      "note": "352 of 352 packages; missing: none"
+    },
+    {
+      "id": "S6-A5",
+      "description": "technical items left open in the v1 (docs/v1-pendencias.md)",
+      "value": 0.0,
+      "unit": "items",
+      "target": "= 0",
+      "pass": true,
+      "note": "rule of ADR 0016 item 22; 68 items classified; technical open: none; open blockers not classified as human: none; human open: B1, B2, B3, B5, B6, B8, B10, P03, P07, P25, P28, P35"
+    },
+    {
+      "id": "S6-E2E-4k",
+      "description": "proxy, cuts, transcription, subtitles, voice chain and a validated export with subtitle files, through the CLI",
+      "value": 1.0,
+      "unit": "pass",
+      "target": "= 1",
+      "pass": true,
+      "note": "rule of ADR 0016 item 18; proxy 720 lines, 10.0 of 10.0 s in 1 s, job peak 662 MiB; edit and export 6.2 s of 10.0 s with h264_nvenc (2 subtitle blocks, 3 subtitle files, voice chain podcast) in 12 s, job peak 2093 MiB; voice cache 2 MiB (11.0 MiB per minute of source)"
+    },
+    {
+      "id": "S6-A1",
+      "description": "peak committed memory of importing, analysing and transcribing 2 h, the CLI and every process it started, without the model",
+      "value": 1074.2750406265259,
+      "unit": "MiB",
+      "target": "<= 1536 (1.5 GB)",
+      "pass": true,
+      "note": "rule of ADR 0016 items 1 to 6; 7272 s of fala-base.mp4 repeated; job peak 1256 MiB less the model 181 MiB; largest single process 1197 MiB; working set peak of ae: import 9 MiB, process 569 MiB; import 0 s, analyses and transcription 1352 s on the CPU, model small-q5_1; 12300 words, 1183 cuts"
+    },
+    {
+      "id": "S6-E2E-2h",
+      "description": "proxy, cuts, transcription, subtitles, voice chain and a validated export with subtitle files, through the CLI",
+      "value": 1.0,
+      "unit": "pass",
+      "target": "= 1",
+      "pass": true,
+      "note": "rule of ADR 0016 item 18; proxy 720 lines, 7271.9 of 7271.9 s in 173 s, job peak 443 MiB; edit and export 5774.3 s of 7271.9 s with h264_nvenc (1312 subtitle blocks, 3 subtitle files, voice chain podcast) in 2615 s, job peak 610 MiB; voice cache 1332 MiB (11.0 MiB per minute of source)"
+    },
+    {
+      "id": "S7-A3",
+      "description": "loudness dos 40 sons da biblioteca, medido pelo ebur128 do FFmpeg",
+      "value": 0.010000000000001563,
+      "unit": "LU",
+      "target": "<= 1 de -18 LUFS",
+      "pass": true,
+      "note": "40 arquivos; integrado de -18.0 a -18.0 LUFS; pior: pop-2; true peak máximo -2.3 dBTP (abaixo do teto de -1 dBTP, registrado sem entrar no critério)"
+    },
+    {
+      "id": "S7-A3-importados",
+      "description": "loudness das cópias normalizadas de 3 sons importados (fala, tom baixo, estalo alto)",
+      "value": 0.006000000000000227,
+      "unit": "LU",
+      "target": "<= 1 de -18 LUFS",
+      "pass": true,
+      "note": "3 arquivos; integrado de -18.0 a -18.0 LUFS; pior: estalo alto; true peak máximo -3.4 dBTP (abaixo do teto de -1 dBTP, registrado sem entrar no critério)"
+    },
+    {
+      "id": "S7-A1",
+      "description": "proptest das regras (orçamento, intervalo, sem repetição, fala) e motor de sugestões",
+      "value": 25.0,
+      "unit": "testes",
+      "target": ">= 10, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-effects --lib --test suggest: 25 passaram, 0 falharam"
+    },
+    {
+      "id": "S7-A2",
+      "description": "efeitos ancorados em palavras seguem os cortes e somem com a palavra cortada",
+      "value": 4.0,
+      "unit": "testes",
+      "target": ">= 1, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-effects --test project: 4 passaram, 0 falharam"
+    },
+    {
+      "id": "S7-A4",
+      "description": "desativar, substituir e excluir um efeito: no PCM do bus e numa exportação real",
+      "value": 4.0,
+      "unit": "testes",
+      "target": ">= 4, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-effects --test bus --test export: 4 passaram, 0 falharam"
+    },
+    {
+      "id": "S7-A4-exportacao",
+      "description": "efeitos na exportação: loudness da voz tratada mantido, mídia sem som ganha o som",
+      "value": 2.0,
+      "unit": "testes",
+      "target": ">= 2, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-export --test export effects_: 2 passaram, 0 falharam"
+    },
+    {
+      "id": "S7-A4-lote",
+      "description": "o lote exporta os efeitos do projeto e para com o nome de um som ausente",
+      "value": 2.0,
+      "unit": "testes",
+      "target": ">= 2, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-batch --test effects: 2 passaram, 0 falharam"
+    },
+    {
+      "id": "S11-teto-fps-s8",
+      "description": "quadros por segundo de uma página vazia no mesmo Edge (teto da máquina)",
+      "value": 56.365519439133216,
+      "unit": "fps",
+      "target": "diagnóstico, sem limite",
+      "pass": true,
+      "note": "283 quadros, 0 acima de 25 ms; janela de 1920x1080 a 150%"
+    },
+    {
+      "id": "S8-A1",
+      "description": "queda da música sob a fala: a janela de 50 ms mais alta durante a fala, contra a mediana com a música de volta",
+      "value": 14.56345644507877,
+      "unit": "dB",
+      "target": ">= 10",
+      "pass": true,
+      "note": "6 medições (3 fixtures, com e sem os cortes do Equilibrado); menor queda em fala-base.mp4 (com cortes); 15 regiões de ducking; seno constante codificado pelo caminho da exportação (FLAC) e lido de volta pelo FFmpeg"
+    },
+    {
+      "id": "S8-A1-cliques",
+      "description": "pico acima de 2 kHz (Butterworth de 4ª ordem) nas transições do ducking, relativo ao pico do seno",
+      "value": -69.52172732472764,
+      "unit": "dB",
+      "target": "<= -50",
+      "pass": true,
+      "note": "pior em fala-ruido-snr10.mp4 (sem cortes); o controle com envelope em degraus e sem fades fica em -11.4 dB ou mais, acima do limite, o que prova que a medida enxerga um clique"
+    },
+    {
+      "id": "S8-A2",
+      "description": "B-roll ancorado na timeline fica no lugar e a legenda segue a fala, no modelo e numa exportação real",
+      "value": 1.0,
+      "unit": "testes",
+      "target": ">= 1, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-batch --test anchors: 1 passaram, 0 falharam"
+    },
+    {
+      "id": "S8-ordem",
+      "description": "sobreposições entre a imagem e as legendas, no tempo de saída, numa exportação real",
+      "value": 1.0,
+      "unit": "testes",
+      "target": ">= 1, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-export --test export overlays_: 1 passaram, 0 falharam"
+    },
+    {
+      "id": "S8-musica",
+      "description": "música e sobreposições no projeto: adicionar, aparar, volume, fades, sem sobreposição de trechos, mixagem no bus",
+      "value": 8.0,
+      "unit": "testes",
+      "target": ">= 8, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-tracks --test music --test overlay: 8 passaram, 0 falharam"
+    },
+    {
+      "id": "S8-musica-lote",
+      "description": "o lote exporta a música onde a timeline a põe e para com o nome de um arquivo ausente",
+      "value": 5.0,
+      "unit": "testes",
+      "target": ">= 4, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-batch --test music: 5 passaram, 0 falharam"
+    },
+    {
+      "id": "S8-batida",
+      "description": "andamento e fase de faixas de clique com ruído (120 e 96 BPM, e sob ruído tão alto quanto os cliques); 60 ruídos de 30 s e 50 ruídos curtos de seed fixa sem batida",
+      "value": 4.0,
+      "unit": "testes",
+      "target": ">= 4, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-tracks --test beats: 4 passaram, 0 falharam"
+    },
+    {
+      "id": "S8-faixas-gestos",
+      "description": "mover, aparar e excluir em todas as faixas, um comando por gesto; ímã da batida",
+      "value": 7.0,
+      "unit": "testes",
+      "target": ">= 7, 0 falhas",
+      "pass": true,
+      "note": "Playwright e2e/timeline-tracks.spec.ts, Edge com IPC simulado"
+    },
+    {
+      "id": "S8-A3",
+      "description": "quadros por segundo da timeline de 6 faixas num projeto de 2 h",
+      "value": 56.86482590152774,
+      "unit": "fps",
+      "target": ">= 58 (tela de 60 Hz), no máximo 5% dos quadros acima de 25 ms",
+      "pass": false,
+      "note": "284 quadros; 95% em até 18.3 ms, pior 20.7 ms, 0 acima de 25 ms; 3000 cortes, 30 músicas com batidas a 120 BPM, 900 regiões de ducking, 120 sobreposições em 2 camadas, 480 efeitos, 2400 blocos de legenda; canvas de 1872 pixels do dispositivo (janela de 1920x1080 a 150%); zoom e rolagem a cada quadro; Edge com IPC simulado"
+    },
+    {
+      "id": "S9-A1",
+      "description": "quadros com o rosto verdadeiro inteiro dentro da janela, pior par trajetória × formato, somando as 10 seeds de medição",
+      "value": 100.0,
+      "unit": "%",
+      "target": ">= 98",
+      "pass": true,
+      "note": "17 pares; pior em parada 9:16; detecções simuladas a 10 por segundo, ruído de 12 px e 5%, 10% perdidas e 2% falsas, seeds 1001 a 1010; controles: a trajetória verdadeira passa em todos os 17 pares com 100% dos quadros (ok); a detecção crua falha os dois limites nas trajetórias 1 a 3 (ok; menor aceleração 36.0 px/quadro²); amostras reais: não medido (B8, sem o modelo de rosto)"
+    },
+    {
+      "id": "S9-A1-aceleracao",
+      "description": "jitter: raiz da média quadrática da segunda diferença do centro da janela, em pixels de saída, pior par",
+      "value": 0.2644664425508892,
+      "unit": "px/quadro²",
+      "target": "<= 1",
+      "pass": true,
+      "note": "pior em oclusao 9:16; a detecção crua fica em 36.0 ou mais, o que prova que a métrica vê o ruído"
+    },
+    {
+      "id": "S9-A1-tremor",
+      "description": "jitter parado: raiz da média quadrática da primeira diferença do centro onde o rosto está parado, pior par",
+      "value": 0.0,
+      "unit": "px/quadro",
+      "target": "<= 0.25",
+      "pass": true,
+      "note": "pior em troca_de_cena 4:5 (trajetória parada e patamares da troca de cena)"
+    },
+    {
+      "id": "S9-A2",
+      "description": "avisos de resolução na conta da janela final: 4K e HD para 9:16, HD sem formato, escala fora da faixa recusada",
+      "value": 2.0,
+      "unit": "testes",
+      "target": ">= 2, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-frame --lib -- the_resolution_warnings_of_s9_a2 scales_out_of_range_are_refused_not_clamped: 2 passaram, 0 falharam"
+    },
+    {
+      "id": "S9-A2-exportacao",
+      "description": "os avisos no resultado de uma exportação real, com a imagem do recorte conferida",
+      "value": 2.0,
+      "unit": "testes",
+      "target": ">= 2, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-export --test reframe -- a_zoom_closes_in_on_the_reframing_window_and_warns a_vertical_window_of_hd_warns_about_the_format: 2 passaram, 0 falharam"
+    },
+    {
+      "id": "S9-A2-lote",
+      "description": "o formato, o zoom e a cor do projeto chegam ao arquivo e ao relatório do lote",
+      "value": 3.0,
+      "unit": "testes",
+      "target": ">= 3, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-batch --test framing: 3 passaram, 0 falharam"
+    },
+    {
+      "id": "S9-A2-interface",
+      "description": "a ferramenta Imagem mostra o aviso do formato e o do zoom, com o fator",
+      "value": 9.0,
+      "unit": "testes",
+      "target": ">= 8, 0 falhas",
+      "pass": true,
+      "note": "Vitest src/features/frame/ImagePanel.test.tsx"
+    },
+    {
+      "id": "S9-A2-cli",
+      "description": "o aviso do formato e o do zoom no JSON da CLI real (`ae process --reframe 1:1 --lut`), num projeto 1280x720 com zoom de 1,25 exportado em 1080p",
+      "value": 1.875,
+      "unit": "x",
+      "target": "formato 1,5x e zoom 1,875x",
+      "pass": true,
+      "note": "exported.upscale = {\"format\":1.5,\"zooms\":[{\"at\":1000000,\"factor\":1.875,\"ids\":[1]}]}; formato pelo --reframe 1:1; LUT do --lut no projeto: Some((\"Inverte\", 100.0)); a palavra e o zoom são gravados pelo ae-store e pelo ae-frame, como o teste do lote faz"
+    },
+    {
+      "id": "S9-A3-conta",
+      "description": "guardas da conta da cor, fora do critério do S9-A3: leitura de .cube, grade de 65 pontos, lut3d contra o lookup em Rust sem perdas e pela exportação pela tabela neutra",
+      "value": 5.0,
+      "unit": "testes",
+      "target": ">= 3, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-export --test colour -p ae-frame --test colour: 5 passaram, 0 falharam"
+    },
+    {
+      "id": "S9-A3-speech",
+      "description": "fala base: o shader real da prévia sobre a exportação sem cor contra a exportação com a cor, pior de 5 quadros e de 3 ajustes, média da diferença absoluta",
+      "value": 0.5836809810729847,
+      "unit": "%",
+      "target": "<= 1 em cada quadro",
+      "pass": true,
+      "note": "(a) 0.46% (p99 22; pela tabela neutra 0.35%; controle B×E 16.93%); (b) 0.58% (p99 58; pela tabela neutra 0.45%; controle B×E 4.09%); (c) 0.55% (p99 48; pela tabela neutra 0.41%; controle B×E 3.06%); diagnóstico, fora do critério: decodificador do Edge contra o FFmpeg, sem cor, 0.59% (ADR 0020, item 24, nota da S9-T07)"
+    },
+    {
+      "id": "S9-A3-picture",
+      "description": "imagem colorida: o shader real da prévia sobre a exportação sem cor contra a exportação com a cor, pior de 5 quadros e de 3 ajustes, média da diferença absoluta",
+      "value": 1.2203312227668843,
+      "unit": "%",
+      "target": "<= 1 em cada quadro",
+      "pass": false,
+      "note": "(a) 0.87% (p99 38; pela tabela neutra 0.46%; controle B×E 16.41%); (b) 1.22% (p99 72; pela tabela neutra 0.92%; controle B×E 4.71%); (c) 1.15% (p99 60; pela tabela neutra 0.81%; controle B×E 3.63%); diagnóstico, fora do critério: decodificador do Edge contra o FFmpeg, sem cor, 4.03% (ADR 0020, item 24, nota da S9-T07)"
+    },
+    {
+      "id": "S9-A3-hlg",
+      "description": "HLG: o shader real da prévia sobre a exportação sem cor contra a exportação com a cor, pior de 5 quadros e de 3 ajustes, média da diferença absoluta",
+      "value": 0.4367607343863472,
+      "unit": "%",
+      "target": "<= 1 em cada quadro",
+      "pass": true,
+      "note": "(a) 0.42% (p99 7; pela tabela neutra 0.41%; controle B×E 15.42%); (b) 0.38% (p99 26; pela tabela neutra 0.37%; controle B×E 7.46%); (c) 0.44% (p99 20; pela tabela neutra 0.43%; controle B×E 6.11%); diagnóstico, fora do critério: decodificador do Edge contra o FFmpeg, sem cor, 0.67% (ADR 0020, item 24, nota da S9-T07)"
+    },
+    {
+      "id": "S9-A3-paridade",
+      "description": "o shader real contra o lut3d do FFmpeg na mesma imagem, sem codificação, pior dos 3 ajustes",
+      "value": 0.1560900054466231,
+      "unit": "%",
+      "target": "<= 1, no máximo 1 nível por pixel; vizinho mais próximo e tabela deslocada acima de 1 nível",
+      "pass": true,
+      "note": "maior desvio de um pixel: (a) 1, (b) 1, (c) 1; controles: vizinho mais próximo 3 níveis (0.26%), tabela deslocada em uma célula 4 níveis (0.41%). O controle por pixel foi escrito depois da medição, porque os controles pela média não passaram de 1% (ADR 0020, item 24, nota da S9-T07)"
+    },
+    {
+      "id": "S10-A1",
+      "description": "casos em que FCPXML, EDL e XML do Premiere, lidos de volta por um parser independente, têm os mesmos cortes que o mapa de tempo",
+      "value": 20.0,
+      "unit": "casos",
+      "target": "= 20 (todos), com a fixture incluída",
+      "pass": true,
+      "note": "20 casos, 2 da fixture real; cada caso nos três formatos; controle: um corte e uma entrada de origem movidos em 1 quadro são vistos em todos; log em logs/accept-s10-roundtrip.log"
+    },
+    {
+      "id": "S10-A2",
+      "description": "pior erro da sincronização de áudio externo nas cópias da fixture com deslocamento conhecido",
+      "value": 0.067,
+      "unit": "ms",
+      "target": "<= 33.333 (1 quadro da fixture, a 30 fps)",
+      "pass": true,
+      "note": "4 deslocamentos; controles: ruído e tom recusados (2 de 2); o estimador zero erra 7777.0 ms e falha a regra; log em logs/accept-s10-sync.log"
+    },
+    {
+      "id": "S10-A3",
+      "description": "diferença média do pior quadro entre o vídeo de legendas com alfa sobreposto à exportação sem legendas e a exportação com legendas",
+      "value": 0.399,
+      "unit": "%",
+      "target": "<= 0.5",
+      "pass": true,
+      "note": "10 quadros; dentro da área das legendas o pior é 1.025%; controles: sem a sobreposição o menor é 0.918%, deslocada 16 px o pior é 1.848%; log em logs/accept-s10-caption_alpha.log"
+    },
+    {
+      "id": "S10-kits",
+      "description": "kits de marca: criar, importar logo e vinhetas, listar por nome, aplicar num comando que o desfazer leva de volta, reaplicar, tirar, kit apagado",
+      "value": 2.0,
+      "unit": "testes",
+      "target": ">= 2, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-brand: 2 passaram, 0 falharam"
+    },
+    {
+      "id": "S10-vinhetas",
+      "description": "abertura e encerramento na exportação (quadros, som, barras pretas, recusa de sobrescrever) e loudness medida só no trecho do programa",
+      "value": 2.0,
+      "unit": "testes",
+      "target": ">= 2, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-export --test bumpers --test export -- the_opener_and_the_closer_go_around_the_program the_voice_chain_normalises_and_keeps_the_sound_on_the_picture: 2 passaram, 0 falharam"
+    },
+    {
+      "id": "S10-templates",
+      "description": "templates Documentário, Kinetic e Dinâmico e o efeito WordPop",
+      "value": 64.0,
+      "unit": "testes",
+      "target": ">= 60, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-subtitles: 64 passaram, 0 falharam"
+    },
+    {
+      "id": "S10-paridade",
+      "description": "pixels that differ between native and wasm, all templates and animation instants",
+      "value": 0.0,
+      "unit": "pixels",
+      "target": "= 0, and something drawn",
+      "pass": true,
+      "note": "36 frames at 1080x1920, 2137543 drawn pixels, all identical"
+    },
+    {
+      "id": "S10-CLI",
+      "description": "opções novas da CLI num projeto real: intercâmbio, kit de marca, áudio externo e legendas com alfa",
+      "value": 6.0,
+      "unit": "verificações",
+      "target": "= 6, 0 problemas",
+      "pass": true,
+      "note": "fcpxml gravado; edl gravado (1330 quadros, conferidos); premiere gravado; kit aplicado e tirado; áudio externo a +1500.0 ms (erro 0.00 ms); captions-video sem legendas avisa e pula"
+    },
+    {
+      "id": "S10-app",
+      "description": "passos da sprint na sonda de fluxo do app: kit de marca aplicado, tirado e apagado; EDL gravada pelo comando do app",
+      "value": 2.0,
+      "unit": "de 2",
+      "target": "= 2",
+      "pass": true,
+      "note": "brand kit: kit sonda-acao applied (brand.apply), taken off and deleted; interchange export: C:\\dev\\pareceredit\\target/accept/sprint10\\sonda ação\\para outro editor.edl"
+    },
+    {
+      "id": "S10-INV-dados",
+      "description": "entries the app created in %LOCALAPPDATA% and %APPDATA% outside ParecerEdit",
+      "value": 0.0,
+      "unit": "entries",
+      "target": "= 0",
+      "pass": true,
+      "note": "207 files under ParecerEdit, WebView2 profile included; the folders started empty and the user's real folders were left untouched"
+    },
+    {
+      "id": "S11-A1",
+      "description": "métricas das Sprints 1 a 10 que reprovaram sem ressalva do ADR 0023, e critérios [M] sem métrica",
+      "value": 0.0,
+      "unit": "problemas",
+      "target": "= 0",
+      "pass": true,
+      "note": "104 métricas de 29 critérios [M]; reprovadas sem ressalva: nenhuma; com ressalva: S5-A2-speech (ADR 0015, item 37 (S5-A2-speech-vs-clean passou)), S8-A3 (B7 e B9: a página vazia ficou abaixo de 58 fps na mesma rodada), S9-A3-picture (ADR 0020, item 24, nota da S9-T07 (fala, HLG e paridade passaram)); critérios sem métrica: nenhuma"
+    },
+    {
+      "id": "S11-perfil-ram",
+      "description": "pico de memória da exportação de 10 min em 1080p com tudo o que a v2 soma, a CLI e todo processo que ela abriu",
+      "value": 733.078125,
+      "unit": "MiB",
+      "target": "<= 1536 (1,5 GB da §12)",
+      "pass": true,
+      "note": "projeto com cortes, legendas Kinetic, cadeia da voz (podcast), música com ducking, 10 efeitos sonoros, B-roll, reenquadramento 9:16, LUT com cor, kit com logo, abertura e encerramento; 1014 palavras transcritas na preparação, fora da medição; maior processo 717 MiB; conjunto de trabalho do ae 86 MiB"
+    },
+    {
+      "id": "S11-perfil-cpu",
+      "description": "tempo de processador da mesma exportação, somado em todos os processos do job (registro, sem limite)",
+      "value": 91.71875,
+      "unit": "s",
+      "target": "registro, sem limite (ADR 0023, item 12)",
+      "pass": true,
+      "note": "131 s de relógio para 481 s exportados (0.27x a duração), com h264_nvenc; processador 0.7x o relógio"
+    },
+    {
+      "id": "S11-A2",
+      "description": "o instalador da v2 instala sobre a v1 preservando projetos e configurações",
+      "value": 1.0,
+      "unit": "pass",
+      "target": "= 1",
+      "pass": true,
+      "note": "regra do ADR 0023, itens 13 a 18, com a nota do item 17; instalador da v1 SHA-256 c2ec26288facdd45dfe8da4a7bdeda18015e814ed17ab5937b9ff9bdcf47dc84; v1 instalada: ae 1.0.0; app da v1 abriu: true; projeto da v1 com 7 operações, user_version 3; v2 instalada por cima: ae 2.0.0; CLI da v2 abriu e listou 7 operações; operações, revisão e histórico de desfazer iguais aos da v1; user_version 3, o da v2 é 3 (o schema não mudou: nota do item 17); app da v2 abriu com as mesmas pastas: true; configurações da v1 preservadas e lidas sem cópia .damaged: true (arquivo gravado pela v1 ao abrir: false); projeto reenquadrado 9:16 e exportado pela v2: 38.7 s; operação da v2 no projeto: true; a v1 abre o projeto só com o reenquadramento: true; com o kit de marca, a v1 recusa o projeto com a mensagem \"error: stored data is not valid: unknown variant `brand`, expected one of `cut`, `caption_block`, `caption_style`, `audio_chain`, `volume`, `ducking`, `sfx`, `music`, `overlay`, `zoom`, `reframe`, `lut`: unknown variant `brand`, expected one of `cut`, `caption_block`, `caption_style`, `audio_chain`, `volume`, `ducking`, `sfx`, `music`, `overlay`, `zoom`, `reframe`, `lut`\" e a v2 continua abrindo; desinstalado: true"
+    }
+  ]
+}

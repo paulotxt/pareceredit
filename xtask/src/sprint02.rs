@@ -868,14 +868,19 @@ fn app_flow(ae: &Path, root: &Path, data: &Path, fixtures: &Path, work: &Path) -
         ));
     }
     // The edge dragged in the app and the cut rejected there are in the file
-    // as the user's own: pinned and manual, and rejected.
+    // as the user's own: pinned and manual, and rejected. Only cuts count:
+    // the same flow applies a brand kit (Sprint 10), whose subtitle style is
+    // pinned and manual too and stays when the kit is taken off (ADR 0023,
+    // harness notes).
     let adjusted = operations
         .iter()
-        .filter(|operation| operation.pinned && operation.origin == Origin::Manual)
+        .filter(|operation| {
+            operation.kind == OpKind::Cut && operation.pinned && operation.origin == Origin::Manual
+        })
         .count();
     let rejected = operations
         .iter()
-        .filter(|operation| operation.state == OpState::Rejected)
+        .filter(|operation| operation.kind == OpKind::Cut && operation.state == OpState::Rejected)
         .count();
     if adjusted != 1 || rejected != 1 {
         problems.push(format!(

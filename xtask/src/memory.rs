@@ -19,8 +19,9 @@ use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32,
 };
 use windows_sys::Win32::System::JobObjects::{
-    AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
-    QueryInformationJobObject, SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+    AssignProcessToJobObject, CreateJobObjectW, JobObjectBasicAccountingInformation,
+    JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject,
+    JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
     JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
 use windows_sys::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
@@ -112,6 +113,28 @@ impl MeasuredJob {
         let mut peaks = self.peaks()?;
         peaks.command_working_set = counters.PeakWorkingSetSize as u64;
         Ok((status, peaks))
+    }
+
+    /// Processor time of every process that ran in the job, user and kernel
+    /// time together, in seconds (Sprint 11 profile, ADR 0023 item 12).
+    pub(crate) fn cpu_seconds(&self) -> Result<f64> {
+        // SAFETY: plain data, all-zero bytes is a valid value.
+        let mut info: JOBOBJECT_BASIC_ACCOUNTING_INFORMATION = unsafe { zeroed() };
+        // SAFETY: valid job handle; `info` matches the class and its size.
+        let ok = unsafe {
+            QueryInformationJobObject(
+                self.0,
+                JobObjectBasicAccountingInformation,
+                (&raw mut info).cast(),
+                size_of::<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION>() as u32,
+                std::ptr::null_mut(),
+            )
+        };
+        if ok == 0 {
+            return Err(io::Error::last_os_error()).context("QueryInformationJobObject");
+        }
+        // Both times count 100 ns ticks.
+        Ok((info.TotalUserTime + info.TotalKernelTime) as f64 / 1e7)
     }
 
     fn peaks(&self) -> Result<Peaks> {
