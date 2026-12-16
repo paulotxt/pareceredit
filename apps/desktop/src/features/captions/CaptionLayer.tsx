@@ -60,7 +60,7 @@ export function CaptionLayer({
   fontUrls: readonly string[];
   ref?: Ref<CaptionLayerHandle>;
 }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
+  const host = useRef<HTMLDivElement>(null);
   const worker = useRef<Worker | null>(null);
   const current = useRef(captions);
   const lastTime = useRef<number | null>(null);
@@ -92,8 +92,18 @@ export function CaptionLayer({
 
   // One worker per set of fonts: a new font needs a new engine.
   useEffect(() => {
-    const element = canvas.current;
-    if (element === null || !supported()) return;
+    const parent = host.current;
+    if (parent === null || !supported()) return;
+    // A canvas can be handed over to a worker only once, so each worker gets
+    // a canvas of its own, made here and removed with the worker. Reusing the
+    // rendered element threw when React ran this effect twice on it (the
+    // development mode does that on every mount) and the error took down the
+    // whole app.
+    const element = document.createElement("canvas");
+    element.setAttribute("aria-hidden", "true");
+    element.dataset.testid = "caption-layer";
+    element.className = "pointer-events-none absolute inset-0 h-full w-full";
+    parent.appendChild(element);
     const engine = new Worker(new URL("./engine.worker.ts", import.meta.url), { type: "module" });
     engine.onerror = (event: ErrorEvent) => {
       reportFailure("captionEngine", event.message || "the subtitle engine did not start");
@@ -129,6 +139,7 @@ export function CaptionLayer({
     );
     return () => {
       engine.terminate();
+      element.remove();
       worker.current = null;
       captionLayerStats.ready = false;
     };
@@ -148,14 +159,6 @@ export function CaptionLayer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [captions, fontsKey]);
 
-  return (
-    <canvas
-      // A new element per worker: a canvas can be handed over only once.
-      key={fontsKey}
-      ref={canvas}
-      aria-hidden
-      data-testid="caption-layer"
-      className="pointer-events-none absolute inset-0 h-full w-full"
-    />
-  );
+  // The canvas itself is made by the worker effect above.
+  return <div ref={host} className="pointer-events-none absolute inset-0" />;
 }
