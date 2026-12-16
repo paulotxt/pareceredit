@@ -1,5 +1,7 @@
 # Atalhos de teclado
 
+No programa, a mesma lista abre pela paleta de comandos: `Ctrl+K` e "Ver os atalhos de teclado".
+
 | Tecla | Onde | O que faz |
 |---|---|---|
 | `Espaço` | player | toca ou pausa |
@@ -24,6 +26,7 @@
 | `↑` e `↓` | cortes e revisão | item anterior e próximo |
 | `Enter` | cortes e revisão | leva o player até o item |
 | `Delete` | texto | apaga (corta) as palavras selecionadas |
+| `Enter` | texto | confirma a correção da palavra |
 | `Esc` | texto | desfaz a seleção ou cancela a correção |
 
-Num campo de texto, `Ctrl+Z` e `Ctrl+Y` desfazem e refazem o que você digitou, e não a edição do vídeo.
+Num campo de texto, `Ctrl+Z` e `Ctrl+Y` desfazem e refazem o que você digitou, e não a edição do vídeo. Num campo que se edita na lista (o texto de um bloco de legenda, um número), `Enter` confirma e `Esc` cancela.
