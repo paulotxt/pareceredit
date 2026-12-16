@@ -12,7 +12,7 @@ Classificação de toda pendência registrada nos relatórios das Sprints 0 a 5 
 
 Uma linha `técnico` com situação `aberto` reprova o S6-A5.
 
-Os bloqueios registrados depois da v1 (B8 a B12) também estão na tabela: a regressão da Sprint 11 roda o S6-A5 de novo, e ele exige que todo bloqueio aberto esteja classificado aqui (ADR 0023).
+Os bloqueios registrados depois da v1 (B8 a B13) também estão na tabela: a regressão da Sprint 11 roda o S6-A5 de novo, e ele exige que todo bloqueio aberto esteja classificado aqui (ADR 0023).
 
 <!-- pendencias:inicio -->
 | ID | Origem | Pendência | Tipo | Situação | Referência |
@@ -29,6 +29,7 @@ Os bloqueios registrados depois da v1 (B8 a B12) também estão na tabela: a reg
 | B10 | Sprint 10 | Fonte autorizada para os modelos da diarização (uma cor de legenda por locutor) | humano | aberto | BLOQUEIOS.md, ADR 0022, item 24 |
 | B11 | Sprint 10 | Espaço em disco do C: para compilar e medir | humano | resolvido | BLOQUEIOS.md |
 | B12 | Sprint 11 | Espaço em disco do C: depois da versão 2.0.0 | humano | resolvido | BLOQUEIOS.md |
+| B13 | Sprint 11 | Teto de quadros da máquina abaixo de 58 por segundo no `verify` completo | humano | aberto | BLOQUEIOS.md |
 | P01 | Sprints 0 a 5 | CI do GitHub Actions nunca conferido; falha no `cargo test` desde a Sprint 2 | técnico | resolvido | ADR 0016, item 23; CI verde na execução 48738287402 (c26b913) |
 | P02 | Sprint 0 | Medições adiadas (prévia com trechos curtos, grafo de cortes em 2 h, WER real, legendas em 4K) | técnico | resolvido | Sprints 2, 3 e 4 |
 | P03 | Sprints 0 e 1 | Restos no primeiro computador: `C:\dev\pvk` e dados de execuções do accept anteriores ao isolamento | humano | aberto | Relatórios das Sprints 0 e 1 (fora da pasta do projeto) |
