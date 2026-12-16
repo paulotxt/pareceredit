@@ -32,16 +32,25 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 Sprint 11 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- **Tarefa atual:** S11-T02
+- **Tarefa atual:** S11-T07
 - [x] S11-T01 (e33f879) — ADR 0023: regras da regressão (S11-A1) com o mapa de ressalvas, do perfil de memória e CPU, da instalação da v2 sobre a v1 (S11-A2), do relatório final (S11-A3), da revisão de UX e do caso da Sprint 7, fixadas antes de medir
-- [ ] S11-T02 — `accept --sprint 11`: regressão das Sprints 1 a 10 num JSON só, com a sonda de teto de quadros; primeira rodada e correção de harness
-- [ ] S11-T03 — perfil de memória e CPU de uma exportação de 10 min com tudo o que a v2 soma, num Job Object
-- [ ] S11-T04 — revisão de UX: chaves de texto, mapa de atalhos e estados de erro, com testes
-- [ ] S11-T05 — versão 2.0.0, instalador da v2 e teste da v2 instalada sobre a v1 com migração do schema (S11-A2)
-- [ ] S11-T06 — documentação do usuário da v2: novidades, atalhos e notas da versão
+- [x] S11-T02 (eb8ab82, 1d6e310) — `accept --sprint 11`: regressão das Sprints 1 a 10 num JSON só, com a sonda de teto de quadros; primeira rodada e correção de harness
+- [x] S11-T03 (227693a, 9da2061, bb5437c) — perfil de memória e CPU de uma exportação de 10 min com tudo o que a v2 soma, num Job Object
+- [x] S11-T04 (1c662ce) — revisão de UX: chaves de texto, mapa de atalhos e estados de erro, com testes
+- [x] S11-T05 (227693a, bb5437c) — versão 2.0.0, instalador da v2 e teste da v2 instalada sobre a v1 com migração do schema (S11-A2)
+- [x] S11-T06 (fb6dd15, bb5437c) — documentação do usuário da v2: novidades, atalhos e notas da versão
 - [ ] S11-T07 — `verify` e `accept` completos, relatório da sprint, auditoria, merge, tags `sprint-11` e `v2.0.0` e relatório final (S11-A3)
 
 ## Diário
+
+- 2026-12-16 — Sprint 11: S11-T02 a S11-T06 concluídas.
+  - **Regressão (T02):** a primeira rodada das Sprints 1 a 10 (`logs/accept-s11a.log`) passou, com as três ressalvas do mapa do ADR 0023 (S5-A2-speech, S8-A3 com a página vazia a 56,6 quadros por segundo, S9-A3-picture). Quatro métricas reprovaram por harness desatualizado: S2, S3 e S4-app-fluxo e S6-A5. Correção em 1d6e310, nota no ADR 0023. Rodada parcial das Sprints 2 a 4 (`logs/accept-s11b.log`): os três fluxos do app passaram (8 de 8, 6 de 6, 4 de 4). Na mesma rodada, S2-previa-pulos (43 de 50), S2-previa-longos (21 de 24) e S4-A4 (94,2 %) ficaram abaixo do limite, depois de passar na primeira rodada; a rodada completa da T07 mede de novo.
+  - **Perfil (T03):** a exportação de 10 min em 1080p com cortes, legendas Kinetic, cadeia da voz, música com ducking, 10 efeitos, B-roll, 9:16, LUT e kit teve pico de 762,6 MiB (limite 1.536) e 86,2 s de CPU em 132 s de relógio (`logs/accept-s11-perfil.log`). Ela achou dois defeitos do produto, corrigidos com teste em 9da2061: exportar numa pasta nova com música ou sobreposição, e as fontes da CLI sem `--captions`.
+  - **UX (T04):** atalhos num mapa único com diálogo na paleta, e testes de chaves de texto, atalhos e estados de erro.
+  - **Versão 2.0.0 e S11-A2 (T05):** o S11-A2 passou (`logs/accept-s11-atualizacao.log`): a v1 instalada pelo instalador da Sprint 6, a v2 por cima, o projeto, o histórico e as configurações da v1 preservados, a exportação pela v2, a v1 recusando com mensagem um projeto com kit de marca e a desinstalação. O schema não mudou na v2 (nota do item 17 no ADR 0023).
+  - **Docs (T06):** novidades da 2.0 e atalhos.
+  - **Disco:** a recompilação da 2.0.0 encheu o disco (B12). A limpeza das pastas de hash antigas foi autorizada e liberou 80 GB.
+  - `verify --quick` exit 0 (`logs/vq1105.log`).
 
 - 2026-12-15 — Sprint 11: S11-T01 (e33f879). ADR 0023 com as regras fixadas antes de medir: a regressão das Sprints 1 a 10 num JSON só (`sprint-11-metricas.json`), sem regravar os históricos; o mapa de ressalvas (S5-A2-speech, S9-A3-picture, timelines a 58 fps só com a sonda de teto abaixo de 58, critérios com amostras reais); o perfil de uma exportação de 10 min com tudo o que a v2 soma, com o limite de RAM da §12; a v2 instalada sobre o instalador da v1 gravado na Sprint 6; o relatório final; a revisão de UX; e a Sprint 7 conferida pela auditoria da Sprint 11. `verify --quick` exit 0 (`logs/vq1101.log`).
 - 2026-12-15 — Sprint 11 iniciada no branch `sprint/11-v2-release`, a partir do main com a Sprint 10 (7a1ce6e). Tarefas S11-T01 a S11-T07 listadas acima.
