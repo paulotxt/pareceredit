@@ -23,7 +23,7 @@ Os critérios são S12-A1, S12-A2 e S12-A3 (`docs/SPRINTS.md`). Este ADR fixa as
 
 ### Modelo
 
-1. **Dois modos de tempo.** A timeline ganha o modo **Editado**, o padrão, e mantém o modo **Fonte**, igual ao das Sprints 2 a 11, com todas as interações de antes. Um botão alterna os dois. A escolha vale para a sessão do app. Ao alternar, uma vista que mostrava o vídeo inteiro continua mostrando o vídeo inteiro; uma vista aproximada mantém o zoom e o ponto do meio na mídia.
+1. **Dois modos de tempo.** A timeline ganha o modo **Editado**, o padrão, e mantém o modo **Fonte**, igual ao das Sprints 2 a 11, com todas as interações de antes. Um botão alterna os dois. A escolha vale para a sessão do app. Ao alternar, uma vista que mostrava o vídeo inteiro continua mostrando o vídeo inteiro; uma vista aproximada mantém o zoom e o ponto do meio na mídia. Uma edição, ou o desfazer dela, que muda o comprimento do vídeo editado também mantém inteira uma vista inteira (acréscimo do 1º ciclo de auditoria: sem isso, depois de um desfazer a vista ficava aproximada e, ao seguir o playhead, rolava para outro clipe, a causa da falha isolada do teste do menu).
 2. **Nada muda no núcleo.** O projeto, as operações, o player e a exportação não mudam. O player continua no tempo da fonte, pulando os cortes. A timeline converte nos dois sentidos pelo mapa de tempo dos cortes aceitos (`features/tracks/timemap.ts`, o mesmo do `TimeMap` do Rust).
 3. **Clipe.** No modo Editado, um clipe é um trecho mantido entre dois cortes aceitos, ou entre um corte e a ponta do vídeo. Os clipes são desenhados encostados, com uma emenda visível no lugar de cada corte.
 4. **Divisões.** Uma divisão (Ctrl+B ou S no playhead) parte um clipe em dois sem tirar nada do vídeo.
@@ -31,6 +31,7 @@ Os critérios são S12-A1, S12-A2 e S12-A3 (`docs/SPRINTS.md`). Este ADR fixa as
    - Elas não mudam a exportação: dois clipes encostados de um mesmo trecho dão o mesmo vídeo que um clipe só.
    - Na Sprint 13 elas passam a ser gravadas como clipes de sequência (ADR da Sprint 13).
    - Uma divisão a menos de 40 ms de uma emenda ou de outra divisão é recusada sem efeito.
+   - Desfazer (acréscimo do 1º ciclo de auditoria): as divisões e as junções têm um histórico próprio, em `features/timeline/splits.ts`, porque não passam pela pilha de desfazer do projeto. Ctrl+Z, Ctrl+Shift+Z, os botões da barra e a paleta pegam primeiro esse histórico, enquanto o projeto continua na revisão em que a divisão foi feita, isto é, enquanto ela é a última coisa feita. Depois de qualquer mudança no projeto (edição, desfazer ou refazer), Ctrl+Z vai para o projeto e as divisões anteriores ficam onde estão; "Juntar com o clipe seguinte" tira uma delas. Assim um desfazer nunca pula uma edição feita depois. Outro projeto começa sem divisões.
 5. **Sugestões e recusas.** Um corte sugerido e ainda não aceito não tira nada do vídeo. No modo Editado, ele aparece em âmbar dentro do clipe, onde está. Um corte rejeitado não aparece no modo Editado.
 6. **Mapa rápido.** A conversão usa a lista de trechos mantidos com o início editado acumulado, com busca binária: O(log n) por ponto. A miniatura e a waveform de cada coluna são lidas varrendo as colunas em ordem, com um ponteiro que só avança: O(colunas + trechos) por quadro. As funções lineares de `timemap.ts` continuam como referência dos testes.
 
@@ -63,6 +64,7 @@ Os critérios são S12-A1, S12-A2 e S12-A3 (`docs/SPRINTS.md`). Este ADR fixa as
 16. **Menu do botão direito.** O menu mostra só o que vale no ponto clicado:
     - dividir no playhead;
     - apagar o clipe;
+    - juntar com o clipe seguinte, quando uma divisão separa os dois;
     - cortar o trecho marcado;
     - excluir a peça escolhida;
     - alternar entre Editado e Fonte.
@@ -74,13 +76,14 @@ Os critérios são S12-A1, S12-A2 e S12-A3 (`docs/SPRINTS.md`). Este ADR fixa as
 18. **S12-A1 (teste).** Num gerador de números com semente fixa (sem dependência nova), 500 conjuntos aleatórios de 0 a 200 cortes, sobrepostos ou não, sobre vídeos de 1 s a 3 h.
     - A conversão rápida dá o mesmo resultado que `toOutput` e `toSource` (as funções de referência, já iguais ao Rust) em 200 pontos sorteados por conjunto, e em todas as bordas de corte.
     - A ida e volta é exata em toda borda de clipe: o início de cada clipe no tempo editado volta ao primeiro instante mantido na fonte.
-    - Controle: uma conversão com um erro de 1 ms num único trecho precisa ser apontada pelo mesmo teste.
+    - Controle: uma conversão com um erro de 1 ms num único trecho precisa ser apontada pelo mesmo teste. No 1º ciclo de auditoria o controle ficou mais estrito: o erro fica só no trecho mantido que segue um corte do meio, e o teste precisa apontá-lo em todos os conjuntos elegíveis (pelo menos 25), não em um só.
 19. **S12-A2 (e2e, IPC simulado).** Num vídeo de 60 s com dois cortes aceitos:
     - dividir no playhead e apagar o clipe da direita manda um `cut_range` com o trecho certo na fonte;
     - aparar o fim e o começo de um clipe manda `adjust_operation` com as bordas novas do corte certo;
     - Delete num clipe escolhido manda o `cut_range` do clipe;
     - Ctrl+Z depois de cada um manda o desfazer.
     Cada caso confere os argumentos enviados ao backend simulado e o desenho de depois.
+    Acréscimo do 1º ciclo de auditoria, que achou o desenho conferido só no primeiro caso e a divisão sem desfazer: o desenho (a cor das emendas no lugar novo e a ausência delas no lugar velho) é conferido depois de cada edição e de cada desfazer; um quinto caso desfaz e refaz uma divisão e uma junção sem mandar nada ao backend, e confere que um corte feito depois da divisão é desfeito antes dela. O número de clipes entra no rótulo acessível da timeline no modo Editado, o que torna a divisão visível ao leitor de tela e ao teste.
 20. **S12-A3 [M].** A mesma regra do S2-A7 (ADR 0012, item 23), no modo Editado:
     - 2 h, 3000 cortes aceitos, janela de 1920 × 1080 com escala de 150 %;
     - 5 s aproximando e rolando a cada quadro;

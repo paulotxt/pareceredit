@@ -394,6 +394,7 @@
     "zoomOut": "Afastar (−)",
     "fit": "Ver tudo",
     "canvas": "Linha do tempo de {{file}}: {{cuts}} cortes aceitos, {{suggested}} sugestões",
+    "canvasEdited": "Linha do tempo de {{file}}: {{cuts}} cortes aceitos, {{suggested}} sugestões, {{clips}} clipes no vídeo editado",
     "help": "Fonte: o vídeo inteiro, com os cortes por cima. Clique para ir a um ponto ou escolher um item; arraste o ruler para percorrer. Arraste um item para mover e a borda para aparar; com o ímã (N), as bordas param nas outras bordas, no playhead e nas batidas da música (Alt solta). Delete exclui o escolhido. Arraste a borda de um corte para ajustar; Shift + arrastar no vídeo marca um trecho para cortar. Na faixa de música, arraste o envelope para cima ou para baixo. A roda desloca; Ctrl + roda aproxima.",
     "helpEdited": "Editado: os cortes fecham e o vídeo vira clipes encostados. Clique num clipe para escolher; Delete apaga o clipe e o resto encosta. Arraste a borda de um clipe para aparar; S ou Ctrl+B divide no playhead (as divisões duram até fechar o projeto). Arraste o ruler para percorrer. Com o ímã (N), as bordas param nas outras bordas, no playhead e nas batidas (Alt solta). Shift + arrastar no vídeo marca um trecho para cortar. A roda desloca; Ctrl + roda aproxima. Botão direito: menu.",
     "sourceMode": "Ver a fonte",
@@ -438,6 +439,10 @@
         "state": "mudar corte"
       },
       "other": "última edição",
+      "timeline": {
+        "split": "dividir o clipe",
+        "join": "juntar os clipes"
+      },
       "transcript": {
         "set": "transcrever"
       },

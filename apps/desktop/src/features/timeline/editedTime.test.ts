@@ -138,22 +138,28 @@ describe("edited time (S12-A1)", () => {
     }
   });
 
-  it("control: an error of 1 ms in one stretch is caught", () => {
+  it("control: an error of 1 ms in one kept stretch is caught every time", () => {
     const random = generator(0x5eed0015);
+    let eligible = 0;
     let caught = 0;
     for (let round = 0; round < 50; round += 1) {
       const { sourceMs, removed } = randomCase(random);
       if (removed.length < 3) continue;
+      eligible += 1;
       const map = editedMap(removed, sourceMs);
       const wrong = Math.floor(removed.length / 2);
-      // The same conversion, 1 ms off past one stretch.
+      const from = removed[wrong]?.end ?? Infinity;
+      const to = removed[wrong + 1]?.start ?? Infinity;
+      // The same conversion, 1 ms off in the one kept stretch that follows
+      // the cut `wrong`, and right everywhere else.
       const broken = (m: EditedMap, edited: number, end = false): number => {
         const right = sourceAt(m, edited, end);
-        return right > (removed[wrong]?.end ?? Infinity) ? right + 1 : right;
+        return right >= from && right < to ? right + 1 : right;
       };
       if (disagreements(map, removed, random, broken).length > 0) caught += 1;
     }
-    expect(caught).toBeGreaterThan(0);
+    expect(eligible).toBeGreaterThanOrEqual(25);
+    expect(caught).toBe(eligible);
   });
 });
 

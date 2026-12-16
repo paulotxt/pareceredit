@@ -5,7 +5,9 @@
 //!   against the reference functions on 500 seeded random projects, the
 //!   round trip at every clip edge and a control with an error of 1 ms;
 //! - S12-A2: the Playwright file of the editor timeline: split, ripple
-//!   delete, both trims, undo and the menu, on a simulated Rust side;
+//!   delete, both trims, undo and the menu, on a simulated Rust side, with
+//!   the seams checked after every edit and undo, and the split and the
+//!   join undone and redone on their own history;
 //! - S12-A3 [M]: frames per second of the timeline in the edited mode, two
 //!   hours with 3000 accepted cuts, zoomed and scrolled on every frame (the
 //!   rule of S2-A7), right after the ceiling of an empty page (ADR 0023,
@@ -69,12 +71,14 @@ fn editor_metric(root: &Path) -> Result<Metric> {
     Ok(Metric {
         id: "S12-A2".into(),
         description: "dividir, apagar com ripple, aparar as duas bordas, desfazer e o menu \
-                      mandam os comandos esperados e o desenho acompanha (e2e com IPC simulado)"
+                      mandam os comandos esperados, e as emendas aparecem no lugar novo depois \
+                      de cada edição e de cada desfazer; a divisão e a junção se desfazem e se \
+                      refazem sem o backend (e2e com IPC simulado)"
             .into(),
         value: f64::from(passed),
         unit: "testes".into(),
-        target: "= 4, 0 falhas".into(),
-        pass: output.status.success() && passed == 4,
+        target: "= 5, 0 falhas".into(),
+        pass: output.status.success() && passed == 5,
         note: Some("logs/accept-s12-editor.log".into()),
     })
 }

@@ -247,6 +247,33 @@ const pixel = (page: Page, x: number, y: number): Promise<number[]> =>
 const isSeam = (colour: number[]): boolean =>
   (colour[0] ?? 0) > 200 && (colour[1] ?? 255) < 110 && (colour[2] ?? 255) < 110;
 
+/**
+ * Waits until the red of a closed cut is drawn at every edited time of
+ * `seams` and at none of `gone`, on the whole video of `lengthMs`: the
+ * drawing after an edit or an undo. Times of `gone` must be away from any
+ * seam that stays.
+ */
+async function expectSeams(
+  page: Page,
+  { box, videoY }: Timeline,
+  lengthMs: number,
+  seams: number[],
+  gone: number[],
+): Promise<void> {
+  const view = fitView(lengthMs, box.width);
+  const red = async (ms: number): Promise<boolean> =>
+    isSeam(await pixel(page, xAt(view, ms), videoY));
+  await expect
+    .poll(async () => ({
+      shown: await Promise.all(seams.map(red)),
+      hidden: await Promise.all(gone.map(red)),
+    }))
+    .toEqual({ shown: seams.map(() => true), hidden: gone.map(() => false) });
+}
+
+const clipCount = (page: Page, clips: number) =>
+  expect(page.getByRole("img", { name: new RegExp(`, ${clips} clipes no vídeo editado`) }));
+
 interface Timeline {
   box: { x: number; y: number; width: number; height: number };
   /** Page coordinates of an edited time, on the video lane. */
@@ -272,14 +299,18 @@ test("splitting at the playhead and deleting a clip cuts its stretch, and undo b
   page,
 }) => {
   await open(page);
-  const { box, at, videoY } = await timeline(page);
+  const lane = await timeline(page);
+  const { box, at } = lane;
   const view = fitView(53_000, box.width);
+  await clipCount(page, 3).toBeVisible();
+  await expectSeams(page, lane, 53_000, [10_000, 28_000], []);
 
   // A click on clip B at 18 s of the edited video selects it and puts the
   // playhead at 20 s of the source; S splits B there.
   const split = at(view, 18_000);
   await page.mouse.click(split.x, split.y);
   await page.keyboard.press("s");
+  await clipCount(page, 4).toBeVisible();
 
   // A click on the right half of B (23 s edited, 25 s of the source) picks
   // the clip that goes from the split to the cut; Delete deletes it.
@@ -294,35 +325,92 @@ test("splitting at the playhead and deleting a clip cuts its stretch, and undo b
   expect(cut).toMatchObject({ command: "cut_range", args: { assetId: 1, endMs: 30_000 } });
   expect(Math.abs((cut?.args.startMs ?? 0) - 20_000)).toBeLessThanOrEqual(view.msPerPixel);
 
-  // The edited video is now 43 s and fits the width: the seam of the first
-  // cut, at 10 s, moved to where 10 s of 43 is.
-  await page.waitForTimeout(150);
-  const after = fitView(43_000, box.width);
-  expect(isSeam(await pixel(page, xAt(after, 10_000), videoY))).toBe(true);
-  expect(isSeam(await pixel(page, xAt(view, 10_000), videoY))).toBe(false);
+  // The edited video is now 43 s and still fits the width: A, the left half
+  // of B (10–18 s) and C (18–43 s); the seams are at 10 s and 18 s of 43.
+  await clipCount(page, 3).toBeVisible();
+  // The second seam is where the cut starts: 20 s of the source within a
+  // pixel, 8 s after the start of B in the edited video.
+  const seam = 10_000 + ((cut?.args.startMs ?? 0) - 12_000);
+  // The playhead, left inside the deleted clip, now sits on that seam: a
+  // click on the ruler at 5 s takes it away, selecting nothing, so the red
+  // can be seen.
+  await page.mouse.click(box.x + xAt(fitView(43_000, box.width), 5_000), box.y + 9);
+  await expectSeams(page, lane, 43_000, [10_000, seam], [28_000 * (43 / 53)]);
 
-  // Ctrl+Z asks for the undo, and the cut is gone again.
+  // Ctrl+Z asks for the undo: the cut is gone again, the video is 53 s and
+  // the seams are back where they were. The split was before the cut and
+  // stays.
   await page.keyboard.press("Control+z");
   await expect(page.getByRole("img", { name: /2 cortes aceitos/ })).toBeVisible();
   expect((await calls(page)).at(-1)).toEqual({ command: "undo", args: { assetId: 1 } });
+  await clipCount(page, 4).toBeVisible();
+  await expectSeams(page, lane, 53_000, [10_000, 28_000], [18_000]);
+});
+
+test("undo and redo take a split, and a join, before the project, while one is the last thing done", async ({
+  page,
+}) => {
+  await open(page);
+  const lane = await timeline(page);
+  const { box, at } = lane;
+  const view = fitView(53_000, box.width);
+
+  // S splits B at 20 s of the source; Ctrl+Z takes the split back and
+  // Ctrl+Shift+Z puts it back, and neither goes to the Rust side.
+  const inB = at(view, 18_000);
+  await page.mouse.click(inB.x, inB.y);
+  await page.keyboard.press("s");
+  await clipCount(page, 4).toBeVisible();
+  await page.keyboard.press("Control+z");
+  await clipCount(page, 3).toBeVisible();
+  await page.keyboard.press("Control+Shift+z");
+  await clipCount(page, 4).toBeVisible();
+  expect(await calls(page)).toEqual([]);
+
+  // The menu of the left half of B joins it to the right half; Ctrl+Z
+  // splits it again, still without the Rust side.
+  const leftOfB = at(view, 14_000);
+  await page.mouse.click(leftOfB.x, leftOfB.y, { button: "right" });
+  const menu = page.getByRole("menu", { name: "Ações da linha do tempo" });
+  await menu.getByRole("menuitem", { name: /Juntar/ }).click();
+  await expect(menu).toBeHidden();
+  await clipCount(page, 3).toBeVisible();
+  await page.keyboard.press("Control+z");
+  await clipCount(page, 4).toBeVisible();
+  expect(await calls(page)).toEqual([]);
+
+  // A cut after the split: Ctrl+Z now undoes the cut, and the split stays.
+  const inC = at(view, 40_000);
+  await page.mouse.click(inC.x, inC.y);
+  await page.keyboard.press("Delete");
+  await expect(page.getByRole("img", { name: /3 cortes aceitos/ })).toBeVisible();
+  await page.keyboard.press("Control+z");
+  await expect(page.getByRole("img", { name: /2 cortes aceitos/ })).toBeVisible();
+  await clipCount(page, 4).toBeVisible();
+  expect((await calls(page)).map((call) => call.command)).toEqual(["cut_range", "undo"]);
 });
 
 test("deleting a selected clip closes the gap, from the key and from the menu", async ({
   page,
 }) => {
   await open(page);
-  const { box, at } = await timeline(page);
+  const lane = await timeline(page);
+  const { box, at } = lane;
   const view = fitView(53_000, box.width);
 
-  // Clip C: 35–60 s of the source, 28–53 s edited.
+  // Clip C: 35–60 s of the source, 28–53 s edited. Once deleted, the video
+  // is A and B, 28 s, and the seam between them is at 10 s of 28.
   const clipC = at(view, 40_000);
   await page.mouse.click(clipC.x, clipC.y);
   await page.keyboard.press("Delete");
   await expect(page.getByRole("img", { name: /3 cortes aceitos/ })).toBeVisible();
+  await expectSeams(page, lane, 28_000, [10_000], [10_000 * (28 / 53)]);
   await page.keyboard.press("Control+z");
   await expect(page.getByRole("img", { name: /2 cortes aceitos/ })).toBeVisible();
+  await expectSeams(page, lane, 53_000, [10_000, 28_000], [10_000 * (53 / 28)]);
 
-  // The same from the menu of the right button, on clip A.
+  // The same from the menu of the right button, on clip A. The video is B
+  // and C, 43 s, with the seam at 18 s of 43.
   const clipA = at(view, 5_000);
   await page.mouse.click(clipA.x, clipA.y, { button: "right" });
   const menu = page.getByRole("menu", { name: "Ações da linha do tempo" });
@@ -330,6 +418,7 @@ test("deleting a selected clip closes the gap, from the key and from the menu", 
   await menu.getByRole("menuitem", { name: /Apagar o clipe/ }).click();
   await expect(menu).toBeHidden();
   await expect(page.getByRole("img", { name: /3 cortes aceitos/ })).toBeVisible();
+  await expectSeams(page, lane, 43_000, [18_000], [28_000 * (43 / 53)]);
 
   expect(await calls(page)).toEqual([
     { command: "cut_range", args: { assetId: 1, startMs: 35_000, endMs: 60_000 } },
@@ -342,7 +431,8 @@ test("trimming the end and the start of a clip moves the cut beside it, and undo
   page,
 }) => {
   await open(page);
-  const { box, at } = await timeline(page);
+  const lane = await timeline(page);
+  const { box, at } = lane;
   const view = fitView(53_000, box.width);
 
   // The end of clip A (10 s), grabbed 2 px to its left and dragged to 11 s:
@@ -360,13 +450,18 @@ test("trimming the end and the start of a clip moves the cut beside it, and undo
     args: { assetId: 1, operationId: 1, endMs: 12_000 },
   });
   // The clip now ends where the pointer let go: 11 s, within a pixel.
-  expect(Math.abs((trimEnd?.args.startMs ?? 0) - 11_000)).toBeLessThanOrEqual(view.msPerPixel + 2);
+  const endMs = trimEnd?.args.startMs ?? 0;
+  expect(Math.abs(endMs - 11_000)).toBeLessThanOrEqual(view.msPerPixel + 2);
+  // The video grew by what A gained: the seams are at the new end of A and
+  // 18 s after it, on the whole of the longer video.
+  const longer = 53_000 + (endMs - 10_000);
+  await expectSeams(page, lane, longer, [endMs, endMs + 18_000], []);
   await page.keyboard.press("Control+z");
   await expect.poll(async () => (await calls(page)).at(-1)?.command).toBe("undo");
+  await expectSeams(page, lane, 53_000, [10_000, 28_000], []);
 
   // The start of clip C (28 s edited), grabbed 2 px to its right and dragged
   // 1 s later: the cut 30–35 s now ends 1 s later in the source.
-  await page.waitForTimeout(150);
   const startOfC = at(view, 28_000, 2);
   const later = at(view, 29_000);
   await page.mouse.move(startOfC.x, startOfC.y);
@@ -379,10 +474,16 @@ test("trimming the end and the start of a clip moves the cut beside it, and undo
     command: "adjust_operation",
     args: { assetId: 1, operationId: 2, startMs: 30_000 },
   });
-  expect(Math.abs((trimStart?.args.endMs ?? 0) - 36_000)).toBeLessThanOrEqual(view.msPerPixel + 2);
+  const cutEnd = trimStart?.args.endMs ?? 0;
+  expect(Math.abs(cutEnd - 36_000)).toBeLessThanOrEqual(view.msPerPixel + 2);
+  // The video lost what C lost; the seam of B and C stays at 28 s, now on
+  // a shorter whole, and the seam is no longer where 28 s of 53 was.
+  const shorter = 53_000 - (cutEnd - 35_000);
+  await expectSeams(page, lane, shorter, [10_000, 28_000], [28_000 * (shorter / 53_000)]);
   await page.keyboard.press("Control+z");
   await expect.poll(async () => (await calls(page)).at(-1)?.command).toBe("undo");
   await expect(page.getByRole("img", { name: /2 cortes aceitos/ })).toBeVisible();
+  await expectSeams(page, lane, 53_000, [10_000, 28_000], []);
   expect((await calls(page)).map((call) => call.command)).toEqual([
     "adjust_operation",
     "undo",

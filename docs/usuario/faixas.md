@@ -79,7 +79,7 @@ No modo Editado:
 - aperte **`Delete`** para apagar o clipe escolhido: o trecho vira um corte e o resto encosta;
 - **arraste a borda** de um clipe para aparar: o corte vizinho cresce ou diminui, e os clipes seguintes andam junto enquanto você arrasta;
 - arraste a borda do começo ou do fim do vídeo para cortar até ali;
-- aperte **`S`** ou **`Ctrl+B`** para dividir o clipe no playhead. A divisão não muda a exportação; ela separa o clipe para você apagar ou aparar uma parte. As divisões duram até fechar o projeto. Para desfazer uma, clique com o botão direito no clipe da esquerda e escolha "Juntar com o clipe seguinte".
+- aperte **`S`** ou **`Ctrl+B`** para dividir o clipe no playhead. A divisão não muda a exportação; ela separa o clipe para você apagar ou aparar uma parte. As divisões duram até fechar o projeto. Logo depois de dividir, `Ctrl+Z` desfaz a divisão (e `Ctrl+Shift+Z` a refaz). Depois de outra edição, o `Ctrl+Z` desfaz essa edição e a divisão fica; para tirá-la, clique com o botão direito no clipe da esquerda e escolha "Juntar com o clipe seguinte".
 
 ### Navegar
 

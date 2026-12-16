@@ -1,5 +1,5 @@
 import { Magnet, Maximize2, ZoomIn, ZoomOut } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,8 @@ import type {
   WordView,
 } from "@/lib/types";
 import { playhead } from "@/store/playhead";
+
+import { setSplits, splitsOf, subscribeSplits, useSplits } from "./splits";
 
 import {
   clipEdgeAt,
@@ -100,8 +102,6 @@ export type TimeMode = "edited" | "source";
 // remounts (ADR 0024, items 1, 4 and 13).
 let sessionMode: TimeMode = "edited";
 let sessionMagnet = true;
-const sessionSplits = new Map<number, number[]>();
-const splitsOf = (assetId: number): number[] => sessionSplits.get(assetId) ?? [];
 
 /**
  * The time along the x axis. In the edited mode it is the output time: the
@@ -347,6 +347,12 @@ const axisOf = (scene: Scene): Axis => scene.preview ?? scene.layout.axis;
 
 /** Places everything again: new data, another mode, a split. */
 function relayout(scene: Scene): void {
+  // A view that showed the whole video still does when the length changes:
+  // an edit, or its undo, never leaves the view zoomed in on a part of it
+  // (ADR 0024, item 1), where following the playhead would then scroll it.
+  const whole =
+    scene.view.startMs <= 0 &&
+    scene.view.msPerPixel >= fitZoom(scene.layout.axis.lengthMs, scene.width);
   scene.layout = placeAll(
     scene.mode,
     scene.asset.durationMs,
@@ -357,7 +363,9 @@ function relayout(scene: Scene): void {
     scene.captions,
   );
   scene.lanes = layoutLanes(scene.height, scene.layout.layers);
-  scene.view = clampView(scene.view, scene.layout.axis.lengthMs, scene.width);
+  scene.view = whole
+    ? fitView(scene.layout.axis.lengthMs, scene.width)
+    : clampView(scene.view, scene.layout.axis.lengthMs, scene.width);
   scene.onLanes(scene.lanes);
   scene.dirty = true;
 }
@@ -1007,6 +1015,18 @@ export function Timeline({
     state.preview = null;
     relayout(state);
   }, [asset, operations, effects, tracks, captions]);
+  // A split, a join, or the undo of one, wherever it came from (Ctrl+Z is
+  // the app's): the clips are laid out again, and a selected clip may be gone.
+  useEffect(
+    () =>
+      subscribeSplits(() => {
+        const state = scene.current;
+        if (state === null) return;
+        if (state.selection?.lane === "clip") state.selection = null;
+        relayout(state);
+      }),
+    [],
+  );
   useEffect(() => {
     const state = scene.current;
     if (state !== null) state.words = new Map(words.map((word) => [word.id, word]));
@@ -1716,20 +1736,17 @@ export function Timeline({
       const at = Math.round(playhead.seconds * 1000);
       const splits = [...splitsOf(state.asset.id), at];
       if (clipsOf(state.layout.axis.map, splits).length <= state.layout.axis.clips.length) return;
-      sessionSplits.set(state.asset.id, splits);
       state.selection = null;
-      relayout(state);
+      setSplits(state.asset.id, splits);
     };
     /** Joins the selected clip to the next one, where a split divides them. */
     const join = (): void => {
       const selection = state.selection;
       if (selection?.lane !== "clip") return;
-      sessionSplits.set(
-        state.asset.id,
-        splitsOf(state.asset.id).filter((ms) => Math.abs(ms - selection.sourceEnd) >= 1),
-      );
+      const kept = splitsOf(state.asset.id).filter((ms) => Math.abs(ms - selection.sourceEnd) >= 1);
+      if (kept.length === splitsOf(state.asset.id).length) return;
       state.selection = null;
-      relayout(state);
+      setSplits(state.asset.id, kept);
     };
     actions.current = {
       split,
@@ -1763,19 +1780,24 @@ export function Timeline({
       state.dirty = true;
       const selection = state.selection;
       const items: MenuItem[] = [];
+      const deleteKeys = t("shortcuts.keys.deleteItem");
       if (state.mode === "edited") {
-        items.push({ id: "split", label: t("timeline.menu.split"), keys: "S" });
+        items.push({
+          id: "split",
+          label: t("timeline.menu.split"),
+          keys: t("shortcuts.keys.split"),
+        });
       }
       if (selection?.lane === "clip") {
-        items.push({ id: "delete", label: t("timeline.menu.deleteClip"), keys: "Delete" });
+        items.push({ id: "delete", label: t("timeline.menu.deleteClip"), keys: deleteKeys });
         const clip = state.layout.axis.clips.find(
           (candidate) => candidate.sourceStart === selection.sourceStart,
         );
         if (clip?.after === "split") items.push({ id: "join", label: t("timeline.menu.join") });
       } else if (selection?.lane === "range") {
-        items.push({ id: "delete", label: t("timeline.menu.cutRange"), keys: "Delete" });
+        items.push({ id: "delete", label: t("timeline.menu.cutRange"), keys: deleteKeys });
       } else if (selection !== null) {
-        items.push({ id: "delete", label: t("timeline.menu.deleteItem"), keys: "Delete" });
+        items.push({ id: "delete", label: t("timeline.menu.deleteItem"), keys: deleteKeys });
       }
       items.push({
         id: "toggleMode",
@@ -1861,6 +1883,11 @@ export function Timeline({
     (operation) => operation.kind === "cut" && operation.state === "accepted",
   ).length;
   const suggested = operations.filter((operation) => operation.state === "suggested").length;
+  const splits = useSplits(asset.id);
+  const clips = useMemo(
+    () => clipsOf(editedMap(removedStretches(operations), asset.durationMs), splits).length,
+    [operations, asset.durationMs, splits],
+  );
 
   return (
     <div className="flex size-full items-stretch gap-2">
@@ -1880,7 +1907,11 @@ export function Timeline({
         ref={canvas}
         role="img"
         tabIndex={0}
-        aria-label={t("timeline.canvas", { file: asset.fileName, cuts: accepted, suggested })}
+        aria-label={
+          mode === "edited"
+            ? t("timeline.canvasEdited", { file: asset.fileName, cuts: accepted, suggested, clips })
+            : t("timeline.canvas", { file: asset.fileName, cuts: accepted, suggested })
+        }
         aria-description={t("timeline.tracks", {
           music: tracks?.music.length ?? 0,
           overlays: tracks?.overlays.length ?? 0,
