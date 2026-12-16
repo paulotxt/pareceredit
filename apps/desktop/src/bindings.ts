@@ -157,6 +157,28 @@ export const commands = {
 	redo: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<EditView_Serialize>("redo", { assetId }, options),
 	/** The edits made to the open project, newest first. */
 	editHistory: (options?: InvokeOptions) => __TAURI_INVOKE<HistoryEntryView[]>("edit_history", undefined, options),
+	sequenceView: (options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("sequence_view", undefined, options),
+	/** "Montar sequência": every video of the project, whole, in import order. */
+	assembleSequence: (options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("assemble_sequence", undefined, options),
+	/**
+	 * "Desfazer a sequência": the clips and the music of the sequence go; the
+	 * cuts of each video stay.
+	 */
+	clearSequence: (options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("clear_sequence", undefined, options),
+	/**
+	 * Puts a stretch of a video in the sequence at `index` (past the end: at
+	 * the end).
+	 */
+	insertClip: (assetId: number, startUs: number | null, endUs: number | null, index: number, options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("insert_clip", { assetId, startUs, endUs, index }, options),
+	moveClip: (clipId: number, index: number, options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("move_clip", { clipId, index }, options),
+	trimClip: (clipId: number, startUs: number | null, endUs: number | null, options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("trim_clip", { clipId, startUs, endUs }, options),
+	/** Splits a clip at an instant of its video. */
+	splitClip: (clipId: number, atUs: number | null, options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("split_clip", { clipId, atUs }, options),
+	deleteClips: (clipIds: number[], options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("delete_clips", { clipIds }, options),
+	/** Takes a stretch of sequence time out of the sequence. */
+	cutSequence: (startUs: number | null, endUs: number | null, options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("cut_sequence", { startUs, endUs }, options),
+	undoSequence: (options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("undo_sequence", undefined, options),
+	redoSequence: (options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("redo_sequence", undefined, options),
 	/** The models, which are on this machine and which one is used. */
 	modelsView: (options?: InvokeOptions) => __TAURI_INVOKE<ModelsView_Serialize>("models_view", undefined, options),
 	/** Chooses the model to transcribe with. */
@@ -884,6 +906,21 @@ export type CaptionsView_Serialize = {
 	keptFrames: FrameSpanView[],
 };
 
+/**  One clip, in the order of the sequence. */
+export type ClipView = {
+	id: number,
+	assetId: number,
+	/**  Entry and exit in the time of the video, in microseconds. */
+	startUs: number | null,
+	endUs: number | null,
+	/**
+	 *  Where the clip starts in the sequence, and how long it lasts there,
+	 *  once the cuts of its video are closed; in microseconds.
+	 */
+	atUs: number | null,
+	durationUs: number | null,
+};
+
 /**  The colour of a video as the panel shows it. */
 export type ColourView = ColourView_Serialize | ColourView_Deserialize;
 
@@ -1161,7 +1198,14 @@ export type ErrorCode = "noProject" | "alreadyExists" | "notAProject" | "newerVe
 /**  Refused while tasks run. */
 "tasksRunning" | 
 /**  The video has no subtitles to write alone. */
-"noCaptions" | "io" | "internal";
+"noCaptions" | 
+/**  "Montar sequência" in a project without videos. */
+"noVideos" | 
+/**
+ *  A clip of the sequence shorter than 40 ms, or a split too near its
+ *  edges.
+ */
+"shortClip" | "io" | "internal";
 
 /**  How to export, as the interface sends it. */
 export type ExportOptionsView = ExportOptionsView_Serialize | ExportOptionsView_Deserialize;
@@ -1492,7 +1536,9 @@ export type ImportIssueKind = "alreadyImported" |
 /**  The content is only in the cloud: reading it would download it. */
 "cloudOnly" | "noVideo" | "unreadable" | 
 /**  A folder whose files could not be listed. */
-"unreadableFolder";
+"unreadableFolder" | 
+/**  Imported, but not added at the end of the sequence. */
+"notInSequence";
 
 export type ImportOutcome = {
 	/**  Media files found among what was given. */
@@ -1917,6 +1963,29 @@ export type ReplaceOutcome_Serialize = {
 	edits: EditView_Serialize,
 	/**  How many words changed. */
 	replaced: number,
+};
+
+/**  The sequence and what undo and redo would do. */
+export type SequenceView = SequenceView_Serialize | SequenceView_Deserialize;
+
+/**  The sequence and what undo and redo would do. */
+export type SequenceView_Deserialize = {
+	revision: number,
+	/**  Empty when the project has no sequence. */
+	clips: ClipView[],
+	durationUs: number | null,
+	undo?: string | null,
+	redo?: string | null,
+};
+
+/**  The sequence and what undo and redo would do. */
+export type SequenceView_Serialize = {
+	revision: number,
+	/**  Empty when the project has no sequence. */
+	clips: ClipView[],
+	durationUs: number | null,
+	undo: string | null,
+	redo: string | null,
 };
 
 /**  One sound of the library, built-in or imported. */

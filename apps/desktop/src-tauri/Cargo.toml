@@ -32,6 +32,7 @@ ae-export = { version = "2.0.0", path = "../../../crates/ae-export" }
 ae-frame = { version = "2.0.0", path = "../../../crates/ae-frame" }
 ae-interop = { version = "2.0.0", path = "../../../crates/ae-interop" }
 ae-media = { version = "2.0.0", path = "../../../crates/ae-media" }
+ae-sequence = { version = "2.0.0", path = "../../../crates/ae-sequence" }
 ae-store = { version = "2.0.0", path = "../../../crates/ae-store" }
 ae-subtitles = { version = "2.0.0", path = "../../../crates/ae-subtitles" }
 ae-tasks = { version = "2.0.0", path = "../../../crates/ae-tasks" }

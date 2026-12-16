@@ -85,6 +85,11 @@ commands:
   brand remove <project> <media id>
                               apply a kit (subtitle template, logo, opener, closer and
                               glossary) to a media file, or take it off
+  sequence <project> [assemble | clear | insert <media id> <start ms> <end ms> [<index>]
+           | move <clip> <index> | trim <clip> <start ms> <end ms> | split <clip> <ms>
+           | delete <clip>... | cut <start ms> <end ms>]
+                              the sequence of several videos: without an action, its
+                              clips in order; with one, the edit (one undo step each)
   proxy <input> <output>      generate the editing proxy of a media file
   export <input> <output> [--export-preset <name>] [--fps <rate>]
          [--quality <0-51> | --bitrate <kbit/s>]
@@ -231,6 +236,98 @@ fn operations_command(args: &[String]) -> Result<()> {
     for operation in store.operations(None)? {
         println!("{}", serde_json::to_string(&operation)?);
     }
+    Ok(())
+}
+
+const SEQUENCE_USAGE: &str = "usage: ae sequence <project> [assemble | clear \
+     | insert <media id> <start ms> <end ms> [<index>] | move <clip> <index> \
+     | trim <clip> <start ms> <end ms> | split <clip> <ms> | delete <clip>... \
+     | cut <start ms> <end ms>]";
+
+/// The sequence of several videos (docs/adr/0025-decisoes-da-sprint-13.md):
+/// its clips in order, as JSON lines, or one edit of it.
+fn sequence_command(args: &[String]) -> Result<()> {
+    use ae_core::ops::{OpId, SourceRange};
+    use ae_core::time::Micros;
+    use ae_sequence as sequence;
+
+    let Some((project, action)) = args.split_first() else {
+        bail!("{SEQUENCE_USAGE}");
+    };
+    let number = |text: &String| -> Result<i64> {
+        text.parse::<i64>()
+            .with_context(|| format!("`{text}` is not a whole number\n{SEQUENCE_USAGE}"))
+    };
+    let millis = |text: &String| number(text).map(Micros::from_millis);
+    let index = |text: &String| -> Result<usize> {
+        usize::try_from(number(text)?).with_context(|| format!("`{text}` is not a place"))
+    };
+    let mut store = ProjectStore::open(Path::new(project))
+        .with_context(|| format!("cannot open the project `{project}`"))?;
+    let asset = |store: &ProjectStore, id: i64| -> Result<ae_core::project::MediaAsset> {
+        store
+            .assets()?
+            .into_iter()
+            .find(|asset| asset.id.0 == id)
+            .with_context(|| format!("media {id} is not in the project"))
+    };
+    let applied = match action {
+        [] => {
+            let read = sequence::Sequence::read(&store)?;
+            for placed in read.map.clips() {
+                let clip = placed.clip;
+                println!(
+                    "{}",
+                    json!({
+                        "clip": clip.id.0,
+                        "media": clip.asset_id.0,
+                        "start_us": clip.source.start.0,
+                        "end_us": clip.source.end.0,
+                        "rank": clip.rank,
+                        "at_us": placed.start.0,
+                        "duration_us": placed.duration.0,
+                    })
+                );
+            }
+            return Ok(());
+        }
+        [verb] if verb == "assemble" => Some(sequence::assemble(&mut store)?),
+        [verb] if verb == "clear" => sequence::clear(&mut store)?,
+        [verb, media, start, end, rest @ ..] if verb == "insert" && rest.len() <= 1 => {
+            let media = asset(&store, number(media)?)?;
+            let at = rest.first().map(index).transpose()?.unwrap_or(usize::MAX);
+            let range = SourceRange::new(millis(start)?, millis(end)?);
+            Some(sequence::insert(&mut store, &media, range, at)?)
+        }
+        [verb, clip, to] if verb == "move" => {
+            sequence::move_clip(&mut store, OpId(number(clip)?), index(to)?)?
+        }
+        [verb, clip, start, end] if verb == "trim" => {
+            let range = SourceRange::new(millis(start)?, millis(end)?);
+            Some(sequence::trim(&mut store, OpId(number(clip)?), range)?)
+        }
+        [verb, clip, at] if verb == "split" => Some(sequence::split(
+            &mut store,
+            OpId(number(clip)?),
+            millis(at)?,
+        )?),
+        [verb, clips @ ..] if verb == "delete" && !clips.is_empty() => {
+            let ids = clips
+                .iter()
+                .map(|clip| number(clip).map(OpId))
+                .collect::<Result<Vec<_>>>()?;
+            Some(sequence::delete(&mut store, &ids)?)
+        }
+        [verb, start, end] if verb == "cut" => {
+            Some(sequence::cut(&mut store, millis(start)?, millis(end)?)?)
+        }
+        _ => bail!("{SEQUENCE_USAGE}"),
+    };
+    let revision = match applied {
+        Some(applied) => applied.revision,
+        None => store.revision()?,
+    };
+    println!("{}", json!({ "revision": revision }));
     Ok(())
 }
 
@@ -1118,6 +1215,7 @@ fn run(args: &[String]) -> Result<()> {
         "sync-audio" => sync_audio_command(rest),
         "brands" => brands_command(rest),
         "brand" => brand_command(rest),
+        "sequence" => sequence_command(rest),
         "encoders" => {
             println!("{}", json!(encoder_names(&working_encoders()?)));
             Ok(())

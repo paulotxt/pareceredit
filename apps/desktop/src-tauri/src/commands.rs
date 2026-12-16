@@ -268,12 +268,14 @@ fn import_file(
         probe: &info,
         flags,
     };
-    let added = match state
-        .project()
-        .as_ref()
-        .filter(|open| open.path == project_path)
-    {
-        Some(open) => open.store.add_asset(new),
+    let mut guard = state.project();
+    let added = match guard.as_mut().filter(|open| open.path == project_path) {
+        Some(open) => open.store.add_asset(new).map(|asset| {
+            // With a sequence, a video imported goes to its end (ADR 0025,
+            // item 8). The video stays imported if that fails.
+            let appended = ae_sequence::append_if_assembled(&mut open.store, &asset);
+            (asset, appended)
+        }),
         // The project was closed or replaced while importing.
         None => {
             return Err(issue(
@@ -283,14 +285,29 @@ fn import_file(
             ))
         }
     };
-    let asset =
+    drop(guard);
+    let (asset, appended) =
         added.map_err(|error| issue(file, ImportIssueKind::Unreadable, error.to_string()))?;
     tracing::info!(path = %text, id = asset.id.0, ?flags, "media imported");
     // The work is queued before the asset is announced, so the interface
     // never sees an asset that nothing is preparing.
     prepare(app, project_path, &asset);
     state.sink.send(AppEvent::Asset(asset_view(app, &asset)));
-    Ok(())
+    match appended {
+        Ok(Some(_)) => {
+            tracing::info!(id = asset.id.0, "media added at the end of the sequence");
+            Ok(())
+        }
+        Ok(None) => Ok(()),
+        Err(error) => {
+            tracing::error!(id = asset.id.0, %error, "media not added to the sequence");
+            Err(issue(
+                file,
+                ImportIssueKind::NotInSequence,
+                error.to_string(),
+            ))
+        }
+    }
 }
 
 /// Imports files and folders (searched recursively) into the open project.

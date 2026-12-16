@@ -16,6 +16,7 @@ mod paths;
 mod preferences;
 mod probe;
 mod recent;
+mod sequence;
 mod settings;
 mod state;
 mod stream;
@@ -107,6 +108,17 @@ fn specta_builder() -> Builder<tauri::Wry> {
         edits::undo,
         edits::redo,
         edits::edit_history,
+        sequence::sequence_view,
+        sequence::assemble_sequence,
+        sequence::clear_sequence,
+        sequence::insert_clip,
+        sequence::move_clip,
+        sequence::trim_clip,
+        sequence::split_clip,
+        sequence::delete_clips,
+        sequence::cut_sequence,
+        sequence::undo_sequence,
+        sequence::redo_sequence,
         transcription::models_view,
         transcription::select_model,
         transcription::download_model,

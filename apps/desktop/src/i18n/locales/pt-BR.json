@@ -114,7 +114,8 @@
       "cloudOnly": "Só existe na nuvem. Baixe o arquivo antes de importar",
       "noVideo": "Não tem vídeo",
       "unreadable": "Não foi possível ler o arquivo",
-      "unreadableFolder": "Não foi possível ler a pasta"
+      "unreadableFolder": "Não foi possível ler a pasta",
+      "notInSequence": "Importado, mas não entrou no fim da sequência. Arraste-o para a linha do tempo"
     }
   },
   "media": {
@@ -353,6 +354,8 @@
     "missingSound": "Um efeito usa um som que não está mais na biblioteca. Importe o som de novo ou troque o efeito por outro som.",
     "missingFile": "Um arquivo de música, de sobreposição ou do kit de marca não está mais onde foi adicionado, ou mudou. Ponha o arquivo de volta, aplique o kit de novo ou tire o item.",
     "noCaptions": "Este vídeo não tem legendas. Ligue as legendas antes de exportá-las sozinhas.",
+    "noVideos": "O projeto não tem vídeos para montar a sequência. Importe os vídeos antes.",
+    "shortClip": "Cada clipe precisa ficar com pelo menos 40 ms na sequência. Divida mais longe das bordas ou escolha um trecho maior.",
     "cloudOnly": "O arquivo está só na nuvem do OneDrive. Marque-o para ficar sempre neste computador e tente de novo.",
     "invalidMedia": "O arquivo não tem o som ou a imagem de que esse uso precisa.",
     "overlap": "Duas músicas não tocam ao mesmo tempo na faixa de música. Mova uma delas.",

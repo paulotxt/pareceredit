@@ -40,7 +40,9 @@ Os critérios são S13-A1 a S13-A5 (`docs/SPRINTS.md`). Este ADR fixa as decisõ
    - "Montar sequência", que põe um clipe por vídeo, inteiro, na ordem de importação;
    - arrastar um vídeo da lista de mídia para a timeline.
    Num projeto sem sequência, a timeline trabalha como na Sprint 12, e as divisões continuam só na sessão (histórico de `splits.ts`). Dividir não cria a sequência sozinho: a v2.0 só passa a recusar um projeto quando o usuário montou uma sequência. Isso muda a previsão do ADR 0024, item 4 ("as divisões viram clipes de sequência"): só as divisões feitas **dentro** de uma sequência são gravadas (ver "Consequências").
-7. **Desmontar.** "Desfazer a sequência" apaga todos os clipes num comando só, que Ctrl+Z desfaz. O projeto volta a ser lido pela v2.0.
+7. **Desmontar.** "Desfazer a sequência" apaga, num comando só que Ctrl+Z desfaz, todos os clipes e toda operação da sequência inteira (`Anchor::Sequence`, a música do item 18). O projeto volta a ser lido pela v2.0.
+    - Esclarecimento do S13-T03: sem apagar a música da sequência, a v2.0 continuaria recusando o projeto pela âncora desconhecida.
+    - O teste do S13-A5 grava uma operação com essa âncora antes de "Desfazer" para cobrir o caso.
 8. **Importar.** Com uma sequência, um vídeo importado entra como clipe no fim. Sem sequência, a importação continua como hoje.
 
 ### Edição dentro da sequência

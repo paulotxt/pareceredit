@@ -111,6 +111,7 @@ dependencies = [
  "ae-frame",
  "ae-interop",
  "ae-media",
+ "ae-sequence",
  "ae-store",
  "ae-subtitles",
  "ae-tasks",
@@ -215,6 +216,19 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "windows-sys 0.101.0",
+]
+
+[[package]]
+name = "ae-sequence"
+version = "2.0.0"
+dependencies = [
+ "ae-core",
+ "ae-cuts",
+ "ae-store",
+ "proptest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -3223,6 +3237,7 @@ dependencies = [
  "ae-frame",
  "ae-interop",
  "ae-media",
+ "ae-sequence",
  "ae-store",
  "ae-subtitles",
  "ae-tasks",
