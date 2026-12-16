@@ -5,7 +5,7 @@
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11; ampliado em 2026-12-16 com as Sprints 12 e 13 (timeline de edição e sequência de vários vídeos, `DECISOES.md` item 15)
 - **Sprint atual:** 12
-- **Última verificação completa:** 2026-12-16, `verify` com exit code 0, 11 de 11 passos, sobre o código de bb5437c (`logs/verify11b.log`), e `accept --sprint 11` com exit code 0 sobre 97b34bc: 110 métricas, 107 aprovadas e 3 com a ressalva do ADR 0023 (`logs/accept-s11c.log`), na máquina principal. Depois das correções do 1º ciclo de auditoria, o `verify` completo passou de novo, 11 de 11, sobre 8de1f88 (`logs/verify11c.log`)
+- **Última verificação completa:** 2026-12-16, `verify` com exit code 0, 11 de 11 passos, sobre 062a5c5 (`logs/verify12.log`), e `accept --sprint 12` com exit code 0: 5 métricas, 5 aprovadas (`logs/accept-s12.log`)
 
 ## Sprints
 
@@ -34,18 +34,19 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 Sprint 12 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- **Tarefa atual:** S12-T01
-- [ ] S12-T01 — ampliação do escopo (`DECISOES.md` item 15), Sprints 12 e 13 em `SPRINTS.md` e ADR 0024 com as decisões e as regras de medição, fixadas antes de medir
-- [ ] S12-T02 — geometria do tempo editado: trechos mantidos, ida e volta fonte↔editado em O(log n), clipes entre cortes e divisões, pontos do ímã; testes de propriedade (S12-A1)
-- [ ] S12-T03 — timeline no tempo editado: clipes encostados com miniaturas e waveform, sugestões de corte dentro dos clipes, faixas sem conversão para a fonte, playhead e clique pelo mapa; botão "Editado / Fonte"
-- [ ] S12-T04 — edição no tempo editado: escolher clipe, aparar bordas com prévia ao vivo, apagar com ripple, dividir no playhead (Ctrl+B e S), marcar trecho; tudo desfazível
-- [ ] S12-T05 — navegação: roda rola e Ctrl+roda aproxima, arrastar no ruler e no playhead percorre, ímã (N) nas bordas, playhead, peças e batidas
-- [ ] S12-T06 — cabeçalho das faixas, menu do botão direito, atalhos no guia e no diálogo, i18n
-- [ ] S12-T07 — e2e: dividir, apagar com ripple, aparar e desfazer (S12-A2); timeline de 2 h a ≥ 58 fps no tempo editado (S12-A3); testes antigos ajustados ao modo novo
+- **Tarefa atual:** S12-T08
+- [x] S12-T01 (7b2ede6) — ampliação do escopo (`DECISOES.md` item 15), Sprints 12 e 13 em `SPRINTS.md` e ADR 0024 com as decisões e as regras de medição, fixadas antes de medir
+- [x] S12-T02 (7255d41) — geometria do tempo editado: trechos mantidos, ida e volta fonte↔editado em O(log n), clipes entre cortes e divisões, pontos do ímã; testes de propriedade (S12-A1)
+- [x] S12-T03 (e0530e2) — timeline no tempo editado: clipes encostados com miniaturas e waveform, sugestões de corte dentro dos clipes, faixas sem conversão para a fonte, playhead e clique pelo mapa; botão "Editado / Fonte"
+- [x] S12-T04 (e0530e2) — edição no tempo editado: escolher clipe, aparar bordas com prévia ao vivo, apagar com ripple, dividir no playhead (Ctrl+B e S), marcar trecho; tudo desfazível
+- [x] S12-T05 (e0530e2) — navegação: roda rola e Ctrl+roda aproxima, arrastar no ruler e no playhead percorre, ímã (N) nas bordas, playhead, peças e batidas
+- [x] S12-T06 (e0530e2) — cabeçalho das faixas, menu do botão direito, atalhos no guia e no diálogo, i18n
+- [x] S12-T07 (e0530e2) — e2e: dividir, apagar com ripple, aparar e desfazer (S12-A2); timeline de 2 h a ≥ 58 fps no tempo editado (S12-A3); testes antigos ajustados ao modo novo
 - [ ] S12-T08 — `accept --sprint 12`, documentação do usuário, relatório, auditoria, merge e tag
 
 ## Diário
 
+- 2026-12-16 — Sprint 12: tarefas S12-T01 a S12-T07 feitas; `accept --sprint 12` com 5 de 5 métricas e `verify` completo 11 de 11. Relatório em `docs/sprints/sprint-12.md`; próximo passo: auditoria.
 - 2026-12-16 — Sprint 12 iniciada no branch `sprint/12-timeline-editor`, a partir de b1e721d (a correção da camada de legendas, ainda no PR #1). O usuário pediu uma timeline mais próxima de um editor, com vários vídeos em sequência, e aprovou o plano em duas sprints: a 12 (um vídeo no tempo editado) e a 13 (sequência). Escopo ampliado em `DECISOES.md`, item 15. Próximo passo: S12-T01.
 - 2026-12-16 — Sprint 11 CONCLUÍDA. 2º ciclo de auditoria (sobre 34b62a1): APROVADA, sem ressalvas e sem problemas novos. O auditor confirmou que o `accept` sobre 97b34bc continua valendo, porque as correções não mudam o que ele mede. Merge `--no-ff` em `main`, tags `sprint-11` e `v2.0.0` e push. Relatório final em `docs/sprints/relatorio-final.md` (S11-A3).
 - 2026-12-16 — Sprint 11: S11-T07 em andamento, 1º ciclo de auditoria.
