@@ -7,16 +7,23 @@
 //!   criterion of those sprints in docs/SPRINTS.md must have a metric.
 //! - The frame-rate ceiling of an empty page is measured right before the
 //!   two timeline measures (item 7), as a diagnostic.
+//! - The profile (items 10 to 12): ten minutes of speech in 1080p with
+//!   everything v2 adds to an export, built the way the app builds it, then
+//!   exported by the CLI inside a job object: peak memory against the 1.5 GB
+//!   of §12, and processor time as a record.
 
 use std::collections::BTreeSet;
+use std::ffi::OsString;
 use std::fs;
-use std::path::Path;
-use std::process::Stdio;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::Instant;
 
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use serde::Deserialize;
 
 use crate::accept::Metric;
+use crate::memory::MeasuredJob;
 
 /// The sprints the regression measures (ADR 0023, item 1).
 const SPRINTS: std::ops::RangeInclusive<u32> = 1..=10;
@@ -221,9 +228,473 @@ fn list<T: AsRef<str>>(items: &[T]) -> String {
     }
 }
 
+/// The transcription model of the preparation (the one of S6-A1).
+const MODEL: &str = "small-q5_1";
+/// §12, "processando": 1.5 GB (ADR 0023, item 11).
+const MEMORY_LIMIT: u64 = 1536 << 20;
+const PROFILE_SECONDS: u32 = 600;
+
+fn mib(bytes: u64) -> f64 {
+    bytes as f64 / f64::from(1u32 << 20)
+}
+
+/// `ffmpeg` with the given arguments, quiet; fails with its message.
+fn ffmpeg(args: &[&str], output: &Path) -> Result<()> {
+    let result = Command::new("ffmpeg")
+        .args(["-hide_banner", "-v", "error", "-nostdin", "-y"])
+        .args(args)
+        .arg(output)
+        .stdin(Stdio::null())
+        .output()
+        .context("failed to start ffmpeg")?;
+    if !result.status.success() {
+        bail!(
+            "ffmpeg could not write {}: {}",
+            output.display(),
+            String::from_utf8_lossy(&result.stderr).trim()
+        );
+    }
+    Ok(())
+}
+
+/// Ten minutes of `fala-base.mp4`, repeated and scaled to 1080p30. Kept
+/// between runs, beside the other long sources.
+fn profile_source(root: &Path) -> Result<PathBuf> {
+    let dir = root.join("target/accept/cache");
+    let source = dir.join("fala-dez-minutos-1080p.mp4");
+    if source.exists() {
+        return Ok(source);
+    }
+    fs::create_dir_all(&dir)?;
+    let part = dir.join("fala-dez-minutos-1080p.part.mp4");
+    let base = root.join("tests/fixtures/fala-base.mp4");
+    let seconds = PROFILE_SECONDS.to_string();
+    ffmpeg(
+        &[
+            "-stream_loop",
+            "-1",
+            "-i",
+            &base.to_string_lossy(),
+            "-t",
+            &seconds,
+            "-vf",
+            "scale=1920:1080,fps=30",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-crf",
+            "20",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "160k",
+        ],
+        &part,
+    )?;
+    fs::rename(&part, &source)?;
+    Ok(source)
+}
+
+/// The CLI with the application folders of the profile, so neither the
+/// user's settings nor their sound library are read or written.
+fn ae_command(ae: &Path, app_data: &AppData, args: &[OsString]) -> Command {
+    let mut command = Command::new(ae);
+    command
+        .args(args)
+        .env("LOCALAPPDATA", &app_data.local)
+        .env("APPDATA", &app_data.roaming)
+        .stdin(Stdio::null());
+    command
+}
+
+fn run_ae(ae: &Path, app_data: &AppData, args: &[OsString]) -> Result<String> {
+    let output = ae_command(ae, app_data, args)
+        .output()
+        .context("failed to start ae")?;
+    if !output.status.success() {
+        bail!(
+            "`ae {}` failed: {}",
+            args.first()
+                .map(|arg| arg.to_string_lossy())
+                .unwrap_or_default(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+struct AppData {
+    local: PathBuf,
+    roaming: PathBuf,
+}
+
+/// What the project of the profile holds, for the report.
+struct Built {
+    words: usize,
+    parts: Vec<&'static str>,
+}
+
+/// Builds the v2 project of the profile (ADR 0023, item 10). The CLI does
+/// what it can (import, kit, cuts, transcription, subtitles, voice); the
+/// rest goes in through the same library calls the app makes.
+fn build_profile(
+    root: &Path,
+    ae: &Path,
+    dir: &Path,
+    app_data: &AppData,
+    project: &Path,
+) -> Result<Built> {
+    let ffprobe = Path::new("ffprobe");
+    let media = dir.join("midia");
+    fs::create_dir_all(&media)?;
+    let source = profile_source(root)?;
+    // The pieces a user would bring: a logo, an opener, a closer, a song,
+    // a B-roll clip and a LUT, all made here.
+    let logo = media.join("logo.png");
+    ffmpeg(
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=0xFFC82E:s=320x120",
+            "-frames:v",
+            "1",
+        ],
+        &logo,
+    )?;
+    for (name, colour) in [
+        ("abertura.mp4", "0x1F2A44"),
+        ("encerramento.mp4", "0x2E1F44"),
+    ] {
+        ffmpeg(
+            &[
+                "-f",
+                "lavfi",
+                "-i",
+                &format!("color=c={colour}:s=1920x1080:r=30:d=3"),
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=660:sample_rate=48000:duration=3",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "ultrafast",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-shortest",
+            ],
+            &media.join(name),
+        )?;
+    }
+    let music = media.join("musica.m4a");
+    ffmpeg(
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=220:sample_rate=48000:duration=620",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=330:sample_rate=48000:duration=620",
+            "-filter_complex",
+            "[0][1]amix=inputs=2,pan=stereo|c0=c0|c1=c0",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "160k",
+        ],
+        &music,
+    )?;
+    let broll = media.join("broll.mp4");
+    ffmpeg(
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=1280x720:rate=30:duration=8",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-pix_fmt",
+            "yuv420p",
+        ],
+        &broll,
+    )?;
+    let cube = media.join("quente.cube");
+    fs::write(
+        &cube,
+        "TITLE \"Quente\"\nLUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 0.9\n1 0 0.9\n         0 1 0.9\n1 1 0.9\n",
+    )?;
+
+    // The kit, as the app keeps it in %APPDATA%\ParecerEdit\brands.
+    let brands = app_data.roaming.join("ParecerEdit").join("brands");
+    let kits = ae_brand::Kits::new(&brands);
+    let kit = kits.create("Perfil da v2")?;
+    kits.import(ffprobe, &kit.id, ae_brand::KitFile::Logo, &logo)?;
+    kits.import(
+        ffprobe,
+        &kit.id,
+        ae_brand::KitFile::Intro,
+        &media.join("abertura.mp4"),
+    )?;
+    kits.import(
+        ffprobe,
+        &kit.id,
+        ae_brand::KitFile::Outro,
+        &media.join("encerramento.mp4"),
+    )?;
+    // The sound library the app writes on first use.
+    ae_effects::ensure_builtin(&app_data.local.join("ParecerEdit").join("effects"))?;
+
+    let cache = dir.join("cache");
+    let args = |list: &[&dyn AsRef<std::ffi::OsStr>]| -> Vec<OsString> {
+        list.iter().map(|arg| arg.as_ref().to_os_string()).collect()
+    };
+    run_ae(ae, app_data, &args(&[&"import", &project, &source]))?;
+    run_ae(
+        ae,
+        app_data,
+        &args(&[
+            &"brand",
+            &"apply",
+            &project,
+            &"1",
+            &kit.id,
+            &"--brands",
+            &brands,
+        ]),
+    )?;
+    // After the kit: the subtitles take the Kinetic template.
+    let output = run_ae(
+        ae,
+        app_data,
+        &args(&[
+            &"process",
+            &project,
+            &"--cuts",
+            &"balanced",
+            &"--transcribe",
+            &"--model",
+            &MODEL,
+            &"--models",
+            &root.join("models"),
+            &"--captions",
+            &"kinetic",
+            &"--audio",
+            &"podcast",
+            &"--cache",
+            &cache,
+        ]),
+    )?;
+    let words = output
+        .lines()
+        .filter(|line| line.starts_with('{'))
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .filter_map(|line| line["words"].as_array().map(Vec::len))
+        .sum();
+
+    // What the CLI does not do, through the library, as the app does it.
+    let mut store = ae_store::ProjectStore::open(project)?;
+    let asset = store
+        .assets()?
+        .into_iter()
+        .next()
+        .context("the profile project has no media")?;
+    ae_frame::reframe::set_format(
+        &mut store,
+        &asset,
+        Some((ae_frame::Aspect::Vertical, ae_frame::FollowMode::Center)),
+        false,
+    )?;
+    let luts = app_data.roaming.join("ParecerEdit").join("luts");
+    fs::create_dir_all(&luts)?;
+    let lut = ae_frame::colour::import_lut(&cube, &luts)?;
+    ae_frame::colour::set_colour(
+        &mut store,
+        &asset,
+        Some(ae_frame::ColourParams {
+            lut: Some(lut),
+            intensity: 80.0,
+            exposure: 0.2,
+            contrast: 10.0,
+            saturation: 110.0,
+        }),
+    )?;
+    let song = ae_tracks::probe_file(ffprobe, &music)?.file;
+    ae_tracks::music::add_music(&mut store, &asset, song, None, 0)?;
+    ae_tracks::ducking::set_ducking(
+        &mut store,
+        &asset,
+        ae_tracks::ducking::DuckingParams::default(),
+    )?;
+    let clip = ae_tracks::probe_file(ffprobe, &broll)?.file;
+    ae_tracks::overlay::add_overlay(&mut store, &asset, clip, 30_000_000)?;
+    // An effect every minute, of a different kind each time.
+    for (minute, category) in ae_effects::Category::ALL.iter().enumerate() {
+        let at = ae_core::time::Micros::from_millis(minute as i64 * 60_000 + 20_000);
+        ae_effects::project::add_effect(
+            &mut store,
+            &asset,
+            ae_effects::project::Place::Source(at),
+            &ae_effects::sound_id(*category, 0),
+            -6.0,
+        )?;
+    }
+    Ok(Built {
+        words,
+        parts: vec![
+            "cortes",
+            "legendas Kinetic",
+            "cadeia da voz (podcast)",
+            "música com ducking",
+            "10 efeitos sonoros",
+            "B-roll",
+            "reenquadramento 9:16",
+            "LUT com cor",
+            "kit com logo, abertura e encerramento",
+        ],
+    })
+}
+
+/// S11-A2, with an error turned into a failed metric that says why.
+fn upgrade_metric(root: &Path) -> Metric {
+    crate::upgrade::metric(root).unwrap_or_else(|error| Metric {
+        id: "S11-A2".into(),
+        description: "o instalador da v2 instala sobre a v1 preservando projetos e configurações"
+            .into(),
+        value: 0.0,
+        unit: "pass".into(),
+        target: "= 1".into(),
+        pass: false,
+        note: Some(format!("{error:#}")),
+    })
+}
+
+/// ADR 0023, items 10 to 12: the export of the v2 project, measured.
+fn profile_metrics(root: &Path) -> Result<Vec<Metric>> {
+    let dir = root.join("target/accept/sprint11/perfil");
+    if dir.exists() {
+        fs::remove_dir_all(&dir)?;
+    }
+    fs::create_dir_all(&dir)?;
+    let app_data = AppData {
+        local: dir.join("appdata/Local"),
+        roaming: dir.join("appdata/Roaming"),
+    };
+    fs::create_dir_all(&app_data.local)?;
+    fs::create_dir_all(&app_data.roaming)?;
+    let ae = crate::sprint01::build_cli(root)?;
+    let project = dir.join("perfil da v2.autoedit");
+    let built = build_profile(root, &ae, &dir, &app_data, &project)?;
+
+    let export = dir.join("exportado");
+    let job = MeasuredJob::new()?;
+    let stdout = dir.join("export.out.txt");
+    let stderr = dir.join("export.err.txt");
+    let started = Instant::now();
+    let args: Vec<OsString> = vec![
+        "process".into(),
+        project.clone().into(),
+        "--export".into(),
+        export.clone().into(),
+        "--luts".into(),
+        app_data.roaming.join("ParecerEdit").join("luts").into(),
+        "--cache".into(),
+        dir.join("cache").into(),
+    ];
+    let (status, peaks) = job.run(
+        ae_command(&ae, &app_data, &args)
+            .stdout(fs::File::create(&stdout)?)
+            .stderr(fs::File::create(&stderr)?),
+    )?;
+    let wall = started.elapsed().as_secs_f64();
+    let cpu = job.cpu_seconds()?;
+    if !status.success() {
+        bail!(
+            "the measured export failed: {}",
+            fs::read_to_string(&stderr).unwrap_or_default().trim()
+        );
+    }
+    let output = fs::read_to_string(&stdout)?;
+    let exported = output
+        .lines()
+        .filter(|line| line.starts_with('{'))
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .find_map(|line| {
+            let exported = &line["exported"];
+            (exported["validated"] == true).then(|| {
+                (
+                    exported["duration_us"].as_i64().unwrap_or(0) as f64 / 1e6,
+                    exported["encoder"].as_str().unwrap_or("?").to_owned(),
+                )
+            })
+        });
+    let produced = exported.is_some();
+    let (duration, encoder) = exported.unwrap_or((f64::NAN, "?".into()));
+    let parts = built.parts.join(", ");
+    Ok(vec![
+        Metric {
+            id: "S11-perfil-ram".into(),
+            description: "pico de memória da exportação de 10 min em 1080p com tudo o que a v2 \
+                          soma, a CLI e todo processo que ela abriu"
+                .into(),
+            value: mib(peaks.job_committed),
+            unit: "MiB".into(),
+            target: format!("<= {} (1,5 GB da §12)", MEMORY_LIMIT >> 20),
+            pass: peaks.job_committed <= MEMORY_LIMIT && produced,
+            note: Some(format!(
+                "projeto com {parts}; {} palavras transcritas na preparação, fora da medição; \
+                 maior processo {:.0} MiB; conjunto de trabalho do ae {:.0} MiB",
+                built.words,
+                mib(peaks.process_committed),
+                mib(peaks.command_working_set)
+            )),
+        },
+        Metric {
+            id: "S11-perfil-cpu".into(),
+            description: "tempo de processador da mesma exportação, somado em todos os \
+                          processos do job (registro, sem limite)"
+                .into(),
+            value: cpu,
+            unit: "s".into(),
+            target: "registro, sem limite (ADR 0023, item 12)".into(),
+            pass: produced,
+            note: Some(format!(
+                "{wall:.0} s de relógio para {duration:.0} s exportados ({:.2}x a duração), \
+                 com {encoder}; processador {:.1}x o relógio",
+                wall / duration,
+                cpu / wall
+            )),
+        },
+    ])
+}
+
 pub fn measure(root: &Path) -> Result<Vec<Metric>> {
     let mut metrics = Vec::new();
-    for sprint in SPRINTS {
+    // While a part is being written: `AE_S11_ONLY=perfil` or
+    // `AE_S11_ONLY=atualizacao` skips the hours of regression. Such a run
+    // has no S11-A1, so it never passes as the acceptance of the sprint.
+    match std::env::var("AE_S11_ONLY").as_deref() {
+        Ok("perfil") => return profile_metrics(root),
+        Ok("atualizacao") => return Ok(vec![upgrade_metric(root)]),
+        _ => {}
+    }
+    // `AE_S11_SPRINTS=2,3` measures only those sprints, to check a harness
+    // fix; the criteria of the others are then uncovered and S11-A1 fails.
+    let only: Option<Vec<u32>> = std::env::var("AE_S11_SPRINTS").ok().map(|list| {
+        list.split(',')
+            .filter_map(|sprint| sprint.trim().parse().ok())
+            .collect()
+    });
+    for sprint in SPRINTS.filter(|sprint| only.as_ref().is_none_or(|only| only.contains(sprint))) {
         // The ceiling right before each timeline measure (item 7).
         if sprint == 2 || sprint == 8 {
             let id = format!("S11-teto-fps-s{sprint}");
@@ -252,6 +723,19 @@ pub fn measure(root: &Path) -> Result<Vec<Metric>> {
     }
     let summary = regression_metric(root, &metrics)?;
     metrics.push(summary);
+    match profile_metrics(root) {
+        Ok(found) => metrics.extend(found),
+        Err(error) => metrics.push(Metric {
+            id: "S11-perfil-ram".into(),
+            description: "o perfil de memória e CPU terminou".into(),
+            value: f64::NAN,
+            unit: "MiB".into(),
+            target: "sem erro".into(),
+            pass: false,
+            note: Some(format!("{error:#}")),
+        }),
+    }
+    metrics.push(upgrade_metric(root));
     Ok(metrics)
 }
 

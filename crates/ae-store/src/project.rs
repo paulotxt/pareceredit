@@ -169,8 +169,12 @@ fn schema_version(conn: &Connection) -> Result<u32, StoreError> {
         .map_err(not_a_project)
 }
 
+/// The schema version this build writes: a project with a higher
+/// `user_version` is refused, a lower one is migrated up to it.
+pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
+
 fn migrate(conn: &mut Connection) -> Result<(), StoreError> {
-    let supported = MIGRATIONS.len() as u32;
+    let supported = SCHEMA_VERSION;
     let found = schema_version(conn)?;
     if found > supported {
         return Err(StoreError::NewerSchema { found, supported });
@@ -281,7 +285,7 @@ impl ProjectStore {
             return Err(StoreError::NotAProject);
         }
         let found = schema_version(&conn)?;
-        let supported = MIGRATIONS.len() as u32;
+        let supported = SCHEMA_VERSION;
         if found > supported {
             return Err(StoreError::NewerSchema { found, supported });
         }

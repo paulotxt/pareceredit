@@ -13,6 +13,6 @@ pub use cache::{
 };
 pub use edits::{Applied, Change, CommandInfo, HistoryEntry, UndoState};
 pub use fast_hash::fast_hash;
-pub use project::{NewAsset, ProjectStore, StoreError, BACKUPS_KEPT};
+pub use project::{NewAsset, ProjectStore, StoreError, BACKUPS_KEPT, SCHEMA_VERSION};
 pub use relink::{find_moved, MovedSearch, Relinked};
 pub use words::{number_words, TranscriptInfo, TranscriptRecord};

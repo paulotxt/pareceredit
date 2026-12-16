@@ -97,6 +97,28 @@ Este ADR fixa as regras antes de qualquer medição. Três fatos pesam nelas:
     - **Atalhos:** um único mapa de atalhos alimenta os handlers e a lista mostrada ao usuário, sem colisão entre eles.
     - **Estados de erro:** todo `ErrorCode` e todo tipo de tarefa tem texto, e nenhum erro de comando chega à tela sem mensagem.
 
+## Nota sobre o item 17: o schema não mudou na v2
+
+Ao escrever o teste do S11-A2, conferimos o histórico: entre a tag `v1.0.0` e a v2, a lista `MIGRATIONS` de `crates/ae-store/src/project.rs` é a mesma, com três passos. O `git diff --stat v1.0.0 HEAD -- crates/ae-store` só mostra mudanças em `edits.rs`. As novidades da v2 entram como novos tipos de operação na mesma tabela, e a v2 não precisou mudar o schema.
+
+Por isso, a condição "o `user_version` subiu para o da v2" não se cumpre: ele já é o da v2 (3) no projeto da v1. Não criamos uma migração vazia só para fazer o número subir, porque ela não migraria nada e obrigaria a 1.0 a recusar projetos que ela ainda abre.
+
+O primeiro ponto do item 17 passa a ser este:
+
+- o `user_version` do projeto é igual ao da v2 (`MIGRATIONS.len()`) e a v2 o abre sem erro de versão;
+- a v2 grava no projeto uma operação que só ela tem (o reenquadramento 9:16) e exporta com ela;
+- depois disso, a CLI da v1 recusa o projeto com uma mensagem, sem travar e sem estragar o arquivo. É esse comportamento que a nota de atualização para o usuário descreve.
+
+Os demais pontos do item 17 continuam como estavam. O critério S11-A2 ("instala sobre a v1 preservando projetos e configurações") não muda.
+
+## Notas de harness da primeira regressão
+
+A primeira rodada (`logs/accept-s11a.log`) reprovou quatro métricas. Em todas, o produto fazia o que devia, e o que estava desatualizado era o teste. Nenhum limite mudou (item 6).
+
+- **S2-app-fluxo** (8 de 8 passos): a conferência de fora contava toda operação fixada e manual como "a borda ajustada", e achou 2. A segunda é o estilo de legenda do kit de marca, que a Sprint 10 pôs no mesmo fluxo. Esse estilo fica de propósito quando o kit é tirado (`remove_kit`: as legendas mantêm o estilo). A conferência agora conta só cortes, ajustados e rejeitados.
+- **S3-app-fluxo e S4-app-fluxo:** a sonda do app exigia exatamente 6 templates. A Sprint 10 somou Documentário, Kinetic e Dinâmico no fim da lista, e agora são 9. O primeiro template, que a sonda usa, é o mesmo. No S4, as falhas seguintes (estilos, blocos fixados e arquivos exportados) vinham desse passo, que parava o fluxo.
+- **S6-A5:** os bloqueios B8 e B10, abertos nas Sprints 9 e 10, não estavam classificados em `docs/v1-pendencias.md`. Os quatro bloqueios novos (B8 a B11) entraram na tabela com o tipo e a situação de `BLOQUEIOS.md`.
+
 ## Alternativas consideradas
 
 - **Rodar `accept --sprint N` para cada sprint.** Isso regravaria os JSON históricos, e as métricas de fechamento de cada sprint se perderiam. Descartada.

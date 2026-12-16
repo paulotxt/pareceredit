@@ -74,7 +74,7 @@ fn two_hour_file(root: &Path, dir: &Path) -> Result<(PathBuf, f64)> {
     Ok((long, seconds))
 }
 
-fn duration_seconds(path: &Path) -> Result<f64> {
+pub(crate) fn duration_seconds(path: &Path) -> Result<f64> {
     let output = Command::new("ffprobe")
         .args([
             "-v",
@@ -666,7 +666,7 @@ fn blockers_metric(root: &Path) -> Result<Metric> {
 
 /// Registry key the installer writes for its uninstaller.
 const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\ParecerEdit";
-const INSTALL_TIMEOUT: Duration = Duration::from_secs(180);
+pub(crate) const INSTALL_TIMEOUT: Duration = Duration::from_secs(180);
 
 fn run_logged(mut command: Command, log: &Path, what: &str) -> Result<()> {
     let file = fs::File::create(log)?;
@@ -683,9 +683,9 @@ fn run_logged(mut command: Command, log: &Path, what: &str) -> Result<()> {
 }
 
 /// Key where the installer keeps the install folder and its language.
-const PRODUCT_KEY: &str = r"HKCU\Software\pareceredit\ParecerEdit";
+pub(crate) const PRODUCT_KEY: &str = r"HKCU\Software\pareceredit\ParecerEdit";
 
-fn key_exists(key: &str) -> Result<bool> {
+pub(crate) fn key_exists(key: &str) -> Result<bool> {
     Ok(Command::new("reg")
         .args(["query", key])
         .stdin(Stdio::null())
@@ -698,7 +698,7 @@ fn key_exists(key: &str) -> Result<bool> {
 
 /// Whether the uninstaller of ParecerEdit is registered, for this user or
 /// for the machine.
-fn installed() -> Result<bool> {
+pub(crate) fn installed() -> Result<bool> {
     for hive in ["HKCU", "HKLM"] {
         if key_exists(&format!(r"{hive}\{UNINSTALL_KEY}"))? {
             return Ok(true);
@@ -707,7 +707,10 @@ fn installed() -> Result<bool> {
     Ok(false)
 }
 
-fn wait_until(timeout: Duration, mut done: impl FnMut() -> Result<bool>) -> Result<bool> {
+pub(crate) fn wait_until(
+    timeout: Duration,
+    mut done: impl FnMut() -> Result<bool>,
+) -> Result<bool> {
     let started = Instant::now();
     while started.elapsed() < timeout {
         if done()? {
@@ -720,7 +723,7 @@ fn wait_until(timeout: Duration, mut done: impl FnMut() -> Result<bool>) -> Resu
 
 /// Builds the installer as it is distributed: release, default features (no
 /// probes), the CLI beside the app (`tauri.installer.conf.json`).
-fn build_installer(root: &Path) -> Result<PathBuf> {
+pub(crate) fn build_installer(root: &Path) -> Result<PathBuf> {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let mut cli = Command::new(cargo);
     cli.args(["build", "--release", "-p", "ae-cli"])
