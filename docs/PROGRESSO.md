@@ -4,7 +4,7 @@
 
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11
-- **Sprint atual:** 11
+- **Sprint atual:** nenhuma; as Sprints 0 a 11 do escopo estão concluídas
 - **Última verificação completa:** 2026-12-16, `verify` com exit code 0, 11 de 11 passos, sobre o código de bb5437c (`logs/verify11b.log`), e `accept --sprint 11` com exit code 0 sobre 97b34bc: 110 métricas, 107 aprovadas e 3 com a ressalva do ADR 0023 (`logs/accept-s11c.log`), na máquina principal. Depois das correções do 1º ciclo de auditoria, o `verify` completo passou de novo, 11 de 11, sobre 8de1f88 (`logs/verify11c.log`)
 
 ## Sprints
@@ -24,7 +24,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 8 | Música, ducking e timeline multipista (v2) | CONCLUÍDA | 2026-12-11 | 2026-12-11 | APROVADA (3ª auditoria) | [sprint-08.md](sprints/sprint-08.md) | sprint-08 |
 | 9 | Reenquadramento, zoom e cor (v2) | CONCLUÍDA COM RESSALVAS | 2026-12-11 | 2026-12-15 | APROVADA COM RESSALVAS (3ª auditoria) | [sprint-09.md](sprints/sprint-09.md) | sprint-09 |
 | 10 | Kit de marca e interoperabilidade (v2) | CONCLUÍDA | 2026-12-15 | 2026-12-15 | APROVADA (2ª auditoria) | [sprint-10.md](sprints/sprint-10.md) | sprint-10 |
-| 11 | Estabilidade da v2 e release 2.0 | EM AUDITORIA | 2026-12-15 | | 1º ciclo REPROVADO (C4, C5); correções feitas, 2º ciclo a seguir | [sprint-11.md](sprints/sprint-11.md) | |
+| 11 | Estabilidade da v2 e release 2.0 | CONCLUÍDA | 2026-12-15 | 2026-12-16 | APROVADA (2ª auditoria) | [sprint-11.md](sprints/sprint-11.md) | sprint-11, v2.0.0 |
 
 ## Tarefas da sprint atual
 
@@ -32,17 +32,18 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 Sprint 11 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- **Tarefa atual:** S11-T07
+- **Tarefa atual:** nenhuma; a Sprint 11 é a última do escopo
 - [x] S11-T01 (e33f879) — ADR 0023: regras da regressão (S11-A1) com o mapa de ressalvas, do perfil de memória e CPU, da instalação da v2 sobre a v1 (S11-A2), do relatório final (S11-A3), da revisão de UX e do caso da Sprint 7, fixadas antes de medir
 - [x] S11-T02 (eb8ab82, 1d6e310) — `accept --sprint 11`: regressão das Sprints 1 a 10 num JSON só, com a sonda de teto de quadros; primeira rodada e correção de harness
 - [x] S11-T03 (227693a, 9da2061, bb5437c) — perfil de memória e CPU de uma exportação de 10 min com tudo o que a v2 soma, num Job Object
 - [x] S11-T04 (1c662ce) — revisão de UX: chaves de texto, mapa de atalhos e estados de erro, com testes
 - [x] S11-T05 (227693a, bb5437c) — versão 2.0.0, instalador da v2 e teste da v2 instalada sobre a v1 com migração do schema (S11-A2)
 - [x] S11-T06 (fb6dd15, bb5437c) — documentação do usuário da v2: novidades, atalhos e notas da versão
-- [ ] S11-T07 — `verify` e `accept` completos, relatório da sprint, auditoria, merge, tags `sprint-11` e `v2.0.0` e relatório final (S11-A3)
+- [x] S11-T07 (fe87e2f, c14f6c1, 8de1f88, c5ff7e9, 34b62a1) — `verify` e `accept` completos, relatório da sprint, auditoria, merge, tags `sprint-11` e `v2.0.0` e relatório final (S11-A3)
 
 ## Diário
 
+- 2026-12-16 — Sprint 11 CONCLUÍDA. 2º ciclo de auditoria (sobre 34b62a1): APROVADA, sem ressalvas e sem problemas novos. O auditor confirmou que o `accept` sobre 97b34bc continua valendo, porque as correções não mudam o que ele mede. Merge `--no-ff` em `main`, tags `sprint-11` e `v2.0.0` e push. Relatório final em `docs/sprints/relatorio-final.md` (S11-A3).
 - 2026-12-16 — Sprint 11: S11-T07 em andamento, 1º ciclo de auditoria.
   - **Verify completo:** a primeira rodada (`logs/verify11.log`) falhou só no Playwright, com as timelines a 56,8 e 56,6 quadros por segundo e a página vazia a 56,3, com outros programas abertos. Isso ficou registrado como B13 (277976f). Com os programas fechados, a página vazia deu 60,0 e o `verify` passou, 11 de 11 (`logs/verify11b.log`). O B13 foi marcado como resolvido (97b34bc).
   - **Accept completo** sobre 97b34bc (`logs/accept-s11c.log`): exit code 0, 110 métricas, fixtures sem mudança.

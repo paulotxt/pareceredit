@@ -2,7 +2,7 @@
 
 - **Período:** 2026-12-15 a 2026-12-16
 - **Branch:** `sprint/11-v2-release`
-- **Resultado:** os critérios S11-A1 e S11-A2 passaram no `accept` completo, com exit code 0. O S11-A3, o relatório final, é impresso depois do merge e da tag `v2.0.0` (ADR 0023, item 19). Três métricas da regressão reprovam com a ressalva que o ADR 0023 fixou antes de medir, e a condição de cada ressalva foi conferida na mesma rodada. O veredito da auditoria está em `docs/PROGRESSO.md`.
+- **Resultado:** CONCLUÍDA. O 2º ciclo de auditoria aprovou sobre 34b62a1, sem ressalvas. Os critérios S11-A1 e S11-A2 passaram no `accept` completo, com exit code 0. O S11-A3, o relatório final, é impresso depois do merge e da tag `v2.0.0` (ADR 0023, item 19). Três métricas da regressão reprovam com a ressalva que o ADR 0023 fixou antes de medir, e a condição de cada ressalva foi conferida na mesma rodada.
 
 ## O que foi feito
 
@@ -130,9 +130,13 @@ A primeira rodada completa (`logs/verify11.log`) falhou no Playwright. As duas t
 
   As correções mudam o diálogo de atalhos do app, um teste de unidade, um comentário e documentos. Nenhuma muda o que o `accept` mede: o diálogo de atalhos não entra em nenhuma métrica, e o `upgrade.rs` só mudou no comentário. Por isso, o `accept` sobre 97b34bc continua valendo. O `verify` completo foi repetido sobre o código corrigido (ver "Verify").
 
+- **2º ciclo (sobre 34b62a1): APROVADA.** Os cinco apontamentos foram dados como resolvidos, sem problemas novos.
+  - O auditor confirmou que o `accept` sobre 97b34bc continua valendo: entre 97b34bc e 34b62a1, o código só ganhou um teste, os rótulos dos atalhos foram para o i18n (com as mesmas teclas) e o `upgrade.rs` mudou só nos comentários.
+  - Observação sem correção exigida: o arquivo que o teste de atualização escreve tem 3 dos 4 campos da v1. O `save` da v1 gravaria também `"ffmpeg_folder": null`, e com `#[serde(default)]` o resultado é o mesmo.
+
 ## Sprint 7
 
-O ADR 0023, item 9, pede que esta auditoria confira o item que ficou aberto na Sprint 7: o `PROGRESSO.md` corrigido depois do 3º ciclo. As métricas da Sprint 7 passaram na regressão desta sprint. O resultado da conferência está na linha da Sprint 7 em `docs/PROGRESSO.md`.
+O ADR 0023, item 9, pede que esta auditoria confira o item que ficou aberto na Sprint 7: o `PROGRESSO.md` corrigido depois do 3º ciclo. As métricas da Sprint 7 passaram na regressão desta sprint. O auditor confirmou a correção no 1º ciclo, e a linha da Sprint 7 em `docs/PROGRESSO.md` passou a dizer "APROVADA COM RESSALVAS (conferida pela auditoria da Sprint 11, ADR 0023)".
 
 ## Pendências
 
