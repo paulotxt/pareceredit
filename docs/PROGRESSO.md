@@ -36,7 +36,7 @@ Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
 
 - [x] S13-T01 (320c84b e o commit da nota) — ADR 0025 (decisões e regras de medição, antes de qualquer código) e prova da reprodução sem pausa entre dois vídeos (S13-A1, item 12 e 19)
 - [x] S13-T02 (c42b87e) — modelo: `OpKind::Clip`, `Anchor::Sequence`, `SequenceMap` em Rust com testes de propriedade (o espelho em TypeScript entra com a timeline, no S13-T04; o teste de compatibilidade com a v2.0.0, no S13-T03, que cria a sequência)
-- [ ] S13-T03 — comandos do app e da CLI: montar e desfazer a sequência, inserir, mover, aparar, dividir, apagar, trecho; importar acrescenta ao fim
+- [x] S13-T03 (5f17a13) — comandos do app e da CLI: montar e desfazer a sequência, inserir, mover, aparar, dividir, apagar, trecho; importar acrescenta ao fim
 - [ ] S13-T04 — timeline de sequência: clipes de vários vídeos, arrastar da lista, reordenar com ripple, ímã, clique escolhe o vídeo; 60 fps com 20 clipes (S13-A4)
 - [ ] S13-T05 — player da sequência (resultado da prova)
 - [ ] S13-T06 — formato da sequência e exportação por segmentos: emenda por cópia, loudness da sequência, vinhetas uma vez; fixture de 25 fps (S13-A2)
@@ -48,6 +48,11 @@ Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
 
 - 2026-12-16 — Sprint 13 iniciada no branch `sprint/13-sequence`, a partir de `main` com a Sprint 12. ADR 0025 com as decisões e as regras de medição antes de qualquer código.
 - 2026-12-16 — Sprint 13: S13-T01 feita. A prova dos dois `<video>` alternados passou no Edge: 900 emendas entre proxies de 30 e 25 fps, 0 quadros errados, 100 % em dia, atraso máximo de 0,82 quadro. O controle sem espera deu de 80 % a 86 %. O player segue o ADR 0025, item 12, com os dois ajustes da nota. Próximo passo: S13-T02 (modelo).
+- 2026-12-16 — Sprint 13: S13-T02 e S13-T03 feitas.
+  - Modelo: `OpKind::Clip`, `Anchor::Sequence` e `SequenceMap` com testes de propriedade.
+  - Crate `ae-sequence` com os comandos, que viraram comandos do app e `ae sequence` na CLI.
+  - S13-A5 medido: a CLI v2.0.0, compilada da tag numa worktree em `target/`, passou nas 6 checagens.
+  - Próximo passo: S13-T04 (timeline da sequência).
 
 - 2026-12-16 — Sprint 12 CONCLUÍDA. 3º ciclo de auditoria (sobre 0e979c4): APROVADA, sem ressalvas. Três imprecisões menores de documentação foram corrigidas no commit de fechamento. Merge `--no-ff` em `main` (que traz junto b1e721d, a correção do PR #1), tag `sprint-12` e push. Próximo passo: Sprint 13 (sequência de vários vídeos), começando pelo S13-T01.
 - 2026-12-16 — Sprint 12: 2º ciclo de auditoria (sobre 1bfc0e6): PENDENTE DE MEDIÇÃO. As correções do 1º ciclo foram conferidas, e o código foi aprovado.
