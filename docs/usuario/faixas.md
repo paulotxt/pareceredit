@@ -21,7 +21,7 @@ Ao adicionar uma música, o programa procura a batida nos primeiros 2 minutos do
 
 - o andamento aparece ao lado do nome (por exemplo, "120 BPM");
 - as batidas aparecem como marcas na faixa de música da timeline;
-- ao arrastar uma sobreposição ou um efeito, o começo (ou o fim) do trecho para na batida mais próxima. Segure `Alt` para arrastar livre.
+- ao arrastar uma sobreposição ou um efeito com o ímã ligado (tecla `N`, ligado de início), o começo (ou o fim) do trecho para na batida mais próxima, ou numa borda se ela estiver mais perto. Segure `Alt` para arrastar livre.
 
 Uma música sem batida firme, ou com menos de 10 s, não ganha marcas, e nada muda no resto. A detecção pode errar: se as marcas não acompanham a música, segure `Alt` ao arrastar.
 
@@ -60,7 +60,33 @@ A timeline mostra, de cima para baixo:
 4. os efeitos sonoros;
 5. os blocos de legenda.
 
-A timeline segue o tempo do vídeo original, como o player. Os itens presos à timeline editada aparecem no ponto do original que o vídeo final mostra ali. Um item que passa por cima de um corte aparece por cima do trecho cortado, que fica sombreado.
+Cada faixa tem o nome escrito à esquerda.
+
+### Modo Editado e modo Fonte
+
+A timeline abre no modo **Editado**, como num editor de vídeo:
+
+- os cortes aceitos fecham, e o vídeo vira uma fila de **clipes encostados**;
+- uma linha vermelha marca cada emenda onde havia um corte;
+- os cortes sugeridos, ainda não aceitos, aparecem em amarelo dentro dos clipes;
+- a música, as sobreposições e as legendas ficam no lugar exato do vídeo final.
+
+O botão **Editado / Fonte**, à direita da timeline, alterna para o modo **Fonte**: o vídeo original inteiro, como o player, com os cortes sombreados por cima. Nesse modo, os itens presos à timeline editada aparecem no ponto do original que o vídeo final mostra ali, e um item que passa por cima de um corte aparece por cima do trecho cortado. Se a timeline mostrava o vídeo inteiro, ela continua mostrando o vídeo inteiro no outro modo.
+
+No modo Editado:
+
+- **clique** num clipe para escolhê-lo e levar o playhead até ali;
+- aperte **`Delete`** para apagar o clipe escolhido: o trecho vira um corte e o resto encosta;
+- **arraste a borda** de um clipe para aparar: o corte vizinho cresce ou diminui, e os clipes seguintes andam junto enquanto você arrasta;
+- arraste a borda do começo ou do fim do vídeo para cortar até ali;
+- aperte **`S`** ou **`Ctrl+B`** para dividir o clipe no playhead. A divisão não muda a exportação; ela separa o clipe para você apagar ou aparar uma parte. As divisões duram até fechar o projeto. Para desfazer uma, clique com o botão direito no clipe da esquerda e escolha "Juntar com o clipe seguinte".
+
+### Navegar
+
+- A **roda** do mouse desloca a timeline; **`Ctrl` + roda** (ou a pinça do touchpad) aproxima e afasta em torno do ponteiro. Os botões e as teclas `+` e `-` também aproximam e afastam.
+- **Arraste no ruler** (a régua de cima), ou arraste o próprio playhead, para percorrer o vídeo.
+- O **ímã** (botão com o ímã, ou a tecla **`N`**) faz a borda arrastada parar nas bordas dos clipes, no playhead, nas bordas dos outros itens e nas batidas da música. Uma linha mostra onde ela parou. Segure **`Alt`** para arrastar sem o ímã.
+- O **botão direito** abre um menu com o que vale no ponto clicado: dividir, apagar o clipe, juntar, cortar o trecho marcado, excluir o item e alternar o modo.
 
 Em todas as faixas:
 
@@ -75,9 +101,9 @@ Particularidades:
 
 - **Vídeo:**
   - arraste a borda do começo ou do fim da mídia para cortar até ali;
-  - arraste a borda de um corte para ajustá-lo;
+  - no modo Fonte, arraste a borda de um corte para ajustá-lo; no modo Editado, arraste a borda de um corte sugerido (amarelo) ou a borda de um clipe;
   - `Shift` + arrastar marca um trecho, e `Delete` o corta.
-- **Música e sobreposições:** aparar o começo pula o início do arquivo. Um trecho nunca passa do fim do arquivo, exceto as imagens.
+- **Música e sobreposições:** aparar o começo pula o início do arquivo. Um trecho nunca passa do fim do arquivo, exceto as imagens. Com o ímã ligado, sobreposições e efeitos param nas batidas e nas bordas; a música não para nas próprias batidas.
 - **Efeitos:** mover muda o ponto do efeito. Aparar encurta o som.
 - **Legendas:**
   - arrastar a borda entre dois blocos passa palavras de um bloco para o outro;

@@ -216,7 +216,7 @@ fn playwright(root: &Path, spec: &str, log: &str, env: &[(&str, &Path)]) -> Resu
 }
 
 /// The Vitest tests of one file: how many passed, and whether all did.
-fn vitest(root: &Path, file: &str, log: &str) -> Result<(u32, bool)> {
+pub(crate) fn vitest(root: &Path, file: &str, log: &str) -> Result<(u32, bool)> {
     let output = crate::util::shim("pnpm")
         .args(["-C", "apps/desktop", "exec", "vitest", "run", file])
         .current_dir(root)
