@@ -2,7 +2,7 @@
 
 - **Período:** 2026-12-16
 - **Branch:** `sprint/12-timeline-editor`, criado a partir de b1e721d (a correção da camada de legendas, ainda no PR #1)
-- **Resultado:** EM AUDITORIA (3º ciclo). O 1º ciclo reprovou (S12-A2, C4 e C5); as correções estão em ddc3666. O 2º ciclo ficou PENDENTE DE MEDIÇÃO só pelo B14 (teto do ambiente a 56 fps). Com o ambiente livre, sobre 1bfc0e6 (o código de ddc3666 mais documentação), o `verify` completo passou 11 de 11 e o `accept --sprint 12` 5 de 5: S12-A3 a 59,6 fps com a página vazia a 60,0.
+- **Resultado:** CONCLUÍDA. O 3º ciclo de auditoria aprovou sobre 0e979c4, sem ressalvas. O 1º ciclo reprovou (S12-A2, C4 e C5); as correções estão em ddc3666. O 2º ciclo ficou PENDENTE DE MEDIÇÃO só pelo B14 (teto do ambiente a 56 fps). Com o ambiente livre, sobre 1bfc0e6 (o código de ddc3666 mais documentação), o `verify` completo passou 11 de 11 e o `accept --sprint 12` 5 de 5: S12-A3 a 59,6 fps com a página vazia a 60,0.
 
 Ampliação do escopo pedida pelo usuário depois da v2.0.0 (`DECISOES.md`, item 15). Ele testou o app à mão e pediu uma timeline "mais próxima de uma timeline de edição, bem mais dinâmica e mais fácil de usar". Entre três caminhos, escolheu vários vídeos em sequência, e aprovou o plano em duas sprints: esta, com um vídeo no tempo editado, e a 13, com a sequência.
 
@@ -50,7 +50,7 @@ Pela ordem das tarefas de `docs/PROGRESSO.md`. As decisões e as regras de medi�
 | S12-INV-dados | 0 entradas fora de `ParecerEdit` | = 0 | passa |
 
 - `cargo xtask verify` completo: exit code 0, 11 de 11 passos (`logs/verify12c.log`), com as três medições de quadros do Playwright aprovadas.
-- Antes da rodada, a página vazia sozinha deu 59,999 fps (`logs/e2e-teto-s12b.log`).
+- Antes da rodada, a página vazia sozinha deu 59,999 fps (`target/accept/teto-s12b.json`; o log `logs/e2e-teto-s12b.log` só traz o resultado do teste).
 
 ### Sobre ddc3666, com o teto do ambiente a 56 fps (B14)
 
@@ -96,7 +96,7 @@ Outras rodadas da sprint:
 - **C1:** passou sobre 062a5c5, 11 de 11 (`logs/verify12.log`). Sobre ddc3666, 10 de 11: só as medições de quadros falharam, com o teto abaixo do critério (B14). Sobre 1bfc0e6, com o ambiente livre, 11 de 11 (`logs/verify12c.log`).
 - **C2:** a busca por `todo!()`, `unimplemented!()`, `TODO` e botões sem ação no código novo não acha nada; os botões novos (modo e ímã) e o menu têm ação.
 - **C3:** as fixtures têm o mesmo hash antes e depois do `accept`.
-- **C4:** este relatório, o `PROGRESSO.md` (sprint EM AUDITORIA, diário do ciclo 1) e o `BLOQUEIOS.md` (B14) estão atualizados.
+- **C4:** este relatório, o `PROGRESSO.md` (sprint, tarefas e diário dos ciclos) e o `BLOQUEIOS.md` (B14) estão atualizados, com o diário dos três ciclos de auditoria.
 - **C5:** os textos novos (nomes das faixas, menu e as teclas dele, botões, dicas, atalhos, nomes das ações de desfazer) passam pelo i18n; o teste da tabela de atalhos confere a tabela com os handlers e com `docs/usuario/atalhos.md`. As teclas do menu usam as mesmas chaves `shortcuts.keys.*` do diálogo de atalhos.
 
 ## Problemas encontrados
@@ -162,6 +162,16 @@ As seis correções do 1º ciclo foram conferidas, e nenhuma regra do ADR 0024 a
 
 Os dois foram corrigidos, e a medição foi feita com o ambiente livre (ver "Resultados"). A recomendação sobre a linha da divisão está em "Pendências".
 
-### Ciclo 3
+### Ciclo 3 (sobre 0e979c4): APROVADA
 
-(preenchido depois do veredito do auditor)
+Sem ressalvas. O auditor conferiu:
+- o `verify` completo sobre 1bfc0e6, 11 de 11, com as três medições de quadros aprovadas;
+- o `accept`, 5 de 5, com o teto a 60,001 fps e o S12-A3 a 59,599 fps (1 de 298 quadros acima de 25 ms, contra o limite de 15);
+- as fixtures intactas;
+- que nada fora de `docs/` mudou desde ddc3666;
+- o B14 resolvido e os ajustes de documentação.
+
+Três imprecisões menores, que não bloqueavam, foram corrigidas no commit de fechamento:
+- a fonte do teto medido antes da rodada;
+- o C4, que citava só o ciclo 1;
+- a frase do diário sobre "meia hora".
