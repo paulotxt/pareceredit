@@ -23,20 +23,20 @@
     {
       "id": "S12-teto-fps",
       "description": "quadros por segundo de uma página vazia no mesmo Edge (teto da máquina)",
-      "value": 56.03972638254593,
+      "value": 60.00079735278874,
       "unit": "fps",
       "target": "diagnóstico, sem limite",
       "pass": true,
-      "note": "281 quadros, 1 acima de 25 ms; janela de 1920x1080 a 150%"
+      "note": "301 quadros, 0 acima de 25 ms; janela de 1920x1080 a 150%"
     },
     {
       "id": "S12-A3",
       "description": "quadros por segundo da timeline no modo Editado, 2 h com 3000 cortes aceitos fechados",
-      "value": 55.82679686249399,
+      "value": 59.59880802383952,
       "unit": "fps",
       "target": ">= 58, no máximo 5% dos quadros acima de 25 ms",
-      "pass": false,
-      "note": "279 quadros; 95% em até 18.3 ms, pior 58.1 ms, 2 acima de 25 ms; 3000 clipes com emenda, 240 miniaturas, canvas de 1704 pixels do dispositivo (janela de 1920x1080 a 150%); zoom e rolagem a cada quadro; Edge com IPC simulado"
+      "pass": true,
+      "note": "298 quadros; 95% em até 16.8 ms, pior 49.9 ms, 1 acima de 25 ms; 3000 clipes com emenda, 240 miniaturas, canvas de 1704 pixels do dispositivo (janela de 1920x1080 a 150%); zoom e rolagem a cada quadro; Edge com IPC simulado"
     },
     {
       "id": "S12-INV-dados",

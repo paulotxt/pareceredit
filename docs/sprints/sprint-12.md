@@ -2,7 +2,7 @@
 
 - **Período:** 2026-12-16
 - **Branch:** `sprint/12-timeline-editor`, criado a partir de b1e721d (a correção da camada de legendas, ainda no PR #1)
-- **Resultado:** EM AUDITORIA (2º ciclo). O 1º ciclo reprovou (S12-A2, C4 e C5); as correções estão em ddc3666. S12-A1 e S12-A2 passam sobre ddc3666. O S12-A3 passou sobre d9ef1de (60,0 fps, com a página vazia a 60,0), mas não pôde ser medido de novo sobre ddc3666: a página vazia ficou em 56,0–56,3 fps, abaixo do critério (bloqueio B14). O merge espera a nova medição, com o critério sem mudança.
+- **Resultado:** EM AUDITORIA (3º ciclo). O 1º ciclo reprovou (S12-A2, C4 e C5); as correções estão em ddc3666. O 2º ciclo ficou PENDENTE DE MEDIÇÃO só pelo B14 (teto do ambiente a 56 fps). Com o ambiente livre, sobre 1bfc0e6 (o código de ddc3666 mais documentação), o `verify` completo passou 11 de 11 e o `accept --sprint 12` 5 de 5: S12-A3 a 59,6 fps com a página vazia a 60,0.
 
 Ampliação do escopo pedida pelo usuário depois da v2.0.0 (`DECISOES.md`, item 15). Ele testou o app à mão e pediu uma timeline "mais próxima de uma timeline de edição, bem mais dinâmica e mais fácil de usar". Entre três caminhos, escolheu vários vídeos em sequência, e aprovou o plano em duas sprints: esta, com um vídeo no tempo editado, e a 13, com a sequência.
 
@@ -37,9 +37,24 @@ Pela ordem das tarefas de `docs/PROGRESSO.md`. As decisões e as regras de medi�
 
 ## Resultados
 
-### Sobre ddc3666 (depois do 1º ciclo)
+### Sobre 1bfc0e6, com o ambiente livre (rodada final)
 
-`cargo xtask accept --sprint 12` com exit code 1 (`logs/accept-s12b.log`), só pelo S12-A3, com o teto do ambiente abaixo do critério. As fixtures ficaram intactas. `docs/sprints/sprint-12-metricas.json` guarda esta rodada.
+`cargo xtask accept --sprint 12` com exit code 0 (`logs/accept-s12c.log`), gravado em `docs/sprints/sprint-12-metricas.json`. As fixtures ficaram intactas. O código é o de ddc3666; 1bfc0e6 só muda documentação.
+
+| Métrica | Valor | Alvo | Resultado |
+|---|---|---|---|
+| S12-A1 | 12 testes, 0 falhas | ≥ 12, 0 falhas | passa |
+| S12-A2 | 5 testes, 0 falhas | = 5, 0 falhas | passa |
+| S12-teto-fps (página vazia, diagnóstico) | 60,001 fps | sem limite | medido |
+| S12-A3 | 59,599 fps; 95% em até 16,8 ms, pior 49,9 ms, 1 de 298 quadros acima de 25 ms | ≥ 58 fps, até 5% acima de 25 ms | passa |
+| S12-INV-dados | 0 entradas fora de `ParecerEdit` | = 0 | passa |
+
+- `cargo xtask verify` completo: exit code 0, 11 de 11 passos (`logs/verify12c.log`), com as três medições de quadros do Playwright aprovadas.
+- Antes da rodada, a página vazia sozinha deu 59,999 fps (`logs/e2e-teto-s12b.log`).
+
+### Sobre ddc3666, com o teto do ambiente a 56 fps (B14)
+
+`cargo xtask accept --sprint 12` com exit code 1 (`logs/accept-s12b.log`), só pelo S12-A3, com o teto do ambiente abaixo do critério. As fixtures ficaram intactas.
 
 | Métrica | Valor | Alvo | Resultado |
 |---|---|---|---|
@@ -77,8 +92,8 @@ Outras rodadas da sprint:
 
 - **S12-A1:** passa. A conversão rápida dá o mesmo resultado que `toOutput` e `toSource` em 200 pontos sorteados e em todas as bordas de corte, em 500 projetos aleatórios de 0 a 200 cortes e de 1 s a 3 h. A ida e volta é exata em toda borda de clipe. O controle, com erro de 1 ms só no trecho mantido depois de um corte do meio, é apontado em todos os conjuntos elegíveis.
 - **S12-A2:** passa, 5 de 5. Dividir e apagar o clipe da direita manda `cut_range` de 20 s (dentro de um pixel) a 30 s; `Delete` num clipe, pela tecla e pelo menu, manda o `cut_range` do clipe; aparar o fim do clipe A e o começo do clipe C manda `adjust_operation` com as bordas novas do corte certo; `Ctrl+Z` depois de cada um manda `undo`. Depois de cada edição e de cada desfazer, o teste confere a cor das emendas no lugar novo e a falta delas no lugar velho. A divisão e a junção se desfazem e se refazem sem mandar nada ao backend, e um corte feito depois da divisão é desfeito antes dela.
-- **S12-A3 [M]:** passou sobre d9ef1de, 59,999 fps contra um teto de 59,996 fps da página vazia na mesma rodada. Sobre ddc3666, o teto ficou em 56,0–56,3 fps: pela regra (ADR 0024, item 20, e ADR 0023, item 7) é bloqueio de ambiente (B14), não falha nem critério novo. A medição será repetida com o ambiente livre. As correções do ciclo 1 não mexem no desenho de cada quadro: o rótulo conta os clipes só quando os cortes ou as divisões mudam, e o `relayout` só roda numa edição.
-- **C1:** passou sobre 062a5c5, 11 de 11 (`logs/verify12.log`). Sobre ddc3666, 10 de 11: só as medições de quadros falharam, com o teto abaixo do critério (B14).
+- **S12-A3 [M]:** passou sobre d9ef1de, 59,999 fps contra um teto de 59,996 fps da página vazia na mesma rodada. Sobre ddc3666, o teto ficou em 56,0–56,3 fps: pela regra (ADR 0024, item 20, e ADR 0023, item 7) é bloqueio de ambiente (B14), não falha nem critério novo. Com o ambiente livre, sobre 1bfc0e6: 59,599 fps, 1 de 298 quadros acima de 25 ms, com a página vazia a 60,001 na mesma rodada. Passa. As correções do ciclo 1 não mexem no desenho de cada quadro: o rótulo conta os clipes só quando os cortes ou as divisões mudam, e o `relayout` só roda numa edição.
+- **C1:** passou sobre 062a5c5, 11 de 11 (`logs/verify12.log`). Sobre ddc3666, 10 de 11: só as medições de quadros falharam, com o teto abaixo do critério (B14). Sobre 1bfc0e6, com o ambiente livre, 11 de 11 (`logs/verify12c.log`).
 - **C2:** a busca por `todo!()`, `unimplemented!()`, `TODO` e botões sem ação no código novo não acha nada; os botões novos (modo e ímã) e o menu têm ação.
 - **C3:** as fixtures têm o mesmo hash antes e depois do `accept`.
 - **C4:** este relatório, o `PROGRESSO.md` (sprint EM AUDITORIA, diário do ciclo 1) e o `BLOQUEIOS.md` (B14) estão atualizados.
@@ -93,14 +108,14 @@ Outras rodadas da sprint:
 5. **Uma falha isolada do teste do menu.** Na primeira rodada, o teste do menu mandou o corte do clipe B em vez do A. A causa, achada no 1º ciclo de auditoria, era do produto: depois de apagar o clipe C e desfazer, a vista ficava aproximada no tamanho do vídeo curto. Quando o playhead, deixado em C, andava, a timeline o seguia e rolava, e o clique em "5 s" caía no clipe B. Agora uma vista inteira continua inteira quando o comprimento muda (ddc3666), e o teste confere as emendas antes de cada clique.
 6. **A divisão sem desfazer (1º ciclo de auditoria).** A divisão não passava pela pilha de desfazer do projeto: `Ctrl+Z` logo depois dela desfazia a edição anterior, já gravada. Corrigido com o histórico próprio das divisões (ddc3666).
 7. **Emenda escondida no teste.** Depois de apagar um clipe, o playhead fica sobre a emenda nova, e o contorno de um clipe escolhido cobre a emenda vizinha. O teste leva o playhead pelo ruler, que não escolhe nada, antes de conferir as cores.
-8. **Teto do ambiente abaixo do critério (B14).** Sobre ddc3666, a página vazia deu 56,0–56,3 fps e as três medições de quadros 55,8–56,8. Sobre d9ef1de, uma hora antes, a página vazia deu 60,0. Ver `BLOQUEIOS.md`.
+8. **Teto do ambiente abaixo do critério (B14).** Sobre ddc3666, a página vazia deu 56,0–56,3 fps e as três medições de quadros 55,8–56,8. Sobre d9ef1de, meia hora antes (accept às 20:24Z contra 20:55Z), a página vazia deu 60,0. Com os programas fechados pelo usuário, a rodada sobre 1bfc0e6 deu 60,0 na página vazia e passou em tudo (B14 resolvido).
 
 ## Pendências
 
 - As divisões não sobrevivem ao fechamento do projeto. Elas viram clipes de sequência gravados na Sprint 13 (ADR 0024, item 4).
 - Aparar com dois cortes aceitos sobrepostos ajusta só um deles (ADR 0024, item 8). O caso fica para quando houver um comando que ajuste o trecho removido inteiro.
 - Arrastar um clipe para reordenar fica para a Sprint 13, junto com a sequência.
-- B14: medir de novo o S12-A3 e o `verify` completo sobre a árvore final, com o ambiente livre.
+- Recomendação do 2º ciclo de auditoria, sem efeito no critério: conferir por pixel a linha da divisão no e2e (hoje a divisão é vista pelo rótulo acessível, que vem do React, e não pela cena do canvas). Fica para a Sprint 13, que reescreve as divisões como clipes de sequência.
 
 ## Arquivos criados e alterados
 
@@ -138,6 +153,15 @@ S12-A1 e S12-A3 passaram pela medição; S12-A2, C4 e C5 falharam. Os apontament
 5. o relatório não tratava a falha do menu e não citava "Juntar";
 6. o controle do S12-A1 era fraco (recomendação).
 
-### Ciclo 2
+### Ciclo 2 (sobre 1bfc0e6): PENDENTE DE MEDIÇÃO
+
+As seis correções do 1º ciclo foram conferidas, e nenhuma regra do ADR 0024 afrouxou. S12-A1, S12-A2 (30 de 30 em seis repetições, rodadas pelo auditor), C2, C3 e C5 passaram. O auditor concluiu que as correções não mudam o custo por quadro: o modo Fonte e a página vazia caíram na mesma medida, e o laço de desenho não foi tocado. Faltavam só a medição com o ambiente livre (B14) e dois ajustes de documentação:
+
+1. o `PROGRESSO.md` não registrava a rodada sobre ddc3666 nem o B14;
+2. "uma hora antes" no B14 e no problema 8; pelos logs foi meia hora.
+
+Os dois foram corrigidos, e a medição foi feita com o ambiente livre (ver "Resultados"). A recomendação sobre a linha da divisão está em "Pendências".
+
+### Ciclo 3
 
 (preenchido depois do veredito do auditor)
