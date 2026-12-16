@@ -20,6 +20,7 @@ Entrevista: CONCLUÍDA (2026-12-09)
 | 12 | Cor de destaque | Não escolheu cor: a identidade visual vem do kit SnowUI exportado (ver "Identidade visual") | usuário |
 | 13 | Pasta do projeto | `C:\dev\pareceredit` (cópia do kit; o kit original fica intacto em `Documents\02_PROJETOS_CLAUDE\autoedit-studio-kit`) | usuário |
 | 14 | Autor dos commits | `paulotxt` / `paulotxt@users.noreply.github.com`, configurado só neste repositório | usuário |
+| 15 | Ampliação do escopo (2026-12-16, depois do fim da v2) | Timeline de edição com vários vídeos em sequência: Sprint 12 (timeline de um vídeo no tempo editado) e Sprint 13 (sequência de vários vídeos), pelo plano aprovado na sessão | usuário |
 
 ## Consequências das respostas
 
@@ -73,3 +74,4 @@ Cada ADR fica em `docs/adr/NNNN-titulo.md`, com as seções Contexto, Decisão, 
 | [0020](adr/0020-decisoes-da-sprint-9.md) | Decisões da Sprint 9 (YuNet pelo tract, reenquadramento, zoom, cor, medição) | 9 | aceito |
 | [0022](adr/0022-decisoes-da-sprint-10.md) | Decisões da Sprint 10 (intercâmbio, legendas com alfa, sincronização, kit de marca, templates, medição; o 0021 está no branch `docs/frontend-nextjs`) | 10 | aceito |
 | [0023](adr/0023-decisoes-da-sprint-11.md) | Decisões da Sprint 11 (regressão com mapa de ressalvas, sonda de teto de quadros, perfil, v2 instalada sobre a v1, relatório final, UX, caso da Sprint 7) | 11 | aceito |
+| [0024](adr/0024-decisoes-da-sprint-12.md) | Decisões da Sprint 12 (timeline no tempo editado, clipes, dividir, apagar com ripple, aparar, ímã, navegação, medição) | 12 | aceito |

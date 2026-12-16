@@ -296,3 +296,45 @@
 - **S11-A1:** todos os critérios [M] das Sprints 1 a 10 são reexecutados e aprovados, ou têm ressalva registrada.
 - **S11-A2:** o instalador da v2 instala sobre a v1 preservando projetos e configurações (teste de migração do schema).
 - **S11-A3:** o relatório final foi impresso, conforme a Etapa 2 do `PROMPT_INICIAL.md`.
+
+---
+
+## Sprint 12 — Timeline de edição de um vídeo (tempo editado)
+
+Ampliação do escopo pedida pelo usuário em 2026-12-16 (`DECISOES.md`, item 15).
+
+**Entregas:**
+
+1. Timeline no tempo editado: os cortes aceitos fecham o espaço e os trechos mantidos viram clipes encostados; a visão da fonte (a timeline das Sprints 2 a 11) continua a um clique.
+2. Edição de clipes: escolher, aparar as bordas com prévia ao vivo, apagar com ripple, dividir no playhead e marcar um trecho para cortar, tudo desfazível.
+3. Navegação de editor: roda rola, Ctrl+roda aproxima, arrastar no ruler e no playhead percorre o vídeo, ímã nas bordas, no playhead, nas peças e nas batidas.
+4. Cabeçalho das faixas, menu do botão direito e atalhos novos no guia e no diálogo de atalhos.
+
+**Critérios de aceite:**
+
+- **S12-A1:** a ida e volta entre tempo da fonte e tempo editado é exata em toda borda de clipe e coerente com o `TimeMap` do Rust, em testes de propriedade com cortes aleatórios (teste).
+- **S12-A2:** dividir, apagar com ripple, aparar as duas bordas de um clipe e desfazer cada um produzem os cortes esperados e voltam ao estado anterior (e2e com IPC simulado).
+- **S12-A3 [M]:** a timeline no tempo editado mantém ≥ 58 quadros por segundo rolando e aproximando um projeto de 2 h com milhares de cortes (regra do S2-A7, ADR 0012, item 23).
+
+---
+
+## Sprint 13 — Sequência de vários vídeos
+
+Ampliação do escopo pedida pelo usuário em 2026-12-16 (`DECISOES.md`, item 15). O ADR da sprint detalha o modelo antes de qualquer código; a primeira tarefa é uma prova da reprodução sem pausa entre vídeos.
+
+**Entregas:**
+
+1. Clipes de sequência: um trecho de um vídeo (entrada e saída na fonte), que pode ser dividido, reordenado e repetido; a posição é sempre derivada. Projeto sem sequência abre como antes.
+2. Timeline de sequência: arrastar vídeos da lista, reordenar com ripple, ímã; um clique num clipe escolhe o vídeo dos painéis.
+3. Player da sequência, sem pausa nas emendas.
+4. Exportação da sequência: um segmento por clipe no formato da sequência, emendado sem segunda codificação do vídeo, com loudness final da sequência inteira e vinhetas uma vez só.
+5. Música da sequência, com ducking derivado da fala de cada clipe.
+6. FCPXML, EDL e XML do Premiere com vários vídeos.
+
+**Critérios de aceite:**
+
+- **S13-A1 [M]:** na prévia, a passagem de um vídeo para o outro atrasa no máximo 1 quadro (medida como o S2-previa-pulos).
+- **S13-A2 [M]:** a exportação de uma sequência com 3 fixtures (16:9, 9:16, pasta acentuada, taxas de quadros diferentes) tem a duração da soma ± 1 quadro, o quadro certo de cada lado de cada emenda e −16 ± 0,5 LUFS.
+- **S13-A3:** FCPXML, EDL e XML de uma sequência são lidos de volta por um parser independente com os mesmos clipes (teste); o S10-A1 continua passando.
+- **S13-A4 [M]:** a timeline de uma sequência de 20 clipes e 2 h mantém ≥ 58 quadros por segundo.
+- **S13-A5:** um projeto da v2.0 abre igual; a v2.0 recusa com mensagem só um projeto que usa a sequência (teste).
