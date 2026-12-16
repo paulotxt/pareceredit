@@ -128,6 +128,9 @@ pub(crate) fn moved(
             asset_id,
             at: Micros(start_us),
         },
+        Anchor::Sequence { .. } => Anchor::Sequence {
+            at: Micros(start_us),
+        },
         other => other,
     };
     Operation {

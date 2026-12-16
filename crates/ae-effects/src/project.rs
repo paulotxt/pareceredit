@@ -409,7 +409,7 @@ pub fn project(
                 word.start
             }
             Anchor::Source { at, .. } => at,
-            Anchor::Timeline { .. } => continue,
+            Anchor::Timeline { .. } | Anchor::Sequence { .. } => continue,
         };
         let Some(output) = map.to_output(source) else {
             continue;
