@@ -264,15 +264,31 @@ fn current(sequence: &Sequence) -> Vec<(Option<OpId>, AssetId, SourceRange)> {
 /// "Montar sequência": one clip per video, whole, in the order they were
 /// imported (ADR 0025, item 6).
 pub fn assemble(store: &mut ProjectStore) -> Result<Applied, SequenceError> {
+    let assets = store.assets()?;
+    start(store, &assets, "sequence.assemble")
+}
+
+/// Starts a sequence with `videos`, each one whole, in that order, as one
+/// command `kind`. A video may come more than once. Dragging a video onto
+/// the timeline of a project without a sequence starts it with the video
+/// on screen and the one dropped, on the side of the drop (ADR 0025,
+/// item 6).
+pub fn start(
+    store: &mut ProjectStore,
+    videos: &[MediaAsset],
+    kind: &str,
+) -> Result<Applied, SequenceError> {
     let sequence = Sequence::read(store)?;
     if sequence.exists() {
         return Err(SequenceError::AlreadyAssembled);
     }
-    let assets = store.assets()?;
-    let changes: Vec<Change> = assets
+    let whole: Vec<&MediaAsset> = videos
         .iter()
         .filter(|asset| asset.probe.duration > Micros::ZERO)
-        .zip(renumbered(assets.len()))
+        .collect();
+    let changes: Vec<Change> = whole
+        .iter()
+        .zip(renumbered(whole.len()))
         .map(|(asset, rank)| Change::Insert {
             op: clip_operation(
                 asset.id,
@@ -284,7 +300,7 @@ pub fn assemble(store: &mut ProjectStore) -> Result<Applied, SequenceError> {
     if changes.is_empty() {
         return Err(SequenceError::NoVideos);
     }
-    Ok(store.apply("sequence.assemble", changes)?)
+    Ok(store.apply(kind, changes)?)
 }
 
 /// "Desfazer a sequência": every clip and every operation of the whole

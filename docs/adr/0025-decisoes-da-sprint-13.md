@@ -39,6 +39,8 @@ Os critérios são S13-A1 a S13-A5 (`docs/SPRINTS.md`). Este ADR fixa as decisõ
 6. **Gatilho.** O projeto usa a sequência quando tem pelo menos uma operação `Clip`. Ela nasce de dois gestos só:
    - "Montar sequência", que põe um clipe por vídeo, inteiro, na ordem de importação;
    - arrastar um vídeo da lista de mídia para a timeline.
+     - Esclarecimento do S13-T04: o primeiro arrasto monta, num comando só, o vídeo da tela inteiro e o vídeo arrastado do lado em que foi solto (`ae_sequence::start`).
+     - Inserir só o arrastado tiraria da timeline o vídeo que estava nela.
    Num projeto sem sequência, a timeline trabalha como na Sprint 12, e as divisões continuam só na sessão (histórico de `splits.ts`). Dividir não cria a sequência sozinho: a v2.0 só passa a recusar um projeto quando o usuário montou uma sequência. Isso muda a previsão do ADR 0024, item 4 ("as divisões viram clipes de sequência"): só as divisões feitas **dentro** de uma sequência são gravadas (ver "Consequências").
 7. **Desmontar.** "Desfazer a sequência" apaga, num comando só que Ctrl+Z desfaz, todos os clipes e toda operação da sequência inteira (`Anchor::Sequence`, a música do item 18). O projeto volta a ser lido pela v2.0.
     - Esclarecimento do S13-T03: sem apagar a música da sequência, a v2.0 continuaria recusando o projeto pela âncora desconhecida.
@@ -55,6 +57,11 @@ Os critérios são S13-A1 a S13-A5 (`docs/SPRINTS.md`). Este ADR fixa as decisõ
    - **marcar e apagar um trecho** (Shift + arrastar, Delete): divide os clipes nas pontas do trecho e apaga os pedaços de dentro, num comando só.
    As sugestões de corte e os cortes aceitos do vídeo (silêncios, vícios) continuam sendo do vídeo e valem em todos os clipes dele. Eles são editados como hoje: no painel de cortes, na revisão, pelo texto, e pela borda âmbar de uma sugestão dentro do clipe.
 10. **Escolher.** Um clique num clipe escolhe o vídeo dele nos painéis (Texto, Legendas, Áudio, Imagem, Cortes), que continuam por vídeo. Com uma sequência, a timeline mostra sempre a sequência, qualquer que seja o vídeo escolhido.
+
+    - Esclarecimento do S13-T04: a timeline da sequência é um componente próprio (`SequenceTimeline.tsx`), que reaproveita as funções puras da timeline de um vídeo (`timelineModel.ts`).
+    - A `Timeline.tsx` é presa a um vídeo: forma de onda, miniaturas e as faixas de música, sobreposição, efeitos e legendas no tempo editado daquele vídeo. Generalizá-la mexeria nos dois mil linhas que os testes da Sprint 12 cobrem, e as faixas por vídeo não valem na sequência (item 17).
+    - A posição e a duração de cada clipe vêm do Rust (`atUs`, `durationUs`) e não são somadas de novo no TypeScript.
+    - O espelho (`sequence.ts`) só converte dentro de um clipe e é comparado, ao microssegundo, com um gabarito que um teste do Rust escreve (`sequence.fixture.json`).
 
 ### Formato, player e exportação
 

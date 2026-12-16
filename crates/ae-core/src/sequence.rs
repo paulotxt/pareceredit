@@ -385,6 +385,113 @@ mod tests {
             })
     }
 
+    /// The answer key of the TypeScript mirror (`features/timeline/sequence.ts`):
+    /// seeded sequences over videos with cuts, the place and length of every
+    /// clip as computed here, and what `to_source` gives at every edge of
+    /// every kept piece and at points between them. The Vitest file compares
+    /// the mirror with it, to the microsecond. `UPDATE_SEQUENCE_FIXTURE=1`
+    /// writes it again; otherwise the committed file must match.
+    #[test]
+    fn the_answer_key_of_the_typescript_mirror_is_up_to_date() {
+        // A small linear congruential generator: the same numbers everywhere.
+        let mut seed: u64 = 0x5eed_2026;
+        let mut next = |below: i64| -> i64 {
+            seed = seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            ((seed >> 33) % (below.max(1) as u64)) as i64
+        };
+        let mut cases = Vec::new();
+        for _ in 0..24 {
+            let count = 1 + next(3);
+            let mut videos = Vec::new();
+            let mut maps = Vec::new();
+            for asset in 0..count {
+                let duration = 2_000_000 + next(600_000_000);
+                let mut cuts = Vec::new();
+                for _ in 0..next(25) {
+                    let start = next(duration);
+                    let end = (start + 1 + next(3_000_000)).min(duration);
+                    cuts.push(range(start, end));
+                }
+                let map = TimeMap::from_cuts(Micros(duration), &cuts);
+                let merged: Vec<[i64; 2]> = map
+                    .cuts()
+                    .iter()
+                    .map(|cut| [cut.start.0, cut.end.0])
+                    .collect();
+                videos.push(serde_json::json!({
+                    "assetId": asset + 1,
+                    "durationUs": duration,
+                    "cuts": merged,
+                }));
+                maps.push(map);
+            }
+            let mut clips = Vec::new();
+            for index in 0..(1 + next(12)) {
+                let asset = next(count);
+                let duration = maps[asset as usize].source_duration().0;
+                let a = next(duration);
+                let b = next(duration);
+                let (start, end) = (a.min(b), a.max(b).max(a.min(b) + 1));
+                clips.push(clip(index + 1, asset + 1, start, end, index * RANK_STEP));
+            }
+            let get = |asset: AssetId| maps.get(asset.0 as usize - 1);
+            let map = SequenceMap::new(&clips, get);
+            let mut points = Vec::new();
+            let mut probe = |at: i64| {
+                let point = map.to_source(Micros(at), get);
+                points.push(serde_json::json!({
+                    "atUs": at,
+                    "point": point.map(|point| serde_json::json!({
+                        "index": point.index,
+                        "assetId": point.asset_id.0,
+                        "sourceUs": point.source.0,
+                    })),
+                }));
+            };
+            for (index, placed) in map.clips().iter().enumerate() {
+                let video = &maps[placed.clip.asset_id.0 as usize - 1];
+                let mut at = placed.start.0;
+                for piece in map.kept(index, video) {
+                    probe(at);
+                    probe(at + (piece.end - piece.start).0 / 2);
+                    at += (piece.end - piece.start).0;
+                    probe(at - 1);
+                }
+            }
+            probe(-1);
+            probe(map.duration().0);
+            cases.push(serde_json::json!({
+                "videos": videos,
+                "clips": map.clips().iter().map(|placed| serde_json::json!({
+                    "id": placed.clip.id.0,
+                    "assetId": placed.clip.asset_id.0,
+                    "startUs": placed.clip.source.start.0,
+                    "endUs": placed.clip.source.end.0,
+                    "atUs": placed.start.0,
+                    "durationUs": placed.duration.0,
+                })).collect::<Vec<_>>(),
+                "durationUs": map.duration().0,
+                "points": points,
+            }));
+        }
+        let text = format!("{}\n", serde_json::to_string(&cases).unwrap_or_default());
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../apps/desktop/src/features/timeline/sequence.fixture.json");
+        if std::env::var_os("UPDATE_SEQUENCE_FIXTURE").is_some() {
+            std::fs::write(&path, &text).unwrap_or_default();
+        }
+        let committed = std::fs::read_to_string(&path)
+            .unwrap_or_default()
+            .replace("\r\n", "\n");
+        assert!(
+            committed == text,
+            "sequence.fixture.json is out of date; run: \
+             UPDATE_SEQUENCE_FIXTURE=1 cargo test -p ae-core answer_key"
+        );
+    }
+
     proptest! {
         /// Every kept edge of every clip goes to the sequence and back to
         /// the same instant of the same clip, and the clips are laid end to

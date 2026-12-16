@@ -161,6 +161,12 @@ export const commands = {
 	/** "Montar sequência": every video of the project, whole, in import order. */
 	assembleSequence: (options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("assemble_sequence", undefined, options),
 	/**
+	 * Starts the sequence with these videos, each whole, in this order: a
+	 * video dragged onto the timeline of a project without a sequence, with
+	 * the one on screen (ADR 0025, item 6).
+	 */
+	startSequence: (assetIds: number[], options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("start_sequence", { assetIds }, options),
+	/**
 	 * "Desfazer a sequência": the clips and the music of the sequence go; the
 	 * cuts of each video stay.
 	 */
@@ -1965,6 +1971,17 @@ export type ReplaceOutcome_Serialize = {
 	replaced: number,
 };
 
+/**
+ *  A video of the sequence: its length and its accepted cuts, merged and
+ *  sorted, which close inside each of its clips. Sent once per video, not
+ *  once per clip.
+ */
+export type SequenceVideoView = {
+	assetId: number,
+	durationUs: number | null,
+	cuts: StretchView[],
+};
+
 /**  The sequence and what undo and redo would do. */
 export type SequenceView = SequenceView_Serialize | SequenceView_Deserialize;
 
@@ -1974,6 +1991,8 @@ export type SequenceView_Deserialize = {
 	/**  Empty when the project has no sequence. */
 	clips: ClipView[],
 	durationUs: number | null,
+	/**  The videos of the clips, each once. */
+	videos: SequenceVideoView[],
 	undo?: string | null,
 	redo?: string | null,
 };
@@ -1984,6 +2003,8 @@ export type SequenceView_Serialize = {
 	/**  Empty when the project has no sequence. */
 	clips: ClipView[],
 	durationUs: number | null,
+	/**  The videos of the clips, each once. */
+	videos: SequenceVideoView[],
 	undo: string | null,
 	redo: string | null,
 };
@@ -2057,6 +2078,12 @@ export type StressProbeConfig = {
 	seed: number,
 	/**  How many times the app was started on this project before. */
 	launch: number,
+};
+
+/**  A stretch of a video in microseconds. */
+export type StretchView = {
+	startUs: number | null,
+	endUs: number | null,
 };
 
 /**  What a background task is doing; the webview turns it into a sentence. */

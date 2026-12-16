@@ -14,7 +14,7 @@ use ae_core::sequence::{SequenceClip, RANK_STEP};
 use ae_core::time::Micros;
 use ae_cuts::cut_range;
 use ae_sequence::{
-    assemble, clear, cut, delete, insert, move_clip, split, trim, Sequence, SequenceError,
+    assemble, clear, cut, delete, insert, move_clip, split, start, trim, Sequence, SequenceError,
 };
 use ae_store::{Change, NewAsset, ProjectStore};
 use proptest::prelude::*;
@@ -125,6 +125,37 @@ fn assemble_puts_every_video_whole_in_import_order_and_clear_takes_it_apart() {
     store.undo().unwrap();
     assert_eq!(clips(&store).len(), 3);
     assert_eq!(store.operations(None).unwrap().len(), 4);
+}
+
+#[test]
+fn a_drop_starts_the_sequence_with_the_video_on_screen_in_one_command() {
+    let (mut store, assets) = project("start", &[10.0, 5.0, 8.0]);
+    // Video 2 on screen, video 0 dropped before it.
+    let applied = start(
+        &mut store,
+        &[assets[0].clone(), assets[2].clone()],
+        "sequence.drop",
+    )
+    .unwrap();
+    assert_eq!(applied.changes.len(), 2);
+    assert_eq!(
+        layout(&store, &assets),
+        vec![(0, 0, 10_000_000), (2, 0, 8_000_000)]
+    );
+    assert_eq!(
+        store.undo_state().unwrap().undo.unwrap().kind,
+        "sequence.drop"
+    );
+    assert!(matches!(
+        start(&mut store, &assets, "sequence.drop"),
+        Err(SequenceError::AlreadyAssembled)
+    ));
+    store.undo().unwrap();
+    assert!(!Sequence::read(&store).unwrap().exists());
+    assert!(matches!(
+        start(&mut store, &[], "sequence.drop"),
+        Err(SequenceError::NoVideos)
+    ));
 }
 
 #[test]

@@ -29,6 +29,25 @@ pub struct ClipView {
     pub duration_us: f64,
 }
 
+/// A stretch of a video in microseconds.
+#[derive(Debug, Clone, Copy, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct StretchView {
+    pub start_us: f64,
+    pub end_us: f64,
+}
+
+/// A video of the sequence: its length and its accepted cuts, merged and
+/// sorted, which close inside each of its clips. Sent once per video, not
+/// once per clip.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SequenceVideoView {
+    pub asset_id: u32,
+    pub duration_us: f64,
+    pub cuts: Vec<StretchView>,
+}
+
 /// The sequence and what undo and redo would do.
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -37,6 +56,8 @@ pub struct SequenceView {
     /// Empty when the project has no sequence.
     pub clips: Vec<ClipView>,
     pub duration_us: f64,
+    /// The videos of the clips, each once.
+    pub videos: Vec<SequenceVideoView>,
     pub undo: Option<String>,
     pub redo: Option<String>,
 }
@@ -89,6 +110,28 @@ pub(crate) fn view(store: &ProjectStore) -> Result<SequenceView, CommandError> {
             })
             .collect(),
         duration_us: us(sequence.map.duration()),
+        videos: {
+            let mut ids: Vec<AssetId> = sequence.clips.iter().map(|clip| clip.asset_id).collect();
+            ids.sort_unstable();
+            ids.dedup();
+            ids.into_iter()
+                .filter_map(|asset| {
+                    let map = sequence.maps.get(&asset)?;
+                    Some(SequenceVideoView {
+                        asset_id: id(asset.0),
+                        duration_us: us(map.source_duration()),
+                        cuts: map
+                            .cuts()
+                            .into_iter()
+                            .map(|cut| StretchView {
+                                start_us: us(cut.start),
+                                end_us: us(cut.end),
+                            })
+                            .collect(),
+                    })
+                })
+                .collect()
+        },
         undo: state.undo.map(|command| command.kind),
         redo: state.redo.map(|command| command.kind),
     })
@@ -145,6 +188,25 @@ pub async fn assemble_sequence(app: AppHandle) -> Result<SequenceView, CommandEr
     edit(app, |store| {
         let applied = ae_sequence::assemble(store)?;
         tracing::info!(clips = applied.changes.len(), "sequence assembled");
+        Ok(())
+    })
+    .await
+}
+
+/// Starts the sequence with these videos, each whole, in this order: a
+/// video dragged onto the timeline of a project without a sequence, with
+/// the one on screen (ADR 0025, item 6).
+#[tauri::command]
+pub async fn start_sequence(
+    app: AppHandle,
+    asset_ids: Vec<u32>,
+) -> Result<SequenceView, CommandError> {
+    edit(app, move |store| {
+        let videos = asset_ids
+            .iter()
+            .map(|id| asset_of(store, *id))
+            .collect::<Result<Vec<_>, _>>()?;
+        ae_sequence::start(store, &videos, "sequence.drop")?;
         Ok(())
     })
     .await
