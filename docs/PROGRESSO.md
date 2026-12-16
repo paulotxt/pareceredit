@@ -26,25 +26,27 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 10 | Kit de marca e interoperabilidade (v2) | CONCLUÍDA | 2026-12-15 | 2026-12-15 | APROVADA (2ª auditoria) | [sprint-10.md](sprints/sprint-10.md) | sprint-10 |
 | 11 | Estabilidade da v2 e release 2.0 | CONCLUÍDA | 2026-12-15 | 2026-12-16 | APROVADA (2ª auditoria) | [sprint-11.md](sprints/sprint-11.md) | sprint-11, v2.0.0 |
 | 12 | Timeline de edição de um vídeo (tempo editado) | CONCLUÍDA | 2026-12-16 | 2026-12-16 | APROVADA (3ª auditoria) | [sprint-12.md](sprints/sprint-12.md) | sprint-12 |
-| 13 | Sequência de vários vídeos | PENDENTE | | | | | |
+| 13 | Sequência de vários vídeos | EM ANDAMENTO | 2026-12-16 | | | | |
 
 ## Tarefas da sprint atual
 
 (O agente lista aqui as tarefas da sprint em andamento: `- [ ]` pendente, `- [x]` feita com o hash do commit.)
 
-Sprint 12 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
+Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- **Tarefa atual:** nenhuma (a lista da Sprint 13 entra com o S13-T01)
-- [x] S12-T01 (7b2ede6) — ampliação do escopo (`DECISOES.md` item 15), Sprints 12 e 13 em `SPRINTS.md` e ADR 0024 com as decisões e as regras de medição, fixadas antes de medir
-- [x] S12-T02 (7255d41) — geometria do tempo editado: trechos mantidos, ida e volta fonte↔editado em O(log n), clipes entre cortes e divisões, pontos do ímã; testes de propriedade (S12-A1)
-- [x] S12-T03 (e0530e2) — timeline no tempo editado: clipes encostados com miniaturas e waveform, sugestões de corte dentro dos clipes, faixas sem conversão para a fonte, playhead e clique pelo mapa; botão "Editado / Fonte"
-- [x] S12-T04 (e0530e2) — edição no tempo editado: escolher clipe, aparar bordas com prévia ao vivo, apagar com ripple, dividir no playhead (Ctrl+B e S), marcar trecho; tudo desfazível (a divisão e a junção pelo histórico próprio de `splits.ts`, ddc3666, depois do 1º ciclo de auditoria)
-- [x] S12-T05 (e0530e2) — navegação: roda rola e Ctrl+roda aproxima, arrastar no ruler e no playhead percorre, ímã (N) nas bordas, playhead, peças e batidas
-- [x] S12-T06 (e0530e2) — cabeçalho das faixas, menu do botão direito, atalhos no guia e no diálogo, i18n
-- [x] S12-T07 (e0530e2) — e2e: dividir, apagar com ripple, aparar e desfazer (S12-A2); timeline de 2 h a ≥ 58 fps no tempo editado (S12-A3); testes antigos ajustados ao modo novo
-- [x] S12-T08 (062a5c5, d9ef1de, ddc3666, 1bfc0e6, 0e979c4 e o commit de fechamento) — `accept --sprint 12`, documentação do usuário, relatório, três ciclos de auditoria, merge e tag
+- [ ] S13-T01 — ADR 0025 (decisões e regras de medição, antes de qualquer código) e prova da reprodução sem pausa entre dois vídeos (S13-A1, item 12 e 19)
+- [ ] S13-T02 — modelo: `OpKind::Clip`, `Anchor::Sequence`, `SequenceMap` em Rust e TypeScript com testes de propriedade; CLI da v2.0.0 compilada da tag e teste de compatibilidade (S13-A5)
+- [ ] S13-T03 — comandos do app e da CLI: montar e desfazer a sequência, inserir, mover, aparar, dividir, apagar, trecho; importar acrescenta ao fim
+- [ ] S13-T04 — timeline de sequência: clipes de vários vídeos, arrastar da lista, reordenar com ripple, ímã, clique escolhe o vídeo; 60 fps com 20 clipes (S13-A4)
+- [ ] S13-T05 — player da sequência (resultado da prova)
+- [ ] S13-T06 — formato da sequência e exportação por segmentos: emenda por cópia, loudness da sequência, vinhetas uma vez; fixture de 25 fps (S13-A2)
+- [ ] S13-T07 — música da sequência com ducking pela fala de cada clipe
+- [ ] S13-T08 — FCPXML, EDL e XML do Premiere com várias fontes (S13-A3)
+- [ ] S13-T09 — `accept --sprint 13`, documentação do usuário, relatório, auditoria, merge e tag
 
 ## Diário
+
+- 2026-12-16 — Sprint 13 iniciada no branch `sprint/13-sequence`, a partir de `main` com a Sprint 12. ADR 0025 com as decisões e as regras de medição antes de qualquer código. Próximo passo: prova da reprodução sem pausa (S13-T01).
 
 - 2026-12-16 — Sprint 12 CONCLUÍDA. 3º ciclo de auditoria (sobre 0e979c4): APROVADA, sem ressalvas. Três imprecisões menores de documentação foram corrigidas no commit de fechamento. Merge `--no-ff` em `main` (que traz junto b1e721d, a correção do PR #1), tag `sprint-12` e push. Próximo passo: Sprint 13 (sequência de vários vídeos), começando pelo S13-T01.
 - 2026-12-16 — Sprint 12: 2º ciclo de auditoria (sobre 1bfc0e6): PENDENTE DE MEDIÇÃO. As correções do 1º ciclo foram conferidas, e o código foi aprovado.
