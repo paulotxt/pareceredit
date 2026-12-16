@@ -101,30 +101,24 @@ fn install(setup_exe: &Path, target: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Opens the installed app once and waits for its first log lines, as S6-A3
-/// does; true if it opened and kept running.
-fn open_app(setup: &Setup) -> Result<bool> {
+/// Opens the installed app once and waits for the line it logs on start
+/// with `version`; true if it opened and kept running. The time of the log
+/// file is no proof: Windows updates it only when the app closes the file.
+fn open_app(setup: &Setup, version: &str) -> Result<bool> {
     let mut command = Command::new(setup.app());
     setup.with_data(&mut command);
     let mut child = command
         .spawn()
         .context("failed to start the installed app")?;
     let logs = setup.data.join("Local/ParecerEdit/logs");
-    let started = std::time::SystemTime::now();
+    let line = format!("starting version=\"{version}\"");
     let opened = wait_until(Duration::from_secs(60), || {
         let Ok(entries) = fs::read_dir(&logs) else {
             return Ok(false);
         };
-        Ok(entries.filter_map(Result::ok).any(|entry| {
-            let fresh = entry
-                .metadata()
-                .and_then(|meta| meta.modified())
-                .is_ok_and(|modified| modified >= started);
-            fresh
-                && fs::read_to_string(entry.path())
-                    .map(|text| text.contains("FFmpeg"))
-                    .unwrap_or(false)
-        }))
+        Ok(entries
+            .filter_map(Result::ok)
+            .any(|entry| fs::read_to_string(entry.path()).is_ok_and(|text| text.contains(&line))))
     })?;
     let alive = child.try_wait()?.is_none();
     child.kill().ok();
@@ -202,7 +196,7 @@ fn sequence(root: &Path, dir: &Path, checks: &mut Vec<String>) -> Result<bool> {
     fs::create_dir_all(dir.join("v1-cli"))?;
     fs::copy(setup.ae(), &v1_cli)?;
 
-    let opened = open_app(&setup)?;
+    let opened = open_app(&setup, "1.0.0")?;
     check(opened, format!("app da v1 abriu: {opened}"), checks);
     let written_by_v1 = setup.settings().is_file();
     let mut settings: serde_json::Map<String, Value> = if written_by_v1 {
@@ -286,7 +280,7 @@ fn sequence(root: &Path, dir: &Path, checks: &mut Vec<String>) -> Result<bool> {
         checks,
     );
 
-    let opened = open_app(&setup)?;
+    let opened = open_app(&setup, env!("CARGO_PKG_VERSION"))?;
     check(
         opened,
         format!("app da v2 abriu com as mesmas pastas: {opened}"),
@@ -349,12 +343,41 @@ fn sequence(root: &Path, dir: &Path, checks: &mut Vec<String>) -> Result<bool> {
         checks,
     );
 
-    // 4. The v1 refuses the changed project with a message, and the v2 still
-    // opens it.
-    let mut old = Command::new(&v1_cli);
-    old.args([OsString::from("operations"), project.clone().into()]);
-    setup.with_data(&mut old);
-    let refused = old.output().context("failed to start the v1 CLI")?;
+    // 4. Back to the v1 (note on item 17). The reframing kind was already in
+    // the v1 list, so the v1 still opens that project. A kind the v1 does not
+    // know, such as the brand kit, makes it refuse the project with a
+    // message; the v2 still opens it.
+    let v1_operations = |project: &Path| -> Result<std::process::Output> {
+        let mut old = Command::new(&v1_cli);
+        old.args([OsString::from("operations"), project.into()]);
+        setup.with_data(&mut old);
+        old.output().context("failed to start the v1 CLI")
+    };
+    let reframed_in_v1 = v1_operations(&project)?.status.success();
+    checks.push(format!(
+        "a v1 abre o projeto só com o reenquadramento: {reframed_in_v1}"
+    ));
+    let brands = setup.data.join("Roaming/ParecerEdit/brands");
+    let kit = ae_brand::Kits::new(&brands).create("Kit da atualização")?;
+    run(
+        &setup,
+        &setup.ae(),
+        &[
+            "brand".into(),
+            "apply".into(),
+            project.clone().into(),
+            "1".into(),
+            kit.id.clone().into(),
+            "--brands".into(),
+            brands.into(),
+        ],
+    )?;
+    let with_kit = run(
+        &setup,
+        &setup.ae(),
+        &["operations".into(), project.clone().into()],
+    )?;
+    let refused = v1_operations(&project)?;
     let message = String::from_utf8_lossy(&refused.stderr).trim().to_owned();
     let still = run(
         &setup,
@@ -362,9 +385,13 @@ fn sequence(root: &Path, dir: &Path, checks: &mut Vec<String>) -> Result<bool> {
         &["operations".into(), project.clone().into()],
     )?;
     check(
-        !refused.status.success() && !message.is_empty() && still == operations,
+        with_kit.contains("\"brand\"")
+            && !refused.status.success()
+            && !message.is_empty()
+            && still == with_kit,
         format!(
-            "a v1 recusa o projeto com a mensagem \"{}\" e a v2 continua abrindo",
+            "com o kit de marca, a v1 recusa o projeto com a mensagem \"{}\" e a v2 \
+             continua abrindo",
             message.lines().last().unwrap_or_default()
         ),
         checks,

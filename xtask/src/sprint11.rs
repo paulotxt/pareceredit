@@ -603,10 +603,12 @@ fn profile_metrics(root: &Path) -> Result<Vec<Metric>> {
     let args: Vec<OsString> = vec![
         "process".into(),
         project.clone().into(),
+        // `ae process` wants a step: the format the project already has,
+        // so the measure is the export.
+        "--reframe".into(),
+        "9:16".into(),
         "--export".into(),
         export.clone().into(),
-        "--luts".into(),
-        app_data.roaming.join("ParecerEdit").join("luts").into(),
         "--cache".into(),
         dir.join("cache").into(),
     ];

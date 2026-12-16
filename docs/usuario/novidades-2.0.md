@@ -36,4 +36,4 @@ Dois recursos previstos para a 2.0 esperam uma autorização que só você pode 
 2. Suas configurações, receitas e modelos continuam onde estavam, em `%APPDATA%\ParecerEdit` e `%LOCALAPPDATA%\ParecerEdit`.
 3. Os projetos da 1.0 abrem direto na 2.0. O formato do arquivo é o mesmo, e todas as edições continuam lá, inclusive o desfazer.
 
-Depois que você usa num projeto um recurso que só a 2.0 tem (enquadramento, cor, música, efeitos, kit), a 1.0 não abre mais esse projeto e mostra uma mensagem de erro. O arquivo não se estraga, e a 2.0 continua abrindo o projeto normalmente. Se você ainda vai voltar à 1.0, faça uma cópia do projeto antes.
+Voltar um projeto da 2.0 para a 1.0 não é recomendado. A 1.0 não sabe usar o que só a 2.0 faz. Um projeto com kit de marca, som de gravador externo ou palavras marcadas como ênfase, a 1.0 nem abre: mostra uma mensagem de erro. Nesse caso o arquivo não se estraga, e a 2.0 continua abrindo o projeto normalmente. Se você ainda vai voltar à 1.0, faça uma cópia do projeto antes de abri-lo na 2.0.

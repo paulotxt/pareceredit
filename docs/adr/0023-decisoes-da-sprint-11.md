@@ -107,7 +107,7 @@ O primeiro ponto do item 17 passa a ser este:
 
 - o `user_version` do projeto é igual ao da v2 (`MIGRATIONS.len()`) e a v2 o abre sem erro de versão;
 - a v2 grava no projeto uma operação que só ela tem (o reenquadramento 9:16) e exporta com ela;
-- depois disso, a CLI da v1 recusa o projeto com uma mensagem, sem travar e sem estragar o arquivo. É esse comportamento que a nota de atualização para o usuário descreve.
+- de volta à v1: o tipo `Reframe` já estava na lista de operações da v1, então a CLI da v1 ainda abre o projeto só reenquadrado (o teste registra isso). A v2 criou três tipos novos: `Emphasis`, `ExternalAudio` e `Brand`. Com um kit de marca aplicado pela v2, a CLI da v1 recusa o projeto com uma mensagem, sem travar, e a v2 continua abrindo o arquivo igual. É esse comportamento, medido na primeira rodada do teste, que a nota de atualização para o usuário descreve.
 
 Os demais pontos do item 17 continuam como estavam. O critério S11-A2 ("instala sobre a v1 preservando projetos e configurações") não muda.
 
@@ -118,6 +118,15 @@ A primeira rodada (`logs/accept-s11a.log`) reprovou quatro métricas. Em todas, 
 - **S2-app-fluxo** (8 de 8 passos): a conferência de fora contava toda operação fixada e manual como "a borda ajustada", e achou 2. A segunda é o estilo de legenda do kit de marca, que a Sprint 10 pôs no mesmo fluxo. Esse estilo fica de propósito quando o kit é tirado (`remove_kit`: as legendas mantêm o estilo). A conferência agora conta só cortes, ajustados e rejeitados.
 - **S3-app-fluxo e S4-app-fluxo:** a sonda do app exigia exatamente 6 templates. A Sprint 10 somou Documentário, Kinetic e Dinâmico no fim da lista, e agora são 9. O primeiro template, que a sonda usa, é o mesmo. No S4, as falhas seguintes (estilos, blocos fixados e arquivos exportados) vinham desse passo, que parava o fluxo.
 - **S6-A5:** os bloqueios B8 e B10, abertos nas Sprints 9 e 10, não estavam classificados em `docs/v1-pendencias.md`. Os quatro bloqueios novos (B8 a B11) entraram na tabela com o tipo e a situação de `BLOQUEIOS.md`.
+
+## Defeitos do produto achados pelo perfil
+
+A primeira montagem do perfil (itens 10 a 12) exportou pela CLI, numa pasta nova, um projeto com tudo o que a v2 soma. Ela achou dois defeitos do produto, que foram corrigidos com teste:
+
+- **Pasta de saída nova:** antes de exportar, o pipeline confere que a saída não é nenhuma das fontes (vídeo, música, sobreposições, vinhetas). Essa conferência resolve a pasta da saída, e ela ainda não existia. Resultado: `ae process --export <pasta nova>` falhava com "arquivo não encontrado" sempre que o projeto tinha música ou sobreposição. A pasta agora é criada antes da conferência, e o teste `the_music_exports_into_a_folder_that_does_not_exist_yet` cobre isso (ele falha sem a correção). É o mesmo tipo de defeito que a Sprint 10 corrigiu no `ae interchange`.
+- **Fontes na exportação:** a CLI só carregava as fontes quando o comando trazia `--captions`. Um projeto que já tinha legendas falhava ao exportar sem essa opção ("the subtitle font is not available"). Agora toda exportação carrega as fontes.
+
+O app não passava por nenhum dos dois: ele exporta numa pasta que já existe, escolhida pelo usuário, e carrega as fontes sempre que o projeto tem legendas (`commands.rs`, `edits.scene`).
 
 ## Alternativas consideradas
 
