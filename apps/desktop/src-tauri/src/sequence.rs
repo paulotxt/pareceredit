@@ -336,3 +336,192 @@ pub async fn redo_sequence(app: AppHandle) -> Result<SequenceView, CommandError>
     })
     .await
 }
+
+/// The format of the sequence (ADR 0025, item 11).
+#[derive(Debug, Clone, Copy, Serialize, serde::Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SequenceFormatView {
+    pub width: u32,
+    pub height: u32,
+    pub rate_num: u32,
+    pub rate_den: u32,
+    /// Chosen in the project settings; otherwise it follows the first clip.
+    pub chosen: bool,
+}
+
+/// The format of the sequence, `None` without clips.
+#[tauri::command]
+pub async fn sequence_format(app: AppHandle) -> Result<Option<SequenceFormatView>, CommandError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        state.with_project(|open| format_view(&open.store))
+    })
+    .await
+    .map_err(|error| CommandError::new(ErrorCode::Internal, error.to_string()))?
+}
+
+fn format_view(store: &ProjectStore) -> Result<Option<SequenceFormatView>, CommandError> {
+    let first = Sequence::read(store)?
+        .clips
+        .first()
+        .map(|clip| asset_of(store, u32::try_from(clip.asset_id.0).unwrap_or(u32::MAX)))
+        .transpose()?;
+    let chosen = store
+        .setting(ae_batch::FORMAT_KEY)?
+        .is_some_and(|value| !value.is_null());
+    let format = ae_batch::sequence_format(store, first.as_ref())
+        .map_err(crate::commands::batch_command_error)?;
+    Ok(format.and_then(|format| {
+        Some(SequenceFormatView {
+            width: format.width,
+            height: format.height,
+            rate_num: u32::try_from(format.frame_rate.0).ok()?,
+            rate_den: u32::try_from(format.frame_rate.1).ok()?,
+            chosen,
+        })
+    }))
+}
+
+/// Chooses the format of the sequence, or (`None`) lets it follow the first
+/// clip again. Not a step of the undo history, like the other settings.
+#[tauri::command]
+pub async fn set_sequence_format(
+    app: AppHandle,
+    format: Option<SequenceFormatView>,
+) -> Result<Option<SequenceFormatView>, CommandError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        state.with_project(|open| {
+            let format = format.map(|view| ae_batch::SequenceFormat {
+                width: view.width,
+                height: view.height,
+                frame_rate: (i64::from(view.rate_num), i64::from(view.rate_den)),
+            });
+            ae_batch::set_sequence_format(&open.store, format).map_err(|error| {
+                CommandError::new(ErrorCode::InvalidExportSettings, ae_batch::describe(&error))
+            })?;
+            tracing::info!(?format, "sequence format set");
+            format_view(&open.store)
+        })
+    })
+    .await
+    .map_err(|error| CommandError::new(ErrorCode::Internal, error.to_string()))?
+}
+
+/// Starts the export of the sequence to `output_path` and returns the task
+/// id: one segment per clip, joined by copy, the sound finished once
+/// (ADR 0025, item 14).
+#[tauri::command]
+pub async fn export_sequence(
+    app: AppHandle,
+    output_path: String,
+    options: crate::batch::ExportOptionsView,
+) -> Result<u32, CommandError> {
+    use ae_tasks::{Priority, ResourceClass, TaskError, TaskSpec};
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let settings = crate::batch::settings_from(&options)?;
+        let sounds = crate::effects::catalog(&state.paths)?;
+        // Read now: what is exported is the sequence as it was when asked.
+        let edits = state.with_project(|open| {
+            ae_batch::read_sequence_edits(&open.store, &sounds, &state.paths.cache)
+                .map_err(crate::commands::batch_command_error)
+        })?;
+        for (_, clip) in &edits.clips {
+            if let Some(effect) = ae_effects::bus::audible(&clip.effects)
+                .into_iter()
+                .find(|effect| effect.missing)
+            {
+                return Err(CommandError::new(
+                    ErrorCode::MissingSound,
+                    effect.sound.clone(),
+                ));
+            }
+        }
+        if let Some(brand) = &edits.brand {
+            ae_brand::check_brand(brand)?;
+        }
+        let needs_fonts = edits.clips.iter().any(|(_, clip)| clip.scene.is_some());
+        let fonts = if needs_fonts {
+            ae_captions::all_fonts(&state.paths.fonts())?
+        } else {
+            Vec::new()
+        };
+        for scene in edits
+            .clips
+            .iter()
+            .filter_map(|(_, clip)| clip.scene.as_ref())
+        {
+            ae_export::check_fonts(&ae_export::Subtitles {
+                scene,
+                fonts: &fonts,
+            })
+            .map_err(|error| CommandError::new(ErrorCode::MissingFont, error.to_string()))?;
+        }
+        let mut output = std::path::PathBuf::from(output_path);
+        if output
+            .extension()
+            .is_none_or(|extension| !extension.eq_ignore_ascii_case("mp4"))
+        {
+            output.as_mut_os_string().push(".mp4");
+        }
+        for source in &edits.sources {
+            if ae_export::is_same_file(source, &output)? {
+                return Err(CommandError::new(
+                    ErrorCode::WouldOverwriteSource,
+                    source.display().to_string(),
+                ));
+            }
+        }
+        let subject = output
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        let spec = TaskSpec {
+            label: crate::dto::TaskKind::Export.label(&subject),
+            priority: Priority::Render,
+            class: ResourceClass::Encode,
+            user_initiated: true,
+        };
+        let task_app = app.clone();
+        let id = state.tasks.submit(spec, move |context| {
+            let state = task_app.state::<AppState>();
+            context.progress(0.0, "encoding");
+            let models = ae_transcribe::ModelStore::new(state.paths.local.join("models"));
+            let luts = state.paths.luts();
+            let env = ae_batch::Environment {
+                ffmpeg: &state.tools.ffmpeg,
+                ffprobe: &state.tools.ffprobe,
+                cache: &state.paths.cache,
+                models: &models,
+                fonts: &fonts,
+                encoders: &state.encoders(),
+                use_gpu: false,
+                sounds: &sounds,
+                luts: &luts,
+            };
+            let exported = ae_batch::export_sequence_edits(
+                &edits,
+                &output,
+                settings,
+                &env,
+                context.cancel_token(),
+                |fraction| context.progress(fraction * 0.98, "encoding"),
+            );
+            match exported {
+                Ok(exported) => {
+                    tracing::info!(output = %output.display(), report = ?exported.report,
+                        segments = exported.segments, "sequence export finished");
+                    Ok(())
+                }
+                Err(_) if context.cancel_token().is_cancelled() => Err(TaskError::Cancelled),
+                Err(error) => Err(TaskError::Failed(ae_batch::describe(&error))),
+            }
+        });
+        Ok(u32::try_from(id.0).unwrap_or(u32::MAX))
+    })
+    .await
+    .map_err(|error| CommandError::new(ErrorCode::Internal, error.to_string()))?
+}

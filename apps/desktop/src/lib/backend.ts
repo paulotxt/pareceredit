@@ -17,6 +17,7 @@ import {
   type RelinkOutcome,
   type TracksView,
   type UpdaterView,
+  type SequenceFormatView,
 } from "@/bindings";
 import { isInterchange, type ExportTarget } from "@/features/export/ExportDialog";
 import { frameFrom, type Colour, type Lut } from "@/features/frame/types";
@@ -519,6 +520,42 @@ export function splitClip(clipId: number, atUs: number): Promise<void> {
 
 export function deleteClips(clipIds: number[]): Promise<void> {
   return sequencing(() => commands.deleteClips(clipIds));
+}
+
+/** Asks where to write the sequence and starts its export (ADR 0025, item 14). */
+export function exportSequence(options: ExportOptions): Promise<void> {
+  return guarded(async () => {
+    const path = await save({
+      filters: [{ name: "MP4", extensions: ["mp4"] }],
+      defaultPath: i18n.t("dialogs.exportSequence"),
+    });
+    if (path !== null) await commands.exportSequence(path, options);
+  });
+}
+
+/** The format of the sequence; `null` without clips or when it cannot be read (reported). */
+export async function fetchSequenceFormat(): Promise<SequenceFormatView | null> {
+  try {
+    return await commands.sequenceFormat();
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
+}
+
+/**
+ * Chooses the format of the sequence, or (`null`) lets it follow the first
+ * clip; the format afterwards, `undefined` when refused (reported).
+ */
+export async function chooseSequenceFormat(
+  format: SequenceFormatView | null,
+): Promise<SequenceFormatView | null | undefined> {
+  try {
+    return await commands.setSequenceFormat(format);
+  } catch (error) {
+    reportError(error);
+    return undefined;
+  }
 }
 
 /** Takes a stretch of sequence time, in microseconds, out of the sequence. */

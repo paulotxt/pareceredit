@@ -76,6 +76,7 @@ export function ExportDialog({
   onClose,
   upscaleFor,
   withTargets = false,
+  sequence = false,
 }: {
   options: ExportOptions;
   /** `target` is given only when the dialog offers the targets. */
@@ -85,6 +86,8 @@ export function ExportDialog({
   upscaleFor?: (preset: string) => Promise<Upscale | null>;
   /** Offers the subtitles alone and the files for other editors. */
   withTargets?: boolean;
+  /** Exports the sequence of several videos (ADR 0025, item 14). */
+  sequence?: boolean;
 }) {
   const { t } = useTranslation();
   const [target, setTarget] = useState<ExportTarget>("video");
@@ -130,7 +133,7 @@ export function ExportDialog({
       <form
         role="dialog"
         aria-modal="true"
-        aria-label={t("export.title")}
+        aria-label={sequence ? t("export.sequenceTitle") : t("export.title")}
         className="flex w-96 flex-col gap-4 rounded-lg border border-border bg-surface p-5"
         onSubmit={(event) => {
           event.preventDefault();
@@ -139,7 +142,10 @@ export function ExportDialog({
           else onExport(chosen);
         }}
       >
-        <h2 className="text-base font-semibold">{t("export.title")}</h2>
+        <h2 className="text-base font-semibold">
+          {sequence ? t("export.sequenceTitle") : t("export.title")}
+        </h2>
+        {sequence && <p className="text-xs text-muted">{t("export.sequenceHint")}</p>}
         {withTargets && (
           <label className="flex flex-col gap-1 text-sm">
             <span className="text-muted">{t("export.target")}</span>
@@ -183,7 +189,9 @@ export function ExportDialog({
               value={rate}
               onChange={(event) => setRate(event.target.value)}
             >
-              <option value="source">{t("export.sourceRate")}</option>
+              <option value="source">
+                {sequence ? t("export.sequenceRate") : t("export.sourceRate")}
+              </option>
               {FRAME_RATES.map((pair, index) => (
                 <option key={formatRate(pair)} value={String(index)}>
                   {t("export.fps", { value: formatRate(pair) })}

@@ -20,6 +20,7 @@
     "saving": "Salvando…",
     "export": "Exportar",
     "exportHint": "Exportar o vídeo selecionado (Ctrl+E)",
+    "exportSequenceHint": "Exportar a sequência inteira (Ctrl+E)",
     "close": "Fechar projeto",
     "projectSettings": "Configurações do projeto",
     "undo": "Desfazer",
@@ -57,7 +58,19 @@
     "file": "Arquivo do projeto",
     "created": "Criado",
     "createdValue": "{{date}}, com a versão {{version}}",
-    "close": "Fechar"
+    "close": "Fechar",
+    "sequence": {
+      "title": "Formato da sequência",
+      "current": "{{width}} × {{height}}, {{rate}} fps",
+      "followsFirst": "Vem do primeiro clipe, depois da rotação.",
+      "chosen": "Escolhido aqui. Vale para a exportação da sequência.",
+      "width": "Largura",
+      "height": "Altura",
+      "rate": "Quadros por segundo",
+      "apply": "Usar este formato",
+      "follow": "Seguir o primeiro clipe",
+      "hint": "Cada clipe é levado a este formato com barras pretas, sem cortar a imagem."
+    }
   },
   "sections": {
     "home": {
@@ -314,6 +327,7 @@
     "text": "Arquivo de texto",
     "diagnosticsFile": "pareceredit-diagnostico.txt",
     "exportFile": "{{name}} - ParecerEdit.mp4",
+    "exportSequence": "Sequência - ParecerEdit.mp4",
     "model": "Modelo de transcrição",
     "font": "Fontes TTF ou OTF",
     "sound": "Sons (WAV, MP3, FLAC, OGG, M4A)",
@@ -924,6 +938,9 @@
   },
   "export": {
     "title": "Exportar vídeo",
+    "sequenceTitle": "Exportar sequência",
+    "sequenceRate": "Os da sequência",
+    "sequenceHint": "Um segmento por clipe, emendado sem segunda codificação; o som é normalizado uma vez, na sequência inteira. A música e as sobreposições de cada vídeo ficam de fora.",
     "target": "O que exportar",
     "targets": {
       "video": "Vídeo editado (MP4)",
@@ -1157,6 +1174,7 @@
     "title": "Música e sobreposições",
     "loading": "Carregando…",
     "count": "{{music}} músicas, {{overlays}} sobreposições",
+    "outOfSequence": "A música e as sobreposições deste vídeo entram só na exportação dele sozinho. A exportação da sequência deixa as duas de fora.",
     "hint": "Os itens entram no ponto do cursor e ficam no lugar da timeline editada quando os cortes mudam. Na timeline: arraste para mover, arraste a borda para aparar, Delete exclui.",
     "onedrive": "O arquivo está numa pasta do OneDrive. Mantenha-o disponível neste computador.",
     "missing": "O arquivo não está em {{path}}. Ponha-o de volta ou exclua o item.",

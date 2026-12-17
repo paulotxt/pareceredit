@@ -185,6 +185,19 @@ export const commands = {
 	cutSequence: (startUs: number | null, endUs: number | null, options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("cut_sequence", { startUs, endUs }, options),
 	undoSequence: (options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("undo_sequence", undefined, options),
 	redoSequence: (options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("redo_sequence", undefined, options),
+	/** The format of the sequence, `None` without clips. */
+	sequenceFormat: (options?: InvokeOptions) => __TAURI_INVOKE<SequenceFormatView | null>("sequence_format", undefined, options),
+	/**
+	 * Chooses the format of the sequence, or (`None`) lets it follow the first
+	 * clip again. Not a step of the undo history, like the other settings.
+	 */
+	setSequenceFormat: (format: SequenceFormatView | null, options?: InvokeOptions) => __TAURI_INVOKE<SequenceFormatView | null>("set_sequence_format", { format }, options),
+	/**
+	 * Starts the export of the sequence to `output_path` and returns the task
+	 * id: one segment per clip, joined by copy, the sound finished once
+	 * (ADR 0025, item 14).
+	 */
+	exportSequence: (outputPath: string, options: ExportOptionsView_Deserialize, _options?: InvokeOptions) => __TAURI_INVOKE<number>("export_sequence", { outputPath, options }, _options),
 	/** The models, which are on this machine and which one is used. */
 	modelsView: (options?: InvokeOptions) => __TAURI_INVOKE<ModelsView_Serialize>("models_view", undefined, options),
 	/** Chooses the model to transcribe with. */
@@ -1988,6 +2001,16 @@ export type ReplaceOutcome_Serialize = {
 	edits: EditView_Serialize,
 	/**  How many words changed. */
 	replaced: number,
+};
+
+/**  The format of the sequence (ADR 0025, item 11). */
+export type SequenceFormatView = {
+	width: number,
+	height: number,
+	rateNum: number,
+	rateDen: number,
+	/**  Chosen in the project settings; otherwise it follows the first clip. */
+	chosen: boolean,
 };
 
 /**  A clip of the sequence probe: `video` is an index into the videos. */

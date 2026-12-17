@@ -49,6 +49,7 @@ import {
   closeProject,
   createProject,
   cutRange,
+  exportSequence,
   exportTarget,
   loadAudio,
   loadCaptions,
@@ -463,7 +464,8 @@ export function AppShell() {
     });
   }, [inSequence, selectedAssetId]);
 
-  // Ctrl+K opens the command palette; Ctrl+E exports the selected asset;
+  // Ctrl+K opens the command palette; Ctrl+E exports the selected asset, or
+  // the sequence while it is on screen;
   // Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y) undo and redo, from anywhere in the
   // app but a text field.
   useEffect(() => {
@@ -471,8 +473,9 @@ export function AppShell() {
       if (!event.ctrlKey || event.altKey) return;
       const key = event.key.toLowerCase();
       if (key === "k" && !event.shiftKey) setPalette(true);
+      else if (key === "e" && !event.shiftKey && (selected !== null || inSequence))
+        setExporting(true);
       else if (selected === null) return;
-      else if (key === "e" && !event.shiftKey) setExporting(true);
       // In a text field, undo and redo are the field's own.
       else if (isTyping(event.target)) return;
       else if (key === "z" && !event.shiftKey) undo(selected.id, inSequence);
@@ -673,10 +676,10 @@ export function AppShell() {
                 <Button
                   variant="primary"
                   size="sm"
-                  disabled={selected === null}
-                  title={t("topbar.exportHint")}
+                  disabled={selected === null && !inSequence}
+                  title={inSequence ? t("topbar.exportSequenceHint") : t("topbar.exportHint")}
                   onClick={() => {
-                    if (selected !== null) setExporting(true);
+                    if (selected !== null || inSequence) setExporting(true);
                   }}
                 >
                   <Download aria-hidden />
@@ -783,7 +786,19 @@ export function AppShell() {
       )}
       {palette && <CommandPalette commands={paletteCommands} onClose={() => setPalette(false)} />}
       {shortcuts && <ShortcutsDialog onClose={() => setShortcuts(false)} />}
-      {exporting && selected !== null && (
+      {exporting && inSequence && (
+        <ExportDialog
+          options={exportOptions}
+          sequence
+          onClose={() => setExporting(false)}
+          onExport={(options) => {
+            setExporting(false);
+            setExportOptions(options);
+            void exportSequence(options);
+          }}
+        />
+      )}
+      {exporting && !inSequence && selected !== null && (
         <ExportDialog
           options={exportOptions}
           upscaleFor={upscaleFor}

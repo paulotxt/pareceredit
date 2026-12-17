@@ -19,7 +19,7 @@ import {
 } from "@/lib/backend";
 import { formatPrecise } from "@/lib/format";
 import type { AssetView } from "@/lib/types";
-import { useAppStore } from "@/store/app";
+import { useAppStore, useSequenceOnScreen } from "@/store/app";
 import { playhead } from "@/store/playhead";
 
 import { removedStretches, toOutput } from "./timemap";
@@ -344,6 +344,8 @@ export function TracksPanel({ asset }: { asset: AssetView }) {
   const allTracks = useAppStore((state) => state.tracks);
   const tracks = allTracks !== null && allTracks.assetId === asset.id ? allTracks : null;
   const allEdits = useAppStore((state) => state.edits);
+  // The export of the sequence leaves these out (ADR 0025, item 17).
+  const inSequence = useSequenceOnScreen();
   const operations = allEdits !== null && allEdits.assetId === asset.id ? allEdits.operations : [];
   /** Where the playhead is on the edited timeline. */
   const here = (): number => toOutput(removedStretches(operations), playhead.seconds * 1000);
@@ -366,6 +368,11 @@ export function TracksPanel({ asset }: { asset: AssetView }) {
         </span>
       </div>
       <p className="text-xs text-muted">{t("tracks.hint")}</p>
+      {inSequence && (
+        <p role="status" className="text-xs text-warning">
+          {t("tracks.outOfSequence")}
+        </p>
+      )}
       {tracks?.inOnedrive === true && (
         <p role="status" className="text-xs text-warning">
           {t("tracks.onedrive")}

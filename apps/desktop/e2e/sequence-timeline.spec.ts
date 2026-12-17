@@ -94,6 +94,7 @@ async function open(page: Page, assembled = true): Promise<void> {
           ]
         : [];
       let nextClip = 20;
+      let format = { width: 1920, height: 1080, rateNum: 30, rateDen: 1, chosen: false };
       let revision = 1;
       const accepted = (assetId: number) =>
         operations
@@ -300,6 +301,23 @@ async function open(page: Page, assembled = true): Promise<void> {
             clips = clips.filter((clip) => !args.clipIds.includes(clip.id));
           }),
         cut_sequence: () => sequencing(() => undefined),
+        "plugin:dialog|save": () => "C:\\saída\\Sequência - ParecerEdit.mp4",
+        export_sequence: () => 7,
+        project_settings: () => ({
+          name: "Aulas",
+          path: "C:\\projetos\\aulas.aeproj",
+          createdAt: 1_700_000_000,
+          appVersion: "2.1.0",
+          schemaVersion: 9,
+        }),
+        sequence_format: () => format,
+        set_sequence_format: (args: { format: typeof format }) => {
+          format =
+            args.format === null
+              ? { width: 1920, height: 1080, rateNum: 30, rateDen: 1, chosen: false }
+              : args.format;
+          return format;
+        },
         undo_sequence: () => travel(undone, redone),
         redo_sequence: () => travel(redone, undone),
       };
@@ -314,6 +332,8 @@ async function open(page: Page, assembled = true): Promise<void> {
         "split_clip",
         "delete_clips",
         "cut_sequence",
+        "export_sequence",
+        "set_sequence_format",
         "undo_sequence",
         "redo_sequence",
         "undo",
@@ -591,4 +611,53 @@ test("the player of the sequence takes the place of the player, and the ruler an
     .click();
   await expect(timecode).toHaveText("00:00:10:00");
   await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("in the sequence, Exportar exports the whole sequence with the options chosen", async ({
+  page,
+}) => {
+  await open(page);
+  await expect(sequenceCanvas(page)).toBeVisible();
+  await page.getByRole("button", { name: "Exportar", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Exportar sequência" });
+  await expect(dialog).toContainText("Um segmento por clipe");
+  // The targets for other editors are of one video: not offered here.
+  await expect(dialog.getByText("O que exportar")).toHaveCount(0);
+  await dialog.getByRole("combobox", { name: /^Formato/ }).selectOption("vertical");
+  await dialog.getByRole("button", { name: "Escolher destino e exportar" }).click();
+  await expect
+    .poll(() => calls(page, "export_sequence"))
+    .toEqual([
+      {
+        outputPath: "C:\\saída\\Sequência - ParecerEdit.mp4",
+        options: { preset: "vertical", frameRate: null, quality: null, bitrateKbps: null },
+      },
+    ]);
+});
+
+test("the project settings show the format of the sequence and choose another", async ({
+  page,
+}) => {
+  await open(page);
+  await expect(sequenceCanvas(page)).toBeVisible();
+  await page.getByRole("button", { name: "Configurações do projeto" }).click();
+  const form = page.getByRole("form", { name: "Formato da sequência" });
+  await expect(form).toContainText("1920 × 1080, 30 fps");
+  await expect(form).toContainText("Vem do primeiro clipe");
+  const apply = form.getByRole("button", { name: "Usar este formato" });
+  await expect(apply).toBeDisabled();
+  await form.getByLabel("Largura").fill("1080");
+  await form.getByLabel("Altura").fill("1920");
+  await form.getByLabel("Quadros por segundo").selectOption({ label: "25" });
+  await apply.click();
+  await expect(form).toContainText("1080 × 1920, 25 fps");
+  await expect(form).toContainText("Escolhido aqui");
+  await form.getByRole("button", { name: "Seguir o primeiro clipe" }).click();
+  await expect(form).toContainText("1920 × 1080, 30 fps");
+  await expect
+    .poll(() => calls(page, "set_sequence_format"))
+    .toEqual([
+      { format: { width: 1080, height: 1920, rateNum: 25, rateDen: 1, chosen: true } },
+      { format: null },
+    ]);
 });
