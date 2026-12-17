@@ -11,7 +11,7 @@ use ae_tracks::beats;
 use ae_tracks::ducking::{self, DuckingParams, RegionChoice};
 use ae_tracks::music::{self, MusicClip};
 use ae_tracks::overlay::{self, OverlayClip, Placement};
-use ae_tracks::{probe_file, TracksError};
+use ae_tracks::{probe_file, Track, TracksError};
 use serde::Serialize;
 use specta::Type;
 use tauri::{AppHandle, Manager};
@@ -524,6 +524,190 @@ pub async fn delete_overlay(
 ) -> Result<TracksView, CommandError> {
     tracks_edit(app, asset_id, move |_, store, asset| {
         overlay::delete_overlay(store, asset, OpId(i64::from(overlay_id)))?;
+        Ok(false)
+    })
+    .await
+}
+
+/// The music of the sequence and its ducking (ADR 0025, item 18).
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SequenceTracksView {
+    pub revision: u32,
+    /// In sequence time.
+    pub music: Vec<MusicView>,
+    pub ducking: DuckingView,
+    /// A file just added lives in a folder that OneDrive synchronises.
+    pub in_onedrive: bool,
+}
+
+fn sequence_view(
+    app: &AppHandle,
+    store: &ProjectStore,
+    in_onedrive: bool,
+) -> Result<SequenceTracksView, CommandError> {
+    let operations = ae_tracks::sequence_operations(store)?;
+    let settings = ducking::settings(&operations)?;
+    Ok(SequenceTracksView {
+        revision: u32::try_from(store.revision()?).unwrap_or(u32::MAX),
+        music: music::clips(&operations)?
+            .iter()
+            .map(|clip| music_view(app, clip))
+            .collect(),
+        ducking: DuckingView {
+            enabled: settings.enabled,
+            depth_db: settings.depth_db,
+            attack_ms: settings.attack_ms,
+            release_ms: settings.release_ms,
+        },
+        in_onedrive,
+    })
+}
+
+/// Runs `action` on the open project, on the blocking pool, and returns the
+/// music of the sequence as it is afterwards; `action` says whether a file
+/// it added is in a OneDrive folder.
+async fn sequence_edit(
+    app: AppHandle,
+    action: impl FnOnce(&AppHandle, &mut ProjectStore) -> Result<bool, CommandError> + Send + 'static,
+) -> Result<SequenceTracksView, CommandError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let mut guard = state.project();
+        let open = guard
+            .as_mut()
+            .ok_or_else(|| CommandError::new(ErrorCode::NoProject, "no project is open"))?;
+        let in_onedrive = action(&app, &mut open.store)?;
+        sequence_view(&app, &open.store, in_onedrive)
+    })
+    .await
+    .map_err(|error| CommandError::new(ErrorCode::Internal, error.to_string()))?
+}
+
+#[tauri::command]
+pub async fn sequence_tracks_view(app: AppHandle) -> Result<SequenceTracksView, CommandError> {
+    sequence_edit(app, |_, _| Ok(false)).await
+}
+
+/// Puts the whole of a sound file on the music track of the sequence at
+/// `at_ms` of the sequence.
+#[tauri::command]
+pub async fn add_sequence_music(
+    app: AppHandle,
+    path: String,
+    at_ms: u32,
+) -> Result<SequenceTracksView, CommandError> {
+    sequence_edit(app, move |app, store| {
+        let tools = &app.state::<AppState>().tools;
+        let added = probe_file(&tools.ffprobe, Path::new(&path))?;
+        let beats = beats::detect(&tools.ffmpeg, Path::new(&path))?;
+        music::add_music(store, Track::Sequence, added.file, beats, us(at_ms))?;
+        Ok(added.in_onedrive)
+    })
+    .await
+}
+
+/// Moves or trims a piece of the music of the sequence.
+#[tauri::command]
+pub async fn set_sequence_music_span(
+    app: AppHandle,
+    music_id: u32,
+    start_ms: u32,
+    end_ms: u32,
+    trim_ms: u32,
+) -> Result<SequenceTracksView, CommandError> {
+    sequence_edit(app, move |_, store| {
+        music::set_music_span(
+            store,
+            Track::Sequence,
+            OpId(i64::from(music_id)),
+            us(start_ms),
+            us(end_ms),
+            us(trim_ms),
+        )?;
+        Ok(false)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn set_sequence_music_volume(
+    app: AppHandle,
+    music_id: u32,
+    volume_db: f32,
+) -> Result<SequenceTracksView, CommandError> {
+    sequence_edit(app, move |_, store| {
+        music::set_music_volume(store, Track::Sequence, OpId(i64::from(music_id)), volume_db)?;
+        Ok(false)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn set_sequence_music_fades(
+    app: AppHandle,
+    music_id: u32,
+    fade_in_ms: u32,
+    fade_out_ms: u32,
+) -> Result<SequenceTracksView, CommandError> {
+    sequence_edit(app, move |_, store| {
+        music::set_music_fades(
+            store,
+            Track::Sequence,
+            OpId(i64::from(music_id)),
+            fade_in_ms,
+            fade_out_ms,
+        )?;
+        Ok(false)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn set_sequence_music_ducked(
+    app: AppHandle,
+    music_id: u32,
+    ducked: bool,
+) -> Result<SequenceTracksView, CommandError> {
+    sequence_edit(app, move |_, store| {
+        music::set_music_ducked(store, Track::Sequence, OpId(i64::from(music_id)), ducked)?;
+        Ok(false)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn delete_sequence_music(
+    app: AppHandle,
+    music_id: u32,
+) -> Result<SequenceTracksView, CommandError> {
+    sequence_edit(app, move |_, store| {
+        music::delete_music(store, Track::Sequence, OpId(i64::from(music_id)))?;
+        Ok(false)
+    })
+    .await
+}
+
+/// The settings of the ducking of the music of the sequence.
+#[tauri::command]
+pub async fn set_sequence_ducking(
+    app: AppHandle,
+    enabled: bool,
+    depth_db: f32,
+    attack_ms: u32,
+    release_ms: u32,
+) -> Result<SequenceTracksView, CommandError> {
+    sequence_edit(app, move |_, store| {
+        ducking::set_ducking(
+            store,
+            Track::Sequence,
+            DuckingParams {
+                enabled,
+                depth_db,
+                attack_ms,
+                release_ms,
+            },
+        )?;
         Ok(false)
     })
     .await

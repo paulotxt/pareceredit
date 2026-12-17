@@ -1,5 +1,4 @@
 import { Film, Image, Music, RotateCcw, Trash2 } from "lucide-react";
-import { useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
@@ -22,143 +21,21 @@ import type { AssetView } from "@/lib/types";
 import { useAppStore, useSequenceOnScreen } from "@/store/app";
 import { playhead } from "@/store/playhead";
 
+import { DuckingFields, FIELD, MusicRow, NumberField, times, type MusicActions } from "./fields";
+import { SequenceMusic } from "./SequenceMusic";
 import { removedStretches, toOutput } from "./timemap";
-import type { MusicClip, OverlayClip, Tracks } from "./types";
+import type { OverlayClip, Tracks } from "./types";
 
-const FIELD = "h-7 w-full rounded-sm border border-border bg-background px-1 text-xs";
 /** Overlay layers the user can choose (`ae-tracks`, `MAX_LAYER`). */
 const LAYERS = [0, 1, 2, 3] as const;
 
-/**
- * A number typed in and sent when the field is left or Enter is pressed:
- * one command per change, not one per keystroke.
- */
-function NumberField({
-  label,
-  value,
-  min,
-  max,
-  step = 1,
-  unit,
-  onCommit,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step?: number;
-  unit: string;
-  onCommit: (value: number) => void;
-}) {
-  const [text, setText] = useState<string | null>(null);
-  const commit = (): void => {
-    if (text === null) return;
-    setText(null);
-    // An emptied field changes nothing: `Number("")` would be a zero, then
-    // the low end of the range.
-    if (text.trim() === "") return;
-    const number = Number(text.replace(",", "."));
-    if (!Number.isFinite(number)) return;
-    const clamped = Math.min(max, Math.max(min, number));
-    if (clamped !== value) onCommit(clamped);
+function videoMusic(asset: AssetView): MusicActions {
+  return {
+    remove: (id) => void deleteMusic(asset.id, id),
+    volume: (id, volumeDb) => void setMusicVolume(asset.id, id, volumeDb),
+    fades: (id, fadeInMs, fadeOutMs) => void setMusicFades(asset.id, id, fadeInMs, fadeOutMs),
+    ducked: (id, ducked) => void setMusicDucked(asset.id, id, ducked),
   };
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
-    if (event.key === "Enter") commit();
-    if (event.key === "Escape") setText(null);
-  };
-  return (
-    <label className="flex flex-col gap-0.5">
-      <span className="text-muted">
-        {label} ({unit})
-      </span>
-      <input
-        className={FIELD}
-        type="number"
-        inputMode="decimal"
-        min={min}
-        max={max}
-        step={step}
-        value={text ?? String(Math.round(value / step) * step)}
-        onChange={(event) => setText(event.currentTarget.value)}
-        onBlur={commit}
-        onKeyDown={onKeyDown}
-      />
-    </label>
-  );
-}
-
-function times(clip: { startMs: number; endMs: number }): string {
-  return `${formatPrecise(clip.startMs)} – ${formatPrecise(clip.endMs)}`;
-}
-
-function MusicRow({ asset, clip }: { asset: AssetView; clip: MusicClip }) {
-  const { t } = useTranslation();
-  return (
-    <li className="flex flex-col gap-1 rounded-md border border-border p-2 text-xs">
-      <div className="flex items-center gap-2">
-        <Music aria-hidden className="size-3.5 shrink-0 text-muted" />
-        <span className="min-w-0 flex-1 truncate" title={clip.path}>
-          {clip.name}
-        </span>
-        {clip.bpm !== null && (
-          <span className="text-muted">{t("tracks.music.bpm", { bpm: Math.round(clip.bpm) })}</span>
-        )}
-        <span className="text-muted">{times(clip)}</span>
-        <Button
-          size="icon"
-          variant="ghost"
-          className="size-6"
-          aria-label={t("tracks.music.delete", { name: clip.name })}
-          title={t("tracks.music.delete", { name: clip.name })}
-          onClick={() => void deleteMusic(asset.id, clip.id)}
-        >
-          <Trash2 aria-hidden />
-        </Button>
-      </div>
-      {clip.missing && (
-        <p role="status" className="text-danger">
-          {t("tracks.missing", { path: clip.path })}
-        </p>
-      )}
-      <div className="grid grid-cols-3 gap-1">
-        <NumberField
-          label={t("tracks.music.volume")}
-          unit="dB"
-          value={clip.volumeDb}
-          min={-40}
-          max={6}
-          step={0.5}
-          onCommit={(volume) => void setMusicVolume(asset.id, clip.id, volume)}
-        />
-        <NumberField
-          label={t("tracks.music.fadeIn")}
-          unit="ms"
-          value={clip.fadeInMs}
-          min={0}
-          max={10_000}
-          step={50}
-          onCommit={(fade) => void setMusicFades(asset.id, clip.id, fade, clip.fadeOutMs)}
-        />
-        <NumberField
-          label={t("tracks.music.fadeOut")}
-          unit="ms"
-          value={clip.fadeOutMs}
-          min={0}
-          max={10_000}
-          step={50}
-          onCommit={(fade) => void setMusicFades(asset.id, clip.id, clip.fadeInMs, fade)}
-        />
-      </div>
-      <label className="flex items-center gap-1">
-        <input
-          type="checkbox"
-          checked={clip.ducked}
-          onChange={(event) => void setMusicDucked(asset.id, clip.id, event.currentTarget.checked)}
-        />
-        {t("tracks.music.ducked")}
-      </label>
-    </li>
-  );
 }
 
 function OverlayRow({ asset, clip }: { asset: AssetView; clip: OverlayClip }) {
@@ -252,9 +129,6 @@ function OverlayRow({ asset, clip }: { asset: AssetView; clip: OverlayClip }) {
 
 function DuckingSection({ asset, tracks }: { asset: AssetView; tracks: Tracks }) {
   const { t } = useTranslation();
-  const ducking = tracks.ducking;
-  const change = (update: Partial<Tracks["ducking"]>) =>
-    void setDucking(asset.id, { ...ducking, ...update });
   const adjusted = tracks.regions.filter((region) => region.adjusted);
   const ducked = tracks.music.some((clip) => clip.ducked);
   return (
@@ -262,42 +136,10 @@ function DuckingSection({ asset, tracks }: { asset: AssetView; tracks: Tracks })
       <h3 id="ducking-title" className="font-semibold">
         {t("tracks.ducking.title")}
       </h3>
-      <label className="flex items-center gap-1">
-        <input
-          type="checkbox"
-          checked={ducking.enabled}
-          onChange={(event) => change({ enabled: event.currentTarget.checked })}
-        />
-        {t("tracks.ducking.enabled")}
-      </label>
-      <div className="grid grid-cols-3 gap-1">
-        <NumberField
-          label={t("tracks.ducking.depth")}
-          unit="dB"
-          value={ducking.depthDb}
-          min={6}
-          max={30}
-          onCommit={(depthDb) => change({ depthDb })}
-        />
-        <NumberField
-          label={t("tracks.ducking.attack")}
-          unit="ms"
-          value={ducking.attackMs}
-          min={50}
-          max={2000}
-          step={10}
-          onCommit={(attackMs) => change({ attackMs })}
-        />
-        <NumberField
-          label={t("tracks.ducking.release")}
-          unit="ms"
-          value={ducking.releaseMs}
-          min={50}
-          max={2000}
-          step={10}
-          onCommit={(releaseMs) => change({ releaseMs })}
-        />
-      </div>
+      <DuckingFields
+        ducking={tracks.ducking}
+        onChange={(next) => void setDucking(asset.id, next)}
+      />
       {tracks.waitingForAnalysis && ducked ? (
         <p role="status" className="text-warning">
           {t("tracks.ducking.waiting")}
@@ -368,6 +210,7 @@ export function TracksPanel({ asset }: { asset: AssetView }) {
         </span>
       </div>
       <p className="text-xs text-muted">{t("tracks.hint")}</p>
+      {inSequence && <SequenceMusic />}
       {inSequence && (
         <p role="status" className="text-xs text-warning">
           {t("tracks.outOfSequence")}
@@ -399,7 +242,7 @@ export function TracksPanel({ asset }: { asset: AssetView }) {
         {tracks !== null && tracks.music.length > 0 && (
           <ul aria-label={t("tracks.music.list")} className="flex flex-col gap-1">
             {tracks.music.map((clip) => (
-              <MusicRow key={clip.id} asset={asset} clip={clip} />
+              <MusicRow key={clip.id} clip={clip} actions={videoMusic(asset)} />
             ))}
           </ul>
         )}

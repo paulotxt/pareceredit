@@ -305,6 +305,20 @@ export const commands = {
 	setOverlaySpan: (assetId: number, overlayId: number, startMs: number, endMs: number, trimMs: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("set_overlay_span", { assetId, overlayId, startMs, endMs, trimMs }, options),
 	setOverlayPlacement: (assetId: number, overlayId: number, x: number | null, y: number | null, width: number | null, opacity: number | null, layer: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("set_overlay_placement", { assetId, overlayId, x, y, width, opacity, layer }, options),
 	deleteOverlay: (assetId: number, overlayId: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("delete_overlay", { assetId, overlayId }, options),
+	sequenceTracksView: (options?: InvokeOptions) => __TAURI_INVOKE<SequenceTracksView_Serialize>("sequence_tracks_view", undefined, options),
+	/**
+	 * Puts the whole of a sound file on the music track of the sequence at
+	 * `at_ms` of the sequence.
+	 */
+	addSequenceMusic: (path: string, atMs: number, options?: InvokeOptions) => __TAURI_INVOKE<SequenceTracksView_Serialize>("add_sequence_music", { path, atMs }, options),
+	/** Moves or trims a piece of the music of the sequence. */
+	setSequenceMusicSpan: (musicId: number, startMs: number, endMs: number, trimMs: number, options?: InvokeOptions) => __TAURI_INVOKE<SequenceTracksView_Serialize>("set_sequence_music_span", { musicId, startMs, endMs, trimMs }, options),
+	setSequenceMusicVolume: (musicId: number, volumeDb: number | null, options?: InvokeOptions) => __TAURI_INVOKE<SequenceTracksView_Serialize>("set_sequence_music_volume", { musicId, volumeDb }, options),
+	setSequenceMusicFades: (musicId: number, fadeInMs: number, fadeOutMs: number, options?: InvokeOptions) => __TAURI_INVOKE<SequenceTracksView_Serialize>("set_sequence_music_fades", { musicId, fadeInMs, fadeOutMs }, options),
+	setSequenceMusicDucked: (musicId: number, ducked: boolean, options?: InvokeOptions) => __TAURI_INVOKE<SequenceTracksView_Serialize>("set_sequence_music_ducked", { musicId, ducked }, options),
+	deleteSequenceMusic: (musicId: number, options?: InvokeOptions) => __TAURI_INVOKE<SequenceTracksView_Serialize>("delete_sequence_music", { musicId }, options),
+	/** The settings of the ducking of the music of the sequence. */
+	setSequenceDucking: (enabled: boolean, depthDb: number | null, attackMs: number, releaseMs: number, options?: InvokeOptions) => __TAURI_INVOKE<SequenceTracksView_Serialize>("set_sequence_ducking", { enabled, depthDb, attackMs, releaseMs }, options),
 	frameView: (assetId: number, preset: string, options?: InvokeOptions) => __TAURI_INVOKE<FrameView_Serialize>("frame_view", { assetId, preset }, options),
 	/** Sets the format of the video, or takes it away with `None`. */
 	setFrameFormat: (assetId: number, preset: string, format: FormatView | null, options?: InvokeOptions) => __TAURI_INVOKE<FrameView_Serialize>("set_frame_format", { assetId, preset, format }, options),
@@ -2071,6 +2085,29 @@ export type SequenceProbeVideo_Serialize = {
 	url: string,
 	frameRate: [number, number],
 	durationMs: number,
+};
+
+/**  The music of the sequence and its ducking (ADR 0025, item 18). */
+export type SequenceTracksView = SequenceTracksView_Serialize | SequenceTracksView_Deserialize;
+
+/**  The music of the sequence and its ducking (ADR 0025, item 18). */
+export type SequenceTracksView_Deserialize = {
+	revision: number,
+	/**  In sequence time. */
+	music: MusicView_Deserialize[],
+	ducking: DuckingView,
+	/**  A file just added lives in a folder that OneDrive synchronises. */
+	inOnedrive: boolean,
+};
+
+/**  The music of the sequence and its ducking (ADR 0025, item 18). */
+export type SequenceTracksView_Serialize = {
+	revision: number,
+	/**  In sequence time. */
+	music: MusicView_Serialize[],
+	ducking: DuckingView,
+	/**  A file just added lives in a folder that OneDrive synchronises. */
+	inOnedrive: boolean,
 };
 
 /**

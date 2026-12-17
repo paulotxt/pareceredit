@@ -95,6 +95,16 @@ async function open(page: Page, assembled = true): Promise<void> {
         : [];
       let nextClip = 20;
       let format = { width: 1920, height: 1080, rateNum: 30, rateDen: 1, chosen: false };
+      // The music of the sequence (ADR 0025, item 18).
+      const seqMusic: Record<string, unknown>[] = [];
+      let seqDucking = { enabled: true, depthDb: 15, attackMs: 250, releaseMs: 500 };
+      const seqTracks = () => ({
+        revision,
+        music: seqMusic,
+        ducking: seqDucking,
+        inOnedrive: false,
+      });
+      const piece = (id: number) => seqMusic.find((music) => music.id === id);
       let revision = 1;
       const accepted = (assetId: number) =>
         operations
@@ -303,6 +313,44 @@ async function open(page: Page, assembled = true): Promise<void> {
         cut_sequence: () => sequencing(() => undefined),
         "plugin:dialog|save": () => "C:\\saída\\Sequência - ParecerEdit.mp4",
         export_sequence: () => 7,
+        "plugin:dialog|open": () => "C:\\músicas\\trilha.mp3",
+        sequence_tracks_view: seqTracks,
+        add_sequence_music: (args: { path: string; atMs: number }) => {
+          revision += 1;
+          seqMusic.push({
+            id: 90 + seqMusic.length,
+            startMs: args.atMs,
+            endMs: args.atMs + 30_000,
+            trimMs: 0,
+            fileMs: 30_000,
+            volumeDb: 0,
+            fadeInMs: 0,
+            fadeOutMs: 0,
+            ducked: true,
+            name: "trilha.mp3",
+            path: args.path,
+            missing: false,
+            url: "",
+            beatsMs: [],
+            bpm: null,
+          });
+          return seqTracks();
+        },
+        set_sequence_music_span: (args: { musicId: number; startMs: number; endMs: number }) => {
+          revision += 1;
+          Object.assign(piece(args.musicId) ?? {}, { startMs: args.startMs, endMs: args.endMs });
+          return seqTracks();
+        },
+        set_sequence_music_volume: (args: { musicId: number; volumeDb: number }) => {
+          revision += 1;
+          Object.assign(piece(args.musicId) ?? {}, { volumeDb: args.volumeDb });
+          return seqTracks();
+        },
+        set_sequence_ducking: (args: typeof seqDucking) => {
+          revision += 1;
+          seqDucking = { ...args };
+          return seqTracks();
+        },
         project_settings: () => ({
           name: "Aulas",
           path: "C:\\projetos\\aulas.aeproj",
@@ -333,6 +381,10 @@ async function open(page: Page, assembled = true): Promise<void> {
         "delete_clips",
         "cut_sequence",
         "export_sequence",
+        "add_sequence_music",
+        "set_sequence_music_span",
+        "set_sequence_music_volume",
+        "set_sequence_ducking",
         "set_sequence_format",
         "undo_sequence",
         "redo_sequence",
@@ -665,4 +717,37 @@ test("the project settings show the format of the sequence and choose another", 
       { format: { width: 1080, height: 1920, rateNum: 25, rateDen: 1, chosen: true } },
       { format: null },
     ]);
+});
+
+test("in the sequence, the panel of tracks edits the music of the whole sequence", async ({
+  page,
+}) => {
+  await open(page);
+  await expect(sequenceCanvas(page)).toBeVisible();
+  await page.getByRole("tab", { name: /^Faixas/ }).click();
+  const section = page.getByRole("region", { name: "Música da sequência" });
+  await expect(section).toContainText("A prévia da sequência toca só o som dos vídeos");
+  await expect(section).toContainText("Nenhuma música na sequência");
+  await section.getByRole("button", { name: "Adicionar música" }).click();
+  const list = section.getByRole("list", { name: "Trechos de música da sequência" });
+  await expect(list).toContainText("trilha.mp3");
+  await list.getByLabel("Início (ms)").fill("2000");
+  await list.getByLabel("Início (ms)").press("Enter");
+  await list.getByLabel("Volume (dB)").fill("-6");
+  await list.getByLabel("Volume (dB)").press("Enter");
+  await section.getByLabel("Abaixar a música durante a fala").uncheck();
+  await expect
+    .poll(() => calls(page, "add_sequence_music"))
+    .toEqual([{ path: "C:\\músicas\\trilha.mp3", atMs: 0 }]);
+  await expect
+    .poll(() => calls(page, "set_sequence_music_span"))
+    .toEqual([{ musicId: 90, startMs: 2000, endMs: 32_000, trimMs: 0 }]);
+  await expect
+    .poll(() => calls(page, "set_sequence_music_volume"))
+    .toEqual([{ musicId: 90, volumeDb: -6 }]);
+  await expect
+    .poll(() => calls(page, "set_sequence_ducking"))
+    .toEqual([{ enabled: false, depthDb: 15, attackMs: 250, releaseMs: 500 }]);
+  // The music of each video stays out of the sequence, and the panel says so.
+  await expect(page.getByText("A exportação da sequência deixa as duas de fora.")).toBeVisible();
 });

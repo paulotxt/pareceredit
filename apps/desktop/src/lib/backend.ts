@@ -18,10 +18,17 @@ import {
   type TracksView,
   type UpdaterView,
   type SequenceFormatView,
+  type SequenceTracksView,
 } from "@/bindings";
 import { isInterchange, type ExportTarget } from "@/features/export/ExportDialog";
 import { frameFrom, type Colour, type Lut } from "@/features/frame/types";
-import { tracksFrom, type Tracks } from "@/features/tracks/types";
+import {
+  sequenceTracksFrom,
+  tracksFrom,
+  type MusicClip,
+  type SequenceTracks,
+  type Tracks,
+} from "@/features/tracks/types";
 import i18n from "@/i18n";
 import { fileStem } from "@/lib/format";
 import type {
@@ -1094,6 +1101,87 @@ function tracksChanging(assetId: number, call: () => Promise<TracksView>): Promi
     // The change entered the history: undo and redo change.
     useAppStore.getState().setEdits(await commands.editView(assetId));
   });
+}
+
+/**
+ * Runs a command that changes the music of the sequence; its tracks
+ * afterwards, or null when refused (reported).
+ */
+async function sequenceTracking(
+  call: () => Promise<SequenceTracksView>,
+): Promise<SequenceTracks | null> {
+  try {
+    const tracks = sequenceTracksFrom(await writing(call));
+    // The change entered the history: undo and redo change.
+    useAppStore.getState().setSequence(await commands.sequenceView());
+    return tracks;
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
+}
+
+/** The music of the sequence and its ducking; null when it cannot be read (reported). */
+export async function loadSequenceTracks(): Promise<SequenceTracks | null> {
+  try {
+    return sequenceTracksFrom(await commands.sequenceTracksView());
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
+}
+
+/** Puts the whole of a sound file on the music of the sequence at `atMs` of it. */
+export function addSequenceMusic(path: string, atMs: number): Promise<SequenceTracks | null> {
+  return sequenceTracking(() => commands.addSequenceMusic(path, Math.max(0, Math.round(atMs))));
+}
+
+/** Moves a piece of the music of the sequence so it starts at `startMs`. */
+export function moveSequenceMusic(
+  clip: MusicClip,
+  startMs: number,
+): Promise<SequenceTracks | null> {
+  const start = Math.max(0, Math.round(startMs));
+  return sequenceTracking(() =>
+    commands.setSequenceMusicSpan(clip.id, start, start + clip.endMs - clip.startMs, clip.trimMs),
+  );
+}
+
+export function setSequenceMusicVolume(
+  musicId: number,
+  volumeDb: number,
+): Promise<SequenceTracks | null> {
+  return sequenceTracking(() => commands.setSequenceMusicVolume(musicId, volumeDb));
+}
+
+export function setSequenceMusicFades(
+  musicId: number,
+  fadeInMs: number,
+  fadeOutMs: number,
+): Promise<SequenceTracks | null> {
+  return sequenceTracking(() => commands.setSequenceMusicFades(musicId, fadeInMs, fadeOutMs));
+}
+
+export function setSequenceMusicDucked(
+  musicId: number,
+  ducked: boolean,
+): Promise<SequenceTracks | null> {
+  return sequenceTracking(() => commands.setSequenceMusicDucked(musicId, ducked));
+}
+
+export function deleteSequenceMusic(musicId: number): Promise<SequenceTracks | null> {
+  return sequenceTracking(() => commands.deleteSequenceMusic(musicId));
+}
+
+export function setSequenceDucking(ducking: Tracks["ducking"]): Promise<SequenceTracks | null> {
+  return sequenceTracking(() =>
+    commands.setSequenceDucking(
+      ducking.enabled,
+      ducking.depthDb,
+      ducking.attackMs,
+      ducking.releaseMs,
+    ),
+  );
 }
 
 /** The music, ducking and overlays of `assetId`. */

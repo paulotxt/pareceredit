@@ -1176,6 +1176,15 @@
     "loading": "Carregando…",
     "count": "{{music}} músicas, {{overlays}} sobreposições",
     "outOfSequence": "A música e as sobreposições deste vídeo entram só na exportação dele sozinho. A exportação da sequência deixa as duas de fora.",
+    "sequence": {
+      "title": "Música da sequência",
+      "hint": "Vale para a sequência inteira e entra na exportação dela. A prévia da sequência toca só o som dos vídeos, sem esta música.",
+      "empty": "Nenhuma música na sequência. A música entra no ponto do cursor da sequência.",
+      "list": "Trechos de música da sequência",
+      "start": "Início",
+      "ducking": "Ducking da sequência",
+      "duckingHint": "A música abaixa sob a fala de cada clipe, pela análise de voz do vídeo dele."
+    },
     "hint": "Os itens entram no ponto do cursor e ficam no lugar da timeline editada quando os cortes mudam. Na timeline: arraste para mover, arraste a borda para aparar, Delete exclui.",
     "onedrive": "O arquivo está numa pasta do OneDrive. Mantenha-o disponível neste computador.",
     "missing": "O arquivo não está em {{path}}. Ponha-o de volta ou exclua o item.",
