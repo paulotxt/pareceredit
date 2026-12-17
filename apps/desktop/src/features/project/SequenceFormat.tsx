@@ -50,6 +50,10 @@ export function SequenceFormat() {
   if (format === null) return null;
   const rates = ratesWith(format);
   const pair = rates[Number(rate)] ?? rates[0] ?? [30, 1];
+  // As the Rust side takes them: even sides, as 4:2:0 picture needs.
+  const side = (value: number): boolean =>
+    Number.isInteger(value) && value % 2 === 0 && value >= 2 && value <= 8192;
+  const valid = side(width) && side(height);
   const changed =
     width !== format.width ||
     height !== format.height ||
@@ -124,6 +128,11 @@ export function SequenceFormat() {
         </label>
       </div>
       <span className="text-xs text-muted">{t("projectSettings.sequence.hint")}</span>
+      {!valid && (
+        <p role="alert" className="text-xs text-warning">
+          {t("projectSettings.sequence.even")}
+        </p>
+      )}
       <div className="flex justify-end gap-2">
         {format.chosen && (
           <Button
@@ -139,7 +148,7 @@ export function SequenceFormat() {
             {t("projectSettings.sequence.follow")}
           </Button>
         )}
-        <Button type="submit" size="sm" disabled={!changed || width < 2 || height < 2}>
+        <Button type="submit" size="sm" disabled={!changed || !valid}>
           {t("projectSettings.sequence.apply")}
         </Button>
       </div>

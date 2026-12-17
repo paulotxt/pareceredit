@@ -646,6 +646,11 @@ test("the project settings show the format of the sequence and choose another", 
   await expect(form).toContainText("Vem do primeiro clipe");
   const apply = form.getByRole("button", { name: "Usar este formato" });
   await expect(apply).toBeDisabled();
+  await form.getByLabel("Largura").fill("1081");
+  await expect(form.getByRole("alert")).toHaveText(
+    "Largura e altura precisam ser números pares, de 2 a 8192.",
+  );
+  await expect(apply).toBeDisabled();
   await form.getByLabel("Largura").fill("1080");
   await form.getByLabel("Altura").fill("1920");
   await form.getByLabel("Quadros por segundo").selectOption({ label: "25" });

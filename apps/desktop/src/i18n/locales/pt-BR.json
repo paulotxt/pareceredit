@@ -69,7 +69,8 @@
       "rate": "Quadros por segundo",
       "apply": "Usar este formato",
       "follow": "Seguir o primeiro clipe",
-      "hint": "Cada clipe é levado a este formato com barras pretas, sem cortar a imagem."
+      "hint": "Cada clipe é levado a este formato com barras pretas, sem cortar a imagem.",
+      "even": "Largura e altura precisam ser números pares, de 2 a 8192."
     }
   },
   "sections": {

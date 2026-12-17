@@ -221,3 +221,42 @@ fn the_sequence_never_overwrites_one_of_its_sources() {
     ));
     assert_eq!(fast_hash(&sources[1]).unwrap(), hash);
 }
+
+#[test]
+fn the_opener_and_the_closer_of_the_first_clip_go_in_once_each() {
+    if !require_h264() {
+        return;
+    }
+    let dir = scratch("vinhetas");
+    let (mut store, _) = project(&dir);
+    // A 2 s opener at another size and rate: it is brought to the sequence too.
+    let bumper = dir.join("vinheta ação.mp4");
+    let status = Command::new("ffmpeg")
+        .args(["-v", "error", "-y"])
+        .args(["-f", "lavfi", "-i", "testsrc2=s=320x240:r=30:d=2"])
+        .args(["-f", "lavfi", "-i", "sine=frequency=880:duration=2"])
+        .args(["-shortest", "-pix_fmt", "yuv420p"])
+        .arg(&bumper)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let kits = ae_brand::Kits::new(dir.join("marcas"));
+    let kit = kits.create("Marca").unwrap();
+    let ffprobe = Path::new("ffprobe");
+    kits.import(ffprobe, &kit.id, ae_brand::KitFile::Intro, &bumper)
+        .unwrap();
+    kits.import(ffprobe, &kit.id, ae_brand::KitFile::Outro, &bumper)
+        .unwrap();
+    let first = store.assets().unwrap().remove(0);
+    ae_brand::apply_kit(&mut store, &first, &kits, ffprobe, &kit.id).unwrap();
+    let output = dir.join("com vinhetas.mp4");
+
+    let exported = run(&dir, &store, &output, &CancelToken::new()).unwrap();
+
+    assert_eq!(exported.segments, 4);
+    let video = probe(Path::new("ffprobe"), &output).unwrap().video.unwrap();
+    assert_eq!((video.width, video.height), (640, 360));
+    // 2 s + 3 s + 2 s + 2 s at 25 fps.
+    assert_eq!(frames(&output), 225);
+    assert_eq!(work_left(&dir), 0);
+}

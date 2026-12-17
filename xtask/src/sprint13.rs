@@ -817,7 +817,9 @@ fn export_metric(root: &Path, work: &Path) -> Result<Metric> {
         }
     }
     let right = sides.iter().all(|side| side.picks(2));
-    let control_passes = sides.iter().all(|side| side.picks(3));
+    // The control, per side: the frame one before and the frame one after
+    // the expected one must each lose on every side of every seam.
+    let control_passes = sides.iter().any(|side| side.picks(1) || side.picks(3));
 
     let loudness = Command::new("ffmpeg")
         .args(["-hide_banner", "-nostats", "-nostdin", "-i"])
@@ -870,7 +872,7 @@ fn export_metric(root: &Path, work: &Path) -> Result<Metric> {
         note: Some(format!(
             "{frames} quadros para {expected_frames} esperados; {} lados de emenda no quadro \
              certo: {right} (maior diferença {worst:.2}), controle deslocado de 1 quadro \
-             reprovado: {}; {integrated:.1} LUFS; fontes intactas: {untouched}; corte aceito \
+             para trás e para a frente reprovado em todos os lados: {}; {integrated:.1} LUFS; fontes intactas: {untouched}; corte aceito \
              dentro de cada clipe: {cut_inside}; {}x{} a 30 fps, {} segmentos com os \
              parâmetros conferidos pelo app antes da emenda; {}",
             sides.len(),

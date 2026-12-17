@@ -65,8 +65,11 @@ impl SequenceFormat {
         })
     }
 
+    /// Even sides, as 4:2:0 picture and H.264 need them.
     fn is_valid(self) -> bool {
-        self.width >= 2
+        self.width % 2 == 0
+            && self.height % 2 == 0
+            && self.width >= 2
             && self.height >= 2
             && self.width <= 8192
             && self.height <= 8192
@@ -895,6 +898,8 @@ mod tests {
         assert!(!format(0, 1080, (30, 1)).is_valid());
         assert!(!format(1920, 1080, (0, 1)).is_valid());
         assert!(!format(1920, 1080, (300, 1)).is_valid());
+        assert!(!format(641, 360, (30, 1)).is_valid());
+        assert!(!format(640, 361, (30, 1)).is_valid());
     }
 
     #[test]
