@@ -37,7 +37,7 @@ Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
 - [x] S13-T01 (320c84b e o commit da nota) — ADR 0025 (decisões e regras de medição, antes de qualquer código) e prova da reprodução sem pausa entre dois vídeos (S13-A1, item 12 e 19)
 - [x] S13-T02 (c42b87e) — modelo: `OpKind::Clip`, `Anchor::Sequence`, `SequenceMap` em Rust com testes de propriedade (o espelho em TypeScript entra com a timeline, no S13-T04; o teste de compatibilidade com a v2.0.0, no S13-T03, que cria a sequência)
 - [x] S13-T03 (5f17a13) — comandos do app e da CLI: montar e desfazer a sequência, inserir, mover, aparar, dividir, apagar, trecho; importar acrescenta ao fim
-- [ ] S13-T04 — timeline de sequência: clipes de vários vídeos, arrastar da lista, reordenar com ripple, ímã, clique escolhe o vídeo; 60 fps com 20 clipes (S13-A4)
+- [x] S13-T04 (785b477, 391f4cc, 7c3d2a0) — timeline de sequência: clipes de vários vídeos, arrastar da lista, reordenar com ripple, ímã, clique escolhe o vídeo; 60 fps com 20 clipes (S13-A4)
 - [ ] S13-T05 — player da sequência (resultado da prova)
 - [ ] S13-T06 — formato da sequência e exportação por segmentos: emenda por cópia, loudness da sequência, vinhetas uma vez; fixture de 25 fps (S13-A2)
 - [ ] S13-T07 — música da sequência com ducking pela fala de cada clipe
@@ -53,6 +53,14 @@ Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
   - Crate `ae-sequence` com os comandos, que viraram comandos do app e `ae sequence` na CLI.
   - S13-A5 medido: a CLI v2.0.0, compilada da tag numa worktree em `target/`, passou nas 6 checagens.
   - Próximo passo: S13-T04 (timeline da sequência).
+
+- 2026-12-16 — Sprint 13: S13-T04 feita.
+  - Timeline da sequência (`SequenceTimeline.tsx`): clipes de vários vídeos com miniaturas, nomes e emendas; clicar escolhe o vídeo; arrastar move; a borda apara; S divide; Delete apaga; Shift + arrastar marca um trecho; Ctrl+Z e Ctrl+Shift+Z desfazem e refazem.
+  - Arrastar um vídeo da lista usa eventos de ponteiro (nota no ADR 0025, item 6). Soltar na timeline de um vídeo começa a sequência, e o botão "Montar sequência" põe todos os vídeos.
+  - e2e `sequence-timeline.spec.ts`: 8 de 8 (`logs/e2e-seq5.log`). A suíte inteira: 38 passaram e 2 foram pulados (`logs/e2e-all13b.log`, antes do teste do desfazer). `verify --quick` com exit code 0 (`logs/vq1304c.log`).
+  - S13-A4 medido direto no Playwright, sem o `accept`: 60,0 fps, 300 quadros, nenhum acima de 25 ms (`logs/e2e-seqfps2.log`). O teto da página vazia não rodou junto (a spec só roda com a variável do `accept`). A medida oficial, com o teto antes, fica para o `accept --sprint 13` no S13-T09.
+  - Falta testar com um player montado: todos os mocks têm `proxyUrl: null`. O S13-T05 troca esse caminho, e a prova do S13-A1 deve cobrir o clique num clipe de outro vídeo e o scrub que cruza a emenda entre vídeos.
+  - Próximo passo: S13-T05 (player da sequência).
 
 - 2026-12-16 — Sprint 12 CONCLUÍDA. 3º ciclo de auditoria (sobre 0e979c4): APROVADA, sem ressalvas. Três imprecisões menores de documentação foram corrigidas no commit de fechamento. Merge `--no-ff` em `main` (que traz junto b1e721d, a correção do PR #1), tag `sprint-12` e push. Próximo passo: Sprint 13 (sequência de vários vídeos), começando pelo S13-T01.
 - 2026-12-16 — Sprint 12: 2º ciclo de auditoria (sobre 1bfc0e6): PENDENTE DE MEDIÇÃO. As correções do 1º ciclo foram conferidas, e o código foi aprovado.
