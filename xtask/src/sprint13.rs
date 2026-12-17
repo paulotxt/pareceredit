@@ -7,6 +7,10 @@
 //!   the new version only edited cuts; once a sequence is assembled, the
 //!   v2.0 refuses the project with a message and a non-zero exit; after
 //!   "Desfazer a sequência" it reads it again, as it was before.
+//! - S13-A1: the player of the sequence in the app, over 51 clips that
+//!   alternate the proxies of a 30 and a 25 fps video: every passage from
+//!   one video to the other, by the probe of the app (item 19), and the
+//!   same probe with nothing waiting on the next clip as the control.
 //! - S13-A4: the timeline of a sequence of 20 clips of three videos, two
 //!   hours and 3000 accepted cuts, by the report of `sequence-fps.spec.ts`,
 //!   right after the ceiling of the machine (ADR 0023, item 7).
@@ -355,6 +359,214 @@ fn fps_metric(root: &Path, work: &Path) -> Result<Metric> {
     })
 }
 
+/// Clips of the probe of S13-A1: 51, alternating the two videos, of 10, 15
+/// and 20 frames of their own rate, from places 1 to 39 s into each video.
+fn probe_clips(rates: [f64; 2]) -> Vec<Value> {
+    let lengths = [10.0, 15.0, 20.0];
+    (0..51u32)
+        .map(|index| {
+            let video = index % 2;
+            let fps = rates[video as usize];
+            let second = 1.0 + (f64::from(index) * 7.3) % 38.0;
+            let first = (second * fps).round();
+            let last = first + lengths[index as usize % 3];
+            serde_json::json!({
+                "video": video,
+                "startUs": (first / fps * 1e6).round() as u64,
+                "endUs": (last / fps * 1e6).round() as u64,
+            })
+        })
+        .collect()
+}
+
+/// Frames per second and length in milliseconds of the first video stream.
+fn rate_and_length(media: &Path) -> Result<((u32, u32), u64)> {
+    let output = Command::new("ffprobe")
+        .args(["-v", "error", "-select_streams", "v:0"])
+        .args(["-show_entries", "stream=r_frame_rate:format=duration"])
+        .args(["-of", "default=noprint_wrappers=1"])
+        .arg(media)
+        .output()
+        .context("failed to run ffprobe")?;
+    let text = String::from_utf8_lossy(&output.stdout);
+    let value = |key: &str| {
+        text.lines()
+            .find_map(|line| line.strip_prefix(&format!("{key}=")))
+            .map(str::trim)
+            .with_context(|| format!("ffprobe gave no {key} for {}", media.display()))
+    };
+    let (num, den) = value("r_frame_rate")?
+        .split_once('/')
+        .context("unexpected r_frame_rate")?;
+    let seconds: f64 = value("duration")?.parse()?;
+    Ok(((num.parse()?, den.parse()?), (seconds * 1000.0) as u64))
+}
+
+/// What the rule of item 19 counts in one run of the probe.
+#[derive(Debug)]
+struct Passages {
+    total: usize,
+    on_time: usize,
+    wrong: usize,
+    not_found: usize,
+    earliest: f64,
+    latest: f64,
+}
+
+fn judge_passages(report: &Value) -> Result<Passages> {
+    let seams = report
+        .get("seams")
+        .and_then(Value::as_array)
+        .context("the probe reported no passages")?;
+    let mut judged = Passages {
+        total: seams.len(),
+        on_time: 0,
+        wrong: 0,
+        not_found: 0,
+        earliest: f64::MAX,
+        latest: f64::MIN,
+    };
+    for seam in seams {
+        let found = seam.get("found").and_then(Value::as_bool) == Some(true);
+        if !found {
+            judged.not_found += 1;
+            judged.wrong += 1;
+            continue;
+        }
+        let delay = seam
+            .get("delayFrames")
+            .and_then(Value::as_f64)
+            .context("a passage without its delay")?;
+        let right = seam.get("rightFrame").and_then(Value::as_bool) == Some(true);
+        let extra = seam.get("wrongFrames").and_then(Value::as_u64).unwrap_or(0);
+        judged.earliest = judged.earliest.min(delay);
+        judged.latest = judged.latest.max(delay);
+        let wrong = !right || extra > 0;
+        judged.wrong += usize::from(wrong);
+        judged.on_time += usize::from(!wrong && delay.abs() <= 1.0);
+    }
+    Ok(judged)
+}
+
+/// S13-A1: the probe of the player of the sequence, with the clips waiting
+/// (the criterion) and without (the control, recorded only).
+fn preview_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
+    let source = root.join("tests/fixtures/fala-base.mp4");
+    if !source.is_file() {
+        bail!(
+            "{} is missing: run `cargo xtask fixtures` first",
+            source.display()
+        );
+    }
+    // The same fixture at 25 fps, then the proxies the app plays.
+    let source25 = work.join("fala-25.mp4");
+    let status = Command::new("ffmpeg")
+        .args(["-hide_banner", "-v", "error", "-nostdin", "-y", "-i"])
+        .arg(&source)
+        .args(["-vf", "fps=25", "-c:v", "libx264", "-preset", "veryfast"])
+        .args(["-crf", "23", "-pix_fmt", "yuv420p", "-c:a", "copy"])
+        .arg(&source25)
+        .stdin(Stdio::null())
+        .status()
+        .context("failed to start ffmpeg")?;
+    if !status.success() {
+        bail!("ffmpeg could not make the 25 fps copy of the fixture");
+    }
+    let ae = crate::sprint01::build_cli(root)?;
+    let mut videos = Vec::new();
+    let mut rates = [0.0; 2];
+    for (index, (from, name)) in [(&source, "proxy-30.mp4"), (&source25, "proxy-25.mp4")]
+        .into_iter()
+        .enumerate()
+    {
+        let proxy = work.join(name);
+        crate::sprint01::run_ae(
+            &ae,
+            &[OsString::from("proxy"), from.into(), proxy.clone().into()],
+        )?;
+        let (rate, length) = rate_and_length(&proxy)?;
+        rates[index] = f64::from(rate.0) / f64::from(rate.1);
+        videos.push(serde_json::json!({
+            "path": proxy.to_string_lossy(),
+            "frameRate": [rate.0, rate.1],
+            "durationMs": length,
+        }));
+    }
+    if (rates[0] - 30.0).abs() > 0.01 || (rates[1] - 25.0).abs() > 0.01 {
+        bail!("the proxies play at {rates:?} fps, not 30 and 25");
+    }
+    let clips = probe_clips(rates);
+
+    crate::sprint00::build_app(root)?;
+    let run = |standby: bool| -> Result<(Value, Passages)> {
+        let name = if standby { "com-espera" } else { "controle" };
+        let config = work.join(format!("sonda-sequencia-{name}.json"));
+        fs::write(
+            &config,
+            serde_json::to_string_pretty(&serde_json::json!({
+                "videos": videos,
+                "clips": clips,
+                "standby": standby,
+            }))?,
+        )?;
+        let data = crate::sprint00::fresh_app_data(&work.join(name))?;
+        let report = work.join(format!("sonda-sequencia-{name}-resultado.json"));
+        let text = crate::sprint00::run_probe_with(
+            root,
+            &data,
+            &report,
+            &[("PARECEREDIT_PROBE_SEQUENCE", config.as_os_str())],
+        )?;
+        let value: Value = serde_json::from_str(&text)
+            .with_context(|| format!("the probe report is not the sequence one: {text:.200}"))?;
+        let judged = judge_passages(&value)?;
+        Ok((value, judged))
+    };
+    let (report, judged) = run(true)?;
+    let (_, control) = run(false)?;
+    let finished = report.get("finished").and_then(Value::as_bool) == Some(true);
+    let needed = (judged.total as f64 * 0.95).ceil() as usize;
+    Ok(vec![
+        Metric {
+            id: "S13-A1".into(),
+            description: "passagens entre vídeos na prévia da sequência em dia (|atraso| <= 1 \
+                          quadro), no quadro certo; 51 clipes que alternam proxies de 30 e 25 \
+                          fps, com 10, 15 e 20 quadros"
+                .into(),
+            value: judged.on_time as f64,
+            unit: format!("de {}", judged.total),
+            target: format!(">= {needed} e 0 quadros errados"),
+            pass: finished && judged.total >= 50 && judged.wrong == 0 && judged.on_time >= needed,
+            note: Some(format!(
+                "atraso de {:.2} a {:.2} quadro; {} errados ({} sem os quadros da regra); \
+                 sonda do app (WebView2, proxies servidos por stream://)",
+                judged.earliest, judged.latest, judged.wrong, judged.not_found
+            )),
+        },
+        Metric {
+            id: "S13-A1-controle".into(),
+            description: "controle: a mesma sonda sem espera (o segundo vídeo só se posiciona \
+                          na hora da emenda); registrado, não reprova"
+                .into(),
+            value: control.on_time as f64,
+            unit: format!("de {}", control.total),
+            target: "registrado (ADR 0025, item 19)".into(),
+            pass: true,
+            note: Some(format!(
+                "atraso de {:.2} a {:.2} quadro; {} errados; {} que com a espera",
+                control.earliest,
+                control.latest,
+                control.wrong,
+                if control.on_time < judged.on_time {
+                    "menos passagens em dia"
+                } else {
+                    "NÃO menos passagens em dia"
+                }
+            )),
+        },
+    ])
+}
+
 pub fn measure(root: &Path) -> Result<Vec<Metric>> {
     let work = root.join("target/accept/sprint13");
     if work.exists() {
@@ -363,6 +575,7 @@ pub fn measure(root: &Path) -> Result<Vec<Metric>> {
     fs::create_dir_all(&work)?;
     fs::create_dir_all(root.join("logs"))?;
     let mut metrics = vec![compat_metric(root)?];
+    metrics.extend(preview_metrics(root, &work)?);
     // The ceiling of the machine right before the timeline (ADR 0023, item 7).
     metrics.push(crate::sprint11::ceiling(root, "S13-teto-fps")?);
     metrics.push(fps_metric(root, &work)?);

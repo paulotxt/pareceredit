@@ -562,3 +562,25 @@ test("Ctrl+Z undoes a move of the sequence and Ctrl+Shift+Z does it again", asyn
   // The undo of one video was never asked for.
   expect(await calls(page, "undo")).toEqual([]);
 });
+
+test("the player of the sequence takes the place of the player, and the ruler and the panels move it", async ({
+  page,
+}) => {
+  await open(page);
+  const player = page.getByRole("group", { name: "Player da sequência" });
+  await expect(player).toBeVisible();
+  const timecode = player.locator("span.font-mono");
+  await expect(timecode).toHaveText("00:00:00:00");
+  const { at } = await lane(page, 88_000);
+  // The ruler at 20 s of the sequence.
+  const ruler = at(20_000, "ruler");
+  await page.mouse.click(ruler.x, ruler.y);
+  await expect(timecode).toHaveText(/^00:00:(19:2\d|20:0\d)$/);
+  // The suggested cut of A at 40 s, asked for in the panel: 38 s of the
+  // sequence, since the cut of 10–12 s is closed before it.
+  await page
+    .getByTitle(/^Ir para/)
+    .nth(1)
+    .click();
+  await expect(timecode).toHaveText("00:00:38:00");
+});

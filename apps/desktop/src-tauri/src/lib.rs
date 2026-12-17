@@ -183,6 +183,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         probe::layout_probe_report,
         probe::flow_probe_report,
         probe::captions_probe_report,
+        probe::sequence_probe_report,
         probe::stress_probe_journal,
         preferences::preferences_view,
         preferences::set_cache_limit,

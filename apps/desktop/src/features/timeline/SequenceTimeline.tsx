@@ -15,19 +15,10 @@ import {
 import { formatDuration } from "@/lib/format";
 import { isTyping } from "@/lib/keys";
 import type { AssetView, SequenceView } from "@/lib/types";
-import { playhead, sequencePlayhead } from "@/store/playhead";
+import { sequencePlayhead } from "@/store/playhead";
 
 import { readColors, type Colors } from "./colors";
-import {
-  clipIndexAt,
-  seamsOf,
-  sequenceOf,
-  sourceAt,
-  toSequence,
-  toSource,
-  type Sequence,
-  type SequencePoint,
-} from "./sequence";
+import { clipIndexAt, seamsOf, sequenceOf, sourceAt, toSource, type Sequence } from "./sequence";
 import { landingIndex, rippled, snapped, trimmedClip } from "./sequenceEdit";
 import {
   clampView,
@@ -89,8 +80,6 @@ interface Scene {
   magnet: boolean;
   dirty: boolean;
   lastPlayheadUs: number;
-  /** The player's time when it was last followed, in seconds of its video. */
-  lastPlayerSeconds: number;
 }
 
 const lengthMs = (scene: Scene): number => scene.sequence.durationUs / 1000;
@@ -377,8 +366,8 @@ export function SequenceTimeline({
   sequence: SequenceView;
   assets: AssetView[];
   selectedAssetId: number | null;
-  /** The playhead moved to a sequence instant, showing this video instant. */
-  onSeek: (point: SequencePoint) => void;
+  /** The playhead moved to a sequence instant, in microseconds. */
+  onSeek: (us: number) => void;
   onSelectAsset: (assetId: number) => void;
 }) {
   const { t } = useTranslation();
@@ -454,7 +443,6 @@ export function SequenceTimeline({
       magnet: sessionMagnet,
       dirty: true,
       lastPlayheadUs: -1,
-      lastPlayerSeconds: -1,
     };
     scene.current = state;
     placeAssets(state, latestAssets.current);
@@ -473,50 +461,19 @@ export function SequenceTimeline({
     observer?.observe(element);
     resize();
 
-    let pendingSeek: SequencePoint | null = null;
+    let pendingSeek: number | null = null;
     const moveHead = (us: number): void => {
       const at = Math.min(Math.max(0, us), Math.max(0, state.sequence.durationUs - 1));
       sequencePlayhead.us = at;
-      pendingSeek = toSource(state.sequence, at);
+      pendingSeek = at;
       state.dirty = true;
-    };
-
-    // Until the sequence has its own player, the playhead follows the player
-    // of the chosen video: into the clip it is in, or the first clip of that
-    // video that shows the instant.
-    const followPlayer = (): void => {
-      if (playhead.seconds === state.lastPlayerSeconds) return;
-      state.lastPlayerSeconds = playhead.seconds;
-      const assetId = state.selectedAssetId;
-      if (assetId === null) return;
-      const sourceUs = Math.round(playhead.seconds * 1_000_000);
-      const current = clipIndexAt(state.sequence, sequencePlayhead.us);
-      const inCurrent =
-        state.sequence.clips[current]?.assetId === assetId
-          ? toSequence(state.sequence, current, sourceUs)
-          : null;
-      if (inCurrent !== null) {
-        sequencePlayhead.us = inCurrent;
-        return;
-      }
-      for (let index = 0; index < state.sequence.clips.length; index += 1) {
-        if (state.sequence.clips[index]?.assetId !== assetId) continue;
-        const at = toSequence(state.sequence, index, sourceUs);
-        if (at !== null) {
-          sequencePlayhead.us = at;
-          return;
-        }
-      }
     };
 
     let frame = 0;
     const tick = (): void => {
       if (pendingSeek !== null) {
         callbacks.current.onSeek(pendingSeek);
-        state.lastPlayerSeconds = pendingSeek.sourceUs / 1_000_000;
         pendingSeek = null;
-      } else if (state.drag === null) {
-        followPlayer();
       }
       if (sequencePlayhead.us !== state.lastPlayheadUs) {
         state.lastPlayheadUs = sequencePlayhead.us;

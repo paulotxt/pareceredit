@@ -68,6 +68,10 @@ Os critérios são S13-A1 a S13-A5 (`docs/SPRINTS.md`). Este ADR fixa as decisõ
 
 11. **Formato da sequência.** A largura, a altura e a taxa de quadros vêm do primeiro clipe, depois da rotação, e o usuário pode trocar nas configurações do projeto. Ficam na tabela `setting` (chave `sequence.format`). A troca não passa pela pilha de desfazer, como as outras configurações do projeto.
 12. **Player.** Dois `<video>` alternados: o que toca e o que espera, pausado e já posicionado na entrada do próximo clipe. Quando o `requestVideoFrameCallback` do que toca apresenta o último quadro do clipe, o outro passa a tocar e aparece. Os cortes dentro do clipe continuam pulados no próprio elemento (Sprint 2). A primeira tarefa é a prova (spike) desse caminho, medida pela regra do item 19.
+    - Esclarecimento do S13-T05: com a sequência na tela, o player da sequência ocupa o lugar do player de um vídeo, e o playhead da timeline é o dele.
+      - A prévia da sequência mostra a imagem e o som dos proxies. As legendas, a voz tratada, os efeitos sonoros, o enquadramento e a cor de cada vídeo continuam na prévia de um vídeo (com a sequência desfeita) e entram na exportação da sequência pelo item 14.
+      - Juntar essas camadas na prévia da sequência exigiria trocar, a cada emenda, a camada de cada vídeo em sincronia com o elemento que entra. Isso fica como pendência registrada no relatório, sem botão nem controle que finja tê-la.
+      - Um painel que pede um instante do seu vídeo (a lista de cortes, o texto) leva o playhead ao clipe na tela, se ele mostra o instante, ou ao primeiro clipe que o mostra.
 13. **Alternativa do player.** Se a prova não passar na regra do item 19, o player toca um proxy da sequência, renderizado em segundo plano num arquivo só, cancelável e com progresso, medido pela mesma regra.
 14. **Exportação por segmentos.** Cada clipe vira um segmento, pelo pipeline de hoje:
     - os cortes do vídeo mais o que fica fora de `[entrada, saída)`;

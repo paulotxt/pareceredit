@@ -25,13 +25,14 @@ import { ImportPrompt } from "@/features/media/ImportButtons";
 import { InfoPanel } from "@/features/media/InfoPanel";
 import { MediaList } from "@/features/media/MediaList";
 import { Player, type PlayerFrame, type PlayerHandle } from "@/features/player/Player";
+import { SequencePlayer, type SequencePlayerHandle } from "@/features/player/SequencePlayer";
 import { ProxyWaiting } from "@/features/player/ProxyWaiting";
 import { ProjectSettings } from "@/features/project/ProjectSettings";
 import { ProjectStart } from "@/features/project/ProjectStart";
 import { SettingsView } from "@/features/settings/SettingsView";
 import { TaskList } from "@/features/tasks/TaskList";
 import { SequenceTimeline } from "@/features/timeline/SequenceTimeline";
-import type { SequencePoint } from "@/features/timeline/sequence";
+import { clipIndexAt, sequenceOf, toSequence, type Sequence } from "@/features/timeline/sequence";
 import { Timeline, type TimelineEdit } from "@/features/timeline/Timeline";
 import { addDropTarget } from "@/features/timeline/videoDrag";
 import { redoSplit, undoSplit, useSplitHistory } from "@/features/timeline/splits";
@@ -76,7 +77,7 @@ import {
 import { cn } from "@/lib/cn";
 import { isTyping } from "@/lib/keys";
 import { useAppStore } from "@/store/app";
-import { playhead } from "@/store/playhead";
+import { playhead, sequencePlayhead } from "@/store/playhead";
 import type { AssetView, CaptionBlockView, CaptionsView, WordView } from "@/lib/types";
 import { SECTIONS, TOOLS, type Tool, useUiStore } from "@/store/ui";
 
@@ -185,6 +186,24 @@ function undo(assetId: number, inSequence: boolean): void {
 function redo(assetId: number, inSequence: boolean): void {
   if (inSequence) void redoSequence();
   else if (!redoSplit(assetId)) void redoEdit(assetId);
+}
+
+/**
+ * The sequence instant where video `assetId` shows `sourceUs`: in the clip
+ * on screen when it is of that video, else in the first clip that shows it.
+ */
+function sequenceInstant(sequence: Sequence, assetId: number, sourceUs: number): number | null {
+  const current = clipIndexAt(sequence, sequencePlayhead.us);
+  if (sequence.clips[current]?.assetId === assetId) {
+    const at = toSequence(sequence, current, sourceUs);
+    if (at !== null) return at;
+  }
+  for (let index = 0; index < sequence.clips.length; index += 1) {
+    if (sequence.clips[index]?.assetId !== assetId) continue;
+    const at = toSequence(sequence, index, sourceUs);
+    if (at !== null) return at;
+  }
+  return null;
 }
 
 export function AppShell() {
@@ -401,36 +420,34 @@ export function AppShell() {
   const redoLabel = inSequence
     ? (sequence?.redo ?? null)
     : (splitHistory.redo ?? edits?.redo ?? null);
+  const sequencePlayer = useRef<SequencePlayerHandle>(null);
+  const mirror = useMemo(() => (sequence === null ? null : sequenceOf(sequence)), [sequence]);
+  // The playhead of the sequence moved: the player of the sequence shows it,
+  // or starts there when it is not on screen yet.
+  const seekSequence = useCallback(
+    (us: number): void => {
+      sequencePlayhead.us = us;
+      setSection("home");
+      sequencePlayer.current?.seek(us);
+    },
+    [setSection],
+  );
+  // A panel asks for an instant of its video: in a sequence, where a clip
+  // shows it, the clip on screen first.
   const seek = (seconds: number): void => {
-    setSection("home");
     playhead.seconds = seconds;
+    if (inSequence && mirror !== null && selectedAssetId !== null) {
+      const at = sequenceInstant(mirror, selectedAssetId, seconds * 1_000_000);
+      if (at !== null) seekSequence(at);
+      return;
+    }
+    setSection("home");
     player.current?.seek(seconds);
   };
-  // A seek of the sequence may land in another video: the player of that
-  // one mounts first, and takes the instant when it does.
-  const pendingSeek = useRef<number | null>(null);
-  const seekSequence = useCallback(
-    (point: SequencePoint): void => {
-      const seconds = point.sourceUs / 1_000_000;
-      if (point.assetId === useAppStore.getState().selectedAssetId) {
-        setSection("home");
-        playhead.seconds = seconds;
-        player.current?.seek(seconds);
-        return;
-      }
-      pendingSeek.current = seconds;
-      playhead.seconds = seconds;
-      setSection("home");
-      selectAsset(point.assetId);
-    },
-    [selectAsset, setSection],
-  );
-  useEffect(() => {
-    const seconds = pendingSeek.current;
-    if (seconds === null) return;
-    pendingSeek.current = null;
-    player.current?.seek(seconds);
-  }, [selectedAssetId]);
+  // What the panels of the chosen video follow while the sequence plays.
+  const onSequenceFrame = useCallback((assetId: number, mediaTime: number): void => {
+    if (assetId === useAppStore.getState().selectedAssetId) playhead.seconds = mediaTime;
+  }, []);
   const chooseAsset = useCallback(
     (assetId: number): void => {
       if (assetId !== useAppStore.getState().selectedAssetId) selectAsset(assetId);
@@ -530,6 +547,15 @@ export function AppShell() {
     else if (assets.length === 0) content = <ImportPrompt />;
     else if (selected === null)
       content = <p className="text-sm text-muted">{t("player.noSelection")}</p>;
+    else if (inSequence && mirror !== null)
+      content = (
+        <SequencePlayer
+          ref={sequencePlayer}
+          sequence={mirror}
+          assets={assets}
+          onFrame={onSequenceFrame}
+        />
+      );
     else if (selected.proxyUrl === null) content = <ProxyWaiting asset={selected} />;
     else
       content = (

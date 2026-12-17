@@ -135,6 +135,9 @@
   },
   "player": {
     "label": "Player",
+    "sequence": {
+      "label": "Player da sequência"
+    },
     "play": "Reproduzir",
     "pause": "Pausar",
     "position": "Posição",

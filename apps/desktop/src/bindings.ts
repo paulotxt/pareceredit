@@ -351,6 +351,11 @@ export const commands = {
 	 */
 	captionsProbeReport: (report: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("captions_probe_report", { report }, options),
 	/**
+	 * Stores the report of the sequence probe, JSON made by the webview, and
+	 * closes the app. Does nothing outside a probe.
+	 */
+	sequenceProbeReport: (report: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("sequence_probe_report", { report }, options),
+	/**
 	 * Appends `line` to the report of the crash probe and waits until it is on
 	 * the disk: a line there means the command before it was confirmed. Does
 	 * nothing outside that probe.
@@ -1829,6 +1834,13 @@ export type ProbeRequest_Deserialize =
 	kind: "stress",
 } & StressProbeConfig | 
 /**
+ *  Play clips of two videos with the player of the sequence and report
+ *  every frame presented.
+ */
+{
+	kind: "sequence",
+} & SequenceProbeConfig_Deserialize | 
+/**
  *  Render the app as usual, then create a project, import the media
  *  file, wait for its proxy, play it, export it and reopen the project;
  *  then wait for the analyses, cut the silences, undo and redo, export
@@ -1856,6 +1868,13 @@ export type ProbeRequest_Serialize =
 {
 	kind: "stress",
 } & StressProbeConfig | 
+/**
+ *  Play clips of two videos with the player of the sequence and report
+ *  every frame presented.
+ */
+{
+	kind: "sequence",
+} & SequenceProbeConfig_Serialize | 
 /**
  *  Render the app as usual, then create a project, import the media
  *  file, wait for its proxy, play it, export it and reopen the project;
@@ -1969,6 +1988,66 @@ export type ReplaceOutcome_Serialize = {
 	edits: EditView_Serialize,
 	/**  How many words changed. */
 	replaced: number,
+};
+
+/**  A clip of the sequence probe: `video` is an index into the videos. */
+export type SequenceProbeClip = {
+	video: number,
+	startUs: number,
+	endUs: number,
+};
+
+/**
+ *  The sequence probe (ADR 0025, item 19): the player of the sequence plays
+ *  `clips` from the first to the last, and the webview reports every frame
+ *  either `<video>` presented. With `standby` off, nothing waits on the next
+ *  clip: the control of the criterion.
+ */
+export type SequenceProbeConfig = SequenceProbeConfig_Serialize | SequenceProbeConfig_Deserialize;
+
+/**
+ *  The sequence probe (ADR 0025, item 19): the player of the sequence plays
+ *  `clips` from the first to the last, and the webview reports every frame
+ *  either `<video>` presented. With `standby` off, nothing waits on the next
+ *  clip: the control of the criterion.
+ */
+export type SequenceProbeConfig_Deserialize = {
+	videos: SequenceProbeVideo_Deserialize[],
+	clips: SequenceProbeClip[],
+	standby: boolean,
+};
+
+/**
+ *  The sequence probe (ADR 0025, item 19): the player of the sequence plays
+ *  `clips` from the first to the last, and the webview reports every frame
+ *  either `<video>` presented. With `standby` off, nothing waits on the next
+ *  clip: the control of the criterion.
+ */
+export type SequenceProbeConfig_Serialize = {
+	videos: SequenceProbeVideo_Serialize[],
+	clips: SequenceProbeClip[],
+	standby: boolean,
+};
+
+/**  A video of the sequence probe: a proxy and its rate. */
+export type SequenceProbeVideo = SequenceProbeVideo_Serialize | SequenceProbeVideo_Deserialize;
+
+/**  A video of the sequence probe: a proxy and its rate. */
+export type SequenceProbeVideo_Deserialize = {
+	path: string,
+	/**  Filled at startup: where the webview reads the video. */
+	url?: string,
+	frameRate: [number, number],
+	durationMs: number,
+};
+
+/**  A video of the sequence probe: a proxy and its rate. */
+export type SequenceProbeVideo_Serialize = {
+	path: string,
+	/**  Filled at startup: where the webview reads the video. */
+	url: string,
+	frameRate: [number, number],
+	durationMs: number,
 };
 
 /**
