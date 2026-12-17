@@ -202,3 +202,48 @@ export function seamsOf(sequence: Sequence): Float64Array {
   }
   return Float64Array.from(seams);
 }
+
+/**
+ * Where the playhead goes when a panel asks for the instant `sourceUs` of
+ * video `assetId` (ADR 0025, clarification of item 12): in clip `current`
+ * when it is of that video and the instant is inside it, else in the first
+ * clip of the video that has it inside. An instant that a cut removed lands
+ * on the seam where the cut was closed. An instant outside every clip of the
+ * video lands on the nearest edge of one; null when no clip is of it.
+ */
+export function landingOf(
+  sequence: Sequence,
+  assetId: number,
+  sourceUs: number,
+  current: number,
+): number | null {
+  const inside = (index: number): number | null => {
+    const clip = sequence.clips[index];
+    if (clip === undefined || clip.assetId !== assetId) return null;
+    if (sourceUs < clip.startUs || sourceUs >= clip.endUs || clip.durationUs <= 0) return null;
+    const video = sequence.videos.get(assetId);
+    if (video === undefined) return null;
+    const offset = outputAt(video, sourceUs) - clip.outputStartUs;
+    return clip.atUs + Math.min(clip.durationUs - 1, Math.max(0, offset));
+  };
+  const here = inside(current);
+  if (here !== null) return here;
+  let nearest: number | null = null;
+  let distance = Infinity;
+  for (let index = 0; index < sequence.clips.length; index += 1) {
+    const clip = sequence.clips[index];
+    if (clip === undefined || clip.assetId !== assetId || clip.durationUs <= 0) continue;
+    const found = inside(index);
+    if (found !== null) return found;
+    const before = clip.startUs - sourceUs;
+    const after = sourceUs - (clip.endUs - 1);
+    if (before > 0 && before < distance) {
+      distance = before;
+      nearest = clip.atUs;
+    } else if (after > 0 && after < distance) {
+      distance = after;
+      nearest = clip.atUs + clip.durationUs - 1;
+    }
+  }
+  return nearest;
+}

@@ -115,6 +115,28 @@ describe("AudioPanel", () => {
     expect(disableAudioChain).toHaveBeenCalledExactlyOnceWith(1);
   });
 
+  it("with the sequence on screen, does not offer to compare what its player cannot play", () => {
+    const chain = { preset: "podcast", denoiseDb: 20, targetLufs: null };
+    useAppStore.getState().setAudio(audio({ chain, targetLufs: -16, preview: PREVIEW }));
+    useAppStore.getState().setSequence({
+      revision: 1,
+      clips: [{ id: 1, assetId: 1, startUs: 0, endUs: 1_000_000, atUs: 0, durationUs: 1_000_000 }],
+      durationUs: 1_000_000,
+      videos: [{ assetId: 1, durationUs: 1_000_000, cuts: [] }],
+      undo: null,
+      redo: null,
+    });
+    render(<AudioPanel asset={asset} />);
+    const before = screen.getByRole("button", { name: ptBR.audio.before });
+    expect(before).toBeDisabled();
+    expect(screen.getByText(ptBR.player.sequence.previewOnly)).toBeVisible();
+    fireEvent.click(before);
+    expect(useUiStore.getState().audioBypass).toBe(false);
+    // Control: the chain is still set from the panel.
+    fireEvent.change(screen.getByLabelText(ptBR.audio.preset), { target: { value: "interview" } });
+    expect(setAudioChain).toHaveBeenLastCalledWith(1, { ...chain, preset: "interview" });
+  });
+
   it("shows the render and offers to try again after a failure", () => {
     const chain = { preset: "podcast", denoiseDb: 20, targetLufs: null };
     useAppStore.getState().setAudio(audio({ chain, targetLufs: -16 }));

@@ -18,7 +18,7 @@ import {
 } from "@/lib/backend";
 import { formatPrecise } from "@/lib/format";
 import type { AssetView } from "@/lib/types";
-import { useAppStore } from "@/store/app";
+import { useAppStore, useSequenceOnScreen } from "@/store/app";
 import { useUiStore } from "@/store/ui";
 import { playhead } from "@/store/playhead";
 
@@ -314,6 +314,8 @@ export function ImagePanel({ asset }: { asset: AssetView }) {
   const transcript = useAppStore((state) => state.transcript);
   const wholeFrame = useUiStore((state) => state.wholeFrame);
   const setWholeFrame = useUiStore((state) => state.setWholeFrame);
+  // The window of the export is drawn over the player of one video only.
+  const inSequence = useSequenceOnScreen();
   // Said under the zoom buttons when no word is under the cursor.
   const [noWord, setNoWord] = useState(false);
   if (frame === null) {
@@ -364,14 +366,21 @@ export function ImagePanel({ asset }: { asset: AssetView }) {
           </p>
         )}
         {frame.windows.length > 0 && (
-          <label className="flex items-center gap-2 text-xs">
+          <label
+            className="flex items-center gap-2 text-xs"
+            title={inSequence ? t("player.sequence.previewOnly") : undefined}
+          >
             <input
               type="checkbox"
               checked={wholeFrame}
+              disabled={inSequence}
               onChange={(event) => setWholeFrame(event.currentTarget.checked)}
             />
             {t("frame.whole.label")}
           </label>
+        )}
+        {frame.windows.length > 0 && inSequence && (
+          <p className="text-xs text-muted">{t("player.sequence.previewOnly")}</p>
         )}
         {frame.formatUpscale !== null && (
           <p role="status" className="text-xs text-warning">

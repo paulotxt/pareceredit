@@ -20,7 +20,12 @@ import type {
 } from "@/lib/types";
 
 /** Failures that start in the interface, not in a command. */
-export type InterfaceErrorCode = "unexpected" | "captionEngine" | "playback";
+export type InterfaceErrorCode =
+  | "unexpected"
+  | "captionEngine"
+  | "playback"
+  /** A panel asked for an instant of a video that has no clip in the sequence. */
+  | "notInSequence";
 
 /** A message for the user. `key` and `params` go through i18n when shown. */
 export type Notice =
@@ -254,3 +259,11 @@ export function lastTaskOf(
 export function proxyTaskOf(tasks: Record<number, TaskView>, fileName: string): TaskView | null {
   return activeTaskOf(tasks, "proxy", fileName);
 }
+
+/**
+ * Whether the sequence of several videos is on screen: its player then takes
+ * the place of the player of one video, and shows only the picture and the
+ * sound of the proxies (ADR 0025, item 12).
+ */
+export const useSequenceOnScreen = (): boolean =>
+  useAppStore((state) => (state.sequence?.clips.length ?? 0) > 0);

@@ -32,7 +32,7 @@ import { ProjectStart } from "@/features/project/ProjectStart";
 import { SettingsView } from "@/features/settings/SettingsView";
 import { TaskList } from "@/features/tasks/TaskList";
 import { SequenceTimeline } from "@/features/timeline/SequenceTimeline";
-import { clipIndexAt, sequenceOf, toSequence, type Sequence } from "@/features/timeline/sequence";
+import { clipIndexAt, landingOf, sequenceOf } from "@/features/timeline/sequence";
 import { Timeline, type TimelineEdit } from "@/features/timeline/Timeline";
 import { addDropTarget } from "@/features/timeline/videoDrag";
 import { redoSplit, undoSplit, useSplitHistory } from "@/features/timeline/splits";
@@ -42,6 +42,7 @@ import { removedStretches } from "@/features/tracks/timemap";
 import { TracksPanel } from "@/features/tracks/TracksPanel";
 import {
   adjustOperation,
+  reportFailure,
   assembleSequence,
   loadSequence,
   startSequence,
@@ -186,24 +187,6 @@ function undo(assetId: number, inSequence: boolean): void {
 function redo(assetId: number, inSequence: boolean): void {
   if (inSequence) void redoSequence();
   else if (!redoSplit(assetId)) void redoEdit(assetId);
-}
-
-/**
- * The sequence instant where video `assetId` shows `sourceUs`: in the clip
- * on screen when it is of that video, else in the first clip that shows it.
- */
-function sequenceInstant(sequence: Sequence, assetId: number, sourceUs: number): number | null {
-  const current = clipIndexAt(sequence, sequencePlayhead.us);
-  if (sequence.clips[current]?.assetId === assetId) {
-    const at = toSequence(sequence, current, sourceUs);
-    if (at !== null) return at;
-  }
-  for (let index = 0; index < sequence.clips.length; index += 1) {
-    if (sequence.clips[index]?.assetId !== assetId) continue;
-    const at = toSequence(sequence, index, sourceUs);
-    if (at !== null) return at;
-  }
-  return null;
 }
 
 export function AppShell() {
@@ -437,8 +420,10 @@ export function AppShell() {
   const seek = (seconds: number): void => {
     playhead.seconds = seconds;
     if (inSequence && mirror !== null && selectedAssetId !== null) {
-      const at = sequenceInstant(mirror, selectedAssetId, seconds * 1_000_000);
+      const current = clipIndexAt(mirror, sequencePlayhead.us);
+      const at = landingOf(mirror, selectedAssetId, seconds * 1_000_000, current);
       if (at !== null) seekSequence(at);
+      else reportFailure("notInSequence", selected?.fileName ?? "");
       return;
     }
     setSection("home");

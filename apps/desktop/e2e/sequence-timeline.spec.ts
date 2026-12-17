@@ -583,4 +583,12 @@ test("the player of the sequence takes the place of the player, and the ruler an
     .nth(1)
     .click();
   await expect(timecode).toHaveText("00:00:38:00");
+  // The accepted cut of 10–12 s is closed: its go-to lands on its seam, at
+  // 10 s of the sequence, and raises no notice.
+  await page
+    .getByTitle(/^Ir para/)
+    .nth(0)
+    .click();
+  await expect(timecode).toHaveText("00:00:10:00");
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });
