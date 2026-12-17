@@ -252,28 +252,22 @@ pub(crate) fn compat_metric(root: &Path) -> Result<Metric> {
     ok(&new, &args(&["sequence", "assemble"]))?;
     let clips = lines(&ok(&new, &args(&["sequence"]))?)?.len();
     // Music of the whole sequence too, so that "Desfazer" has to take it
-    // away (ADR 0025, item 7). Written with the store of the new version
-    // until the music of the sequence has its own command (S13-T07).
-    {
-        use ae_core::ops::{Anchor, OpId, OpKind, OpState, Operation, Origin, SourceRange};
-        use ae_core::time::Micros;
-        let mut store = ae_store::ProjectStore::open(&project)?;
-        let music = Operation {
-            id: OpId(0),
-            kind: OpKind::Music,
-            anchor: Anchor::Sequence {
-                at: Micros::from_secs(1),
-            },
-            range: SourceRange::new(Micros::from_secs(1), Micros::from_secs(3)),
-            params: serde_json::json!({}),
-            origin: Origin::Manual,
-            state: OpState::Accepted,
-            pinned: true,
-            confidence: None,
-            revision: 0,
-        };
-        store.apply("accept.music", vec![ae_store::Change::Insert { op: music }])?;
+    // away (ADR 0025, item 7), added by the command of the sequence.
+    let song = work.join("trilha da sequência.wav");
+    let status = Command::new("ffmpeg")
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+        .arg("sine=frequency=440:sample_rate=48000:duration=2")
+        .arg(&song)
+        .status()
+        .context("failed to run ffmpeg")?;
+    if !status.success() {
+        bail!("ffmpeg could not write {}", song.display());
     }
+    let song_arg = song.to_string_lossy().into_owned();
+    ok(
+        &new,
+        &args(&["sequence", "music", "add", &song_arg, "1000"]),
+    )?;
     let refused = ae(&old, &args(&["operations"]))?;
     checks.push((
         format!(
