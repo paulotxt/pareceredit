@@ -294,8 +294,9 @@ pub fn parse_timecode_json(json: &str) -> Result<Option<String>, MediaError> {
     Ok(timecode)
 }
 
-/// Runs ffprobe with `args` on `input` and returns what it prints.
-fn run_ffprobe(ffprobe: &Path, args: &[&str], input: &Path) -> Result<String, MediaError> {
+/// Runs ffprobe with `args` on `input` and returns what it prints. The
+/// child is held in the job of the app, like every other.
+pub fn run_ffprobe(ffprobe: &Path, args: &[&str], input: &Path) -> Result<String, MediaError> {
     let mut command = Command::new(ffprobe);
     command
         .args(args)

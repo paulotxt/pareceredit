@@ -87,9 +87,14 @@ commands:
                               glossary) to a media file, or take it off
   sequence <project> [assemble | clear | insert <media id> <start ms> <end ms> [<index>]
            | move <clip> <index> | trim <clip> <start ms> <end ms> | split <clip> <ms>
-           | delete <clip>... | cut <start ms> <end ms>]
+           | delete <clip>... | cut <start ms> <end ms>
+           | format [<width> <height> <rate> | auto]
+           | export <output> [export options] [--fonts <folder>] [--cache <folder>]]
                               the sequence of several videos: without an action, its
-                              clips in order; with one, the edit (one undo step each)
+                              clips in order; with one, the edit (one undo step each);
+                              format: its size and rate (auto follows the first clip);
+                              export: one segment per clip joined by copy, the sound
+                              finished once, validated
   proxy <input> <output>      generate the editing proxy of a media file
   export <input> <output> [--export-preset <name>] [--fps <rate>]
          [--quality <0-51> | --bitrate <kbit/s>]
@@ -242,7 +247,8 @@ fn operations_command(args: &[String]) -> Result<()> {
 const SEQUENCE_USAGE: &str = "usage: ae sequence <project> [assemble | clear \
      | insert <media id> <start ms> <end ms> [<index>] | move <clip> <index> \
      | trim <clip> <start ms> <end ms> | split <clip> <ms> | delete <clip>... \
-     | cut <start ms> <end ms>]";
+     | cut <start ms> <end ms> | format [<width> <height> <rate> | auto] \
+     | export <output> [export options] [--fonts <folder>] [--cache <folder>]]";
 
 /// The sequence of several videos (docs/adr/0025-decisoes-da-sprint-13.md):
 /// its clips in order, as JSON lines, or one edit of it.
@@ -272,6 +278,36 @@ fn sequence_command(args: &[String]) -> Result<()> {
             .with_context(|| format!("media {id} is not in the project"))
     };
     let applied = match action {
+        [verb, output, options @ ..] if verb == "export" && !output.starts_with("--") => {
+            return sequence_export(&store, Path::new(output), options);
+        }
+        [verb, rest @ ..] if verb == "format" => {
+            let format = match rest {
+                [] => {
+                    let first = sequence::Sequence::read(&store)?
+                        .clips
+                        .first()
+                        .map(|clip| asset(&store, clip.asset_id.0))
+                        .transpose()?;
+                    let format = ae_batch::sequence_format(&store, first.as_ref())?;
+                    println!("{}", json!({ "format": format }));
+                    return Ok(());
+                }
+                [auto] if auto == "auto" => None,
+                [width, height, rate] => {
+                    let (num, den) = rate.split_once('/').unwrap_or((rate, "1"));
+                    Some(ae_batch::SequenceFormat {
+                        width: u32::try_from(number(width)?)?,
+                        height: u32::try_from(number(height)?)?,
+                        frame_rate: (number(&num.to_owned())?, number(&den.to_owned())?),
+                    })
+                }
+                _ => bail!("{SEQUENCE_USAGE}"),
+            };
+            ae_batch::set_sequence_format(&store, format)?;
+            println!("{}", json!({ "format": format }));
+            return Ok(());
+        }
         [] => {
             let read = sequence::Sequence::read(&store)?;
             for placed in read.map.clips() {
@@ -328,6 +364,41 @@ fn sequence_command(args: &[String]) -> Result<()> {
         None => store.revision()?,
     };
     println!("{}", json!({ "revision": revision }));
+    Ok(())
+}
+
+/// Exports the sequence (ADR 0025, item 14) and validates the result.
+fn sequence_export(store: &ProjectStore, output: &Path, options: &[String]) -> Result<()> {
+    let settings = export_settings(options)?;
+    let folders = folders(options, true, true)?;
+    let encoders = working_encoders()?;
+    let env = Environment {
+        ffmpeg: ffmpeg(),
+        ffprobe: ffprobe(),
+        cache: &folders.cache,
+        models: &folders.models,
+        fonts: &folders.fonts,
+        encoders: &encoders,
+        use_gpu: false,
+        sounds: &folders.sounds,
+        luts: &folders.luts,
+    };
+    let exported =
+        ae_batch::export_sequence(store, output, settings, &env, &CancelToken::new(), |_| {})?;
+    let report = &exported.report;
+    println!(
+        "{}",
+        json!({
+            "output": exported.output,
+            "validated": true,
+            "width": report.width,
+            "height": report.height,
+            "frame_rate": report.frame_rate,
+            "duration_us": report.duration,
+            "encoder": report.encoder.ffmpeg_name(),
+            "segments": exported.segments,
+        })
+    );
     Ok(())
 }
 

@@ -244,6 +244,21 @@ pub struct EncodeSpec<'a> {
     /// Files the graph lays over the picture (B-roll, logo), read in order
     /// after the sound files.
     pub picture_inputs: &'a [PictureInput<'a>],
+    /// Where the sound of the graph goes instead of the MP4: a WAV of 32-bit
+    /// float samples at 48 kHz in stereo, for a segment of a sequence whose
+    /// sound is finished after the join (ADR 0025, item 15). The MP4 then
+    /// has only the picture.
+    pub audio_file: Option<&'a Path>,
+}
+
+/// Brings a picture to exactly `width` x `height` without cutting it: scaled
+/// to fit, centred, with black bars on the sides left over (a segment of a
+/// sequence, ADR 0025, item 14).
+pub fn fit_filter(width: u32, height: u32) -> String {
+    format!(
+        "scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=bicubic,\
+         pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=yuv420p"
+    )
 }
 
 /// A file read by the graph for its picture, with the options that go
@@ -337,7 +352,7 @@ fn encode_args(spec: &EncodeSpec<'_>, encoder: H264Encoder, output: &Path) -> Ve
             args.push(graph.file.into());
             let mut push = |values: &[&str]| args.extend(values.iter().map(OsString::from));
             push(&["-map", &format!("[{}]", graph.video_label)]);
-            if let Some(label) = graph.audio_label {
+            if let (Some(label), None) = (graph.audio_label, spec.audio_file) {
                 push(&["-map", &format!("[{label}]")]);
                 push(&audio_codec);
             }
@@ -372,6 +387,15 @@ fn encode_args(spec: &EncodeSpec<'_>, encoder: H264Encoder, output: &Path) -> Ve
     // The index goes first so playback can start before the whole file is read.
     push(&["-movflags", "+faststart", "-f", "mp4"]);
     args.push(output.into());
+    // The sound as a second output of the same run.
+    if let (Some(graph), Some(file)) = (&spec.graph, spec.audio_file) {
+        if let Some(label) = graph.audio_label {
+            let mut push = |values: &[&str]| args.extend(values.iter().map(OsString::from));
+            push(&["-map", &format!("[{label}]")]);
+            push(&["-c:a", "pcm_f32le", "-ar", "48000", "-ac", "2", "-f", "wav"]);
+            args.push(file.into());
+        }
+    }
     args
 }
 
