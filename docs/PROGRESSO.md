@@ -39,7 +39,7 @@ Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
 - [x] S13-T03 (5f17a13) — comandos do app e da CLI: montar e desfazer a sequência, inserir, mover, aparar, dividir, apagar, trecho; importar acrescenta ao fim
 - [x] S13-T04 (785b477, 391f4cc, 7c3d2a0) — timeline de sequência: clipes de vários vídeos, arrastar da lista, reordenar com ripple, ímã, clique escolhe o vídeo; 60 fps com 20 clipes (S13-A4)
 - [x] S13-T05 (48099ae, ef70a52) — player da sequência (resultado da prova)
-- [ ] S13-T06 — formato da sequência e exportação por segmentos: emenda por cópia, loudness da sequência, vinhetas uma vez; fixture de 25 fps (S13-A2)
+- [x] S13-T06 (bd3a45a, 157707e, 0c3af76) — formato da sequência e exportação por segmentos: emenda por cópia, loudness da sequência, vinhetas uma vez; fixture de 25 fps (S13-A2)
 - [ ] S13-T07 — música da sequência com ducking pela fala de cada clipe
 - [ ] S13-T08 — FCPXML, EDL e XML do Premiere com várias fontes (S13-A3)
 - [ ] S13-T09 — `accept --sprint 13`, documentação do usuário, relatório, auditoria, merge e tag
@@ -75,6 +75,37 @@ Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
     - o "Ir para" de um corte aceito leva à emenda dele. Um instante fora dos clipes leva à borda do clipe mais próximo, e um vídeo sem clipe na sequência gera um aviso.
   - Evidência: Vitest 49 arquivos, 266 testes; e2e `sequence-timeline` 9 de 9 (`logs/e2e-seq6.log`); `verify --quick` com exit code 0 (`logs/vq1305b.log`).
   - Próximo passo: S13-T06 (formato da sequência e exportação por segmentos).
+
+- 2026-12-16 — Sprint 13: S13-T06 feita.
+  - Prova da emenda por cópia, antes do código (`target/spike-s13-concat`), com h264_nvenc e h264_mf:
+    - 60+60+60 = 180 quadros;
+    - extradata idêntica e quadros-chave em 0, 60 e 120;
+    - barras do vídeo girado em luma 16.
+    - Os esclarecimentos foram gravados no ADR 0025 antes do código.
+  - Núcleo (bd3a45a):
+    - `ae_batch::export_sequence` gera um segmento por clipe pelo pipeline do próprio vídeo, levado ao formato da sequência com barras, todos no codificador do primeiro segmento;
+    - o ffprobe confere os parâmetros e a extradata antes do concat por cópia;
+    - o som sai em WAV por segmento, com bordas cumulativas de amostra, e é normalizado uma vez na sequência inteira;
+    - as vinhetas entram uma vez cada, com o nível delas;
+    - a pasta de trabalho no cache some no sucesso, no erro e no cancelamento.
+    - A leitura (`read_sequence_edits`) é separada da exportação (`export_sequence_edits`): o app lê no pedido e exporta numa tarefa.
+    - CLI: `sequence format` e `sequence export`.
+  - S13-A2 (157707e), no `accept --sprint 13` (`logs/accept-s13b.log`, exit code 0): 6 de 6.
+    - 575 quadros para 575 esperados.
+    - Os 4 lados de emenda caem no quadro certo, e o controle deslocado de 1 quadro reprova.
+    - −16,0 LUFS, fontes intactas e 3 segmentos conferidos.
+    - Na mesma rodada: S13-A1 50 de 50 (controle 36), S13-A4 60,0 fps (teto 60,0) e S13-A5 6 de 6.
+    - Depois da rodada, o empate do S13-A2 ficou exato, sem a folga de 0,5. Pelas diferenças gravadas (`emendas.json`), o quadro esperado é o mínimo estrito nos 4 lados: 0,03, 0,31, 0,34 e 0,03 contra pelo menos 0,70 nos vizinhos. A nova rodada fica para o S13-T09.
+  - App (0c3af76):
+    - com a sequência na tela, "Exportar" e Ctrl+E abrem "Exportar sequência" (formato, quadros por segundo e qualidade);
+    - as configurações do projeto mostram o formato da sequência e deixam escolher outro ou voltar a seguir o primeiro clipe;
+    - o painel de música avisa que a exportação da sequência deixa música e sobreposições de fora (item 17).
+  - Evidência:
+    - teste de integração `ae-batch/tests/sequence.rs`: 4 de 4 (formato do primeiro clipe, formato escolhido, cancelada sem resto, nunca sobre a fonte);
+    - Vitest: 49 arquivos, 267 testes;
+    - e2e: 41 passaram e 2 foram pulados (`logs/e2e-all13d.log`);
+    - `verify --quick` com exit code 0 (`logs/vq1306.log`).
+  - Próximo passo: S13-T07 (música da sequência com ducking).
 
 - 2026-12-16 — Sprint 12 CONCLUÍDA. 3º ciclo de auditoria (sobre 0e979c4): APROVADA, sem ressalvas. Três imprecisões menores de documentação foram corrigidas no commit de fechamento. Merge `--no-ff` em `main` (que traz junto b1e721d, a correção do PR #1), tag `sprint-12` e push. Próximo passo: Sprint 13 (sequência de vários vídeos), começando pelo S13-T01.
 - 2026-12-16 — Sprint 12: 2º ciclo de auditoria (sobre 1bfc0e6): PENDENTE DE MEDIÇÃO. As correções do 1º ciclo foram conferidas, e o código foi aprovado.
