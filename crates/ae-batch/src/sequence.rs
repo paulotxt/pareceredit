@@ -434,36 +434,55 @@ pub fn export_sequence_edits(
     let work = WorkFolder::new(env.cache)?;
 
     // Each clip, with the frames it keeps at the rate of the sequence, and
-    // its speech where its segment starts: the ducking follows the frames
-    // of the file, not the microseconds of the timeline (clarification of
-    // item 18).
+    // where it starts on the timeline and in the file. Its speech and the
+    // music go where its segment starts: they follow the frames of the
+    // file, not the microseconds of the timeline (clarification of item 18).
+    let kept: Vec<(i64, i64)> = edits
+        .clips
+        .iter()
+        .map(|(_, clip)| {
+            let frames = clip
+                .cuts
+                .kept_frames(frame_rate)
+                .iter()
+                .map(|span| span.end - span.start)
+                .sum();
+            (clip.cuts.output_duration().0, frames)
+        })
+        .collect();
+    let placed = placements(&kept, rate);
     let mut clips = Vec::new();
     let mut speech = Vec::new();
-    let mut program_frames = 0i64;
     for (index, (asset, clip)) in edits.clips.iter().enumerate() {
-        let frames: i64 = clip
-            .cuts
-            .kept_frames(frame_rate)
-            .iter()
-            .map(|span| span.end - span.start)
-            .sum();
-        if frames > 0 {
-            let offset = frames_to_micros(program_frames, rate).0;
-            let length = frames_to_micros(frames, rate).0;
-            speech.extend(
-                edits
-                    .speech
-                    .get(index)
-                    .into_iter()
-                    .flatten()
-                    .filter(|&&(start, _)| start < length)
-                    .map(|&(start, end)| (start + offset, end.min(length) + offset)),
-            );
-            program_frames += frames;
-            clips.push((asset, clip, frames));
-        }
+        let (Some(&(_, frames)), Some(Some(at))) = (kept.get(index), placed.get(index)) else {
+            continue;
+        };
+        let length = frames_to_micros(frames, rate).0;
+        speech.extend(
+            edits
+                .speech
+                .get(index)
+                .into_iter()
+                .flatten()
+                .filter(|&&(start, _)| start < length)
+                .map(|&(start, end)| (start + at.export, end.min(length) + at.export)),
+        );
+        clips.push((asset, clip, frames));
     }
     let regions = ae_tracks::ducking::regions_in_output(&speech, &edits.ducking, &[], |at| at);
+    let starts: Vec<Placement> = placed.iter().flatten().copied().collect();
+    let music: Vec<MusicClip> = edits
+        .music
+        .iter()
+        .map(|clip| {
+            let start = to_export(&starts, clip.start_us);
+            MusicClip {
+                start_us: start,
+                end_us: start + clip.end_us - clip.start_us,
+                ..clip.clone()
+            }
+        })
+        .collect();
     if clips.is_empty() {
         return Err(ExportError::NothingToExport.into());
     }
@@ -568,7 +587,7 @@ pub fn export_sequence_edits(
         None
     } else {
         let path = work.0.join("music.flac");
-        let mut bed = MusicBed::new(env.ffmpeg, &edits.music, &regions)?;
+        let mut bed = MusicBed::new(env.ffmpeg, &music, &regions)?;
         encode_bus(
             env.ffmpeg,
             &[],
@@ -751,6 +770,44 @@ pub fn export_sequence_edits(
         },
         segments: pieces.len(),
     })
+}
+
+/// Where a clip starts on the timeline (the microseconds of the
+/// `SequenceMap`) and in the exported program (its first frame).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Placement {
+    timeline: i64,
+    export: i64,
+}
+
+/// The start of each clip, from its length on the timeline and the frames
+/// it keeps at `rate`; `None` for a clip with no frame, which the export
+/// leaves out.
+fn placements(clips: &[(i64, i64)], rate: Rational) -> Vec<Option<Placement>> {
+    let (mut timeline, mut frames) = (0, 0);
+    clips
+        .iter()
+        .map(|&(length, kept)| {
+            let placement = (kept > 0).then(|| Placement {
+                timeline,
+                export: frames_to_micros(frames, rate).0,
+            });
+            timeline += length;
+            frames += kept;
+            placement
+        })
+        .collect()
+}
+
+/// The instant `at` of the timeline in the exported program: moved as the
+/// clip it falls in is, so the music stays on the picture it was put on.
+fn to_export(starts: &[Placement], at: i64) -> i64 {
+    let index = starts
+        .partition_point(|start| start.timeline <= at)
+        .saturating_sub(1);
+    starts
+        .get(index)
+        .map_or(at, |start| at + start.export - start.timeline)
 }
 
 fn total_frames(pieces: &[Piece]) -> i64 {
@@ -986,6 +1043,40 @@ mod tests {
         assert_eq!(samples_through(45, at_30), 72_000);
         assert_eq!(frames_in(Micros(1_500_000), at_30), 45);
         assert_eq!(frames_to_micros(45, at_30), Micros(1_500_000));
+    }
+
+    #[test]
+    fn the_music_follows_the_frames_its_clip_starts_on_in_the_file() {
+        // Clips of 4.01 s and 4.03 s keep 100 frames each at 25 fps: in the
+        // file the second starts at 4 s, not at 4.01 s, and the third at 8 s.
+        let rate = Rational::new(25, 1).unwrap();
+        let placed = placements(&[(4_010_000, 100), (10, 0), (4_030_000, 100), (1, 1)], rate);
+        assert_eq!(
+            placed,
+            vec![
+                Some(Placement {
+                    timeline: 0,
+                    export: 0
+                }),
+                None,
+                Some(Placement {
+                    timeline: 4_010_010,
+                    export: 4_000_000
+                }),
+                Some(Placement {
+                    timeline: 8_040_010,
+                    export: 8_000_000
+                }),
+            ]
+        );
+        let starts: Vec<Placement> = placed.into_iter().flatten().collect();
+        // A piece put at the start of the second clip starts with its picture.
+        assert_eq!(to_export(&starts, 4_010_010), 4_000_000);
+        assert_eq!(to_export(&starts, 5_010_010), 5_000_000);
+        // Inside the first clip nothing moves.
+        assert_eq!(to_export(&starts, 2_000_000), 2_000_000);
+        assert_eq!(to_export(&starts, 8_040_010), 8_000_000);
+        assert_eq!(to_export(&[], 3), 3);
     }
 
     #[test]

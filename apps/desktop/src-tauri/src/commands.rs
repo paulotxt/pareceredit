@@ -686,7 +686,9 @@ pub(crate) fn batch_command_error(error: BatchError) -> CommandError {
         // A missing music file or an unanalysed video has its own message.
         BatchError::Tracks(error) => error.into(),
         // In a sequence, the message names the video that is not analysed.
-        BatchError::SequenceNotAnalysed(name) => CommandError::new(ErrorCode::NotAnalysed, name),
+        BatchError::SequenceNotAnalysed(name) => {
+            CommandError::new(ErrorCode::SequenceNotAnalysed, name)
+        }
         error => CommandError::new(ErrorCode::Internal, describe(&error)),
     }
 }

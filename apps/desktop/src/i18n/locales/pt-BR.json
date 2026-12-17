@@ -356,6 +356,7 @@
     "wouldOverwriteSource": "O destino é o próprio arquivo original. Escolha outro nome ou outra pasta.",
     "conflict": "O projeto mudou enquanto essa ação era preparada. Tente de novo.",
     "notAnalysed": "A análise deste vídeo ainda não terminou. Aguarde a tarefa de análise.",
+    "sequenceNotAnalysed": "A música da sequência abaixa sob a fala de cada clipe, e a análise de voz de um vídeo da sequência ainda não terminou. O vídeo está no detalhe abaixo: aguarde a análise dele ou desligue o ducking da sequência.",
     "noAudio": "Este vídeo não tem áudio para analisar.",
     "io": "Não foi possível ler ou gravar o arquivo.",
     "internal": "Erro interno. Exporte o diagnóstico em Configurações.",

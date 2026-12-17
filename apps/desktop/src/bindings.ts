@@ -1180,6 +1180,11 @@ export type ErrorCode = "noProject" | "alreadyExists" | "notAProject" | "newerVe
 "conflict" | 
 /**  The analyses of the media have not finished yet. */
 "notAnalysed" | 
+/**
+ *  A video of the sequence has no voice activity yet, and the music of
+ *  the sequence goes down under its speech; the detail names it.
+ */
+"sequenceNotAnalysed" | 
 /**  The media has no audio track to work on. */
 "noAudio" | 
 /**  The transcription model chosen is not on this machine. */
