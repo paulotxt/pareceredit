@@ -38,7 +38,7 @@ Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
 - [x] S13-T02 (c42b87e) — modelo: `OpKind::Clip`, `Anchor::Sequence`, `SequenceMap` em Rust com testes de propriedade (o espelho em TypeScript entra com a timeline, no S13-T04; o teste de compatibilidade com a v2.0.0, no S13-T03, que cria a sequência)
 - [x] S13-T03 (5f17a13) — comandos do app e da CLI: montar e desfazer a sequência, inserir, mover, aparar, dividir, apagar, trecho; importar acrescenta ao fim
 - [x] S13-T04 (785b477, 391f4cc, 7c3d2a0) — timeline de sequência: clipes de vários vídeos, arrastar da lista, reordenar com ripple, ímã, clique escolhe o vídeo; 60 fps com 20 clipes (S13-A4)
-- [x] S13-T05 (48099ae) — player da sequência (resultado da prova)
+- [x] S13-T05 (48099ae, ef70a52) — player da sequência (resultado da prova)
 - [ ] S13-T06 — formato da sequência e exportação por segmentos: emenda por cópia, loudness da sequência, vinhetas uma vez; fixture de 25 fps (S13-A2)
 - [ ] S13-T07 — música da sequência com ducking pela fala de cada clipe
 - [ ] S13-T08 — FCPXML, EDL e XML do Premiere com várias fontes (S13-A3)
@@ -70,7 +70,11 @@ Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
   - Na mesma rodada: teto da página vazia 59,8 fps e S13-A4 a 60,0 fps, agora pelo `accept` (substitui a medida direta do S13-T04). S13-A5: 6 de 6.
   - e2e: 39 passaram e 2 foram pulados (`logs/e2e-all13c.log`). `verify --quick` com exit code 0 (`logs/vq1305.log`).
   - Não medido: os pulos de corte dentro de um clipe no player da sequência (os clipes da sonda não têm corte, e a regra do S13-A1 foi fixada antes da medição). Vai para o relatório.
-  - Próximo passo: desativar no modo sequência os controles que só agem na prévia de um vídeo, e fazer o "Ir para" de um corte aceito levar à emenda.
+  - Correções (ef70a52):
+    - no modo sequência, "Antes/Depois" da voz, a área segura das legendas e "Mostrar o quadro inteiro" ficam desativados, com uma dica visível;
+    - o "Ir para" de um corte aceito leva à emenda dele. Um instante fora dos clipes leva à borda do clipe mais próximo, e um vídeo sem clipe na sequência gera um aviso.
+  - Evidência: Vitest 49 arquivos, 266 testes; e2e `sequence-timeline` 9 de 9 (`logs/e2e-seq6.log`); `verify --quick` com exit code 0 (`logs/vq1305b.log`).
+  - Próximo passo: S13-T06 (formato da sequência e exportação por segmentos).
 
 - 2026-12-16 — Sprint 12 CONCLUÍDA. 3º ciclo de auditoria (sobre 0e979c4): APROVADA, sem ressalvas. Três imprecisões menores de documentação foram corrigidas no commit de fechamento. Merge `--no-ff` em `main` (que traz junto b1e721d, a correção do PR #1), tag `sprint-12` e push. Próximo passo: Sprint 13 (sequência de vários vídeos), começando pelo S13-T01.
 - 2026-12-16 — Sprint 12: 2º ciclo de auditoria (sobre 1bfc0e6): PENDENTE DE MEDIÇÃO. As correções do 1º ciclo foram conferidas, e o código foi aprovado.
