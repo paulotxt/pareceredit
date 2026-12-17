@@ -40,7 +40,7 @@ Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
 - [x] S13-T04 (785b477, 391f4cc, 7c3d2a0) — timeline de sequência: clipes de vários vídeos, arrastar da lista, reordenar com ripple, ímã, clique escolhe o vídeo; 60 fps com 20 clipes (S13-A4)
 - [x] S13-T05 (48099ae, ef70a52) — player da sequência (resultado da prova)
 - [x] S13-T06 (bd3a45a, 157707e, 0c3af76, c23833b) — formato da sequência e exportação por segmentos: emenda por cópia, loudness da sequência, vinhetas uma vez; fixture de 25 fps (S13-A2)
-- [ ] S13-T07 — música da sequência com ducking pela fala de cada clipe
+- [x] S13-T07 (725d55b, 74c333b, 2a65514, ec5454c) — música da sequência com ducking pela fala de cada clipe
 - [ ] S13-T08 — FCPXML, EDL e XML do Premiere com várias fontes (S13-A3)
 - [ ] S13-T09 — `accept --sprint 13`, documentação do usuário, relatório, auditoria, merge e tag
 
@@ -98,7 +98,7 @@ Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
     - Depois da rodada, duas regras do S13-A2 ficaram mais estritas:
       - o empate ficou exato, sem a folga de 0,5;
       - o controle reprova em cada lado de cada emenda, com o quadro anterior e com o seguinte ao esperado (antes bastava um lado, com o seguinte).
-    - As duas regras, aplicadas às diferenças gravadas (`emendas.json`), passam nos 4 lados: o esperado fica em 0,03, 0,31, 0,34 e 0,03, contra pelo menos 0,70 nos vizinhos. A nova rodada fica para o S13-T09.
+    - As duas regras, aplicadas às diferenças gravadas (`emendas.json`), passam nos 4 lados: o esperado fica em 0,03, 0,31, 0,34 e 0,03, contra pelo menos 0,70 nos vizinhos. A nova rodada veio no S13-T07 (`logs/accept-s13c.log`) e passou: 6 de 6, com a maior diferença no quadro esperado em 0,34.
   - App (0c3af76):
     - com a sequência na tela, "Exportar" e Ctrl+E abrem "Exportar sequência" (formato, quadros por segundo e qualidade);
     - as configurações do projeto mostram o formato da sequência e deixam escolher outro ou voltar a seguir o primeiro clipe;
@@ -114,6 +114,33 @@ Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
     - `verify --quick` com exit code 0 (`logs/vq1306.log`, `logs/vq1306b.log`).
   - Não medido: o nível das vinhetas na sequência (o teste confere segmentos e quadros; a validação da exportação confere a janela de loudness).
   - Próximo passo: S13-T07 (música da sequência com ducking).
+
+- 2026-12-16 — Sprint 13: S13-T07 feita. Os esclarecimentos do item 18 foram gravados no ADR 0025 antes do código.
+  - Núcleo (725d55b):
+    - a música e os ajustes do ducking podem ficar na sequência (`Anchor::Sequence`), além da timeline de um vídeo; as funções de um vídeo seguem iguais, pelo tipo `Track`;
+    - a leitura guarda a fala de cada clipe no tempo do clipe e a coloca no quadro em que o segmento dele começa; as regiões podem atravessar uma emenda;
+    - a música é misturada ao programa antes do ganho final, nas medições e na passada final; as vinhetas ficam sem música;
+    - um vídeo sem análise de voz para a exportação com o nome dele;
+    - CLI: `sequence music [add | delete | ducking on|off]`. "Desfazer a sequência" (`sequence clear`) apaga também a música e o ducking dela, conferido pela CLI.
+  - S13-A5 (74c333b): a música da sequência entra pelo comando `sequence music add`, não mais direto no banco.
+  - App (2a65514): no modo sequência, o painel de faixas mostra a seção "Música da sequência" (adicionar no cursor da sequência, início, volume, fades, ducking, excluir e os ajustes do ducking da sequência). Ela avisa que a prévia da sequência não toca essa música.
+  - Correções depois da revisão (ec5454c):
+    - a música também anda com os quadros do clipe em que cai, como a fala. Antes ela ficava no microssegundo do `SequenceMap`, e clipes fora da grade de quadros a deslocariam até meio quadro cada, somando;
+    - o app tem um código de erro próprio para o vídeo da sequência sem análise de voz, com o nome dele no detalhe.
+  - Evidência:
+    - teste de integração `the_music_of_the_sequence_goes_down_under_the_speech_of_the_next_clip`: um tom de 9 kHz sobre um clipe silencioso de 4 s e um clipe de fala. A música mede −36,8 dB antes, −41,0 dB na rampa e −51,9 dB sob a fala: 15,1 dB de ducking (depth 15), com o ataque começando antes da emenda;
+    - esse teste usa um clipe de 4 s a 30 fps (120 quadros inteiros), então prova a região que atravessa a emenda, mas não separa a posição por quadros da posição por microssegundo. Quem prova isso é o teste de unidade `the_music_follows_the_frames_its_clip_starts_on_in_the_file`: clipes de 4,01 s e 4,03 s a 25 fps começam em 4 s e 8 s no arquivo, e a música colocada no início do segundo clipe vai junto;
+    - `ae-batch/tests/sequence.rs`: 7 de 7, com o vídeo não analisado nomeado no erro;
+    - `ae-tracks/tests/music.rs`: 7 de 7, com a faixa da sequência isolada da de cada vídeo;
+    - Vitest: 267 testes; e2e: 42 passaram e 2 foram pulados (`logs/e2e-all13e.log`), com o teste novo da música da sequência em `sequence-timeline` (12 de 12);
+    - `accept --sprint 13` com exit code 0 (`logs/accept-s13c.log`): S13-A5 6 de 6, S13-A2 6 de 6 com as regras estritas, S13-A1 50 de 50 (controle 35), S13-A4 60,0 fps (teto 60,0);
+    - `verify --quick` com exit code 0 (`logs/vq1307.log`, `logs/vq1307b.log`).
+  - Pendências para o relatório:
+    - a timeline da sequência não tem faixa de música; o início é um campo numérico;
+    - a prévia da sequência não toca a música da sequência;
+    - a seção da música não avisa antes da exportação que um vídeo da sequência não foi analisado; o erro só aparece ao exportar;
+    - os ajustes de regiões soltas do ducking (presos à fonte) não valem para a música da sequência.
+  - Próximo passo: S13-T08 (FCPXML, EDL e XML do Premiere com várias fontes, S13-A3).
 
 - 2026-12-16 — Sprint 12 CONCLUÍDA. 3º ciclo de auditoria (sobre 0e979c4): APROVADA, sem ressalvas. Três imprecisões menores de documentação foram corrigidas no commit de fechamento. Merge `--no-ff` em `main` (que traz junto b1e721d, a correção do PR #1), tag `sprint-12` e push. Próximo passo: Sprint 13 (sequência de vários vídeos), começando pelo S13-T01.
 - 2026-12-16 — Sprint 12: 2º ciclo de auditoria (sobre 1bfc0e6): PENDENTE DE MEDIÇÃO. As correções do 1º ciclo foram conferidas, e o código foi aprovado.
