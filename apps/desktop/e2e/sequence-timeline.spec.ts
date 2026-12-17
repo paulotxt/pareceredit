@@ -1,0 +1,505 @@
+import { expect, test, type Page } from "@playwright/test";
+
+import { fitView, xAt, type TimelineView } from "../src/features/timeline/timelineModel";
+
+/** One command the simulated Rust side was asked for, with its arguments. */
+interface Call {
+  command: string;
+  args: Record<string, unknown>;
+}
+
+/**
+ * The timeline of a sequence of several videos (S13-T04, ADR 0025, items 6,
+ * 9 and 10): clips are chosen, moved, trimmed, split, deleted and cut with
+ * the commands expected, a video dragged from the list lands between the
+ * clips, and a cut accepted in a panel shortens the clip of its video.
+ *
+ * The simulated Rust side holds two videos: A, "entrevista.mp4", of 60 s,
+ * with an accepted cut at 10–12 s and a suggested one at 40–44 s; and B,
+ * "b-roll ação.mp4", of 30 s. The sequence is A then B whole: 58 s + 30 s.
+ * The side keeps the clips and the cuts as the real one does (the length of
+ * a clip is what its video keeps between its entry and exit) and one
+ * revision for the whole project.
+ */
+async function open(page: Page, assembled = true): Promise<void> {
+  await page.addInitScript(
+    ({ assembled }) => {
+      const base = {
+        missing: false,
+        sizeKib: 20_480,
+        container: "mp4",
+        videoCodec: "h264",
+        width: 1280,
+        height: 720,
+        frameRate: [30, 1],
+        audio: [{ codec: "aac", sampleRate: 48_000, channels: 2, language: null }],
+        voiceTrack: 0,
+        vfr: false,
+        hdr: null,
+        rotation: 0,
+        mixedSampleRates: false,
+        inOnedrive: false,
+        proxyUrl: null,
+        proxyFrameRate: null,
+        sprite: null,
+        analysed: true,
+      };
+      const assets = [
+        {
+          ...base,
+          id: 1,
+          fileName: "entrevista.mp4",
+          originalPath: "C:\\v\\entrevista.mp4",
+          durationMs: 60_000,
+        },
+        {
+          ...base,
+          id: 2,
+          fileName: "b-roll ação.mp4",
+          originalPath: "C:\\v\\b-roll ação.mp4",
+          durationMs: 30_000,
+        },
+      ];
+      type Operation = {
+        id: number;
+        assetId: number;
+        kind: string;
+        startMs: number;
+        endMs: number;
+        state: string;
+        manual: boolean;
+        confidence: number | null;
+        gainCdb: number | null;
+      };
+      const cut = (id: number, assetId: number, startMs: number, endMs: number, state: string) => ({
+        id,
+        assetId,
+        kind: "cut",
+        startMs,
+        endMs,
+        state,
+        manual: false,
+        confidence: 90,
+        gainCdb: null,
+      });
+      const operations: Operation[] = [
+        cut(1, 1, 10_000, 12_000, "accepted"),
+        cut(2, 1, 40_000, 44_000, "suggested"),
+      ];
+      type Clip = { id: number; assetId: number; startUs: number; endUs: number };
+      let clips: Clip[] = assembled
+        ? [
+            { id: 10, assetId: 1, startUs: 0, endUs: 60_000_000 },
+            { id: 11, assetId: 2, startUs: 0, endUs: 30_000_000 },
+          ]
+        : [];
+      let nextClip = 20;
+      let revision = 1;
+      const accepted = (assetId: number) =>
+        operations
+          .filter((operation) => operation.assetId === assetId && operation.state === "accepted")
+          .map((operation) => ({
+            startUs: operation.startMs * 1000,
+            endUs: operation.endMs * 1000,
+          }));
+      const kept = (assetId: number, startUs: number, endUs: number) =>
+        accepted(assetId).reduce(
+          (length, stretch) =>
+            length -
+            Math.max(0, Math.min(endUs, stretch.endUs) - Math.max(startUs, stretch.startUs)),
+          endUs - startUs,
+        );
+      const sequence = () => {
+        let at = 0;
+        const placed = clips.map((clip) => {
+          const durationUs = kept(clip.assetId, clip.startUs, clip.endUs);
+          const view = { ...clip, atUs: at, durationUs };
+          at += durationUs;
+          return view;
+        });
+        const ids = [...new Set(clips.map((clip) => clip.assetId))];
+        return {
+          revision,
+          clips: placed,
+          durationUs: at,
+          videos: ids.map((assetId) => ({
+            assetId,
+            durationUs: (assets.find((asset) => asset.id === assetId)?.durationMs ?? 0) * 1000,
+            cuts: accepted(assetId),
+          })),
+          undo: null,
+          redo: null,
+        };
+      };
+      const sequencing = (change: () => void) => {
+        change();
+        revision += 1;
+        return sequence();
+      };
+      const editView = ({ assetId }: { assetId: number }) => {
+        const durationMs = assets.find((asset) => asset.id === assetId)?.durationMs ?? 0;
+        return {
+          assetId,
+          revision,
+          operations: operations
+            .filter((operation) => operation.assetId === assetId)
+            .map((operation) => ({ ...operation, assetId: undefined })),
+          sourceDurationMs: durationMs,
+          outputDurationMs: kept(assetId, 0, durationMs * 1000) / 1000,
+          undo: null,
+          redo: null,
+        };
+      };
+      const calls: { command: string; args: Record<string, unknown> }[] = [];
+      let nextCallback = 1;
+      type Args = Record<string, number>;
+      // Each answer takes the arguments of its command.
+      const answers: Record<string, (args: never) => unknown> = {
+        app_info: () => ({ name: "ParecerEdit", version: "0.0.0" }),
+        probe_request: () => ({ kind: "none" }),
+        subscribe: () => null,
+        current_project: () => ({
+          id: "p1",
+          name: "Dois vídeos",
+          path: "C:\\p\\dois.autoedit",
+          assets,
+        }),
+        tasks_snapshot: () => [],
+        transcript_view: ({ assetId }) => ({ assetId, model: null, words: [] }),
+        captions_view: ({ assetId }) => ({
+          assetId,
+          revision: 1,
+          template: null,
+          blocks: [],
+          scene: null,
+          width: 1920,
+          height: 1080,
+          frameRate: [30, 1],
+          keptFrames: [],
+        }),
+        caption_fonts: () => [],
+        recent_projects: () => [],
+        "plugin:event|listen": () => 0,
+        audio_view: ({ assetId }) => ({
+          assetId,
+          hasAudio: true,
+          chain: null,
+          targetLufs: null,
+          preview: null,
+        }),
+        frame_view: () => ({
+          sourceWidth: 1920,
+          sourceHeight: 1080,
+          format: null,
+          facesAvailable: false,
+          effectiveAspect: null,
+          outputWidth: 1920,
+          outputHeight: 1080,
+          formatUpscale: null,
+          holds: [],
+          zooms: [],
+          windows: [],
+          colour: null,
+          colourTableUrl: null,
+          colourTableSize: 65,
+          missingLut: null,
+        }),
+        tracks_view: ({ assetId }) => ({
+          assetId,
+          revision: 1,
+          music: [],
+          overlays: [],
+          ducking: { enabled: true, depthDb: 15, attackMs: 250, releaseMs: 500 },
+          regions: [],
+          waitingForAnalysis: false,
+          inOnedrive: false,
+        }),
+        effects_view: ({ assetId }) => ({
+          assetId,
+          revision: 1,
+          effects: [],
+          marks: [],
+          mode: "suggestions",
+          intensity: "medium",
+        }),
+        edit_view: editView,
+        waveform_window: ({ startMs = 0 }) => ({ peaksPerKilosecond: 1000, startMs, peaks: [] }),
+        set_operation_state: (args: { assetId: number; operationId: number; state: string }) => {
+          const operation = operations.find((candidate) => candidate.id === args.operationId);
+          if (operation !== undefined) operation.state = args.state;
+          revision += 1;
+          return editView(args);
+        },
+        sequence_view: sequence,
+        assemble_sequence: () =>
+          sequencing(() => {
+            clips = assets.map((asset) => ({
+              id: nextClip++,
+              assetId: asset.id,
+              startUs: 0,
+              endUs: asset.durationMs * 1000,
+            }));
+          }),
+        start_sequence: (args: { assetIds: number[] }) =>
+          sequencing(() => {
+            clips = args.assetIds.map((assetId) => ({
+              id: nextClip++,
+              assetId,
+              startUs: 0,
+              endUs: (assets.find((asset) => asset.id === assetId)?.durationMs ?? 0) * 1000,
+            }));
+          }),
+        insert_clip: (args: { assetId: number; startUs: number; endUs: number; index: number }) =>
+          sequencing(() => {
+            clips.splice(args.index, 0, {
+              id: nextClip++,
+              assetId: args.assetId,
+              startUs: args.startUs,
+              endUs: args.endUs,
+            });
+          }),
+        move_clip: (args: { clipId: number; index: number }) =>
+          sequencing(() => {
+            const clip = clips.find((candidate) => candidate.id === args.clipId);
+            if (clip === undefined) return;
+            clips = clips.filter((candidate) => candidate !== clip);
+            clips.splice(args.index, 0, clip);
+          }),
+        trim_clip: (args: { clipId: number; startUs: number; endUs: number }) =>
+          sequencing(() => {
+            const clip = clips.find((candidate) => candidate.id === args.clipId);
+            if (clip !== undefined)
+              Object.assign(clip, { startUs: args.startUs, endUs: args.endUs });
+          }),
+        split_clip: (args: { clipId: number; atUs: number }) =>
+          sequencing(() => {
+            const index = clips.findIndex((candidate) => candidate.id === args.clipId);
+            const clip = clips[index];
+            if (clip === undefined) return;
+            clips.splice(index + 1, 0, { ...clip, id: nextClip++, startUs: args.atUs });
+            clip.endUs = args.atUs;
+          }),
+        delete_clips: (args: { clipIds: number[] }) =>
+          sequencing(() => {
+            clips = clips.filter((clip) => !args.clipIds.includes(clip.id));
+          }),
+        cut_sequence: () => sequencing(() => undefined),
+      };
+      const recorded = new Set([
+        "edit_view",
+        "set_operation_state",
+        "assemble_sequence",
+        "start_sequence",
+        "insert_clip",
+        "move_clip",
+        "trim_clip",
+        "split_clip",
+        "delete_clips",
+        "cut_sequence",
+      ]);
+      Object.assign(window, {
+        __calls: calls,
+        __TAURI_INTERNALS__: {
+          metadata: {
+            currentWindow: { label: "main" },
+            currentWebview: { label: "main", windowLabel: "main" },
+          },
+          transformCallback: () => nextCallback++,
+          unregisterCallback: () => undefined,
+          invoke: (command: string, args: Args = {} as Args) => {
+            if (recorded.has(command))
+              calls.push({ command, args: JSON.parse(JSON.stringify(args)) });
+            const answer = answers[command];
+            return answer === undefined
+              ? Promise.reject(new Error(`command not simulated: ${command}`))
+              : Promise.resolve(answer(args as never));
+          },
+        },
+      });
+    },
+    { assembled },
+  );
+  await page.goto("/");
+}
+
+const calls = (page: Page, command: string): Promise<Record<string, unknown>[]> =>
+  page.evaluate(
+    (name) =>
+      (window as unknown as { __calls: Call[] }).__calls
+        .filter((call) => call.command === name)
+        .map((call) => call.args),
+    command,
+  );
+
+const sequenceCanvas = (page: Page) =>
+  page.getByRole("img", { name: /^Linha do tempo da sequência/ });
+
+interface Lane {
+  view: TimelineView;
+  /** Page coordinates of a sequence instant, in the lane of clips or on the ruler. */
+  at: (ms: number, where?: "lane" | "ruler", dx?: number) => { x: number; y: number };
+}
+
+async function lane(page: Page, lengthMs: number): Promise<Lane> {
+  const box = await sequenceCanvas(page).boundingBox();
+  if (box === null) throw new Error("the sequence timeline has no box");
+  const view = fitView(lengthMs, box.width);
+  return {
+    view,
+    at: (ms, where = "lane", dx = 0) => ({
+      x: box.x + xAt(view, ms) + dx,
+      y: box.y + (where === "ruler" ? 8 : 70),
+    }),
+  };
+}
+
+/** A microsecond value within one pixel of `ms` on the view. */
+const near = (view: TimelineView, value: unknown, ms: number): boolean =>
+  typeof value === "number" && Math.abs(value / 1000 - ms) <= view.msPerPixel * 1.5;
+
+async function drag(
+  page: Page,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  modifiers: ("Shift" | "Alt")[] = [],
+) {
+  for (const key of modifiers) await page.keyboard.down(key);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2, { steps: 4 });
+  await page.mouse.move(to.x, to.y, { steps: 4 });
+  await page.mouse.up();
+  for (const key of modifiers) await page.keyboard.up(key);
+}
+
+test("the sequence shows its clips and a click on one picks its video for the panels", async ({
+  page,
+}) => {
+  await open(page);
+  await expect(sequenceCanvas(page)).toHaveAccessibleName(
+    /2 clipes de 2 vídeos, 1 cortes fechados, 1:28 no total/,
+  );
+  const { at } = await lane(page, 88_000);
+  // B is from 58 to 88 s of the sequence.
+  const point = at(70_000);
+  await page.mouse.click(point.x, point.y);
+  await expect
+    .poll(async () => (await calls(page, "edit_view")).some((args) => args.assetId === 2))
+    .toBe(true);
+});
+
+test("dragging a clip moves it, and dragging its edge trims it in kept time", async ({ page }) => {
+  await open(page);
+  await expect(sequenceCanvas(page)).toBeVisible();
+  const { at, view } = await lane(page, 88_000);
+  // B, dragged to the start, goes before A.
+  await drag(page, at(70_000), at(3_000));
+  await expect.poll(() => calls(page, "move_clip")).toEqual([{ clipId: 11, index: 0 }]);
+
+  // Now B is 0–30 s and A 30–88 s. The end of A, dragged from 88 s to
+  // 70 s, leaves 40 s of A: past its cut of 2 s, so it ends at 42 s of the
+  // video.
+  await drag(page, at(88_000, "lane", -2), at(70_000), ["Alt"]);
+  await expect.poll(async () => (await calls(page, "trim_clip")).length).toBe(1);
+  const [trim] = await calls(page, "trim_clip");
+  expect(trim?.clipId).toBe(10);
+  expect(trim?.startUs).toBe(0);
+  expect(near(view, trim?.endUs, 42_000)).toBe(true);
+  await expect(sequenceCanvas(page)).toHaveAccessibleName(
+    /2 clipes de 2 vídeos, 1 cortes fechados/,
+  );
+});
+
+test("S splits the clip at the playhead, Delete deletes the clip chosen, and a marked stretch is cut", async ({
+  page,
+}) => {
+  await open(page);
+  await expect(sequenceCanvas(page)).toBeVisible();
+  const { at, view } = await lane(page, 88_000);
+  // The ruler puts the playhead at 20 s of the sequence: 22 s of A, past its cut.
+  const ruler = at(20_000, "ruler");
+  await page.mouse.click(ruler.x, ruler.y);
+  await page.keyboard.press("s");
+  await expect.poll(async () => (await calls(page, "split_clip")).length).toBe(1);
+  const [split] = await calls(page, "split_clip");
+  expect(split?.clipId).toBe(10);
+  expect(near(view, split?.atUs, 22_000)).toBe(true);
+  await expect(sequenceCanvas(page)).toHaveAccessibleName(/3 clipes de 2 vídeos/);
+
+  // The second piece of A (20–58 s) is chosen and deleted.
+  const piece = at(40_000);
+  await page.mouse.click(piece.x, piece.y);
+  await page.keyboard.press("Delete");
+  await expect.poll(() => calls(page, "delete_clips")).toEqual([{ clipIds: [20] }]);
+  await expect(sequenceCanvas(page)).toHaveAccessibleName(/2 clipes de 2 vídeos/);
+
+  // Now A is 0–20 s and B 20–50 s: Shift + drag marks 25–35 s, Delete cuts it.
+  const lengthNow = await lane(page, 50_000);
+  await drag(page, lengthNow.at(25_000), lengthNow.at(35_000), ["Shift", "Alt"]);
+  await page.keyboard.press("Delete");
+  await expect.poll(async () => (await calls(page, "cut_sequence")).length).toBe(1);
+  const [stretch] = await calls(page, "cut_sequence");
+  expect(near(lengthNow.view, stretch?.startUs, 25_000)).toBe(true);
+  expect(near(lengthNow.view, stretch?.endUs, 35_000)).toBe(true);
+});
+
+test("a video dragged from the list lands between the clips", async ({ page }) => {
+  await open(page);
+  await expect(sequenceCanvas(page)).toBeVisible();
+  await page.getByRole("button", { name: "Biblioteca de mídia" }).click();
+  const item = page
+    .getByRole("list", { name: /mídia/i })
+    .getByRole("button", { name: /b-roll ação\.mp4/ });
+  const box = await item.boundingBox();
+  if (box === null) throw new Error("the video has no box");
+  const { at } = await lane(page, 88_000);
+  // Past the middle of A (29 s), before the middle of B (73 s): between them.
+  await drag(page, { x: box.x + 20, y: box.y + box.height / 2 }, at(50_000));
+  await expect
+    .poll(() => calls(page, "insert_clip"))
+    .toEqual([{ assetId: 2, startUs: 0, endUs: 30_000_000, index: 1 }]);
+  await expect(sequenceCanvas(page)).toHaveAccessibleName(
+    /3 clipes de 2 vídeos, 1 cortes fechados, 1:58 no total/,
+  );
+});
+
+test("a cut accepted in the panel of a video shortens its clip", async ({ page }) => {
+  await open(page);
+  await expect(sequenceCanvas(page)).toHaveAccessibleName(/1 cortes fechados, 1:28 no total/);
+  // A is the video chosen; its suggested cut of 40–44 s is accepted.
+  await page.getByRole("button", { name: "Aceitar", exact: true, pressed: false }).click();
+  await expect.poll(async () => (await calls(page, "set_operation_state")).length).toBe(1);
+  await expect(sequenceCanvas(page)).toHaveAccessibleName(/2 cortes fechados, 1:24 no total/);
+});
+
+test("without a sequence, a video dropped on the timeline of one video starts one", async ({
+  page,
+}) => {
+  await open(page, false);
+  await expect(page.getByRole("img", { name: /Linha do tempo de entrevista\.mp4/ })).toBeVisible();
+  await expect(sequenceCanvas(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "Biblioteca de mídia" }).click();
+  const item = page
+    .getByRole("list", { name: /mídia/i })
+    .getByRole("button", { name: /b-roll ação\.mp4/ });
+  const box = await item.boundingBox();
+  const section = await page.getByRole("region", { name: "Linha do tempo" }).boundingBox();
+  if (box === null || section === null) throw new Error("no box");
+  // Dropped on the right half: after the video on screen.
+  await drag(
+    page,
+    { x: box.x + 20, y: box.y + box.height / 2 },
+    { x: section.x + section.width * 0.75, y: section.y + section.height / 2 },
+  );
+  await expect.poll(() => calls(page, "start_sequence")).toEqual([{ assetIds: [1, 2] }]);
+  await expect(sequenceCanvas(page)).toHaveAccessibleName(/2 clipes de 2 vídeos/);
+});
+
+test("the button assembles every video of the project", async ({ page }) => {
+  await open(page, false);
+  await page.getByRole("button", { name: "Montar sequência" }).click();
+  await expect.poll(async () => (await calls(page, "assemble_sequence")).length).toBe(1);
+  await expect(sequenceCanvas(page)).toHaveAccessibleName(
+    /2 clipes de 2 vídeos, 1 cortes fechados, 1:28 no total/,
+  );
+});

@@ -7,6 +7,9 @@
 //!   the new version only edited cuts; once a sequence is assembled, the
 //!   v2.0 refuses the project with a message and a non-zero exit; after
 //!   "Desfazer a sequência" it reads it again, as it was before.
+//! - S13-A4: the timeline of a sequence of 20 clips of three videos, two
+//!   hours and 3000 accepted cuts, by the report of `sequence-fps.spec.ts`,
+//!   right after the ceiling of the machine (ADR 0023, item 7).
 
 use std::ffi::OsString;
 use std::fs;
@@ -309,6 +312,59 @@ pub(crate) fn compat_metric(root: &Path) -> Result<Metric> {
 }
 
 /// The measurements of Sprint 13 that exist so far.
+/// S13-A4: `sequence-fps.spec.ts`, by its own report.
+fn fps_metric(root: &Path, work: &Path) -> Result<Metric> {
+    let report = work.join("sequence-timeline-fps.json");
+    let log = fs::File::create(root.join("logs/accept-s13-timeline-fps.log"))?;
+    let status = crate::util::shim("pnpm")
+        .args(["-C", "apps/desktop", "exec", "playwright", "test"])
+        .arg("e2e/sequence-fps.spec.ts")
+        .env("PARECEREDIT_SEQUENCE_TIMELINE_REPORT", &report)
+        .current_dir(root)
+        .stdin(Stdio::null())
+        .stdout(log.try_clone()?)
+        .stderr(log)
+        .status()
+        .context("failed to start pnpm")?;
+    let text = fs::read_to_string(&report).with_context(|| {
+        format!(
+            "the browser test wrote no report (exit {status}): see \
+             logs/accept-s13-timeline-fps.log"
+        )
+    })?;
+    let report: crate::sprint02::TimelineReport = serde_json::from_str(&text)?;
+    let slow_allowed = report.frames.div_ceil(20);
+    Ok(Metric {
+        id: "S13-A4".into(),
+        description: "quadros por segundo da timeline de sequência: 20 clipes de 3 vídeos, \
+                      2 h, 3000 cortes aceitos fechados dentro dos clipes"
+            .into(),
+        value: report.fps,
+        unit: "fps".into(),
+        target: ">= 58, no máximo 5% dos quadros acima de 25 ms".into(),
+        pass: status.success()
+            && report.fps >= 58.0
+            && report.picture_changed
+            && report.slow_frames <= slow_allowed,
+        note: Some(format!(
+            "{} quadros; 95% em até {:.1} ms, pior {:.1} ms, {} acima de 25 ms; miniaturas de \
+             cada vídeo, 3000 emendas, canvas de {} pixels do dispositivo (janela de 1920x1080 \
+             a 150%); zoom e rolagem a cada quadro; Edge com IPC simulado",
+            report.frames, report.p95_ms, report.worst_ms, report.slow_frames, report.canvas_width
+        )),
+    })
+}
+
 pub fn measure(root: &Path) -> Result<Vec<Metric>> {
-    Ok(vec![compat_metric(root)?])
+    let work = root.join("target/accept/sprint13");
+    if work.exists() {
+        fs::remove_dir_all(&work)?;
+    }
+    fs::create_dir_all(&work)?;
+    fs::create_dir_all(root.join("logs"))?;
+    let mut metrics = vec![compat_metric(root)?];
+    // The ceiling of the machine right before the timeline (ADR 0023, item 7).
+    metrics.push(crate::sprint11::ceiling(root, "S13-teto-fps")?);
+    metrics.push(fps_metric(root, &work)?);
+    Ok(metrics)
 }

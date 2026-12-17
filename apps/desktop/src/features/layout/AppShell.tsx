@@ -30,7 +30,10 @@ import { ProjectSettings } from "@/features/project/ProjectSettings";
 import { ProjectStart } from "@/features/project/ProjectStart";
 import { SettingsView } from "@/features/settings/SettingsView";
 import { TaskList } from "@/features/tasks/TaskList";
+import { SequenceTimeline } from "@/features/timeline/SequenceTimeline";
+import type { SequencePoint } from "@/features/timeline/sequence";
 import { Timeline, type TimelineEdit } from "@/features/timeline/Timeline";
+import { addDropTarget } from "@/features/timeline/videoDrag";
 import { redoSplit, undoSplit, useSplitHistory } from "@/features/timeline/splits";
 import { MusicPreview } from "@/features/tracks/musicPreview";
 import { OverlayLayer, type OverlayLayerHandle } from "@/features/tracks/OverlayLayer";
@@ -38,6 +41,9 @@ import { removedStretches } from "@/features/tracks/timemap";
 import { TracksPanel } from "@/features/tracks/TracksPanel";
 import {
   adjustOperation,
+  assembleSequence,
+  loadSequence,
+  startSequence,
   closeProject,
   createProject,
   cutRange,
@@ -184,6 +190,11 @@ export function AppShell() {
   const assets = useAppStore((state) => state.assets);
   const selectedId = useAppStore((state) => state.selectedAssetId);
   const selected = assets.find((asset) => asset.id === selectedId) ?? null;
+  const selectAsset = useAppStore((state) => state.selectAsset);
+  const projectId = project?.id ?? null;
+  const sequence = useAppStore((state) => state.sequence);
+  const inSequence = (sequence?.clips.length ?? 0) > 0;
+  const videoCount = useMemo(() => assets.filter((asset) => asset.videoCodec !== null).length, [assets]);
   const version = useAppVersion();
   const player = useRef<PlayerHandle>(null);
   const allEdits = useAppStore((state) => state.edits);
@@ -376,6 +387,60 @@ export function AppShell() {
     playhead.seconds = seconds;
     player.current?.seek(seconds);
   };
+  // A seek of the sequence may land in another video: the player of that
+  // one mounts first, and takes the instant when it does.
+  const pendingSeek = useRef<number | null>(null);
+  const seekSequence = useCallback(
+    (point: SequencePoint): void => {
+      const seconds = point.sourceUs / 1_000_000;
+      if (point.assetId === useAppStore.getState().selectedAssetId) {
+        setSection("home");
+        playhead.seconds = seconds;
+        player.current?.seek(seconds);
+        return;
+      }
+      pendingSeek.current = seconds;
+      playhead.seconds = seconds;
+      setSection("home");
+      selectAsset(point.assetId);
+    },
+    [selectAsset, setSection],
+  );
+  useEffect(() => {
+    const seconds = pendingSeek.current;
+    if (seconds === null) return;
+    pendingSeek.current = null;
+    player.current?.seek(seconds);
+  }, [selectedAssetId]);
+  const chooseAsset = useCallback(
+    (assetId: number): void => {
+      if (assetId !== useAppStore.getState().selectedAssetId) selectAsset(assetId);
+    },
+    [selectAsset],
+  );
+
+  // The sequence of the project, asked when it opens.
+  useEffect(() => {
+    if (projectId !== null) void loadSequence();
+  }, [projectId]);
+  // A video dropped on the timeline of one video starts the sequence with
+  // the video on screen: before it when dropped on its first half.
+  const timelineSection = useRef<HTMLElement>(null);
+  const [dropHover, setDropHover] = useState(false);
+  useEffect(() => {
+    const element = timelineSection.current;
+    if (element === null || inSequence || selectedAssetId === null) return;
+    return addDropTarget({
+      element,
+      hover: (point) => setDropHover(point !== null),
+      drop: (assetId, point) => {
+        setDropHover(false);
+        const box = element.getBoundingClientRect();
+        const before = point.x < box.left + box.width / 2;
+        void startSequence(before ? [assetId, selectedAssetId] : [selectedAssetId, assetId]);
+      },
+    });
+  }, [inSequence, selectedAssetId]);
 
   // Ctrl+K opens the command palette; Ctrl+E exports the selected asset;
   // Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y) undo and redo, from anywhere in the
@@ -604,10 +669,38 @@ export function AppShell() {
               </div>
             </section>
             <section
+              ref={timelineSection}
               aria-label={t("timeline.label")}
-              className="flex h-56 shrink-0 items-center border-t border-border bg-surface px-4 py-2"
+              className={cn(
+                "relative flex h-56 shrink-0 items-center border-t border-border bg-surface px-4 py-2",
+                dropHover && "outline outline-2 -outline-offset-2 outline-accent",
+              )}
             >
-              {selected !== null ? (
+              {dropHover && (
+                <p className="pointer-events-none absolute inset-x-0 top-1 z-10 text-center text-xs text-accent">
+                  {t("timeline.dropHere")}
+                </p>
+              )}
+              {!inSequence && selected !== null && videoCount >= 2 && sequence !== null && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="absolute bottom-1 left-4 z-10 h-6 px-2 text-xs"
+                  title={t("timeline.assembleHint")}
+                  onClick={() => void assembleSequence()}
+                >
+                  {t("timeline.assemble")}
+                </Button>
+              )}
+              {inSequence && sequence !== null ? (
+                <SequenceTimeline
+                  sequence={sequence}
+                  assets={assets}
+                  selectedAssetId={selectedAssetId}
+                  onSeek={seekSequence}
+                  onSelectAsset={chooseAsset}
+                />
+              ) : selected !== null ? (
                 <Timeline
                   asset={selected}
                   operations={edits?.operations ?? []}

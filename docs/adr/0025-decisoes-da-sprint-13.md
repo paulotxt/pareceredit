@@ -41,6 +41,7 @@ Os critérios são S13-A1 a S13-A5 (`docs/SPRINTS.md`). Este ADR fixa as decisõ
    - arrastar um vídeo da lista de mídia para a timeline.
      - Esclarecimento do S13-T04: o primeiro arrasto monta, num comando só, o vídeo da tela inteiro e o vídeo arrastado do lado em que foi solto (`ae_sequence::start`).
      - Inserir só o arrastado tiraria da timeline o vídeo que estava nela.
+     - Esclarecimento do S13-T04: o arrasto da lista usa eventos de ponteiro (`videoDrag.ts`), não o arrastar e soltar do HTML. No Windows, o Tauri 2 recebe os arquivos soltos na janela (a importação por arrasto), e enquanto isso o WebView2 não entrega `dragover` nem `drop` à página.
    Num projeto sem sequência, a timeline trabalha como na Sprint 12, e as divisões continuam só na sessão (histórico de `splits.ts`). Dividir não cria a sequência sozinho: a v2.0 só passa a recusar um projeto quando o usuário montou uma sequência. Isso muda a previsão do ADR 0024, item 4 ("as divisões viram clipes de sequência"): só as divisões feitas **dentro** de uma sequência são gravadas (ver "Consequências").
 7. **Desmontar.** "Desfazer a sequência" apaga, num comando só que Ctrl+Z desfaz, todos os clipes e toda operação da sequência inteira (`Anchor::Sequence`, a música do item 18). O projeto volta a ser lido pela v2.0.
     - Esclarecimento do S13-T03: sem apagar a música da sequência, a v2.0 continuaria recusando o projeto pela âncora desconhecida.

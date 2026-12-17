@@ -9,6 +9,7 @@ import type {
   CaptionsView,
   EditView,
   EffectsView,
+  SequenceView,
   ErrorCode,
   FontView,
   ImportOutcome,
@@ -44,6 +45,11 @@ interface AppState {
   saving: number;
   /** Cuts and gains of the selected asset; `null` until they are loaded. */
   edits: EditView | null;
+  /**
+   * The sequence of several videos of the project, whatever video is
+   * selected; `null` until it is loaded. No clips: the project has none.
+   */
+  sequence: SequenceView | null;
   /** Words of the selected asset; `null` until they are loaded. */
   transcript: TranscriptView | null;
   /** The subtitles of the selection. */
@@ -73,6 +79,7 @@ interface AppState {
   saveStarted: () => void;
   saveEnded: () => void;
   setEdits: (edits: EditView | null) => void;
+  setSequence: (sequence: SequenceView | null) => void;
   setTranscript: (transcript: TranscriptView | null) => void;
   setCaptions: (captions: CaptionsView | null) => void;
   setFonts: (fonts: FontView[]) => void;
@@ -98,6 +105,7 @@ export const useAppStore = create<AppState>((set) => ({
   importing: false,
   saving: 0,
   edits: null,
+  sequence: null,
   transcript: null,
   captions: null,
   fonts: [],
@@ -116,6 +124,7 @@ export const useAppStore = create<AppState>((set) => ({
           selectedAssetId: null,
           tasks: {},
           edits: null,
+          sequence: null,
           transcript: null,
           captions: null,
           audio: null,
@@ -131,6 +140,7 @@ export const useAppStore = create<AppState>((set) => ({
         selectedAssetId: assets[0]?.id ?? null,
         tasks: {},
         edits: null,
+        sequence: null,
         transcript: null,
         captions: null,
         audio: null,
@@ -181,6 +191,7 @@ export const useAppStore = create<AppState>((set) => ({
   // An answer for an asset that is no longer selected is dropped.
   setEdits: (edits) =>
     set((state) => (edits === null || edits.assetId === state.selectedAssetId ? { edits } : {})),
+  setSequence: (sequence) => set({ sequence }),
   setTranscript: (transcript) =>
     set((state) =>
       transcript === null || transcript.assetId === state.selectedAssetId ? { transcript } : {},

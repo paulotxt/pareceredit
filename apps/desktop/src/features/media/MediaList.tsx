@@ -1,5 +1,8 @@
 import { TriangleAlert } from "lucide-react";
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
+
+import { watchPress } from "@/features/timeline/videoDrag";
 
 import { formatDuration } from "@/lib/format";
 import { cn } from "@/lib/cn";
@@ -69,6 +72,9 @@ export function MediaList({ onOpen }: { onOpen: () => void }) {
   const assets = useAppStore((state) => state.assets);
   const selected = useAppStore((state) => state.selectedAssetId);
   const selectAsset = useAppStore((state) => state.selectAsset);
+  // The press in progress: when it became a drag to the timeline, the
+  // click that ends it does not select the video.
+  const press = useRef<{ dragged: () => boolean } | null>(null);
 
   return (
     <div className="flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-4">
@@ -85,7 +91,12 @@ export function MediaList({ onOpen }: { onOpen: () => void }) {
               <button
                 type="button"
                 aria-current={asset.id === selected ? "true" : undefined}
+                title={t("media.dragHint")}
+                onPointerDown={(event) => {
+                  if (event.button === 0) press.current = watchPress(asset.id, event.nativeEvent);
+                }}
                 onClick={() => {
+                  if (press.current?.dragged() === true) return;
                   selectAsset(asset.id);
                   onOpen();
                 }}

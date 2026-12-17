@@ -45,6 +45,7 @@ import type {
   UpdateView,
   OperationStateView,
   ProjectView,
+  SequenceView,
   WaveformWindow,
 } from "@/lib/types";
 import { type InterfaceErrorCode, useAppStore } from "@/store/app";
@@ -127,7 +128,12 @@ async function guarded(action: () => Promise<void>): Promise<void> {
 export function applyEvent(event: AppEvent): void {
   const store = useAppStore.getState();
   if (event.type === "task") store.upsertTask(event.payload);
-  else if (event.type === "asset") store.upsertAsset(event.payload);
+  else if (event.type === "asset") {
+    const known = store.assets.some((asset) => asset.id === event.payload.id);
+    store.upsertAsset(event.payload);
+    // A video imported into a project with a sequence went to its end.
+    if (!known && (store.sequence?.clips.length ?? 0) > 0) void loadSequence();
+  }
   else if (event.type === "batchFile") store.addBatchFile(event.payload);
   // The treated voice is ready: the player gets it.
   else if (event.type === "audioPreview") {
@@ -455,6 +461,85 @@ export function undoEdit(assetId: number): Promise<void> {
 export function redoEdit(assetId: number): Promise<void> {
   return editing(() => commands.redo(assetId));
 }
+
+export function loadSequence(): Promise<void> {
+  return guarded(async () => {
+    useAppStore.getState().setSequence(await commands.sequenceView());
+  });
+}
+
+/**
+ * Runs a command that edits the sequence and shows it. The undo history is
+ * the project's, so the edits of the selected video are read again for what
+ * undo and redo would do next.
+ */
+function sequencing(call: () => Promise<SequenceView>): Promise<void> {
+  return guarded(async () => {
+    const store = useAppStore.getState();
+    store.setSequence(await writing(call));
+    const selected = useAppStore.getState().selectedAssetId;
+    if (selected !== null) store.setEdits(await commands.editView(selected));
+  });
+}
+
+/** "Montar sequência": every video, whole, in import order. */
+export function assembleSequence(): Promise<void> {
+  return sequencing(() => commands.assembleSequence());
+}
+
+/** The first video dragged onto the timeline: the one on screen and it, in this order. */
+export function startSequence(assetIds: number[]): Promise<void> {
+  return sequencing(() => commands.startSequence(assetIds));
+}
+
+/** "Desfazer a sequência". */
+export function clearSequence(): Promise<void> {
+  return sequencing(() => commands.clearSequence());
+}
+
+export function insertClip(
+  assetId: number,
+  startUs: number,
+  endUs: number,
+  index: number,
+): Promise<void> {
+  return sequencing(() => commands.insertClip(assetId, startUs, endUs, index));
+}
+
+export function moveClip(clipId: number, index: number): Promise<void> {
+  return sequencing(() => commands.moveClip(clipId, index));
+}
+
+export function trimClip(clipId: number, startUs: number, endUs: number): Promise<void> {
+  return sequencing(() => commands.trimClip(clipId, startUs, endUs));
+}
+
+export function splitClip(clipId: number, atUs: number): Promise<void> {
+  return sequencing(() => commands.splitClip(clipId, atUs));
+}
+
+export function deleteClips(clipIds: number[]): Promise<void> {
+  return sequencing(() => commands.deleteClips(clipIds));
+}
+
+/** Takes a stretch of sequence time, in microseconds, out of the sequence. */
+export function cutSequence(startUs: number, endUs: number): Promise<void> {
+  return sequencing(() => commands.cutSequence(startUs, endUs));
+}
+
+// Any other edit of the project (a cut accepted in a panel, Ctrl+Z, a
+// suggestion of the engine) moves the revision: a sequence that shows an
+// older one is read again. Only when the revision of the edits changes, so
+// the answer of the sequence never starts another read.
+useAppStore.subscribe((state, previous) => {
+  const edits = state.edits;
+  const sequence = state.sequence;
+  if (edits === null || edits.revision === previous.edits?.revision) return;
+  // Without clips too: the redo of "Montar sequência" brings them back.
+  if (sequence !== null && sequence.revision !== edits.revision) {
+    void loadSequence();
+  }
+});
 
 export function loadTranscript(assetId: number): Promise<void> {
   return guarded(async () => {

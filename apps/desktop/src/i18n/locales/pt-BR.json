@@ -120,6 +120,7 @@
   },
   "media": {
     "listLabel": "Mídias do projeto",
+    "dragHint": "Clique para escolher; arraste até a linha do tempo para pôr na sequência",
     "missing": "Arquivo original não encontrado",
     "proxyQueued": "Proxy na fila",
     "proxyRunning": "Gerando proxy: {{percent}}%",
@@ -422,7 +423,24 @@
       "toSource": "Ver a fonte inteira",
       "toEdited": "Ver o vídeo editado"
     },
-    "tracks": "{{music}} músicas, {{overlays}} sobreposições, {{effects}} efeitos, {{blocks}} blocos de legenda"
+    "tracks": "{{music}} músicas, {{overlays}} sobreposições, {{effects}} efeitos, {{blocks}} blocos de legenda",
+    "assemble": "Montar sequência",
+    "assembleHint": "Põe todos os vídeos do projeto, inteiros e na ordem de importação, numa sequência. Também dá para arrastar um vídeo da lista até aqui.",
+    "dropHere": "Solte para pôr o vídeo na sequência",
+    "sequence": {
+      "canvas": "Linha do tempo da sequência: {{clips}} clipes de {{videos}} vídeos, {{seams}} cortes fechados, {{length}} no total",
+      "help": "Sequência: cada clipe é um trecho de um vídeo, e os cortes do vídeo fecham dentro dele. Clique num clipe para escolher o vídeo dele nos painéis (Ctrl + clique escolhe mais de um). Arraste o clipe para mudar a ordem; o resto encosta. Arraste a borda para aparar. S ou Ctrl+B divide no playhead; Delete apaga os clipes escolhidos. Shift + arrastar marca um trecho; Delete corta o trecho. Arraste o ruler para percorrer. Com o ímã (N), as bordas param nas bordas dos clipes e no playhead (Alt solta). A roda desloca; Ctrl + roda aproxima. Arraste um vídeo da lista para pôr na sequência.",
+      "clear": "Desfazer a sequência",
+      "clearHint": "Volta à linha do tempo de um vídeo só. Os cortes de cada vídeo ficam; Ctrl+Z traz a sequência de volta.",
+      "lane": "Sequência",
+      "menu": {
+        "split": "Dividir o clipe no playhead",
+        "delete_one": "Apagar o clipe",
+        "delete_other": "Apagar os {{count}} clipes",
+        "cut": "Cortar o trecho marcado",
+        "clear": "Desfazer a sequência"
+      }
+    }
   },
   "history": {
     "listLabel": "Edições do projeto, da mais recente para a mais antiga",
@@ -445,6 +463,17 @@
       "timeline": {
         "split": "dividir o clipe",
         "join": "juntar os clipes"
+      },
+      "sequence": {
+        "assemble": "montar a sequência",
+        "drop": "pôr o vídeo na sequência",
+        "clear": "desfazer a sequência",
+        "insert": "pôr o vídeo na sequência",
+        "move": "mover o clipe",
+        "trim": "aparar o clipe",
+        "split": "dividir o clipe",
+        "delete": "apagar o clipe",
+        "cut": "cortar o trecho da sequência"
       },
       "transcript": {
         "set": "transcrever"

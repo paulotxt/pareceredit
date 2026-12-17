@@ -107,6 +107,15 @@ async function openWithSubtitles(page: Page): Promise<void> {
           path: "C:\\p\\legendas.autoedit",
           assets: [asset(await proxy)],
         }),
+        // No sequence of several videos.
+        sequence_view: () => ({
+          revision: 1,
+          clips: [],
+          durationUs: 0,
+          videos: [],
+          undo: null,
+          redo: null,
+        }),
         tasks_snapshot: () => [],
         transcript_view: () => ({ assetId: 1, model: null, words: [] }),
         captions_view: () => captions,
