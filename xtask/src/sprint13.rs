@@ -11,6 +11,11 @@
 //!   alternate the proxies of a 30 and a 25 fps video: every passage from
 //!   one video to the other, by the probe of the app (item 19), and the
 //!   same probe with nothing waiting on the next clip as the control.
+//! - S13-A2: the export of a sequence of three fixtures (16:9 in a folder
+//!   with accents, 9:16 by rotation, 25 fps), each clip with an accepted
+//!   cut inside, by the CLI: its length, the frame on each side of each
+//!   seam against the sources, its loudness and the sources untouched
+//!   (item 20).
 //! - S13-A4: the timeline of a sequence of 20 clips of three videos, two
 //!   hours and 3000 accepted cuts, by the report of `sequence-fps.spec.ts`,
 //!   right after the ceiling of the machine (ADR 0023, item 7).
@@ -567,6 +572,317 @@ fn preview_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
     ])
 }
 
+/// Width and height of the frames compared at the seams (item 20).
+const SEAM_SIZE: (usize, usize) = (160, 90);
+
+/// Runs ffmpeg and returns its raw output on stdout.
+fn ffmpeg_raw(args: &[OsString]) -> Result<Vec<u8>> {
+    let output = Command::new("ffmpeg")
+        .args(["-hide_banner", "-v", "error", "-nostdin"])
+        .args(args)
+        .stdin(Stdio::null())
+        .output()
+        .context("failed to start ffmpeg")?;
+    if !output.status.success() {
+        bail!("ffmpeg: {}", String::from_utf8_lossy(&output.stderr).trim());
+    }
+    Ok(output.stdout)
+}
+
+/// Frames `first..=last` of `media` at `fps`, upright, brought to the
+/// format `(width, height)` with bars, then to [`SEAM_SIZE`] in grey.
+fn grey_frames(
+    media: &Path,
+    fps: &str,
+    (width, height): (u32, u32),
+    first: i64,
+    last: i64,
+) -> Result<Vec<Vec<u8>>> {
+    let (small_w, small_h) = SEAM_SIZE;
+    let filter = format!(
+        "fps={fps},select='between(n\\,{first}\\,{last})',\
+         scale={width}:{height}:force_original_aspect_ratio=decrease,\
+         pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,scale={small_w}:{small_h},format=gray"
+    );
+    let mut args: Vec<OsString> = vec!["-i".into(), media.into()];
+    args.extend(
+        [
+            "-vf",
+            &filter,
+            "-fps_mode",
+            "passthrough",
+            "-an",
+            "-f",
+            "rawvideo",
+            "-",
+        ]
+        .map(OsString::from),
+    );
+    let bytes = ffmpeg_raw(&args)?;
+    let size = small_w * small_h;
+    let frames: Vec<Vec<u8>> = bytes.chunks_exact(size).map(<[u8]>::to_vec).collect();
+    if frames.len() as i64 != last - first + 1 {
+        bail!(
+            "{} gave {} frames from {first} to {last}",
+            media.display(),
+            frames.len()
+        );
+    }
+    Ok(frames)
+}
+
+/// Mean absolute difference of two grey frames.
+fn mad(a: &[u8], b: &[u8]) -> f64 {
+    let sum: u64 = a
+        .iter()
+        .zip(b)
+        .map(|(x, y)| u64::from(x.abs_diff(*y)))
+        .sum();
+    sum as f64 / a.len().max(1) as f64
+}
+
+/// One side of a seam: the exported frame against the source frames from
+/// expected - 2 to expected + 2.
+#[derive(Debug)]
+struct SeamSide {
+    label: String,
+    /// Difference to each candidate, expected - 2 first.
+    differences: Vec<f64>,
+}
+
+impl SeamSide {
+    /// The candidate `index` (2 is the expected one) is the most similar.
+    /// Only an exact tie counts with it: a frame repeated by the change of
+    /// rate (25 to 30) is the same picture, decoded the same.
+    fn picks(&self, index: usize) -> bool {
+        let best = self.differences.iter().copied().fold(f64::MAX, f64::min);
+        self.differences
+            .get(index)
+            .is_some_and(|&mad| mad <= best + 1e-9)
+    }
+}
+
+/// S13-A2: the export of a sequence of three fixtures by the CLI.
+fn export_metric(root: &Path, work: &Path) -> Result<Metric> {
+    use ae_core::ops::{OpKind, OpState, SourceRange};
+    use ae_core::time::{FrameRate, Micros};
+    use ae_core::timemap::TimeMap;
+
+    let fixtures = root.join("tests/fixtures");
+    let sources = [
+        fixtures.join("ação e vídeos/fala base.mp4"),
+        fixtures.join("fala-rot90.mp4"),
+        fixtures.join("fala-25.mp4"),
+    ];
+    for source in &sources {
+        if !source.is_file() {
+            bail!(
+                "{} is missing: run `cargo xtask fixtures`",
+                source.display()
+            );
+        }
+    }
+    let hashes_before: Vec<String> = sources.iter().map(|s| sha256(s)).collect::<Result<_>>()?;
+    let ae = crate::sprint01::build_cli(root)?;
+    let dir = work.join("exportação da sequência");
+    fs::create_dir_all(&dir)?;
+    let project = dir.join("projeto.aeproj");
+    let cache = dir.join("cache");
+    let run = |args: &[&dyn AsRef<std::ffi::OsStr>]| -> Result<String> {
+        let args: Vec<OsString> = args.iter().map(|arg| arg.as_ref().to_os_string()).collect();
+        crate::sprint01::run_ae(&ae, &args)
+    };
+    for source in &sources {
+        run(&[&"import", &project, source])?;
+    }
+    run(&[
+        &"process",
+        &project,
+        &"--cuts",
+        &"balanced",
+        &"--cache",
+        &cache,
+    ])?;
+    run(&[&"sequence", &project, &"assemble"])?;
+    // Each clip a window of its video with a cut inside (the fixtures share
+    // their sound, so their cuts are at the same places).
+    let windows = [(5_000, 15_000), (20_000, 26_000), (33_000, 40_000)];
+    let clips = lines(&run(&[&"sequence", &project])?)?;
+    if clips.len() != 3 {
+        bail!("the sequence has {} clips, not 3", clips.len());
+    }
+    for (clip, (start, end)) in clips.iter().zip(windows) {
+        let id = clip["clip"].as_i64().context("a clip without id")?;
+        run(&[
+            &"sequence",
+            &project,
+            &"trim",
+            &id.to_string(),
+            &start.to_string(),
+            &end.to_string(),
+        ])?;
+    }
+    let output = dir.join("sequência exportada.mp4");
+    let exported = run(&[
+        &"sequence",
+        &project,
+        &"export",
+        &output,
+        &"--cache",
+        &cache,
+    ])?;
+    let report: Value = exported
+        .lines()
+        .rev()
+        .find_map(|line| serde_json::from_str(line).ok())
+        .context("the export printed no report")?;
+    let size = (
+        report["width"].as_u64().context("no width")? as u32,
+        report["height"].as_u64().context("no height")? as u32,
+    );
+
+    // The answer key: the frames each clip keeps at the rate of the
+    // sequence (that of the first clip, 30), from the project itself.
+    let rate = FrameRate::new(30, 1)?;
+    let store = ae_store::ProjectStore::open(&project)?;
+    let assets = store.assets()?;
+    let clips = lines(&run(&[&"sequence", &project])?)?;
+    let mut kept = Vec::new();
+    let mut cut_inside = true;
+    for clip in &clips {
+        let media = clip["media"].as_i64().context("a clip without media")?;
+        let asset = assets
+            .iter()
+            .find(|asset| asset.id.0 == media)
+            .context("a clip of a missing media")?;
+        let (entry, exit) = (
+            Micros(clip["start_us"].as_i64().context("no entry")?),
+            Micros(clip["end_us"].as_i64().context("no exit")?),
+        );
+        let duration = asset.probe.duration;
+        let mut cuts: Vec<SourceRange> = store
+            .operations(Some(asset.id))?
+            .iter()
+            .filter(|op| op.kind == OpKind::Cut && op.state == OpState::Accepted)
+            .map(|op| op.range)
+            .collect();
+        cut_inside &= cuts.iter().any(|cut| cut.start > entry && cut.end < exit);
+        cuts.push(SourceRange::new(Micros::ZERO, entry));
+        cuts.push(SourceRange::new(exit, duration));
+        let spans = TimeMap::from_cuts(duration, &cuts).kept_frames(rate);
+        let (first, last) = match (spans.first(), spans.last()) {
+            (Some(first), Some(last)) => (first.start, last.end - 1),
+            _ => bail!("clip {} keeps nothing", clip["clip"]),
+        };
+        let frames: i64 = spans.iter().map(|span| span.end - span.start).sum();
+        kept.push((media, first, last, frames));
+    }
+    let expected_frames: i64 = kept.iter().map(|clip| clip.3).sum();
+    let counted = Command::new("ffprobe")
+        .args(["-v", "error", "-count_frames", "-select_streams", "v:0"])
+        .args(["-show_entries", "stream=nb_read_frames", "-of", "csv=p=0"])
+        .arg(&output)
+        .output()
+        .context("failed to run ffprobe")?;
+    let frames: i64 = String::from_utf8_lossy(&counted.stdout).trim().parse()?;
+
+    // Each side of each seam.
+    let source_of = |media: i64| -> Result<&PathBuf> {
+        let index = usize::try_from(media - 1)?;
+        sources.get(index).context("a media outside the three")
+    };
+    let mut sides = Vec::new();
+    let mut at = 0i64;
+    for pair in kept.windows(2) {
+        let (before, after) = (pair[0], pair[1]);
+        // The seam: the frames of every clip up to this one.
+        at += before.3;
+        let seam = at;
+        for (label, media, source_frame, exported_frame) in [
+            ("antes", before.0, before.2, seam - 1),
+            ("depois", after.0, after.1, seam),
+        ] {
+            let exported = grey_frames(&output, "30", size, exported_frame, exported_frame)?;
+            let candidates = grey_frames(
+                source_of(media)?,
+                "30",
+                size,
+                source_frame - 2,
+                source_frame + 2,
+            )?;
+            sides.push(SeamSide {
+                label: format!("emenda em {seam}, {label}"),
+                differences: candidates.iter().map(|c| mad(&exported[0], c)).collect(),
+            });
+        }
+    }
+    let right = sides.iter().all(|side| side.picks(2));
+    let control_passes = sides.iter().all(|side| side.picks(3));
+
+    let loudness = Command::new("ffmpeg")
+        .args(["-hide_banner", "-nostats", "-nostdin", "-i"])
+        .arg(&output)
+        .args(["-af", "ebur128=peak=true", "-f", "null", "-"])
+        .output()
+        .context("failed to run ffmpeg")?;
+    let text = String::from_utf8_lossy(&loudness.stderr);
+    let integrated: f64 = text
+        .lines()
+        .rev()
+        .find_map(|line| line.trim().strip_prefix("I:"))
+        .and_then(|rest| rest.trim().trim_end_matches("LUFS").trim().parse().ok())
+        .context("ebur128 gave no integrated loudness")?;
+    let hashes_after: Vec<String> = sources.iter().map(|s| sha256(s)).collect::<Result<_>>()?;
+    let untouched = hashes_before == hashes_after;
+    let length_ok = (frames - expected_frames).abs() <= 1;
+    let loud_ok = (integrated + 16.0).abs() <= 0.5;
+    let worst = sides
+        .iter()
+        .map(|side| side.differences[2])
+        .fold(0.0, f64::max);
+    fs::write(
+        dir.join("emendas.json"),
+        serde_json::to_string_pretty(
+            &sides
+                .iter()
+                .map(|side| serde_json::json!({"lado": side.label, "diferencas": side.differences}))
+                .collect::<Vec<_>>(),
+        )?,
+    )?;
+    let checks = [
+        length_ok,
+        right,
+        !control_passes,
+        loud_ok,
+        untouched,
+        cut_inside,
+    ];
+    Ok(Metric {
+        id: "S13-A2".into(),
+        description: "exportação de uma sequência de 3 fixtures (16:9 em pasta acentuada, \
+                      9:16 pela rotação, 25 fps), cada clipe com um corte aceito dentro: \
+                      duração, quadro de cada lado das emendas, loudness e fontes intactas"
+            .into(),
+        value: checks.iter().filter(|&&check| check).count() as f64,
+        unit: "de 6 conferências".into(),
+        target: "6 de 6".into(),
+        pass: checks.iter().all(|&check| check),
+        note: Some(format!(
+            "{frames} quadros para {expected_frames} esperados; {} lados de emenda no quadro \
+             certo: {right} (maior diferença {worst:.2}), controle deslocado de 1 quadro \
+             reprovado: {}; {integrated:.1} LUFS; fontes intactas: {untouched}; corte aceito \
+             dentro de cada clipe: {cut_inside}; {}x{} a 30 fps, {} segmentos com os \
+             parâmetros conferidos pelo app antes da emenda; {}",
+            sides.len(),
+            !control_passes,
+            size.0,
+            size.1,
+            report["segments"],
+            dir.join("emendas.json").display()
+        )),
+    })
+}
+
 pub fn measure(root: &Path) -> Result<Vec<Metric>> {
     let work = root.join("target/accept/sprint13");
     if work.exists() {
@@ -575,6 +891,7 @@ pub fn measure(root: &Path) -> Result<Vec<Metric>> {
     fs::create_dir_all(&work)?;
     fs::create_dir_all(root.join("logs"))?;
     let mut metrics = vec![compat_metric(root)?];
+    metrics.push(export_metric(root, &work)?);
     metrics.extend(preview_metrics(root, &work)?);
     // The ceiling of the machine right before the timeline (ADR 0023, item 7).
     metrics.push(crate::sprint11::ceiling(root, "S13-teto-fps")?);

@@ -622,6 +622,14 @@ const VARIANTS: &[Variant] = &[
         },
     },
     Variant {
+        id: "fps25",
+        path: "fala-25.mp4",
+        description: "base at 25 frames per second: the picture re-encoded, the same sound \
+                      (S13-A2, ADR 0025, item 20)",
+        full_transcript: true,
+        expect: PLAIN,
+    },
+    Variant {
         id: "two_audio",
         path: "fala-duas-faixas.mp4",
         description: "two audio tracks: speech and a 220 Hz tone",
@@ -643,6 +651,81 @@ const VARIANTS: &[Variant] = &[
         },
     },
 ];
+
+/// The base at 25 frames per second, with its sound copied.
+fn encode_fps25(base: &Path, output: &Path) -> Result<()> {
+    ffmpeg(args![
+        "-i",
+        base,
+        "-vf",
+        "fps=25",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "23",
+        "-pix_fmt",
+        "yuv420p",
+        "-g",
+        "25",
+        "-c:a",
+        "copy",
+        "-movflags",
+        "+faststart",
+        output,
+    ])?;
+    Ok(())
+}
+
+/// Variants made from the base alone, added to fixtures that already exist
+/// without making the others again (their speech comes from the TTS, and a
+/// new run could change every file).
+fn add_derived(out: &Path, manifest_path: &Path) -> Result<bool> {
+    let mut manifest: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(manifest_path)?)?;
+    let listed: Vec<String> = manifest["files"]
+        .as_array()
+        .map(|files| {
+            files
+                .iter()
+                .filter_map(|file| file["path"].as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default();
+    let missing: Vec<&Variant> = VARIANTS
+        .iter()
+        .filter(|variant| !listed.iter().any(|path| path == variant.path))
+        .collect();
+    if missing.is_empty() {
+        return Ok(true);
+    }
+    if missing.iter().any(|variant| variant.id != "fps25") {
+        return Ok(false);
+    }
+    let output = out.join("fala-25.mp4");
+    encode_fps25(&out.join("fala-base.mp4"), &output)?;
+    let variant = missing[0];
+    let entry = FixtureFile {
+        id: variant.id,
+        path: variant.path.to_owned(),
+        description: variant.description,
+        duration_us: probe_duration_us(&output)?,
+        full_transcript: variant.full_transcript,
+        expected: variant.expect,
+        sdr_reference_luma: None,
+    };
+    let files = manifest["files"]
+        .as_array_mut()
+        .context("the manifest has no list of files")?;
+    files.push(serde_json::to_value(entry)?);
+    fs::write(
+        manifest_path,
+        serde_json::to_string_pretty(&manifest)? + "\n",
+    )?;
+    println!("added {} to {}", variant.path, manifest_path.display());
+    Ok(true)
+}
 
 fn encode_variants(out: &Path, work: &Path, seconds: &str) -> Result<()> {
     let clean = work.join("master.s16le");
@@ -696,6 +779,7 @@ fn encode_variants(out: &Path, work: &Path, seconds: &str) -> Result<()> {
         fs::create_dir_all(parent)?;
     }
     fs::copy(&base, &accented)?;
+    encode_fps25(&base, &file("fps25")?)?;
 
     ffmpeg(args![
         "-i",
@@ -849,7 +933,7 @@ pub fn run(force: bool) -> Result<()> {
     let root = repo_root();
     let out = root.join("tests/fixtures");
     let manifest_path = out.join("manifest.json");
-    if !force && is_up_to_date(&manifest_path, &out) {
+    if !force && is_up_to_date(&manifest_path, &out) && add_derived(&out, &manifest_path)? {
         println!("fixtures are up to date ({})", out.display());
         return Ok(());
     }
