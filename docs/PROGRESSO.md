@@ -39,7 +39,7 @@ Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
 - [x] S13-T03 (5f17a13) — comandos do app e da CLI: montar e desfazer a sequência, inserir, mover, aparar, dividir, apagar, trecho; importar acrescenta ao fim
 - [x] S13-T04 (785b477, 391f4cc, 7c3d2a0) — timeline de sequência: clipes de vários vídeos, arrastar da lista, reordenar com ripple, ímã, clique escolhe o vídeo; 60 fps com 20 clipes (S13-A4)
 - [x] S13-T05 (48099ae, ef70a52) — player da sequência (resultado da prova)
-- [x] S13-T06 (bd3a45a, 157707e, 0c3af76) — formato da sequência e exportação por segmentos: emenda por cópia, loudness da sequência, vinhetas uma vez; fixture de 25 fps (S13-A2)
+- [x] S13-T06 (bd3a45a, 157707e, 0c3af76, c23833b) — formato da sequência e exportação por segmentos: emenda por cópia, loudness da sequência, vinhetas uma vez; fixture de 25 fps (S13-A2)
 - [ ] S13-T07 — música da sequência com ducking pela fala de cada clipe
 - [ ] S13-T08 — FCPXML, EDL e XML do Premiere com várias fontes (S13-A3)
 - [ ] S13-T09 — `accept --sprint 13`, documentação do usuário, relatório, auditoria, merge e tag
@@ -95,16 +95,24 @@ Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
     - Os 4 lados de emenda caem no quadro certo, e o controle deslocado de 1 quadro reprova.
     - −16,0 LUFS, fontes intactas e 3 segmentos conferidos.
     - Na mesma rodada: S13-A1 50 de 50 (controle 36), S13-A4 60,0 fps (teto 60,0) e S13-A5 6 de 6.
-    - Depois da rodada, o empate do S13-A2 ficou exato, sem a folga de 0,5. Pelas diferenças gravadas (`emendas.json`), o quadro esperado é o mínimo estrito nos 4 lados: 0,03, 0,31, 0,34 e 0,03 contra pelo menos 0,70 nos vizinhos. A nova rodada fica para o S13-T09.
+    - Depois da rodada, duas regras do S13-A2 ficaram mais estritas:
+      - o empate ficou exato, sem a folga de 0,5;
+      - o controle reprova em cada lado de cada emenda, com o quadro anterior e com o seguinte ao esperado (antes bastava um lado, com o seguinte).
+    - As duas regras, aplicadas às diferenças gravadas (`emendas.json`), passam nos 4 lados: o esperado fica em 0,03, 0,31, 0,34 e 0,03, contra pelo menos 0,70 nos vizinhos. A nova rodada fica para o S13-T09.
   - App (0c3af76):
     - com a sequência na tela, "Exportar" e Ctrl+E abrem "Exportar sequência" (formato, quadros por segundo e qualidade);
     - as configurações do projeto mostram o formato da sequência e deixam escolher outro ou voltar a seguir o primeiro clipe;
     - o painel de música avisa que a exportação da sequência deixa música e sobreposições de fora (item 17).
+  - Correções depois da revisão (c23833b):
+    - vinhetas testadas: a abertura e o encerramento da marca do primeiro clipe entram uma vez cada (4 segmentos, 225 quadros). Antes, nenhuma prova passava por elas;
+    - o formato da sequência exige lados pares (4:2:0 e H.264). As configurações do projeto avisam e não enviam valor ímpar.
   - Evidência:
-    - teste de integração `ae-batch/tests/sequence.rs`: 4 de 4 (formato do primeiro clipe, formato escolhido, cancelada sem resto, nunca sobre a fonte);
+    - teste de integração `ae-batch/tests/sequence.rs`: 5 de 5 (formato do primeiro clipe, formato escolhido, cancelada sem resto, nunca sobre a fonte, vinhetas);
     - Vitest: 49 arquivos, 267 testes;
     - e2e: 41 passaram e 2 foram pulados (`logs/e2e-all13d.log`);
-    - `verify --quick` com exit code 0 (`logs/vq1306.log`).
+    - e2e `sequence-timeline` depois das correções: 11 de 11 (`logs/e2e-seq8.log`);
+    - `verify --quick` com exit code 0 (`logs/vq1306.log`, `logs/vq1306b.log`).
+  - Não medido: o nível das vinhetas na sequência (o teste confere segmentos e quadros; a validação da exportação confere a janela de loudness).
   - Próximo passo: S13-T07 (música da sequência com ducking).
 
 - 2026-12-16 — Sprint 12 CONCLUÍDA. 3º ciclo de auditoria (sobre 0e979c4): APROVADA, sem ressalvas. Três imprecisões menores de documentação foram corrigidas no commit de fechamento. Merge `--no-ff` em `main` (que traz junto b1e721d, a correção do PR #1), tag `sprint-12` e push. Próximo passo: Sprint 13 (sequência de vários vídeos), começando pelo S13-T01.
