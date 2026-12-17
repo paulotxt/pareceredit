@@ -91,6 +91,11 @@ pub enum BatchError {
     SequenceRead(#[from] ae_sequence::SequenceError),
     #[error("sequence: {0}")]
     Sequence(String),
+    #[error(
+        "the voice activity of {0} is not analysed yet: the music of the sequence cannot go \
+         down under its speech"
+    )]
+    SequenceNotAnalysed(String),
     #[error("cancelled")]
     Cancelled,
 }
@@ -133,7 +138,8 @@ impl BatchError {
             | Self::Brand(_)
             | Self::Interop(_)
             | Self::ExternalMissing(..)
-            | Self::Sequence(_) => Failure::Export,
+            | Self::Sequence(_)
+            | Self::SequenceNotAnalysed(_) => Failure::Export,
             Self::Io(_) => Failure::Disk,
             _ => Failure::Other,
         }

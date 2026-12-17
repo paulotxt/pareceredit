@@ -13,5 +13,5 @@ pub mod music;
 pub mod overlay;
 pub mod reference;
 
-pub use common::TracksError;
+pub use common::{sequence_operations, Track, TracksError};
 pub use reference::{check, probe_file, AddedFile, FileRef};

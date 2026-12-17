@@ -260,3 +260,184 @@ fn the_opener_and_the_closer_of_the_first_clip_go_in_once_each() {
     assert_eq!(frames(&output), 225);
     assert_eq!(work_left(&dir), 0);
 }
+
+/// Runs the voice activity of `asset` into the cache of `dir`, as the
+/// analysis of the app does.
+fn analyse(dir: &Path, asset: &MediaAsset) {
+    let subject = ae_cuts::subject(asset);
+    let pending: Vec<_> = ae_analysis::jobs(
+        &dir.join("cache"),
+        &subject,
+        &ae_analysis::Versions::default(),
+    )
+    .into_iter()
+    .filter(|job| job.kind == ae_core::analysis::AnalysisKind::Vad)
+    .collect();
+    let source = Path::new(&asset.original_path);
+    let sources = ae_analysis::Sources {
+        ffmpeg: Path::new("ffmpeg"),
+        original: source,
+        picture: source,
+        duration: asset.probe.duration,
+    };
+    ae_analysis::run(&pending, &subject, &sources, &CancelToken::new(), |_, _| {}).unwrap();
+}
+
+/// RMS level in dB, near `hz` only, of `[start, end)` seconds of `file`:
+/// the music, a steady tone, apart from the speech.
+fn tone_db(file: &Path, hz: u32, start: f64, end: f64) -> f64 {
+    let output = Command::new("ffmpeg")
+        .args(["-hide_banner", "-nostats"])
+        // Before the input: as output options, the filter would still see
+        // the whole file.
+        .args(["-ss", &start.to_string(), "-t", &(end - start).to_string()])
+        .arg("-i")
+        .arg(file)
+        .args([
+            "-af",
+            &format!(
+                "bandpass=f={hz}:width_type=q:w=40,bandpass=f={hz}:width_type=q:w=40,\
+                 astats=measure_overall=RMS_level:measure_perchannel=none"
+            ),
+            "-f",
+            "null",
+            "-",
+        ])
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&output.stderr);
+    text.lines()
+        .filter_map(|line| line.split("RMS level dB:").nth(1))
+        .filter_map(|value| value.trim().parse::<f64>().ok())
+        .next_back()
+        .unwrap()
+}
+
+#[test]
+fn the_music_of_the_sequence_goes_down_under_the_speech_of_the_next_clip() {
+    if !require_h264() {
+        return;
+    }
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/fala-base.mp4");
+    if !fixture.is_file() {
+        eprintln!("skipped: tests/fixtures is missing (run `cargo xtask fixtures`)");
+        return;
+    }
+    let dir = scratch("música com ducking");
+    let mut store = ProjectStore::create(&dir.join("projeto.autoedit"), "Música", "test").unwrap();
+    // A first clip with no speech, then the fixture from its first speech.
+    let silent = dir.join("silêncio.mp4");
+    let status = Command::new("ffmpeg")
+        .args(["-v", "error", "-y"])
+        .args(["-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30"])
+        .args(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono"])
+        .args(["-t", "4", "-c:v", "mpeg4", "-q:v", "4", "-c:a", "aac"])
+        .arg(&silent)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let quiet = {
+        let info = probe(Path::new("ffprobe"), &silent).unwrap();
+        store
+            .add_asset(NewAsset {
+                original_path: &silent.to_string_lossy(),
+                fast_hash: &fast_hash(&silent).unwrap(),
+                probe: &info,
+                flags: classify(&info, &silent),
+            })
+            .unwrap()
+    };
+    let speaking = {
+        let info = probe(Path::new("ffprobe"), &fixture).unwrap();
+        store
+            .add_asset(NewAsset {
+                original_path: &fixture.to_string_lossy(),
+                fast_hash: &fast_hash(&fixture).unwrap(),
+                probe: &info,
+                flags: classify(&info, &fixture),
+            })
+            .unwrap()
+    };
+    analyse(&dir, &quiet);
+    analyse(&dir, &speaking);
+    let speech = ae_tracks::ducking::speech_of(&speaking, &dir.join("cache")).unwrap();
+    let first = speech
+        .iter()
+        .find(|range| range.end.0 - range.start.0 >= 1_000_000)
+        .expect("the fixture has a sentence of a second");
+    let entry = first.start;
+    let whole = |asset: &MediaAsset| {
+        ae_core::ops::SourceRange::new(ae_core::time::Micros::ZERO, asset.probe.duration)
+    };
+    ae_sequence::insert(&mut store, &quiet, whole(&quiet), 0).unwrap();
+    ae_sequence::insert(
+        &mut store,
+        &speaking,
+        ae_core::ops::SourceRange::new(entry, entry + ae_core::time::Micros::from_secs(3)),
+        1,
+    )
+    .unwrap();
+    // One steady tone over the whole sequence, ducked by default.
+    let tone = dir.join("tom.wav");
+    let status = Command::new("ffmpeg")
+        .args(["-v", "error", "-y"])
+        .args([
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=9000:sample_rate=48000:duration=8",
+        ])
+        .args(["-af", "volume=0.1"])
+        .arg(&tone)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let added = ae_tracks::probe_file(Path::new("ffprobe"), &tone).unwrap();
+    ae_tracks::music::add_music(&mut store, ae_tracks::Track::Sequence, added.file, None, 0)
+        .unwrap();
+    let output = dir.join("com música.mp4");
+
+    run(&dir, &store, &output, &CancelToken::new()).unwrap();
+
+    // The speech starts at 4 s, where the second clip starts; the music is
+    // down 15 dB from there, and starts going down 250 ms before the seam.
+    let up = tone_db(&output, 9000, 1.0, 3.5);
+    let down = tone_db(&output, 9000, 4.3, 4.9);
+    let going = tone_db(&output, 9000, 3.8, 3.95);
+    eprintln!("tone: up {up:.2} dB, going down {going:.2} dB, down {down:.2} dB");
+    assert!((12.0..=18.0).contains(&(up - down)), "{up} {down}");
+    assert!(up - going > 1.0 && going > down, "{up} {going} {down}");
+    assert_eq!(work_left(&dir), 0);
+}
+
+#[test]
+fn ducked_music_over_a_video_not_analysed_names_the_video() {
+    let dir = scratch("sem análise");
+    let (mut store, _) = project(&dir);
+    let tone = dir.join("tom.wav");
+    let status = Command::new("ffmpeg")
+        .args(["-v", "error", "-y"])
+        .args([
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:sample_rate=48000:duration=2",
+        ])
+        .arg(&tone)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let added = ae_tracks::probe_file(Path::new("ffprobe"), &tone).unwrap();
+    ae_tracks::music::add_music(&mut store, ae_tracks::Track::Sequence, added.file, None, 0)
+        .unwrap();
+    let output = dir.join("não sai.mp4");
+
+    let refused = run(&dir, &store, &output, &CancelToken::new());
+
+    assert!(
+        matches!(&refused, Err(ae_batch::BatchError::SequenceNotAnalysed(name))
+            if name == "aula ação 16x9.mp4"),
+        "{refused:?}"
+    );
+    assert!(!output.exists());
+}

@@ -248,6 +248,7 @@ const SEQUENCE_USAGE: &str = "usage: ae sequence <project> [assemble | clear \
      | insert <media id> <start ms> <end ms> [<index>] | move <clip> <index> \
      | trim <clip> <start ms> <end ms> | split <clip> <ms> | delete <clip>... \
      | cut <start ms> <end ms> | format [<width> <height> <rate> | auto] \
+     | music [add <file> <at ms> | delete <music id> | ducking on|off] \
      | export <output> [export options] [--fonts <folder>] [--cache <folder>]]";
 
 /// The sequence of several videos (docs/adr/0025-decisoes-da-sprint-13.md):
@@ -353,6 +354,55 @@ fn sequence_command(args: &[String]) -> Result<()> {
                 .map(|clip| number(clip).map(OpId))
                 .collect::<Result<Vec<_>>>()?;
             Some(sequence::delete(&mut store, &ids)?)
+        }
+        [verb, rest @ ..] if verb == "music" => {
+            use ae_tracks::{ducking, music, Track};
+            match rest {
+                [] => {
+                    let operations = ae_tracks::sequence_operations(&store)?;
+                    for clip in music::clips(&operations)? {
+                        println!(
+                            "{}",
+                            json!({
+                                "music": clip.op.0,
+                                "file": clip.params.file.path,
+                                "start_us": clip.start_us,
+                                "end_us": clip.end_us,
+                                "volume_db": clip.params.volume_db,
+                                "ducked": clip.params.ducked,
+                            })
+                        );
+                    }
+                    let settings = ducking::settings(&operations)?;
+                    println!("{}", json!({ "ducking": settings.enabled }));
+                    return Ok(());
+                }
+                [verb, file, at] if verb == "add" => {
+                    let added = ae_tracks::probe_file(ffprobe(), Path::new(file))?;
+                    let beats = ae_tracks::beats::detect(ffmpeg(), Path::new(file))?;
+                    Some(music::add_music(
+                        &mut store,
+                        Track::Sequence,
+                        added.file,
+                        beats,
+                        millis(at)?.0,
+                    )?)
+                }
+                [verb, id] if verb == "delete" => Some(music::delete_music(
+                    &mut store,
+                    Track::Sequence,
+                    OpId(number(id)?),
+                )?),
+                [verb, state] if verb == "ducking" && (state == "on" || state == "off") => {
+                    let operations = ae_tracks::sequence_operations(&store)?;
+                    let settings = ducking::DuckingParams {
+                        enabled: state == "on",
+                        ..ducking::settings(&operations)?
+                    };
+                    Some(ducking::set_ducking(&mut store, Track::Sequence, settings)?)
+                }
+                _ => bail!("{SEQUENCE_USAGE}"),
+            }
         }
         [verb, start, end] if verb == "cut" => {
             Some(sequence::cut(&mut store, millis(start)?, millis(end)?)?)

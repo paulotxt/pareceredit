@@ -16,7 +16,7 @@ use ae_core::time::Micros;
 use ae_store::{Change, NewAsset, ProjectStore};
 use ae_tracks::mix::MusicBed;
 use ae_tracks::music::{
-    add_music, clips, set_music_span, set_music_volume, MusicClip, MusicParams,
+    add_music, clips, delete_music, set_music_span, set_music_volume, MusicClip, MusicParams,
 };
 use ae_tracks::{probe_file, FileRef, TracksError};
 
@@ -360,4 +360,75 @@ fn ducking_settings_and_region_adjustments_are_commands_that_follow_the_speech()
             .len(),
         1
     );
+}
+
+#[test]
+fn the_music_of_the_sequence_is_a_track_of_its_own() {
+    use ae_tracks::ducking::{set_ducking, settings, DuckingParams};
+    use ae_tracks::{sequence_operations, Track};
+
+    let dir = scratch("sequência");
+    let (mut store, asset) = project(&dir);
+    add_music(&mut store, &asset, song(10), None, 0).unwrap();
+    // The music of a video does not take the place of the sequence's.
+    add_music(&mut store, Track::Sequence, song(10), None, 0).unwrap();
+    assert!(matches!(
+        add_music(&mut store, Track::Sequence, song(10), None, 5_000_000),
+        Err(TracksError::Overlap)
+    ));
+
+    let of_sequence = sequence_operations(&store).unwrap();
+    assert_eq!(of_sequence.len(), 1);
+    let piece = &of_sequence[0];
+    assert!(matches!(piece.anchor, Anchor::Sequence { at } if at == Micros::ZERO));
+    assert_eq!(piece.anchor.asset_id(), None);
+    // A video reads only its own music, and its commands miss the other.
+    assert_eq!(
+        clips(&store.operations(Some(asset.id)).unwrap())
+            .unwrap()
+            .len(),
+        1
+    );
+    assert!(matches!(
+        set_music_volume(&mut store, &asset, piece.id, -6.0),
+        Err(TracksError::NotThisKind(_))
+    ));
+
+    set_music_volume(&mut store, Track::Sequence, piece.id, -6.0).unwrap();
+    set_music_span(
+        &mut store,
+        Track::Sequence,
+        piece.id,
+        2_000_000,
+        8_000_000,
+        0,
+    )
+    .unwrap();
+    let moved = clips(&sequence_operations(&store).unwrap()).unwrap();
+    assert_eq!((moved[0].start_us, moved[0].end_us), (2_000_000, 8_000_000));
+    assert_eq!(moved[0].params.volume_db, -6.0);
+    assert!(matches!(
+        sequence_operations(&store).unwrap()[0].anchor,
+        Anchor::Sequence { at } if at == Micros(2_000_000)
+    ));
+
+    // Its ducking settings are its own too.
+    let off = DuckingParams {
+        enabled: false,
+        ..DuckingParams::default()
+    };
+    set_ducking(&mut store, Track::Sequence, off).unwrap();
+    assert_eq!(
+        settings(&sequence_operations(&store).unwrap()).unwrap(),
+        off
+    );
+    assert_eq!(
+        settings(&store.operations(Some(asset.id)).unwrap()).unwrap(),
+        DuckingParams::default()
+    );
+
+    delete_music(&mut store, Track::Sequence, piece.id).unwrap();
+    assert!(clips(&sequence_operations(&store).unwrap())
+        .unwrap()
+        .is_empty());
 }

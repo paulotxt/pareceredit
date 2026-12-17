@@ -116,6 +116,7 @@ dependencies = [
  "ae-store",
  "ae-subtitles",
  "ae-tasks",
+ "ae-tracks",
  "ae-transcribe",
  "anyhow",
  "serde_json",

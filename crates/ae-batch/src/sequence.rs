@@ -4,6 +4,7 @@
 //! picture; the sound of the segments joined, finished once over the whole
 //! sequence, and the opener and the closer of the first clip's video once.
 
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -26,6 +27,12 @@ use ae_store::ProjectStore;
 use ae_subtitles::Scene;
 use ae_tasks::CancelToken;
 use serde::{Deserialize, Serialize};
+
+use ae_effects::bus::{encode_bus, Bank, BusError};
+use ae_effects::suggest::speech_in_output;
+use ae_tracks::ducking::DuckingParams;
+use ae_tracks::mix::MusicBed;
+use ae_tracks::music::MusicClip;
 
 use crate::pipeline::{export_segment_of, read_edits, AssetEdits, BatchError, Environment, Target};
 
@@ -296,6 +303,14 @@ pub struct SequenceEdits {
     pub target_lufs: f64,
     /// The brand of the video of the first clip: its opener and closer.
     pub brand: Option<ae_brand::BrandParams>,
+    /// The music of the sequence, in sequence time (ADR 0025, item 18).
+    pub music: Vec<MusicClip>,
+    /// The regions where it goes down follow these settings.
+    pub ducking: DuckingParams,
+    /// The speech of each clip, in the time of the clip (its cuts closed,
+    /// from its entry), aligned with `clips`; empty when no music goes
+    /// down under it.
+    pub speech: Vec<Vec<(i64, i64)>>,
 }
 
 /// Exports the sequence of the project to `output`.
@@ -336,10 +351,28 @@ pub fn read_sequence_edits(
         None => DEFAULT_TARGET_LUFS,
     };
     let brand = ae_brand::brand_of(&store.operations(Some(first.id))?)?;
+    let operations = ae_tracks::sequence_operations(store)?;
+    let music = ae_tracks::music::clips(&operations)?;
+    let ducking = ae_tracks::ducking::settings(&operations)?;
+    // The speech is read only when some music goes down under it.
+    let needs_speech = ducking.enabled && music.iter().any(|clip| clip.params.ducked);
     let mut clips = Vec::new();
+    let mut speech = Vec::new();
     for clip in &sequence.clips {
         let asset = asset_of(clip.asset_id)?;
         let edits = clip_edits(read_edits(store, asset, sounds, cache)?, clip.source);
+        speech.push(if needs_speech {
+            let source =
+                ae_tracks::ducking::speech_of(asset, cache).map_err(|error| match error {
+                    ae_tracks::TracksError::NotAnalysed => {
+                        BatchError::SequenceNotAnalysed(file_name(&asset.original_path))
+                    }
+                    other => other.into(),
+                })?;
+            speech_in_output(&edits.cuts, &source)
+        } else {
+            Vec::new()
+        });
         clips.push((asset.clone(), edits));
     }
     Ok(SequenceEdits {
@@ -351,7 +384,18 @@ pub fn read_sequence_edits(
         format,
         target_lufs,
         brand,
+        music,
+        ducking,
+        speech,
     })
+}
+
+/// The name of the file of `path`, as messages show it.
+fn file_name(path: &str) -> String {
+    Path::new(path).file_name().map_or_else(
+        || path.to_owned(),
+        |name| name.to_string_lossy().into_owned(),
+    )
 }
 
 /// Exports `edits` to `output`; see [`export_sequence`].
@@ -383,21 +427,43 @@ pub fn export_sequence_edits(
     if let Some(brand) = brand {
         ae_brand::check_brand(brand)?;
     }
+    // A music file that is gone stops the export before anything is encoded.
+    for clip in &edits.music {
+        ae_tracks::check(&clip.params.file)?;
+    }
     let work = WorkFolder::new(env.cache)?;
 
-    // Each clip, with the frames it keeps at the rate of the sequence.
+    // Each clip, with the frames it keeps at the rate of the sequence, and
+    // its speech where its segment starts: the ducking follows the frames
+    // of the file, not the microseconds of the timeline (clarification of
+    // item 18).
     let mut clips = Vec::new();
-    for (asset, edits) in &edits.clips {
-        let frames: i64 = edits
+    let mut speech = Vec::new();
+    let mut program_frames = 0i64;
+    for (index, (asset, clip)) in edits.clips.iter().enumerate() {
+        let frames: i64 = clip
             .cuts
             .kept_frames(frame_rate)
             .iter()
             .map(|span| span.end - span.start)
             .sum();
         if frames > 0 {
-            clips.push((asset, edits, frames));
+            let offset = frames_to_micros(program_frames, rate).0;
+            let length = frames_to_micros(frames, rate).0;
+            speech.extend(
+                edits
+                    .speech
+                    .get(index)
+                    .into_iter()
+                    .flatten()
+                    .filter(|&&(start, _)| start < length)
+                    .map(|&(start, end)| (start + offset, end.min(length) + offset)),
+            );
+            program_frames += frames;
+            clips.push((asset, clip, frames));
         }
     }
+    let regions = ae_tracks::ducking::regions_in_output(&speech, &edits.ducking, &[], |at| at);
     if clips.is_empty() {
         return Err(ExportError::NothingToExport.into());
     }
@@ -495,14 +561,49 @@ pub fn export_sequence_edits(
         borders.push(samples_through(frames_so_far, rate) - before);
     }
     let program: Vec<usize> = (0..pieces.len()).filter(|&i| !pieces[i].bumper).collect();
+    let program_samples: i128 = program.iter().map(|&i| borders[i]).sum();
+    // The music of the sequence, with its ducking, in the time of the
+    // program: the clips joined, without the opener and the closer.
+    let music = if edits.music.is_empty() {
+        None
+    } else {
+        let path = work.0.join("music.flac");
+        let mut bed = MusicBed::new(env.ffmpeg, &edits.music, &regions)?;
+        encode_bus(
+            env.ffmpeg,
+            &[],
+            &Bank::load(&HashMap::new())?,
+            frames_to_micros(total, rate).0,
+            &path,
+            cancel,
+            |first, window| {
+                bed.add(first, window)
+                    .map_err(|error| BusError::Bed(error.to_string()))
+            },
+        )?;
+        Some(path)
+    };
     // Measures the clips joined, before or after the finishing.
-    let program_inputs: Vec<PathBuf> = program.iter().map(|&i| sound_of(&pieces[i])).collect();
+    let mut program_inputs: Vec<PathBuf> = program.iter().map(|&i| sound_of(&pieces[i])).collect();
+    program_inputs.extend(music.clone());
     let program_refs: Vec<&Path> = program_inputs.iter().map(PathBuf::as_path).collect();
     let fitted = |input: usize, samples: i128, label: &str| {
         format!(
             "[{input}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,\
              apad=whole_len={samples},atrim=end_sample={samples},asetpts=N/SR/TB[{label}];\n"
         )
+    };
+    // The clips `names` joined, the music added when there is one (input
+    // `music_input`), then `tail`: before the finishing, so the loudness is
+    // that of the whole program (clarification of item 18).
+    let joined_program = |names: &str, music_input: usize, tail: &str| match music {
+        None => format!("{names}concat=n={}:v=0:a=1,{tail}[program]", program.len()),
+        Some(_) => format!(
+            "{names}concat=n={}:v=0:a=1[clips];\n{}\
+             [clips][music]amix=inputs=2:duration=first:normalize=0,{tail}[program]",
+            program.len(),
+            fitted(music_input, program_samples, "music")
+        ),
     };
     let program_graph = |finish: &str, measure: bool| -> String {
         let mut graph = String::new();
@@ -518,10 +619,8 @@ pub fn export_sequence_edits(
             (true, false) => "anull".to_owned(),
             (false, false) => finish.to_owned(),
         };
-        graph.push_str(&format!(
-            "{labels}concat=n={}:v=0:a=1,{tail}[program]\n",
-            program.len()
-        ));
+        graph.push_str(&joined_program(&labels, program.len(), &tail));
+        graph.push('\n');
         graph
     };
     let gain = normalised_gain(target, |gain| {
@@ -556,6 +655,8 @@ pub fn export_sequence_edits(
             for &piece in &program {
                 inputs.push(sound_of(&pieces[piece]));
             }
+            let music_input = 1 + inputs.len();
+            inputs.extend(music.clone());
             let mut part = String::new();
             for (offset, &piece) in program.iter().enumerate() {
                 part.push_str(&fitted(
@@ -567,11 +668,12 @@ pub fn export_sequence_edits(
             let names: String = (0..program.len())
                 .map(|offset| format!("[p{offset}]"))
                 .collect();
-            part.push_str(&format!(
-                "{names}concat=n={}:v=0:a=1,{}[program];\n",
-                program.len(),
-                gain.map_or_else(|| "anull".to_owned(), finishing_filters_stereo)
+            part.push_str(&joined_program(
+                &names,
+                music_input,
+                &gain.map_or_else(|| "anull".to_owned(), finishing_filters_stereo),
             ));
+            part.push_str(";\n");
             graph.push_str(&part);
             labels.push_str("[program]");
         }

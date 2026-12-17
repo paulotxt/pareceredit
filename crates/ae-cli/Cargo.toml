@@ -31,6 +31,7 @@ ae-sequence = { path = "../ae-sequence" }
 ae-store = { path = "../ae-store" }
 ae-subtitles = { path = "../ae-subtitles" }
 ae-tasks = { path = "../ae-tasks" }
+ae-tracks = { path = "../ae-tracks" }
 ae-transcribe = { path = "../ae-transcribe" }
 anyhow = "1"
 serde_json = "1"

@@ -89,6 +89,14 @@ Os critérios são S13-A1 a S13-A5 (`docs/SPRINTS.md`). Este ADR fixa as decisõ
 16. **Vinhetas.** A abertura e o encerramento do kit de marca do vídeo do primeiro clipe entram uma vez só, como segmentos no formato da sequência.
 17. **Fora da sequência nesta sprint.** A música e as sobreposições de cada vídeo (presas ao tempo editado daquele vídeo) não entram na exportação da sequência, e o painel de faixas diz isso no modo sequência. As sobreposições que atravessam clipes e as transições entre clipes ficam como pendência: elas exigiriam uma segunda codificação. Um projeto sem sequência exporta exatamente como antes.
 18. **Música da sequência.** Operações `Music` com `Anchor::Sequence`, no tempo da sequência. O ducking é derivado da fala de cada clipe, levada ao tempo da sequência pelo `SequenceMap`, com os parâmetros de ducking de hoje.
+    - Esclarecimentos do S13-T07, antes do código:
+      - **Uma faixa de música da sequência:** as peças não se sobrepõem entre si; a música de cada vídeo continua à parte (item 17) e não conta para essa regra.
+      - **Ajustes do ducking da sequência:** a sequência tem os seus, numa operação `Ducking` com `Anchor::Sequence` e, sem ela, os valores padrão de hoje (ligado, 15 dB, 250 ms e 500 ms). Os ajustes do ducking de cada vídeo e os das regiões soltas (presos à fonte) valem para a música daquele vídeo, que fica de fora; eles não mudam a da sequência. "Os parâmetros de ducking de hoje" quer dizer os mesmos parâmetros, limites e padrões.
+      - **Onde a fala cai:** a leitura guarda a fala de cada clipe no tempo do clipe (cortes do vídeo e janela do clipe). Na exportação, cada clipe começa no quadro em que o segmento dele começa (quadros acumulados, na taxa da exportação), não no microssegundo do `SequenceMap`: a taxa pode mudar na exportação, e o arredondamento de cada clipe somaria. As falas dos clipes são juntadas no tempo da sequência, e as regiões (com a espera entre frases) podem atravessar uma emenda.
+      - **Fala não analisada:** só é lida quando há música da sequência com ducking e o ducking está ligado. Um vídeo sem a atividade de voz no cache para a exportação com o nome do arquivo dele.
+      - **Onde entra:** a música é misturada ao programa (os clipes emendados), antes do ganho final e do limitador, nas medições e na passada final. As vinhetas ficam sem música e com o nível delas.
+      - **Prévia:** a prévia da sequência toca só o som dos proxies (esclarecimento do item 12). A música da sequência não é ouvida nela; a seção da música diz isso, e a exportação a inclui.
+      - **Interface:** a seção "Música da sequência" do painel de faixas, no modo sequência, com as ações da música de um vídeo: adicionar no cursor da sequência, início, volume, fades, ducking e excluir, e os ajustes do ducking da sequência. A timeline da sequência não ganha uma faixa de música nesta sprint (pendência no relatório): o início é um campo numérico.
 
 ### Medição (fixada antes de medir)
 
