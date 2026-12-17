@@ -63,7 +63,8 @@ export function watchPress(assetId: number, event: PointerEvent): { dragged: () 
     if (!dragging) return;
     document.body.style.cursor = "";
     over?.hover(null);
-    const target = released.type === "pointerup" ? targetAt(released.clientX, released.clientY) : null;
+    const target =
+      released.type === "pointerup" ? targetAt(released.clientX, released.clientY) : null;
     target?.drop(assetId, { x: released.clientX, y: released.clientY });
   };
   window.addEventListener("pointermove", move);

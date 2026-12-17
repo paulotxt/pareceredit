@@ -127,12 +127,28 @@ async function open(page: Page, assembled = true): Promise<void> {
             durationUs: (assets.find((asset) => asset.id === assetId)?.durationMs ?? 0) * 1000,
             cuts: accepted(assetId),
           })),
-          undo: null,
-          redo: null,
+          undo: undone.length > 0 ? "sequence.move" : null,
+          redo: redone.length > 0 ? "sequence.move" : null,
         };
       };
+      // The clips before each edit, and after each undo: the history of the
+      // sequence (the cuts of the panels are left out of it here).
+      const undone: Clip[][] = [];
+      const redone: Clip[][] = [];
+      const copy = () => clips.map((clip) => ({ ...clip }));
       const sequencing = (change: () => void) => {
+        undone.push(copy());
+        redone.length = 0;
         change();
+        revision += 1;
+        return sequence();
+      };
+      const travel = (from: Clip[][], to: Clip[][]) => {
+        const back = from.pop();
+        if (back !== undefined) {
+          to.push(copy());
+          clips = back;
+        }
         revision += 1;
         return sequence();
       };
@@ -284,6 +300,8 @@ async function open(page: Page, assembled = true): Promise<void> {
             clips = clips.filter((clip) => !args.clipIds.includes(clip.id));
           }),
         cut_sequence: () => sequencing(() => undefined),
+        undo_sequence: () => travel(undone, redone),
+        redo_sequence: () => travel(redone, undone),
       };
       const recorded = new Set([
         "edit_view",
@@ -296,6 +314,10 @@ async function open(page: Page, assembled = true): Promise<void> {
         "split_clip",
         "delete_clips",
         "cut_sequence",
+        "undo_sequence",
+        "redo_sequence",
+        "undo",
+        "redo",
       ]);
       Object.assign(window, {
         __calls: calls,
@@ -330,6 +352,20 @@ const calls = (page: Page, command: string): Promise<Record<string, unknown>[]> 
         .map((call) => call.args),
     command,
   );
+
+/** The colour of the clip lane at a page point, low in the clip, below its name. */
+const clipColour = (page: Page, point: { x: number; y: number }): Promise<number[]> =>
+  page.evaluate((at) => {
+    const canvas = document.querySelector<HTMLCanvasElement>('canvas[role="img"]');
+    const context = canvas?.getContext("2d");
+    if (canvas === null || canvas === undefined || context === null || context === undefined)
+      return [];
+    const box = canvas.getBoundingClientRect();
+    const ratio = canvas.width / box.width;
+    const x = Math.round((at.x - box.left) * ratio);
+    const y = Math.round((box.height - 12) * ratio);
+    return Array.from(context.getImageData(x, y, 1, 1).data);
+  }, point);
 
 const sequenceCanvas = (page: Page) =>
   page.getByRole("img", { name: /^Linha do tempo da sequência/ });
@@ -377,7 +413,7 @@ test("the sequence shows its clips and a click on one picks its video for the pa
 }) => {
   await open(page);
   await expect(sequenceCanvas(page)).toHaveAccessibleName(
-    /2 clipes de 2 vídeos, 1 cortes fechados, 1:28 no total/,
+    /2 clipes de 2 vídeos, 1 corte fechado, 1:28 no total/,
   );
   const { at } = await lane(page, 88_000);
   // B is from 58 to 88 s of the sequence.
@@ -405,9 +441,7 @@ test("dragging a clip moves it, and dragging its edge trims it in kept time", as
   expect(trim?.clipId).toBe(10);
   expect(trim?.startUs).toBe(0);
   expect(near(view, trim?.endUs, 42_000)).toBe(true);
-  await expect(sequenceCanvas(page)).toHaveAccessibleName(
-    /2 clipes de 2 vídeos, 1 cortes fechados/,
-  );
+  await expect(sequenceCanvas(page)).toHaveAccessibleName(/2 clipes de 2 vídeos, 1 corte fechado/);
 });
 
 test("S splits the clip at the playhead, Delete deletes the clip chosen, and a marked stretch is cut", async ({
@@ -459,13 +493,13 @@ test("a video dragged from the list lands between the clips", async ({ page }) =
     .poll(() => calls(page, "insert_clip"))
     .toEqual([{ assetId: 2, startUs: 0, endUs: 30_000_000, index: 1 }]);
   await expect(sequenceCanvas(page)).toHaveAccessibleName(
-    /3 clipes de 2 vídeos, 1 cortes fechados, 1:58 no total/,
+    /3 clipes de 2 vídeos, 1 corte fechado, 1:58 no total/,
   );
 });
 
 test("a cut accepted in the panel of a video shortens its clip", async ({ page }) => {
   await open(page);
-  await expect(sequenceCanvas(page)).toHaveAccessibleName(/1 cortes fechados, 1:28 no total/);
+  await expect(sequenceCanvas(page)).toHaveAccessibleName(/1 corte fechado, 1:28 no total/);
   // A is the video chosen; its suggested cut of 40–44 s is accepted.
   await page.getByRole("button", { name: "Aceitar", exact: true, pressed: false }).click();
   await expect.poll(async () => (await calls(page, "set_operation_state")).length).toBe(1);
@@ -500,6 +534,31 @@ test("the button assembles every video of the project", async ({ page }) => {
   await page.getByRole("button", { name: "Montar sequência" }).click();
   await expect.poll(async () => (await calls(page, "assemble_sequence")).length).toBe(1);
   await expect(sequenceCanvas(page)).toHaveAccessibleName(
-    /2 clipes de 2 vídeos, 1 cortes fechados, 1:28 no total/,
+    /2 clipes de 2 vídeos, 1 corte fechado, 1:28 no total/,
   );
+});
+
+test("Ctrl+Z undoes a move of the sequence and Ctrl+Shift+Z does it again", async ({ page }) => {
+  await open(page);
+  await expect(sequenceCanvas(page)).toBeVisible();
+  const { at } = await lane(page, 88_000);
+  const colourAt = (ms: number) => clipColour(page, at(ms));
+  // A is at 0–58 s and B at 58–88 s: their colours at 5 s and 80 s.
+  const a = await colourAt(5_000);
+  const b = await colourAt(80_000);
+  expect(a).not.toEqual(b);
+
+  await drag(page, at(70_000), at(3_000));
+  await expect.poll(() => calls(page, "move_clip")).toEqual([{ clipId: 11, index: 0 }]);
+  // B first now: B's colour at 5 s.
+  await expect.poll(() => colourAt(5_000)).toEqual(b);
+
+  await page.keyboard.press("Control+z");
+  await expect.poll(async () => (await calls(page, "undo_sequence")).length).toBe(1);
+  await expect.poll(() => colourAt(5_000)).toEqual(a);
+  await page.keyboard.press("Control+Shift+z");
+  await expect.poll(async () => (await calls(page, "redo_sequence")).length).toBe(1);
+  await expect.poll(() => colourAt(5_000)).toEqual(b);
+  // The undo of one video was never asked for.
+  expect(await calls(page, "undo")).toEqual([]);
 });

@@ -68,7 +68,9 @@ import {
   pickFilesToImport,
   pickFolderToImport,
   redoEdit,
+  redoSequence,
   undoEdit,
+  undoSequence,
   exportUpscale,
 } from "@/lib/backend";
 import { cn } from "@/lib/cn";
@@ -169,14 +171,20 @@ function ToolTabs({
   );
 }
 
-/** Undo: the split of the timeline first, when it is the last thing done. */
-function undo(assetId: number): void {
-  if (!undoSplit(assetId)) void undoEdit(assetId);
+/**
+ * Undo: the split of the timeline first, when it is the last thing done.
+ * In a sequence the splits are clips of the project, so the session's
+ * splits of one video, left from before it, are not undone unseen.
+ */
+function undo(assetId: number, inSequence: boolean): void {
+  if (inSequence) void undoSequence();
+  else if (!undoSplit(assetId)) void undoEdit(assetId);
 }
 
 /** Redo: the split of the timeline first, when it is the last thing undone. */
-function redo(assetId: number): void {
-  if (!redoSplit(assetId)) void redoEdit(assetId);
+function redo(assetId: number, inSequence: boolean): void {
+  if (inSequence) void redoSequence();
+  else if (!redoSplit(assetId)) void redoEdit(assetId);
 }
 
 export function AppShell() {
@@ -194,7 +202,10 @@ export function AppShell() {
   const projectId = project?.id ?? null;
   const sequence = useAppStore((state) => state.sequence);
   const inSequence = (sequence?.clips.length ?? 0) > 0;
-  const videoCount = useMemo(() => assets.filter((asset) => asset.videoCodec !== null).length, [assets]);
+  const videoCount = useMemo(
+    () => assets.filter((asset) => asset.videoCodec !== null).length,
+    [assets],
+  );
   const version = useAppVersion();
   const player = useRef<PlayerHandle>(null);
   const allEdits = useAppStore((state) => state.edits);
@@ -381,7 +392,15 @@ export function AppShell() {
   );
   // Undo and redo take the splits of the timeline first, while one is the
   // last thing done (ADR 0024, item 4); then the project.
-  const { undo: localUndo, redo: localRedo } = useSplitHistory(selected?.id ?? null);
+  const splitHistory = useSplitHistory(selected?.id ?? null);
+  // What undo and redo would do: in a sequence, the last edit of the project
+  // as the sequence reports it.
+  const undoLabel = inSequence
+    ? (sequence?.undo ?? null)
+    : (splitHistory.undo ?? edits?.undo ?? null);
+  const redoLabel = inSequence
+    ? (sequence?.redo ?? null)
+    : (splitHistory.redo ?? edits?.redo ?? null);
   const seek = (seconds: number): void => {
     setSection("home");
     playhead.seconds = seconds;
@@ -454,14 +473,14 @@ export function AppShell() {
       else if (key === "e" && !event.shiftKey) setExporting(true);
       // In a text field, undo and redo are the field's own.
       else if (isTyping(event.target)) return;
-      else if (key === "z" && !event.shiftKey) undo(selected.id);
-      else if ((key === "z" && event.shiftKey) || key === "y") redo(selected.id);
+      else if (key === "z" && !event.shiftKey) undo(selected.id, inSequence);
+      else if ((key === "z" && event.shiftKey) || key === "y") redo(selected.id, inSequence);
       else return;
       event.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selected]);
+  }, [selected, inSequence]);
 
   const hasProject = project !== null && project !== undefined;
 
@@ -473,10 +492,10 @@ export function AppShell() {
     };
     if (selected !== null) {
       add("export", t("palette.export"), () => setExporting(true), "Ctrl+E");
-      if (localUndo !== null || edits?.undo)
-        add("undo", t("palette.undo"), () => undo(selected.id), "Ctrl+Z");
-      if (localRedo !== null || edits?.redo)
-        add("redo", t("palette.redo"), () => redo(selected.id), "Ctrl+Shift+Z");
+      if (undoLabel !== null)
+        add("undo", t("palette.undo"), () => undo(selected.id, inSequence), "Ctrl+Z");
+      if (redoLabel !== null)
+        add("redo", t("palette.redo"), () => redo(selected.id, inSequence), "Ctrl+Shift+Z");
       for (const name of TOOLS) {
         add(`tool-${name}`, t("palette.tool", { tool: t(`tools.${name}`) }), () => {
           setSection("home");
@@ -499,7 +518,7 @@ export function AppShell() {
       );
     }
     return list;
-  }, [t, selected, edits, localUndo, localRedo, hasProject, setSection, setTool]);
+  }, [t, selected, undoLabel, redoLabel, inSequence, hasProject, setSection, setTool]);
 
   let content: ReactNode;
   if (section === "settings") {
@@ -600,14 +619,14 @@ export function AppShell() {
                   variant="ghost"
                   size="icon"
                   className="size-8"
-                  disabled={localUndo === null && (edits === null || edits.undo === null)}
+                  disabled={undoLabel === null}
                   aria-label={t("topbar.undo")}
                   title={
-                    (localUndo ?? edits?.undo)
-                      ? t("topbar.undoHint", { action: actionName(localUndo ?? edits?.undo ?? "") })
+                    undoLabel !== null
+                      ? t("topbar.undoHint", { action: actionName(undoLabel) })
                       : t("topbar.nothingToUndo")
                   }
-                  onClick={() => undo(selected.id)}
+                  onClick={() => undo(selected.id, inSequence)}
                 >
                   <Undo2 aria-hidden />
                 </Button>
@@ -615,14 +634,14 @@ export function AppShell() {
                   variant="ghost"
                   size="icon"
                   className="size-8"
-                  disabled={localRedo === null && (edits === null || edits.redo === null)}
+                  disabled={redoLabel === null}
                   aria-label={t("topbar.redo")}
                   title={
-                    (localRedo ?? edits?.redo)
-                      ? t("topbar.redoHint", { action: actionName(localRedo ?? edits?.redo ?? "") })
+                    redoLabel !== null
+                      ? t("topbar.redoHint", { action: actionName(redoLabel) })
                       : t("topbar.nothingToRedo")
                   }
-                  onClick={() => redo(selected.id)}
+                  onClick={() => redo(selected.id, inSequence)}
                 >
                   <Redo2 aria-hidden />
                 </Button>

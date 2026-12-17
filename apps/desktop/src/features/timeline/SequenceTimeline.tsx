@@ -116,7 +116,11 @@ function placedClips(scene: Scene): { atUs: number; durationUs: number }[] {
     const clip = sequence.clips[drag.index];
     const video = clip === undefined ? undefined : sequence.videos.get(clip.assetId);
     if (clip !== undefined && video !== undefined) {
-      return rippled(sequence.clips, drag.index, trimmedClip(clip, video, drag.edge, drag.edgeUs).durationUs);
+      return rippled(
+        sequence.clips,
+        drag.index,
+        trimmedClip(clip, video, drag.edge, drag.edgeUs).durationUs,
+      );
     }
   }
   return sequence.clips;
@@ -147,8 +151,16 @@ function drawClips(context: CanvasRenderingContext2D, scene: Scene, colors: Colo
     const sprite = asset?.sprite ?? null;
     const image = scene.sprites.get(clip.assetId);
     const video = sequence.videos.get(clip.assetId);
-    if (sprite !== null && image?.complete === true && image.naturalWidth > 0 && video !== undefined) {
-      const tileWidth = Math.max(8, Math.round((sprite.tileWidth * thumbnails) / sprite.tileHeight));
+    if (
+      sprite !== null &&
+      image?.complete === true &&
+      image.naturalWidth > 0 &&
+      video !== undefined
+    ) {
+      const tileWidth = Math.max(
+        8,
+        Math.round((sprite.tileWidth * thumbnails) / sprite.tileHeight),
+      );
       const from = Math.max(x, 0);
       const to = Math.min(right, width);
       context.save();
@@ -157,8 +169,12 @@ function drawClips(context: CanvasRenderingContext2D, scene: Scene, colors: Colo
       context.clip();
       for (let slot = from - ((from - x) % tileWidth); slot < to; slot += tileWidth) {
         const insideUs = usAt(scene, slot + tileWidth / 2) - place.atUs;
-        const sourceUs = sourceAt(video, clip.outputStartUs + Math.max(0, insideUs)) ?? clip.startUs;
-        const tile = Math.min(sprite.count - 1, Math.max(0, Math.floor(sourceUs / 1000 / sprite.intervalMs)));
+        const sourceUs =
+          sourceAt(video, clip.outputStartUs + Math.max(0, insideUs)) ?? clip.startUs;
+        const tile = Math.min(
+          sprite.count - 1,
+          Math.max(0, Math.floor(sourceUs / 1000 / sprite.intervalMs)),
+        );
         context.drawImage(
           image,
           (tile % sprite.columns) * sprite.tileWidth,
@@ -175,7 +191,12 @@ function drawClips(context: CanvasRenderingContext2D, scene: Scene, colors: Colo
     }
     if (clipWidth >= LABEL_MIN_WIDTH && asset !== undefined) {
       context.fillStyle = colors.foreground;
-      context.fillText(asset.fileName, Math.max(x, 0) + 4, LANE_TOP + thumbnails + 2, clipWidth - 8);
+      context.fillText(
+        asset.fileName,
+        Math.max(x, 0) + 4,
+        LANE_TOP + thumbnails + 2,
+        clipWidth - 8,
+      );
     }
     // The clip of the video chosen in the panels has a bar on top.
     if (clip.assetId === scene.selectedAssetId) {
@@ -268,14 +289,20 @@ function draw(context: CanvasRenderingContext2D, scene: Scene, colors: Colors): 
     const others = sequence.clips.filter((_, position) => position !== drag.index);
     const after = others[index];
     const last = others[others.length - 1];
-    landing = after !== undefined ? after.atUs : last === undefined ? 0 : last.atUs + last.durationUs;
+    landing =
+      after !== undefined ? after.atUs : last === undefined ? 0 : last.atUs + last.durationUs;
     // The clip follows the pointer.
     const clip = sequence.clips[drag.index];
     if (clip !== undefined) {
       const x = xOf(scene, drag.pointerUs) - (xOf(scene, clip.durationUs) - xOf(scene, 0)) / 2;
       context.globalAlpha = 0.6;
       context.fillStyle = colors.accent;
-      context.fillRect(x, LANE_TOP + 6, xOf(scene, clip.durationUs) - xOf(scene, 0), laneHeight - 12);
+      context.fillRect(
+        x,
+        LANE_TOP + 6,
+        xOf(scene, clip.durationUs) - xOf(scene, 0),
+        laneHeight - 12,
+      );
       context.globalAlpha = 1;
     }
   } else if (scene.dropUs !== null) {
@@ -367,7 +394,10 @@ export function SequenceTimeline({
 
   const sequence = useMemo(() => sequenceOf(view), [view]);
   const seams = useMemo(() => seamsOf(sequence), [sequence]);
-  const videos = useMemo(() => new Set(sequence.clips.map((clip) => clip.assetId)).size, [sequence]);
+  const videos = useMemo(
+    () => new Set(sequence.clips.map((clip) => clip.assetId)).size,
+    [sequence],
+  );
 
   // New data is drawn in the next frame; a view that showed the whole
   // sequence still does, and choices of clips that are gone go.
@@ -375,7 +405,8 @@ export function SequenceTimeline({
     const state = scene.current;
     if (state === null) return;
     const whole =
-      state.view.startMs <= 0 && state.view.msPerPixel >= lengthMs(state) / Math.max(1, state.width);
+      state.view.startMs <= 0 &&
+      state.view.msPerPixel >= lengthMs(state) / Math.max(1, state.width);
     state.sequence = sequence;
     state.seams = seams;
     state.view = whole
@@ -544,7 +575,8 @@ export function SequenceTimeline({
           state.width,
         );
       } else {
-        const pixels = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+        const pixels =
+          Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
         state.view = scrollBy(state.view, pixels, lengthMs(state), state.width);
       }
       state.dirty = true;
@@ -593,7 +625,13 @@ export function SequenceTimeline({
         state.selected = new Set([clip.id]);
       }
       callbacks.current.onSelectAsset(clip.assetId);
-      state.drag = { kind: "move", index: under.index, startX: x, pointerUs: usAt(state, x), moved: false };
+      state.drag = {
+        kind: "move",
+        index: under.index,
+        startX: x,
+        pointerUs: usAt(state, x),
+        moved: false,
+      };
       state.dirty = true;
     };
 
@@ -622,7 +660,8 @@ export function SequenceTimeline({
       const drag = state.drag;
       state.drag = null;
       state.dirty = true;
-      if (element.hasPointerCapture(event.pointerId)) element.releasePointerCapture(event.pointerId);
+      if (element.hasPointerCapture(event.pointerId))
+        element.releasePointerCapture(event.pointerId);
       if (drag === null || event.type === "pointercancel") return;
       if (drag.kind === "trim") {
         const clip = state.sequence.clips[drag.index];
@@ -633,7 +672,8 @@ export function SequenceTimeline({
           void trimClip(clip.id, trimmed.startUs, trimmed.endUs);
         }
       } else if (drag.kind === "range") {
-        state.range = drag.endUs - drag.startUs > 0 ? { startUs: drag.startUs, endUs: drag.endUs } : null;
+        state.range =
+          drag.endUs - drag.startUs > 0 ? { startUs: drag.startUs, endUs: drag.endUs } : null;
       } else if (drag.kind === "move" && drag.moved) {
         const clip = state.sequence.clips[drag.index];
         const to = landingIndex(state.sequence.clips, drag.index, drag.pointerUs);
@@ -684,7 +724,8 @@ export function SequenceTimeline({
     const removeTarget = addDropTarget({
       element,
       hover: (point) => {
-        state.dropUs = point === null ? null : usAt(state, point.x - element.getBoundingClientRect().left);
+        state.dropUs =
+          point === null ? null : usAt(state, point.x - element.getBoundingClientRect().left);
         state.dirty = true;
       },
       drop: (assetId, point) => {
@@ -693,7 +734,12 @@ export function SequenceTimeline({
         state.dirty = true;
         if (asset === undefined) return;
         const at = usAt(state, point.x - element.getBoundingClientRect().left);
-        void insertClip(assetId, 0, asset.durationMs * 1000, landingIndex(state.sequence.clips, -1, at));
+        void insertClip(
+          assetId,
+          0,
+          asset.durationMs * 1000,
+          landingIndex(state.sequence.clips, -1, at),
+        );
       },
     });
 
@@ -778,9 +824,9 @@ export function SequenceTimeline({
         role="img"
         tabIndex={0}
         aria-label={t("timeline.sequence.canvas", {
-          clips: sequence.clips.length,
-          videos,
-          seams: seams.length,
+          clips: t("timeline.sequence.clips", { count: sequence.clips.length }),
+          videos: t("timeline.sequence.videos", { count: videos }),
+          seams: t("timeline.sequence.seams", { count: seams.length }),
           length: formatDuration(sequence.durationUs),
         })}
         title={t("timeline.sequence.help")}

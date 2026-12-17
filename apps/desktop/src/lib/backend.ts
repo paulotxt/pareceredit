@@ -133,8 +133,7 @@ export function applyEvent(event: AppEvent): void {
     store.upsertAsset(event.payload);
     // A video imported into a project with a sequence went to its end.
     if (!known && (store.sequence?.clips.length ?? 0) > 0) void loadSequence();
-  }
-  else if (event.type === "batchFile") store.addBatchFile(event.payload);
+  } else if (event.type === "batchFile") store.addBatchFile(event.payload);
   // The treated voice is ready: the player gets it.
   else if (event.type === "audioPreview") {
     if (event.payload === store.selectedAssetId) void loadAudio(event.payload);
@@ -1441,4 +1440,14 @@ export function applyBrandKit(
 
 export function removeBrandKit(assetId: number): Promise<AssetBrandView | null | undefined> {
   return brandChanging(assetId, () => commands.removeBrandKit(assetId));
+}
+
+/** Undoes the last edit of the project while the sequence is shown. */
+export function undoSequence(): Promise<void> {
+  return sequencing(() => commands.undoSequence());
+}
+
+/** Redoes the last edit undone while the sequence is shown. */
+export function redoSequence(): Promise<void> {
+  return sequencing(() => commands.redoSequence());
 }

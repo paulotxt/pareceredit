@@ -62,7 +62,8 @@ export function trimmedClip(
       Math.max(MIN_CLIP_US, Math.round(edgeUs - clip.atUs)),
     );
     const end = outputStart + length;
-    const endUs = end >= outputLength ? video.durationUs : (sourceAt(video, end) ?? video.durationUs);
+    const endUs =
+      end >= outputLength ? video.durationUs : (sourceAt(video, end) ?? video.durationUs);
     return { startUs: clip.startUs, endUs, durationUs: length };
   }
   const start = Math.min(
