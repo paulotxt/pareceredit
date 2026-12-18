@@ -210,10 +210,11 @@ async function openSequence(page: Page): Promise<void> {
       }),
       tasks_snapshot: () => [],
       transcript_view: ({ assetId }) => ({ assetId, model: null, words: [] }),
+      // A template, so that the panel of the captions shows its safe areas.
       captions_view: ({ assetId }) => ({
         assetId,
         revision: 1,
-        template: null,
+        template: JSON.stringify((JSON.parse(scene) as { template: unknown }).template),
         blocks: [],
         scene: null,
         width: 640,
@@ -224,12 +225,22 @@ async function openSequence(page: Page): Promise<void> {
       caption_fonts: () => [],
       recent_projects: () => [],
       "plugin:event|listen": () => 0,
+      // A treated voice for the panel of the audio, whichever video it shows.
       audio_view: ({ assetId }) => ({
         assetId,
-        hasAudio: false,
-        chain: null,
-        targetLufs: null,
-        preview: null,
+        hasAudio: true,
+        chain: { preset: "podcast", denoiseDb: 20, targetLufs: null },
+        targetLufs: -16,
+        preview: {
+          url: voiceUrl,
+          gainDb: 0,
+          beforeLufs: -20,
+          afterLufs: -16,
+          before: [-20],
+          after: [-16],
+          stepMs: 100,
+        },
+        external: null,
       }),
       frame_view: ({ assetId }) => frame(assetId === 1),
       tracks_view: ({ assetId }) => ({
@@ -474,5 +485,64 @@ test("each clip of the sequence is framed, coloured and fitted as the export doe
     () => (window as unknown as { __missingCommands: string[] }).__missingCommands,
   );
   expect(missing).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("the controls of the preview work over the player of the sequence", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await openSequence(page);
+  await expect(page.getByTestId("sequence-stage-0")).toBeVisible({ timeout: 15_000 });
+  const player = page.getByRole("group", { name: "Player da sequência" });
+
+  // The safe area of a platform is shaded over the format of the sequence.
+  await page.getByRole("tab", { name: "Legendas" }).click();
+  await page.getByLabel("Área segura", { exact: true }).selectOption("tiktok");
+  const shade = player.getByRole("img", { name: "Área segura do TikTok" });
+  await expect(shade).toBeVisible();
+  const stageBox = await page.getByTestId("sequence-stage-0").boundingBox();
+  const shadeBox = await shade.boundingBox();
+  expect(stageBox).not.toBeNull();
+  expect(shadeBox).not.toBeNull();
+  if (stageBox !== null && shadeBox !== null) {
+    expect(Math.abs(shadeBox.width / shadeBox.height - 16 / 9)).toBeLessThan(0.01);
+    expect(shadeBox.width).toBeLessThanOrEqual(stageBox.width + 1);
+  }
+
+  // The whole frame: the first clip shows its whole source, with its colour.
+  await page.getByRole("tab", { name: "Imagem" }).click();
+  await page.getByLabel("Mostrar o quadro inteiro").check();
+  await seekSequence(page, 0.5);
+  await expect
+    .poll(
+      async () => {
+        const shown = await boxes(page, 0);
+        return (
+          shown.opacity === "1" &&
+          Math.abs(shown.clip.width - shown.stage.width) < 1.5 &&
+          Math.abs(shown.video.width - shown.clip.width) < 1.5 &&
+          shown.colourShown === "block"
+        );
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(true);
+
+  // "Antes": the second clip lets the sound of its proxy through instead of
+  // its treated voice, and "Depois" brings the voice back.
+  await seekSequence(page, 4);
+  const mutes = (): Promise<[boolean, boolean]> =>
+    page.getByTestId("sequence-stage-1").evaluate((stage: HTMLElement) => {
+      const video = stage.querySelector("video");
+      const voice = stage.querySelector("audio");
+      return [video?.muted === true, voice?.muted === true];
+    });
+  await expect.poll(mutes, { timeout: 15_000 }).toEqual([true, false]);
+  await page.getByRole("tab", { name: "Áudio" }).click();
+  await page.getByRole("button", { name: "Antes", exact: true }).click();
+  await expect.poll(mutes).toEqual([false, true]);
+  await page.getByRole("button", { name: "Depois", exact: true }).click();
+  await expect.poll(mutes).toEqual([true, false]);
+
   expect(errors).toEqual([]);
 });

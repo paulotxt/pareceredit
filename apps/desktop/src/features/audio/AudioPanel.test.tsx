@@ -115,7 +115,7 @@ describe("AudioPanel", () => {
     expect(disableAudioChain).toHaveBeenCalledExactlyOnceWith(1);
   });
 
-  it("with the sequence on screen, does not offer to compare what its player cannot play", () => {
+  it("with the sequence on screen, compares before and after in its player too", () => {
     const chain = { preset: "podcast", denoiseDb: 20, targetLufs: null };
     useAppStore.getState().setAudio(audio({ chain, targetLufs: -16, preview: PREVIEW }));
     useAppStore.getState().setSequence({
@@ -127,11 +127,11 @@ describe("AudioPanel", () => {
       redo: null,
     });
     render(<AudioPanel asset={asset} />);
+    // The stages of the sequence play the treated voices (ADR 0027, item 9).
     const before = screen.getByRole("button", { name: ptBR.audio.before });
-    expect(before).toBeDisabled();
-    expect(screen.getByText(ptBR.player.sequence.previewOnly)).toBeVisible();
+    expect(before).toBeEnabled();
     fireEvent.click(before);
-    expect(useUiStore.getState().audioBypass).toBe(false);
+    expect(useUiStore.getState().audioBypass).toBe(true);
     // Control: the chain is still set from the panel.
     fireEvent.change(screen.getByLabelText(ptBR.audio.preset), { target: { value: "interview" } });
     expect(setAudioChain).toHaveBeenLastCalledWith(1, { ...chain, preset: "interview" });

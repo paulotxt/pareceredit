@@ -1,5 +1,13 @@
 import { Pause, Play } from "lucide-react";
-import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
+import {
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import type { SequencePreviewView_Serialize } from "@/bindings";
@@ -93,6 +101,7 @@ export function SequencePlayer({
   preview = null,
   wholeFrame = false,
   bypass = false,
+  overlay,
   fontUrls = [],
   onFrame,
   onPlayingChange,
@@ -108,6 +117,8 @@ export function SequencePlayer({
   wholeFrame?: boolean;
   /** "Antes/Depois": the sound of the proxies instead of the treated voices. */
   bypass?: boolean;
+  /** Drawn over the format of the sequence (the safe areas). */
+  overlay?: ReactNode;
   /** Fonts the user imported, for the subtitles. */
   fontUrls?: readonly string[];
   /** Told the video and the instant of every frame shown, playing or seeking. */
@@ -122,6 +133,7 @@ export function SequencePlayer({
 }) {
   const { t } = useTranslation();
   const area = useRef<HTMLDivElement>(null);
+  const overlayBox = useRef<HTMLDivElement>(null);
   const containers = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)] as const;
   const clipBoxes = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)] as const;
   const videos = [useRef<HTMLVideoElement>(null), useRef<HTMLVideoElement>(null)] as const;
@@ -263,6 +275,13 @@ export function SequencePlayer({
       const height = element.clientHeight;
       const box = fitBox(width, height, aspect ?? (height > 0 ? width / height : 1));
       for (const stage of stages.current ?? []) stage.setBox(box);
+      const over = overlayBox.current;
+      if (over !== null) {
+        over.style.left = `${box.left}px`;
+        over.style.top = `${box.top}px`;
+        over.style.width = `${box.width}px`;
+        over.style.height = `${box.height}px`;
+      }
     };
     const observer = new ResizeObserver(measure);
     observer.observe(element);
@@ -358,6 +377,9 @@ export function SequencePlayer({
             </div>
           </div>
         ))}
+        <div ref={overlayBox} className="pointer-events-none absolute">
+          {overlay}
+        </div>
         {waiting && (
           <p className="absolute inset-x-0 text-center text-sm text-muted">
             {t("player.waitingProxy")}

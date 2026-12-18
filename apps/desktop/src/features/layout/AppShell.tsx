@@ -532,6 +532,7 @@ export function AppShell() {
           preview={sequencePreview}
           wholeFrame={wholeFrame}
           bypass={bypass}
+          overlay={safeArea !== null ? <SafeAreas platform={safeArea} /> : undefined}
           fontUrls={fontUrls}
           onFrame={onSequenceFrame}
         />

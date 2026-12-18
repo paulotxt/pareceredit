@@ -66,6 +66,8 @@
    - "Mostrar o quadro inteiro", que tira o enquadramento e a cor dos dois palcos.
    A dica `player.sequence.previewOnly` sai desses controles. O aviso da música e das sobreposições de cada vídeo, que ficam fora da sequência, continua até a Sprint 15.
 
+   **Nota da implementação (S14-T05):** "Mostrar o quadro inteiro" tira só a janela: a cor continua, como no player de um vídeo (`playerFrameOf`, de `frame/stage.ts`, é o mesmo nos dois). Tirar também a cor faria o mesmo controle mostrar coisas diferentes em cada player, e o quadro inteiro serve para ver o que a janela corta, não a cor. O e2e `sequence-stage.spec.ts` confere o quadro inteiro com a cor no primeiro clipe. A área segura é desenhada sobre a caixa do formato da sequência, a mesma em que os palcos se encaixam.
+
 ## Regras de medição (fixadas antes de medir)
 
 10. **S14-A1 [M], legendas (regra do S4-A1).**

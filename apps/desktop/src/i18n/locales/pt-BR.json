@@ -150,8 +150,7 @@
   "player": {
     "label": "Player",
     "sequence": {
-      "label": "Player da sequência",
-      "previewOnly": "A prévia da sequência mostra só a imagem e o som dos proxies. Este controle vale na prévia de um vídeo; a exportação não muda."
+      "label": "Player da sequência"
     },
     "play": "Reproduzir",
     "pause": "Pausar",
