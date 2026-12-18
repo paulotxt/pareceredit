@@ -896,7 +896,16 @@ fn interchange_metric(root: &Path) -> Result<Metric> {
                 && line.number("sources") == Some(3.0)
         })
         .count();
-    let s10 = lines.iter().filter(|line| line.label == "s10a1").count();
+    // S10-A1 by its own rule, in the same run: every case identical with its
+    // control, the real fixture included.
+    let s10: Vec<_> = lines.iter().filter(|line| line.label == "s10a1").collect();
+    let s10_passes = !s10.is_empty()
+        && s10.iter().all(|line| {
+            line.number("identical") == Some(1.0) && line.number("control") == Some(1.0)
+        })
+        && s10
+            .iter()
+            .any(|line| line.words.iter().any(|word| word.starts_with("fixture")));
     // The same through the real reading of a project: timecode, rates and
     // sizes of real files.
     let real = Command::new(env!("CARGO"))
@@ -922,17 +931,19 @@ fn interchange_metric(root: &Path) -> Result<Metric> {
         pass: passed
             && cases.len() == 3
             && identical == 3
-            && s10 > 0
+            && s10_passes
             && real.status.success()
             && real_ran,
         note: Some(format!(
             "{} casos s13a3 (30, 25 e 30000/1001 fps; 7 clipes, um todo cortado; duas fontes de \
              mesmo nome em pastas diferentes; uma sem som e com timecode); controle: clipe \
              movido de 1 quadro, entrada de fonte movida de 1 quadro e evento trocado de fonte \
-             vistos nos três formatos; {s10} casos s10a1 no mesmo teste; teste com arquivos \
+             vistos nos três formatos; {} casos s10a1 no mesmo teste, pela regra do S10-A1: {}; teste com arquivos \
              reais (`ae-batch`): {}; logs em logs/accept-s10-roundtrip.log e \
              logs/accept-s13-interchange-real.log",
             cases.len(),
+            s10.len(),
+            if s10_passes { "passou" } else { "falhou" },
             if real.status.success() && real_ran {
                 "passou"
             } else {

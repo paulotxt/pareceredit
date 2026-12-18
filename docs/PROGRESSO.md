@@ -41,7 +41,7 @@ Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
 - [x] S13-T05 (48099ae, ef70a52) — player da sequência (resultado da prova)
 - [x] S13-T06 (bd3a45a, 157707e, 0c3af76, c23833b) — formato da sequência e exportação por segmentos: emenda por cópia, loudness da sequência, vinhetas uma vez; fixture de 25 fps (S13-A2)
 - [x] S13-T07 (725d55b, 74c333b, 2a65514, ec5454c) — música da sequência com ducking pela fala de cada clipe
-- [ ] S13-T08 — FCPXML, EDL e XML do Premiere com várias fontes (S13-A3)
+- [x] S13-T08 (aa177c9, 20ff2f4, b43b1e5, e o commit desta entrada) — FCPXML, EDL e XML do Premiere com várias fontes (S13-A3)
 - [ ] S13-T09 — `accept --sprint 13`, documentação do usuário, relatório, auditoria, merge e tag
 
 ## Diário
@@ -141,6 +141,26 @@ Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
     - a seção da música não avisa antes da exportação que um vídeo da sequência não foi analisado; o erro só aparece ao exportar;
     - os ajustes de regiões soltas do ducking (presos à fonte) não valem para a música da sequência.
   - Próximo passo: S13-T08 (FCPXML, EDL e XML do Premiere com várias fontes, S13-A3).
+
+- 2026-12-18 — Sprint 13: S13-T08 feita. Os esclarecimentos do item 21 foram gravados no ADR 0025 antes do código.
+  - Núcleo (aa177c9):
+    - `ae_interop::Edit` descreve várias fontes e uma lista de eventos. O `Program` de um vídeo virou um `Edit` de uma fonte;
+    - cada clipe dá os quadros que o mapa do vídeo dentro dele mantém (`TimeMap::within`), na taxa da sequência. A exportação da sequência passou a usar a mesma função (`clip_edits`);
+    - cada fonte tem o próprio `format` no FCPXML, o próprio `file` no XML do Premiere e o próprio timecode, convertido para a taxa da sequência. Com mais de uma fonte, cada evento do EDL ganha a linha `* SOURCE FILE:`;
+    - CLI: `ae sequence interchange <fcpxml|edl|premiere> <arquivo>`, que recusa gravar sobre um vídeo do projeto.
+  - App (b43b1e5): o diálogo "Exportar sequência" oferece o vídeo e os três formatos (sem as legendas sozinhas). O arquivo é gravado na hora, com aviso de onde ficou.
+  - Evidência:
+    - **saída de um vídeo igual:** os três formatos ficaram iguais byte a byte em 36 casos (4 taxas, 3 combinações de som e timecode), comparados com arquivos gravados antes da mudança (`target/interop-golden-before` contra `target/interop-golden-after`);
+    - **S10-A1 sem mudança:** o arquivo de teste de antes da S13-T08 (`git show b9f05ed:crates/ae-interop/tests/roundtrip.rs`), sem nenhuma alteração, rodado contra os escritores novos: 20 casos `s10a1`, os 2 da fixture real incluídos, todos com `identical=1 control=1` (`logs/s10a1-old-test.log`). O parser de hoje foi estendido para várias fontes, e as funções de teste do S10-A1 seguem iguais;
+    - **S13-A3** (20ff2f4), no `accept --sprint 13` (`logs/accept-s13d.log`): 3 de 3 taxas (30, 25 e 30000/1001 fps), com 7 clipes de 3 fontes (um todo cortado, duas fontes de mesmo nome em pastas diferentes, uma sem som e com timecode 01:00:00:00). Controles vistos nos três formatos: um clipe movido de 1 quadro, uma entrada de fonte movida de 1 quadro e um evento trocado para o outro `fala base.mp4`;
+    - teste com arquivos reais `the_sequence_as_a_file_for_another_editor`: 3 fontes (25 fps, 30 fps vertical, muda com timecode) e um corte. Deu 4 eventos contínuos, 162 quadros, o timecode lido e os formatos de cada fonte;
+    - na mesma rodada do `accept`, o S13-A2 deu 6 de 6 (575 quadros, as 4 bordas das emendas no quadro certo). É a prova de que a troca de `clip_edits` para `TimeMap::within` não mudou nenhum quadro da exportação. O S13-A5 deu 6 de 6;
+    - depois da rodada, a regra do S10-A1 dentro do S13-A3 ficou mais estrita: agora exige todos os casos `s10a1` iguais e com controle, e a fixture real presente, como a própria regra do S10-A1. Antes bastava haver um caso. A nova regra é medida no `accept` da S13-T09;
+    - Vitest: 267 testes; e2e `sequence-timeline` 13 de 13 (`logs/e2e-seq10.log`); suíte e2e inteira com 41 aprovados, 2 pulados e 2 reprovados, os de quadros (`logs/e2e-all13f.log`, B15);
+    - `verify --quick` com exit code 0 (`logs/vq1308.log`).
+  - Reprovado por ambiente (B15): no mesmo `accept`, S13-A4 deu 56,9 fps, com a página vazia a 56,1 (antes 60,0), e S13-A1 deu 45 de 50, com 0 quadros errados e atraso máximo de 1,02 quadro. A S13-T08 não mexeu no player nem na timeline. Remedição na S13-T09.
+  - Pendências para o relatório: fontes de taxas diferentes não foram abertas num editor de verdade. No FCPXML, uma fonte de 29,97 numa sequência de 25 fps tem o `start` na borda de 1/25 s, não na do próprio formato; o Final Cut costuma ser estrito nisso. No XML do Premiere, a taxa do `file` é a da sequência, não a da fonte.
+  - Próximo passo: S13-T09 (`verify` completo e `accept` com o ambiente livre, documentação, relatório, auditoria, merge e tag).
 
 - 2026-12-16 — Sprint 12 CONCLUÍDA. 3º ciclo de auditoria (sobre 0e979c4): APROVADA, sem ressalvas. Três imprecisões menores de documentação foram corrigidas no commit de fechamento. Merge `--no-ff` em `main` (que traz junto b1e721d, a correção do PR #1), tag `sprint-12` e push. Próximo passo: Sprint 13 (sequência de vários vídeos), começando pelo S13-T01.
 - 2026-12-16 — Sprint 12: 2º ciclo de auditoria (sobre 1bfc0e6): PENDENTE DE MEDIÇÃO. As correções do 1º ciclo foram conferidas, e o código foi aprovado.
