@@ -68,6 +68,18 @@
 
    **Nota da implementação (S14-T05):** "Mostrar o quadro inteiro" tira só a janela: a cor continua, como no player de um vídeo (`playerFrameOf`, de `frame/stage.ts`, é o mesmo nos dois). Tirar também a cor faria o mesmo controle mostrar coisas diferentes em cada player, e o quadro inteiro serve para ver o que a janela corta, não a cor. O e2e `sequence-stage.spec.ts` confere o quadro inteiro com a cor no primeiro clipe. A área segura é desenhada sobre a caixa do formato da sequência, a mesma em que os palcos se encaixam.
 
+### Relógio da sequência (S14-T06, antes das sondas)
+
+9a. **Qual relógio vale.**
+   - **Medido.** Projeto das sondas do S14-A2: 51 clipes que alternam vídeos de 30, 25 e 30 fps, com um corte de 4 quadros dentro de cada. A sequência é de 30 fps. A prévia começa cada clipe no microssegundo do `SequenceMap`, e a exportação no quadro em que o segmento dele começa no arquivo (quadros acumulados, ADR 0025, item 18). A diferença cresce clipe a clipe até 3,4 quadros (`logs/accept-s14-clock.log`). Cada clipe de 25 fps dura um pedaço de quadro a mais na prévia do que os quadros inteiros que a exportação dá a ele.
+   - **Decisão: vale o relógio da exportação**, como o ADR 0025 já fixou para a exportação.
+     - O que é preso ao clipe não muda: legenda, voz, cor e efeitos seguem o tempo do clipe, iguais nos dois lados.
+     - O que é posto no tempo da sequência, a música e o ducking, segue na prévia o tempo da exportação do quadro na tela: o início do segmento do clipe mais o tempo dentro do clipe.
+     - A música vem deslocada como a exportação a desloca (com o clipe em que cai), e as regiões de ducking vêm da fala no tempo da exportação. A mesma função da biblioteca serve a prévia e a exportação.
+   - **Por que não o contrário.** Mudar a exportação para o microssegundo da timeline obrigaria cada segmento a ganhar ou perder um quadro, refazendo o S13-A2. O player também não consegue encurtar um quadro do vídeo. A imagem da prévia continua no tempo real dos quadros de cada clipe, e a diferença dela para a exportação fica abaixo de 1 quadro em cada emenda, sem somar no que se ouve contra a imagem: a música é levada ao tempo da exportação a cada quadro.
+   - O playhead e a timeline continuam no tempo do `SequenceMap`.
+   - **Métrica auxiliar S14-relógio:** em todo clipe, o início usado pela prévia para a música é o início do segmento na exportação, contado pelo `xtask` com os quadros mantidos dos clipes anteriores. A diferença da timeline fica registrada.
+
 ## Regras de medição (fixadas antes de medir)
 
 10. **S14-A1 [M], legendas (regra do S4-A1).**
