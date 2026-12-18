@@ -119,6 +119,14 @@ Os critérios são S13-A1 a S13-A5 (`docs/SPRINTS.md`). Este ADR fixa as decisõ
     - **segmentos:** todos com os mesmos parâmetros do item 14, conferidos pelo ffprobe antes da emenda;
     - **fontes:** intactas (hash antes e depois).
 21. **S13-A3, intercâmbio.** FCPXML, EDL e XML do Premiere de uma sequência de três fontes são lidos de volta pelo parser independente do S10-A1. Os eventos precisam ter, nesta ordem, a fonte, os quadros de entrada e de saída na fonte e na gravação, iguais aos do `SequenceMap` na taxa da sequência. Controle: um clipe movido de 1 quadro precisa ser apontado. O teste do S10-A1 continua passando sem mudança.
+    - Esclarecimentos do S13-T08, antes do código:
+      - **Modelo:** `ae_interop::Edit` descreve várias fontes e uma lista de eventos (fonte e quadros mantidos), com a gravação acumulada. `Program`, de uma fonte, vira um `Edit` de uma fonte, e a saída dele não muda: os três formatos ficam iguais byte a byte, conferido contra arquivos gravados antes da mudança.
+      - **Quadros:** os da exportação da sequência (item 14). Cada clipe dá os quadros mantidos pelos cortes dentro dele (`kept_frames` do clipe) na taxa da sequência; um clipe sem quadro fica de fora. O teste compara com o `SequenceMap` (trechos mantidos de cada clipe, arredondados na taxa), por um cálculo à parte.
+      - **Taxa:** tudo na taxa da sequência, inclusive os quadros de cada fonte e o timecode inicial dela (lido na taxa da própria fonte e convertido). No FCPXML, cada fonte tem o próprio `format` (o tamanho e a taxa da exportação dela); um `format` igual ao da sequência é o mesmo `r1`. No XML do Premiere, cada fonte é um `file` próprio, escrito por inteiro no primeiro clipe que a usa.
+      - **Som:** a sequência tem som quando alguma fonte tem. Um evento de fonte sem som entra só na imagem (FCPXML pelo `hasAudio` do asset, EDL com canal `V`, XML sem item de som).
+      - **EDL:** o nome do clipe identifica a fonte. Com mais de uma fonte, cada evento ganha também a linha `* SOURCE FILE:` com o caminho, para duas fontes de mesmo nome em pastas diferentes. Uma fonte só continua sem essa linha.
+      - **Parser:** o parser do S10-A1 passa a devolver também a fonte de cada evento e a aceitar várias fontes; as funções de teste do S10-A1 e as suas conferências não mudam.
+      - **Onde:** `ae sequence interchange <fcpxml|edl|premiere> <arquivo>` na CLI e, no app, o diálogo de intercâmbio no modo sequência. O nome da sequência no arquivo é o do projeto.
 22. **S13-A4 [M], timeline de sequência.** A regra do S2-A7 e do S12-A3:
     - uma sequência de 20 clipes de três vídeos, 2 h no total, com 3000 cortes aceitos distribuídos entre os vídeos;
     - janela de 1920 × 1080 com escala de 150 %;

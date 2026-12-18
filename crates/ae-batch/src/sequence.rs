@@ -14,7 +14,6 @@ use ae_core::media::{MediaFlags, MediaInfo, VideoStream};
 use ae_core::ops::SourceRange;
 use ae_core::project::MediaAsset;
 use ae_core::time::{FrameRate, Micros, Rational};
-use ae_core::timemap::TimeMap;
 use ae_export::{
     normalised_gain, validate_export, ExpectedLoudness, ExpectedOutput, ExportError, ExportReport,
     ExportSettings, Segment, UpscaleReport,
@@ -57,7 +56,7 @@ pub struct SequenceFormat {
 }
 
 impl SequenceFormat {
-    fn rate(self) -> Option<Rational> {
+    pub(crate) fn rate(self) -> Option<Rational> {
         Rational::new(self.frame_rate.0, self.frame_rate.1).ok()
     }
 
@@ -167,14 +166,10 @@ fn output_size(
 /// effects) moved to the time of the clip. The music, the overlays and the
 /// brand of the video stay out (ADR 0025, item 17).
 pub fn clip_edits(mut edits: AssetEdits, clip: SourceRange) -> AssetEdits {
-    let duration = edits.cuts.source_duration();
-    let mut cuts = edits.cuts.cuts();
-    cuts.push(SourceRange::new(Micros::ZERO, clip.start));
-    cuts.push(SourceRange::new(clip.end, duration));
     // The output time of the video where the clip starts: removing [0,
     // entry) removes exactly this much before every instant of the clip.
     let offset = edits.cuts.to_output_clamped(clip.start).0;
-    let map = TimeMap::from_cuts(duration, &cuts);
+    let map = edits.cuts.within(clip);
     let length = map.output_duration().0;
     edits.scene = edits
         .scene

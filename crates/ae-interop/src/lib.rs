@@ -16,7 +16,7 @@ mod xmeml;
 use std::path::Path;
 
 use ae_core::time::FrameRate;
-use ae_core::timemap::FrameSpan;
+use ae_core::timemap::{FrameSpan, TimeMap};
 
 pub use timecode::{frames_to_timecode, timecode_base, timecode_to_frames};
 
@@ -108,15 +108,8 @@ impl Program<'_> {
         self.spans.iter().map(|span| span.end - span.start).sum()
     }
 
-    /// Name of the source file, for the clip names.
-    fn file_name(&self) -> String {
-        self.source.file_name().map_or_else(
-            || self.source.display().to_string(),
-            |name| name.to_string_lossy().into_owned(),
-        )
-    }
-
     /// The kept spans with the output frame each one starts at.
+    #[cfg(test)]
     fn placed(&self) -> impl Iterator<Item = (FrameSpan, i64)> + '_ {
         self.spans.iter().scan(0i64, |record, span| {
             let at = *record;
@@ -124,15 +117,192 @@ impl Program<'_> {
             Some((*span, at))
         })
     }
+
+    /// The program as an edit of its one source.
+    fn source(&self) -> Source<'_> {
+        Source {
+            path: self.source,
+            rate: self.rate,
+            frames: self.source_frames,
+            width: self.width,
+            height: self.height,
+            audio_channels: self.audio_channels,
+            audio_rate: self.audio_rate,
+            start_frame: self.start_frame,
+        }
+    }
+}
+
+/// One source of an edit (ADR 0025, item 21).
+#[derive(Debug, Clone, Copy)]
+pub struct Source<'a> {
+    /// The original file; it is only named, never read.
+    pub path: &'a Path,
+    /// Its own frame rate: the rate of its export plan. Only the FCPXML
+    /// format of the source says it; every frame number is at the rate of
+    /// the edit.
+    pub rate: FrameRate,
+    /// Its length, in frames at the rate of the edit.
+    pub frames: i64,
+    pub width: u32,
+    pub height: u32,
+    /// Channels of the sound; zero without sound.
+    pub audio_channels: u16,
+    pub audio_rate: u32,
+    /// Frame number of its first frame, at the rate of the edit, from its
+    /// start timecode (zero without one).
+    pub start_frame: i64,
+}
+
+impl Source<'_> {
+    /// Name of the file, for the clip names.
+    fn file_name(&self) -> String {
+        self.path.file_name().map_or_else(
+            || self.path.display().to_string(),
+            |name| name.to_string_lossy().into_owned(),
+        )
+    }
+}
+
+/// A kept span of one source, placed after the event before it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Event {
+    /// Index of the source in [`Edit::sources`].
+    pub source: usize,
+    /// Frames of the source, at the rate of the edit.
+    pub span: FrameSpan,
+}
+
+/// An edit of one or more sources: a sequence, or the program of one
+/// video.
+#[derive(Debug, Clone, Copy)]
+pub struct Edit<'a> {
+    /// Name of the sequence, shown by the editor.
+    pub name: &'a str,
+    /// Frame rate of the edit: every frame number is at this rate.
+    pub rate: FrameRate,
+    pub width: u32,
+    pub height: u32,
+    pub sources: &'a [Source<'a>],
+    /// In record order; the same source may come back, in any order.
+    pub events: &'a [Event],
+}
+
+impl<'a> Edit<'a> {
+    /// Checks what every writer supposes: events of known sources, inside
+    /// them, and a rate with a timecode.
+    fn check(&self) -> Result<(), InteropError> {
+        let rate = self.rate.as_rational();
+        if timecode_base(self.rate) < 1 {
+            return Err(InteropError::Rate(rate.num(), rate.den()));
+        }
+        if self.events.is_empty() {
+            return Err(InteropError::Empty);
+        }
+        if self.sources.iter().any(|source| source.start_frame < 0) {
+            return Err(InteropError::BadSpans);
+        }
+        for event in self.events {
+            let source = self
+                .sources
+                .get(event.source)
+                .ok_or(InteropError::BadSpans)?;
+            if event.span.start < 0
+                || event.span.end <= event.span.start
+                || event.span.end > source.frames
+            {
+                return Err(InteropError::BadSpans);
+            }
+        }
+        Ok(())
+    }
+
+    /// Frames of the edited program.
+    pub fn output_frames(&self) -> i64 {
+        self.events
+            .iter()
+            .map(|event| event.span.end - event.span.start)
+            .sum()
+    }
+
+    /// Channels and sample rate of the sound of the edit: the most
+    /// channels of a source, at the rate of the first source with sound
+    /// (of the first source when none has sound, as one source always did).
+    fn audio(&self) -> (u16, u32) {
+        let channels = self
+            .sources
+            .iter()
+            .map(|source| source.audio_channels)
+            .max()
+            .unwrap_or(0);
+        let rate = self
+            .sources
+            .iter()
+            .find(|source| source.audio_channels > 0)
+            .or_else(|| self.sources.first())
+            .map_or(48_000, |source| source.audio_rate);
+        (channels, rate)
+    }
+
+    /// The events with their source and the output frame each one starts
+    /// at. Only after [`Edit::check`]: every source index is valid.
+    fn placed(&self) -> impl Iterator<Item = (&'a Source<'a>, FrameSpan, i64)> + '_ {
+        let sources = self.sources;
+        self.events
+            .iter()
+            .filter_map(move |event| sources.get(event.source).map(|source| (source, event.span)))
+            .scan(0i64, |record, (source, span)| {
+                let at = *record;
+                *record += span.end - span.start;
+                Some((source, span, at))
+            })
+    }
+}
+
+/// The events of a sequence: each clip gives the frames its own time map
+/// keeps (the map of the video `within` the clip), at `rate`, as the
+/// export of the sequence keeps them (ADR 0025, items 14 and 21). A clip
+/// with no frame gives no event.
+pub fn sequence_events(clips: &[(usize, &TimeMap)], rate: FrameRate) -> Vec<Event> {
+    clips
+        .iter()
+        .flat_map(|&(source, map)| {
+            map.kept_frames(rate)
+                .into_iter()
+                .map(move |span| Event { source, span })
+        })
+        .collect()
 }
 
 /// The interchange file of `program` in `format`.
 pub fn write(format: Format, program: &Program<'_>) -> Result<String, InteropError> {
     program.check()?;
+    let sources = [program.source()];
+    let events: Vec<Event> = program
+        .spans
+        .iter()
+        .map(|&span| Event { source: 0, span })
+        .collect();
+    write_edit(
+        format,
+        &Edit {
+            name: program.name,
+            rate: program.rate,
+            width: program.width,
+            height: program.height,
+            sources: &sources,
+            events: &events,
+        },
+    )
+}
+
+/// The interchange file of `edit` in `format`.
+pub fn write_edit(format: Format, edit: &Edit<'_>) -> Result<String, InteropError> {
+    edit.check()?;
     match format {
-        Format::Fcpxml => Ok(fcpxml::write(program)),
-        Format::Edl => edl::write(program),
-        Format::Premiere => Ok(xmeml::write(program)),
+        Format::Fcpxml => Ok(fcpxml::write(edit)),
+        Format::Edl => edl::write(edit),
+        Format::Premiere => Ok(xmeml::write(edit)),
     }
 }
 

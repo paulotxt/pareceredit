@@ -4,7 +4,7 @@
 use std::fmt::Write as _;
 
 use crate::timecode::frames_to_timecode;
-use crate::{InteropError, Program};
+use crate::{Edit, InteropError};
 
 /// The reel of every event: a file-based source has no tape name, and
 /// editors match the clip by the `FROM CLIP NAME` comment.
@@ -25,28 +25,38 @@ fn one_line(text: &str) -> String {
         .collect()
 }
 
-pub(crate) fn write(program: &Program<'_>) -> Result<String, InteropError> {
-    if program.spans.len() > MAX_EVENTS {
-        return Err(InteropError::TooManyEvents(program.spans.len()));
+pub(crate) fn write(edit: &Edit<'_>) -> Result<String, InteropError> {
+    if edit.events.len() > MAX_EVENTS {
+        return Err(InteropError::TooManyEvents(edit.events.len()));
     }
-    let rate = program.rate;
-    let channel = if program.audio_channels > 0 { "B" } else { "V" };
-    let clip = one_line(&program.file_name());
+    let rate = edit.rate;
+    // One source is named by its clip name alone, as before; with more,
+    // the path tells apart two files of the same name (ADR 0025, item 21).
+    let with_path = edit.sources.len() > 1;
     let mut edl = String::new();
-    let _ = writeln!(edl, "TITLE: {}", one_line(program.name));
+    let _ = writeln!(edl, "TITLE: {}", one_line(edit.name));
     edl.push_str("FCM: NON-DROP FRAME\n\n");
-    for (number, (span, at)) in program.placed().enumerate() {
+    for (number, (source, span, at)) in edit.placed().enumerate() {
         let length = span.end - span.start;
+        let channel = if source.audio_channels > 0 { "B" } else { "V" };
         let _ = writeln!(
             edl,
             "{:03}  {REEL:<8} {channel:<5} C        {} {} {} {}",
             number + 1,
-            frames_to_timecode(program.start_frame + span.start, rate),
-            frames_to_timecode(program.start_frame + span.end, rate),
+            frames_to_timecode(source.start_frame + span.start, rate),
+            frames_to_timecode(source.start_frame + span.end, rate),
             frames_to_timecode(at, rate),
             frames_to_timecode(at + length, rate),
         );
-        let _ = writeln!(edl, "* FROM CLIP NAME: {clip}\n");
+        let _ = writeln!(edl, "* FROM CLIP NAME: {}", one_line(&source.file_name()));
+        if with_path {
+            let _ = writeln!(
+                edl,
+                "* SOURCE FILE: {}",
+                one_line(&source.path.display().to_string())
+            );
+        }
+        edl.push('\n');
     }
     Ok(edl)
 }

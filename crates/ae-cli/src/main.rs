@@ -249,6 +249,7 @@ const SEQUENCE_USAGE: &str = "usage: ae sequence <project> [assemble | clear \
      | trim <clip> <start ms> <end ms> | split <clip> <ms> | delete <clip>... \
      | cut <start ms> <end ms> | format [<width> <height> <rate> | auto] \
      | music [add <file> <at ms> | delete <music id> | ducking on|off] \
+     | interchange <fcpxml|edl|premiere> <file> \
      | export <output> [export options] [--fonts <folder>] [--cache <folder>]]";
 
 /// The sequence of several videos (docs/adr/0025-decisoes-da-sprint-13.md):
@@ -281,6 +282,9 @@ fn sequence_command(args: &[String]) -> Result<()> {
     let applied = match action {
         [verb, output, options @ ..] if verb == "export" && !output.starts_with("--") => {
             return sequence_export(&store, Path::new(output), options);
+        }
+        [verb, format, output] if verb == "interchange" => {
+            return sequence_interchange(&store, format, Path::new(output));
         }
         [verb, rest @ ..] if verb == "format" => {
             let format = match rest {
@@ -1124,16 +1128,39 @@ fn check_not_source(asset: &ae_core::project::MediaAsset, output: &Path) -> Resu
     Ok(())
 }
 
+/// The interchange format named `name`.
+fn interchange_format(name: &str) -> Option<ae_interop::Format> {
+    match name {
+        "fcpxml" => Some(ae_interop::Format::Fcpxml),
+        "edl" => Some(ae_interop::Format::Edl),
+        "premiere" => Some(ae_interop::Format::Premiere),
+        _ => None,
+    }
+}
+
+/// The sequence as a file for another editor (ADR 0025, item 21), written
+/// to `output`, never over one of the videos of the project.
+fn sequence_interchange(store: &ProjectStore, format: &str, output: &Path) -> Result<()> {
+    let format = interchange_format(format).with_context(|| SEQUENCE_USAGE.to_owned())?;
+    for asset in store.assets()? {
+        check_not_source(&asset, output)?;
+    }
+    let cache = default_cache()?;
+    let sounds = ae_effects::Catalog::default();
+    let text = ae_batch::sequence_interchange(ffprobe(), store, &sounds, &cache, format)
+        .context("cannot describe the sequence")?;
+    ae_media::write_atomically(output, |part| std::fs::write(part, text.as_bytes()))?;
+    println!("{}", json!({ "output": output }));
+    Ok(())
+}
+
 fn interchange_command(args: &[String]) -> Result<()> {
     let usage = "usage: ae interchange <project> <fcpxml|edl|premiere> <folder>";
     let [project, format, folder, ..] = args else {
         bail!("{usage}");
     };
-    let format = match format.as_str() {
-        "fcpxml" => ae_interop::Format::Fcpxml,
-        "edl" => ae_interop::Format::Edl,
-        "premiere" => ae_interop::Format::Premiere,
-        _ => bail!("{usage}"),
+    let Some(format) = interchange_format(format) else {
+        bail!("{usage}");
     };
     let store = ProjectStore::open(Path::new(project))
         .with_context(|| format!("cannot open the project `{project}`"))?;

@@ -9,7 +9,7 @@ mod recipe;
 mod sequence;
 
 pub use batch::{describe, run_batch, BatchReport, FileReport, FileStatus};
-pub use interchange::interchange;
+pub use interchange::{interchange, sequence_interchange};
 pub use pipeline::{
     analyse, export_asset, export_caption_video_of, export_edits, find_voice, process_asset,
     read_edits, transcribe_asset, AssetEdits, BatchError, Environment, Exported, Failure,

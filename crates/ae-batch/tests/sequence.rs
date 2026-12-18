@@ -441,3 +441,110 @@ fn ducked_music_over_a_video_not_analysed_names_the_video() {
     );
     assert!(!output.exists());
 }
+
+/// The sequence as a file for another editor (ADR 0025, item 21), on real
+/// files: three sources at two rates, one silent with a start timecode, a
+/// cut inside the first clip. The frames themselves are checked by the
+/// independent parser of `ae-interop` (S13-A3); here, what only real files
+/// give: the timecode read, the rates and sizes probed, the paths.
+#[test]
+fn the_sequence_as_a_file_for_another_editor() {
+    let dir = scratch("intercâmbio");
+    let (mut store, mut paths) = project(&dir);
+    let silent = dir.join("câmera muda.mov");
+    let status = Command::new("ffmpeg")
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+        .arg("testsrc2=size=640x360:rate=30")
+        .args(["-t", "2", "-an", "-c:v", "mpeg4", "-q:v", "4"])
+        .args(["-timecode", "01:00:00:00"])
+        .arg(&silent)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let info = probe(Path::new("ffprobe"), &silent).unwrap();
+    let flags = classify(&info, &silent);
+    let asset = store
+        .add_asset(NewAsset {
+            original_path: &silent.to_string_lossy(),
+            fast_hash: &fast_hash(&silent).unwrap(),
+            probe: &info,
+            flags,
+        })
+        .unwrap();
+    ae_sequence::append_if_assembled(&mut store, &asset).unwrap();
+    paths.push(silent.clone());
+    // Half a second out of the first clip, in sequence time.
+    ae_sequence::cut(
+        &mut store,
+        ae_core::time::Micros::from_millis(1_000),
+        ae_core::time::Micros::from_millis(1_500),
+    )
+    .unwrap();
+    let sounds = Catalog::load(&dir.join("biblioteca"), &dir.join("importados")).unwrap();
+    let cache = dir.join("cache");
+    let text = |format| {
+        ae_batch::sequence_interchange(Path::new("ffprobe"), &store, &sounds, &cache, format)
+            .unwrap()
+    };
+    let edl = text(ae_interop::Format::Edl);
+    let events: Vec<Vec<&str>> = edl
+        .lines()
+        .map(|line| line.split_whitespace().collect::<Vec<_>>())
+        .filter(|fields| fields.len() == 8)
+        .collect();
+    // The first clip in two by the cut, then one event per clip.
+    assert_eq!(events.len(), 4, "{edl}");
+    assert_eq!(edl.matches("* SOURCE FILE: ").count(), 4, "{edl}");
+    for path in &paths {
+        assert!(
+            edl.contains(&format!("* SOURCE FILE: {}", path.display())),
+            "{edl}"
+        );
+    }
+    // The sequence is at 25 fps (its first clip): 3 s less half a second,
+    // 2 s and 2 s, one after the other.
+    let frames = |timecode: &str| {
+        let parts: Vec<i64> = timecode
+            .split(':')
+            .map(|part| part.parse().unwrap())
+            .collect();
+        ((parts[0] * 60 + parts[1]) * 60 + parts[2]) * 25 + parts[3]
+    };
+    let mut record = 0;
+    for fields in &events {
+        assert_eq!(frames(fields[6]), record, "{edl}");
+        record = frames(fields[7]);
+    }
+    assert!(
+        (record - (62 + 50 + 50)).abs() <= 1,
+        "{record} frames: {edl}"
+    );
+    // The silent source: picture only, from 01:00:00:00.
+    let last = events.last().unwrap();
+    assert_eq!(last[2], "V", "{edl}");
+    assert_eq!(last[4], "01:00:00:00", "{edl}");
+    assert!(events[..3].iter().all(|fields| fields[2] == "B"), "{edl}");
+    let fcpxml = text(ae_interop::Format::Fcpxml);
+    assert_eq!(fcpxml.matches("<asset id=").count(), 3, "{fcpxml}");
+    assert!(
+        fcpxml.contains("frameDuration=\"1/25s\" width=\"640\" height=\"360\""),
+        "{fcpxml}"
+    );
+    assert!(
+        fcpxml.contains("frameDuration=\"1/30s\" width=\"360\" height=\"640\""),
+        "{fcpxml}"
+    );
+    assert!(fcpxml.contains("<event name=\"Sequência\">"), "{fcpxml}");
+    let premiere = text(ae_interop::Format::Premiere);
+    for file in ["file-1", "file-2", "file-3"] {
+        assert_eq!(
+            premiere.matches(&format!("<file id=\"{file}\">")).count(),
+            1,
+            "{premiere}"
+        );
+    }
+    // The sources are only read.
+    for path in &paths {
+        assert!(path.is_file());
+    }
+}

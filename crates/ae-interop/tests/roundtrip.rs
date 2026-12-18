@@ -10,12 +10,13 @@
 
 use std::path::{Path, PathBuf};
 
-use ae_core::ops::{OpState, SourceRange};
+use ae_core::ops::{OpId, OpState, SourceRange};
 use ae_core::project::AssetId;
+use ae_core::sequence::{SequenceClip, SequenceMap};
 use ae_core::time::{FrameRate, Micros};
 use ae_core::timemap::{FrameSpan, TimeMap};
 use ae_cuts::{accepted_cuts, suggest, CutInput, CutParams, Intensity};
-use ae_interop::{write, Format, Program};
+use ae_interop::{sequence_events, write, write_edit, Edit, Format, Program, Source};
 use quick_xml::events::Event;
 use quick_xml::{Reader, XmlVersion};
 
@@ -36,6 +37,9 @@ struct ReadBack {
     audio: Vec<Vec<Event4>>,
     /// The URL the file names the media by.
     url: Option<String>,
+    /// What names the source of each picture event: its URL (FCPXML and
+    /// XML) or its clip name and, with several sources, its path (EDL).
+    sources: Vec<String>,
 }
 
 /// The events the kept frames give, with `start_frame` added on the source
@@ -167,36 +171,82 @@ fn read_fcpxml(xml: &str) -> ReadBack {
     };
     let root = find("fcpxml");
     assert_eq!(attribute(&root.1, "version"), Some("1.10"));
-    let format = find("fcpxml/resources/format");
-    let frame = fcpxml_seconds(attribute(&format.1, "frameDuration").unwrap());
-    let asset = find("fcpxml/resources/asset");
-    let media = find("fcpxml/resources/asset/media-rep");
     find("fcpxml/library/event/project/sequence/spine");
-    assert_eq!(attribute(&asset.1, "format"), attribute(&format.1, "id"));
-    let video: Vec<Event4> = elements
+    let sequence = find("fcpxml/library/event/project/sequence");
+    // The times are in frames of the format of the sequence.
+    let formats: Vec<&Element> = elements
+        .iter()
+        .filter(|(path, _, _)| path == "fcpxml/resources/format")
+        .collect();
+    let format_of = |id: Option<&str>| {
+        formats
+            .iter()
+            .find(|(_, attributes, _)| attribute(attributes, "id") == id)
+            .unwrap_or_else(|| panic!("no format {id:?}"))
+    };
+    let format = format_of(attribute(&sequence.1, "format"));
+    let frame = fcpxml_seconds(attribute(&format.1, "frameDuration").unwrap());
+    // Each asset: (id, has sound, URL), with its format declared.
+    let mut assets: Vec<(String, bool, Option<String>)> = Vec::new();
+    for (path, attributes, _) in &elements {
+        if path == "fcpxml/resources/asset" {
+            format_of(attribute(attributes, "format"));
+            assets.push((
+                attribute(attributes, "id").unwrap().to_owned(),
+                attribute(attributes, "hasAudio") == Some("1"),
+                None,
+            ));
+        } else if path == "fcpxml/resources/asset/media-rep" {
+            assets.last_mut().expect("media-rep inside an asset").2 =
+                attribute(attributes, "src").map(str::to_owned);
+        }
+    }
+    assert!(!assets.is_empty(), "FCPXML without an asset");
+    let mut video: Vec<Event4> = Vec::new();
+    let mut sound: Vec<Event4> = Vec::new();
+    let mut sources = Vec::new();
+    for (_, attributes, _) in elements
         .iter()
         .filter(|(path, _, _)| path == "fcpxml/library/event/project/sequence/spine/asset-clip")
-        .map(|(_, attributes, _)| {
-            assert_eq!(attribute(attributes, "ref"), attribute(&asset.1, "id"));
-            let offset = fcpxml_frames(attribute(attributes, "offset").unwrap(), frame);
-            let start = fcpxml_frames(attribute(attributes, "start").unwrap(), frame);
-            let duration = fcpxml_frames(attribute(attributes, "duration").unwrap(), frame);
-            (start, start + duration, offset, offset + duration)
-        })
-        .collect();
-    let sequence = find("fcpxml/library/event/project/sequence");
+    {
+        let reference = attribute(attributes, "ref");
+        let asset = assets
+            .iter()
+            .find(|(id, _, _)| Some(id.as_str()) == reference)
+            .unwrap_or_else(|| panic!("asset-clip of no asset {reference:?}"));
+        let offset = fcpxml_frames(attribute(attributes, "offset").unwrap(), frame);
+        let start = fcpxml_frames(attribute(attributes, "start").unwrap(), frame);
+        let duration = fcpxml_frames(attribute(attributes, "duration").unwrap(), frame);
+        let event = (start, start + duration, offset, offset + duration);
+        video.push(event);
+        // The clips of the spine carry their sound with them.
+        if asset.1 {
+            sound.push(event);
+        }
+        sources.push(asset.2.clone().unwrap_or_default());
+    }
     let total = fcpxml_frames(attribute(&sequence.1, "duration").unwrap(), frame);
     assert_eq!(total, video.last().map_or(0, |event| event.3));
-    // The clips of the spine carry their sound with them.
-    let audio = match attribute(&asset.1, "hasAudio") {
-        Some("1") => vec![video.clone()],
-        _ => Vec::new(),
-    };
     ReadBack {
-        audio,
+        audio: if sound.is_empty() {
+            Vec::new()
+        } else {
+            vec![sound]
+        },
         video,
-        url: attribute(&media.1, "src").map(str::to_owned),
+        url: assets[0].2.clone(),
+        sources,
     }
+}
+
+/// One clip item of an xmeml track, as written.
+#[derive(Debug, Default, Clone)]
+struct ClipItem {
+    start: i64,
+    end: i64,
+    input: i64,
+    output: i64,
+    file: String,
 }
 
 fn read_xmeml(xml: &str) -> ReadBack {
@@ -215,60 +265,110 @@ fn read_xmeml(xml: &str) -> ReadBack {
             "no {required}"
         );
     }
-    let text = |path: &str| -> Vec<i64> {
-        elements
+    let number = |text: &str| -> i64 { text.trim().parse().unwrap() };
+    // The tracks of each kind, in order, with their clip items; and each
+    // file by its id: its URL and the frame number of its first frame (its
+    // timecode, as an editor reads it: `in` and `out` count from there).
+    let mut video: Vec<Vec<ClipItem>> = Vec::new();
+    let mut audio: Vec<Vec<ClipItem>> = Vec::new();
+    let mut in_audio = false;
+    let mut files: Vec<(String, Option<String>, i64)> = Vec::new();
+    let mut file = String::new();
+    // The clip item being read: the last one of the last track.
+    fn current<'a>(
+        video: &'a mut [Vec<ClipItem>],
+        audio: &'a mut [Vec<ClipItem>],
+        in_audio: bool,
+    ) -> &'a mut ClipItem {
+        let tracks = if in_audio { audio } else { video };
+        tracks
+            .last_mut()
+            .and_then(|track| track.last_mut())
+            .expect("inside a clip item")
+    }
+    for (path, attributes, text) in &elements {
+        match path.as_str() {
+            "xmeml/sequence/media/video/track" => {
+                in_audio = false;
+                video.push(Vec::new());
+            }
+            "xmeml/sequence/media/audio/track" => {
+                in_audio = true;
+                audio.push(Vec::new());
+            }
+            _ if path.ends_with("/track/clipitem") => {
+                let tracks = if in_audio { &mut audio } else { &mut video };
+                tracks
+                    .last_mut()
+                    .expect("clip item in a track")
+                    .push(ClipItem::default());
+            }
+            _ if path.ends_with("/track/clipitem/file") => {
+                file = attribute(attributes, "id").expect("file id").to_owned();
+                if !files.iter().any(|(id, _, _)| *id == file) {
+                    files.push((file.clone(), None, 0));
+                }
+                current(&mut video, &mut audio, in_audio)
+                    .file
+                    .clone_from(&file);
+            }
+            _ if path.ends_with("/track/clipitem/file/pathurl") => {
+                if let Some(entry) = files.iter_mut().find(|(id, _, _)| *id == file) {
+                    entry.1 = Some(text.clone());
+                }
+            }
+            _ if path.ends_with("/track/clipitem/file/timecode/frame") => {
+                if let Some(entry) = files.iter_mut().find(|(id, _, _)| *id == file) {
+                    entry.2 = number(text);
+                }
+            }
+            _ => {
+                let field = ["start", "end", "in", "out"]
+                    .into_iter()
+                    .find(|field| path.ends_with(&format!("/track/clipitem/{field}")));
+                if let Some(field) = field {
+                    let item = current(&mut video, &mut audio, in_audio);
+                    let value = number(text);
+                    match field {
+                        "start" => item.start = value,
+                        "end" => item.end = value,
+                        "in" => item.input = value,
+                        _ => item.output = value,
+                    }
+                }
+            }
+        }
+    }
+    let file_of = |item: &ClipItem| {
+        files
             .iter()
-            .filter(|(found, _, _)| found == path)
-            .map(|(_, _, text)| text.trim().parse().unwrap())
-            .collect()
+            .find(|(id, _, _)| *id == item.file)
+            .unwrap_or_else(|| panic!("clip item of no file {:?}", item.file))
     };
-    // `in` and `out` count from the first frame of the media; its timecode
-    // says which frame number that is, as an editor reads it.
-    let media_start: i64 = elements
-        .iter()
-        .find(|(path, _, _)| path.ends_with("/clipitem/file/timecode/frame"))
-        .map_or(0, |(_, _, text)| text.trim().parse().unwrap());
-    let events = |track: &str| -> Vec<Event4> {
-        let at = |field: &str| text(&format!("{track}/clipitem/{field}"));
-        let (starts, ends, ins, outs) = (at("start"), at("end"), at("in"), at("out"));
-        assert!(starts.len() == ends.len() && ins.len() == outs.len() && ins.len() == starts.len());
-        (0..starts.len())
-            .map(|index| {
+    let events = |track: &[ClipItem]| -> Vec<Event4> {
+        track
+            .iter()
+            .map(|item| {
+                let media_start = file_of(item).2;
                 (
-                    media_start + ins[index],
-                    media_start + outs[index],
-                    starts[index],
-                    ends[index],
+                    media_start + item.input,
+                    media_start + item.output,
+                    item.start,
+                    item.end,
                 )
             })
             .collect()
     };
-    // Every track's clip items, in order: split by counting the tracks.
-    let tracks = |kind: &str| -> Vec<Vec<Event4>> {
-        let path = format!("xmeml/sequence/media/{kind}/track");
-        let count = elements
-            .iter()
-            .filter(|(found, _, _)| *found == path)
-            .count();
-        let all = events(&path);
-        if count == 0 {
-            return Vec::new();
-        }
-        let per_track = all.len() / count;
-        all.chunks(per_track.max(1))
-            .map(<[Event4]>::to_vec)
-            .collect()
-    };
-    let video = tracks("video");
     assert_eq!(video.len(), 1, "one picture track");
-    let url = elements
+    let sources = video[0]
         .iter()
-        .find(|(path, _, _)| path.ends_with("/file/pathurl"))
-        .map(|(_, _, text)| text.clone());
+        .map(|item| file_of(item).1.clone().unwrap_or_default())
+        .collect();
     ReadBack {
-        video: video.into_iter().next().unwrap_or_default(),
-        audio: tracks("audio"),
-        url,
+        video: events(&video[0]),
+        audio: audio.iter().map(|track| events(track)).collect(),
+        url: files.first().and_then(|(_, url, _)| url.clone()),
+        sources,
     }
 }
 
@@ -295,10 +395,15 @@ fn read_edl(edl: &str, base: i64) -> (ReadBack, Vec<String>) {
     assert_eq!(lines.next(), Some("FCM: NON-DROP FRAME"));
     let mut events = Vec::new();
     let mut clips = Vec::new();
+    let mut paths = Vec::new();
     let mut channels = Vec::new();
     for line in lines {
         if let Some(name) = line.strip_prefix("* FROM CLIP NAME: ") {
             clips.push(name.to_owned());
+            continue;
+        }
+        if let Some(path) = line.strip_prefix("* SOURCE FILE: ") {
+            paths.push(path.to_owned());
             continue;
         }
         let fields: Vec<&str> = line.split_whitespace().collect();
@@ -317,16 +422,35 @@ fn read_edl(edl: &str, base: i64) -> (ReadBack, Vec<String>) {
         events.push((at(4), at(5), at(6), at(7)));
     }
     assert_eq!(clips.len(), events.len(), "a clip name per event");
-    let sound = channels.iter().all(|channel| channel == "B");
+    assert!(
+        paths.is_empty() || paths.len() == events.len(),
+        "a source file per event, or none"
+    );
+    let sound: Vec<Event4> = events
+        .iter()
+        .zip(&channels)
+        .filter(|(_, channel)| *channel == "B")
+        .map(|(event, _)| *event)
+        .collect();
+    let sources = if paths.is_empty() {
+        clips.clone()
+    } else {
+        clips
+            .iter()
+            .zip(&paths)
+            .map(|(clip, path)| format!("{clip}|{path}"))
+            .collect()
+    };
     (
         ReadBack {
-            audio: if sound {
-                vec![events.clone()]
-            } else {
+            audio: if sound.is_empty() {
                 Vec::new()
+            } else {
+                vec![sound]
             },
             video: events,
             url: None,
+            sources,
         },
         clips,
     )
@@ -548,5 +672,266 @@ fn the_cuts_of_the_engine_on_the_fixture() {
         assert!(clips
             .iter()
             .all(|clip| clip == file.rsplit('/').next().unwrap()));
+    }
+}
+
+// ------------------------------------------------------- S13-A3: sequence
+
+/// An expected event of a sequence: the clip it comes from, the index of
+/// its source, and its frames.
+type SequenceEvent = (usize, usize, Event4);
+
+/// The events of a sequence from its `SequenceMap` alone (ADR 0025, item
+/// 21): the stretches each clip keeps, in source time, turned into frames
+/// at `rate` as the export turns them (the start rounded, the end where the
+/// rounded output of the clip reaches), the record side accumulated.
+fn sequence_expected(
+    map: &SequenceMap,
+    maps: &[TimeMap],
+    sources: &[Source<'_>],
+    rate: FrameRate,
+) -> Vec<SequenceEvent> {
+    let mut events = Vec::new();
+    let mut record = 0;
+    for (index, placed) in map.clips().iter().enumerate() {
+        let source = usize::try_from(placed.clip.asset_id.0).unwrap();
+        let time_map = &maps[source];
+        let last_frame = rate.round_to_frame(time_map.source_duration());
+        let mut spans: Vec<(i64, i64)> = Vec::new();
+        let (mut output, mut frames_out) = (Micros::ZERO, 0);
+        for kept in map.kept(index, time_map) {
+            let previous_end = spans.last().map_or(0, |span| span.1);
+            let start = rate.round_to_frame(kept.start).max(previous_end);
+            output += kept.duration();
+            let end = (start + rate.round_to_frame(output) - frames_out).min(last_frame);
+            if end <= start {
+                continue;
+            }
+            frames_out += end - start;
+            match spans.last_mut() {
+                Some(last) if last.1 == start => last.1 = end,
+                _ => spans.push((start, end)),
+            }
+        }
+        let first = sources[source].start_frame;
+        for (start, end) in spans {
+            let length = end - start;
+            events.push((
+                index,
+                source,
+                (first + start, first + end, record, record + length),
+            ));
+            record += length;
+        }
+    }
+    events
+}
+
+/// Reads every format of `edit` back and compares it with `expected`:
+/// the source of each event, its frames, and the sound of the sources
+/// that have it. Returns the first difference, if any.
+fn compare_sequence(edit: &Edit<'_>, expected: &[SequenceEvent]) -> Result<(), String> {
+    let base = ae_interop::timecode_base(edit.rate);
+    let events: Vec<Event4> = expected.iter().map(|event| event.2).collect();
+    let channels = |source: usize| edit.sources[source].audio_channels;
+    let most = edit
+        .sources
+        .iter()
+        .map(|source| source.audio_channels)
+        .max()
+        .unwrap_or(0);
+    for format in Format::ALL {
+        let text = write_edit(format, edit).map_err(|error| error.to_string())?;
+        let read = match format {
+            Format::Fcpxml => read_fcpxml(&text),
+            Format::Premiere => read_xmeml(&text),
+            Format::Edl => read_edl(&text, base).0,
+        };
+        if read.video != events {
+            return Err(format!(
+                "{format:?}: picture {:?} instead of {events:?}",
+                read.video
+            ));
+        }
+        for (read_source, &(clip, source, _)) in read.sources.iter().zip(expected) {
+            let path = edit.sources[source].path;
+            let same = match format {
+                Format::Edl => {
+                    let name = path.file_name().unwrap().to_string_lossy();
+                    *read_source == format!("{name}|{}", path.display())
+                }
+                _ => path_of_url(read_source) == path,
+            };
+            if !same {
+                return Err(format!(
+                    "{format:?}: clip {clip} names {read_source}, not {}",
+                    path.display()
+                ));
+            }
+        }
+        if read.sources.len() != expected.len() {
+            return Err(format!("{format:?}: {} sources named", read.sources.len()));
+        }
+        let tracks: Vec<Vec<Event4>> = match format {
+            Format::Premiere => (1..=most.min(2))
+                .map(|channel| {
+                    expected
+                        .iter()
+                        .filter(|event| channels(event.1) >= channel)
+                        .map(|event| event.2)
+                        .collect()
+                })
+                .collect(),
+            _ => {
+                let sound: Vec<Event4> = expected
+                    .iter()
+                    .filter(|event| channels(event.1) > 0)
+                    .map(|event| event.2)
+                    .collect();
+                if sound.is_empty() {
+                    Vec::new()
+                } else {
+                    vec![sound]
+                }
+            }
+        };
+        if read.audio != tracks {
+            return Err(format!(
+                "{format:?}: sound {:?} instead of {tracks:?}",
+                read.audio
+            ));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_sequence_of_three_sources() {
+    let ms = |millis: i64| Micros::from_millis(millis);
+    // Two files of the same name in different folders, one source with a
+    // start timecode, one without sound; different sizes and rates.
+    let paths = [
+        PathBuf::from(r"C:\Vídeos\ação e vídeos\fala base.mp4"),
+        PathBuf::from(r"D:\gravações\entrevista 9x16.mov"),
+        PathBuf::from(r"E:\outra pasta\fala base.mp4"),
+    ];
+    let durations = [ms(20_000), ms(12_345), ms(8_000)];
+    let maps = [
+        TimeMap::from_cuts(durations[0], &[millis(1_000, 1_500), millis(6_000, 6_200)]),
+        TimeMap::from_cuts(durations[1], &[millis(3_000, 3_400)]),
+        TimeMap::identity(durations[2]),
+    ];
+    let natives = [
+        FrameRate::new(30, 1).unwrap(),
+        FrameRate::new(30000, 1001).unwrap(),
+        FrameRate::new(25, 1).unwrap(),
+    ];
+    let sizes = [(1280, 720), (1080, 1920), (1920, 1080)];
+    let channels = [1u16, 2, 0];
+    // (source, entry, exit): a source twice, clips off the frame grid, and
+    // a clip all inside a cut, which the sequence keeps with no length.
+    let windows = [
+        (0, 0, 4_010),
+        (1, 2_000, 7_500),
+        (0, 10_000, 12_033),
+        (2, 0, 3_000),
+        (0, 1_100, 1_400),
+        (1, 0, 12_345),
+        (2, 5_500, 8_000),
+    ];
+    let clips: Vec<SequenceClip> = windows
+        .iter()
+        .enumerate()
+        .map(|(index, &(source, entry, exit))| SequenceClip {
+            id: OpId(i64::try_from(index).unwrap() + 1),
+            asset_id: AssetId(source),
+            source: millis(entry, exit),
+            rank: i64::try_from(index).unwrap(),
+        })
+        .collect();
+    let map = SequenceMap::new(&clips, |asset| maps.get(usize::try_from(asset.0).ok()?));
+    assert_eq!(map.clips().len(), windows.len());
+    for (num, den) in [(30, 1), (25, 1), (30000, 1001)] {
+        let rate = FrameRate::new(num, den).unwrap();
+        let sources: Vec<Source<'_>> = (0..3)
+            .map(|index| {
+                // 01:00:00:00 at the rate of the source, as frames of the edit.
+                let start = if index == 1 {
+                    let native = natives[index];
+                    let frame = ae_interop::timecode_base(native) * 3600;
+                    rate.round_to_frame(native.frame_start(frame).unwrap())
+                } else {
+                    0
+                };
+                Source {
+                    path: &paths[index],
+                    rate: natives[index],
+                    frames: rate.round_to_frame(durations[index]),
+                    width: sizes[index].0,
+                    height: sizes[index].1,
+                    audio_channels: channels[index],
+                    audio_rate: 48_000,
+                    start_frame: start,
+                }
+            })
+            .collect();
+        // The events as the app writes them: each clip by the map of its
+        // video within it.
+        let within: Vec<(usize, TimeMap)> = clips
+            .iter()
+            .map(|clip| {
+                let source = usize::try_from(clip.asset_id.0).unwrap();
+                (source, maps[source].within(clip.source))
+            })
+            .collect();
+        let clip_maps: Vec<(usize, &TimeMap)> =
+            within.iter().map(|(source, map)| (*source, map)).collect();
+        let events = sequence_events(&clip_maps, rate);
+        let edit = Edit {
+            name: "Sequência <final> & \"cortes\"",
+            rate,
+            width: 1920,
+            height: 1080,
+            sources: &sources,
+            events: &events,
+        };
+        let expected = sequence_expected(&map, &maps, &sources, rate);
+        let label = format!("sequence_rate_{num}_{den}");
+        if let Err(difference) = compare_sequence(&edit, &expected) {
+            panic!("{label}: {difference}");
+        }
+        let used: std::collections::BTreeSet<usize> =
+            expected.iter().map(|event| event.1).collect();
+        assert_eq!(used.len(), 3, "{label}: every source is used");
+        // Controls: a clip moved by one frame, a source in moved by one
+        // frame, and an event given to another source must all be seen.
+        let mut moved = expected.clone();
+        let second = moved.iter().find(|event| event.0 > 0).unwrap().0;
+        for event in moved.iter_mut().filter(|event| event.0 == second) {
+            event.2 .2 += 1;
+            event.2 .3 += 1;
+        }
+        assert!(
+            compare_sequence(&edit, &moved).is_err(),
+            "{label}: a clip moved by one frame went unseen"
+        );
+        let mut moved = expected.clone();
+        moved[0].2 .0 += 1;
+        assert!(
+            compare_sequence(&edit, &moved).is_err(),
+            "{label}: a source in moved by one frame went unseen"
+        );
+        let mut swapped = expected.clone();
+        // The other file named `fala base.mp4`.
+        swapped[0].1 = 2;
+        assert!(
+            compare_sequence(&edit, &swapped).is_err(),
+            "{label}: an event of the other `fala base.mp4` went unseen"
+        );
+        println!(
+            "METRIC s13a3 {label} events={} sources={} identical=1 control=1",
+            events.len(),
+            used.len()
+        );
     }
 }
