@@ -11,7 +11,7 @@ Um projeto sem sequência funciona como antes: a timeline mostra um vídeo só.
 - Com uma sequência montada, um vídeo importado entra como clipe no fim.
 - **Desfazer a sequência** (no menu da timeline) volta à timeline de um vídeo só. Os cortes de cada vídeo ficam. A música da sequência sai junto. `Ctrl+Z` traz tudo de volta.
 
-A versão 2.0.0 já publicada não conhece a sequência e não lê as operações de um projeto com sequência. A linha de comando dela recusa o projeto com uma mensagem. O app dela abre o projeto, mas mostra "Algo deu errado" e os painéis vazios. Ele grava no arquivo só o proxy e a análise do vídeo; a sequência e os cortes ficam como estavam. Depois de **Desfazer a sequência**, a 2.0.0 volta a ler o projeto inteiro.
+A sequência existe a partir da versão 2.1. A versão 2.0 não conhece a sequência e não lê as operações de um projeto com sequência. A linha de comando dela recusa o projeto com uma mensagem. O app dela abre o projeto, mas mostra "Algo deu errado" e os painéis vazios. Ele grava no arquivo só o proxy e a análise do vídeo; a sequência e os cortes ficam como estavam. Depois de **Desfazer a sequência**, a 2.0 volta a ler o projeto inteiro.
 
 ## Editar a sequência
 
