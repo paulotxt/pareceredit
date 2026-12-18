@@ -45,6 +45,16 @@
      - A correção de deriva de hoje começa uns 50 ms atrasada, deixa ± 15 ms quieto e alcança no máximo 5 % por segundo.
      - Se a prova der mais de 1 quadro, a voz que entra passa a ser adiantada pelo atraso medido no início, antes de medir o S14-A4.
      - O resultado e o ajuste escolhido vão para uma nota neste item, antes da medição.
+   - **Nota da prova (2026-12-18, antes do código da voz).**
+     - A prova é `apps/desktop/e2e/voice-sync.spec.ts`, rodada de propósito com `SPIKE=1`; o resultado está em `logs/s14-voice-spike.json`.
+     - A montagem: um vídeo de 30 fps e uma voz em WAV, os dois estacionados na entrada e postos para tocar juntos, como no palco que espera. São 73 amostras do 3º quadro em diante, 4 passadas por variante, no Chromium do Playwright.
+     - **A correção de hoje, sem adiantar** (mira o `currentTime` do vídeo): a voz começa de 34 a 47 ms atrasada, a mediana fica entre 26 e 30 ms e o pior entre 76 e 82 ms. Só 58 % das amostras ficam a até 1 quadro. Passa de 1 quadro: o ajuste é necessário.
+     - **Adiantar 50 ms, mirando o `currentTime`:** 81 % a 82 %. A correção puxa a voz para uns 30 ms atrás do quadro, porque o `currentTime` do vídeo, lido no callback do quadro, não é o tempo do quadro apresentado.
+     - **Mirar o `mediaTime` do quadro, sem adiantar:** 52 % a 59 %. O atraso da partida domina.
+     - **Adiantar 50 ms e mirar o `mediaTime` do quadro:** 100 % nas 4 passadas, com a mediana entre 8 e 9 ms e o pior entre 17 e 18 ms.
+     - **Ajuste escolhido:** a voz do palco começa 50 ms à frente da imagem, e a correção de deriva do palco mira o `mediaTime` do quadro apresentado. O resto da correção não muda: média de 10 quadros, ± 15 ms quieto, até 5 % por segundo, e uma busca acima de 250 ms.
+     - O módulo comum recebe o alvo e o adiantamento como parâmetros. O player de um vídeo continua com os valores de hoje (`currentTime`, sem adiantar), como diz o item 4: o comportamento dele não muda nesta sprint.
+     - **Quando a voz é gerada.** A voz tratada só existe depois de gerada, e hoje isso acontece quando a cadeia muda ou quando o usuário pede no painel. A prévia da sequência marca os clipes cujo vídeo tem cadeia e ainda não tem a voz pronta. O app pede a geração uma vez por vídeo, como tarefa cancelável com progresso. Enquanto ela não fica pronta, o palco toca o som do proxy. Quando fica pronta, a prévia é lida de novo.
 7. **Efeitos sonoros.** O `EffectsPreview` de hoje toca os efeitos do clipe na tela, pelo tempo da fonte, e é reiniciado na emenda com os efeitos do clipe que entra.
 8. **Música da sequência.** Um `MusicPreview` conduzido pelo tempo da sequência (`sequencePlayhead`), com o ganho das regiões do item 1.
 
