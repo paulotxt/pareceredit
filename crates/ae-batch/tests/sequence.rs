@@ -222,6 +222,103 @@ fn the_sequence_never_overwrites_one_of_its_sources() {
     assert_eq!(fast_hash(&sources[1]).unwrap(), hash);
 }
 
+/// The export of the sequence over `target` is refused and leaves it as it
+/// was.
+fn refused_over(dir: &Path, store: &ProjectStore, target: &Path) {
+    let hash = fast_hash(target).unwrap();
+    let refused = run(dir, store, target, &CancelToken::new());
+    assert!(
+        matches!(
+            refused,
+            Err(ae_batch::BatchError::Export(
+                ae_export::ExportError::WouldOverwriteSource
+            ))
+        ),
+        "{refused:?}"
+    );
+    assert_eq!(fast_hash(target).unwrap(), hash);
+    assert_eq!(work_left(dir), 0);
+}
+
+/// A sound file of `seconds`, for the tests that only need it to exist.
+fn tone(path: &Path, seconds: u32) {
+    let status = Command::new("ffmpeg")
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+        .arg(format!(
+            "sine=frequency=440:sample_rate=48000:duration={seconds}"
+        ))
+        .arg(path)
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
+
+#[test]
+fn the_sequence_never_overwrites_its_music_its_bumpers_or_an_external_sound() {
+    // The music of the sequence.
+    let dir = scratch("sobre a música");
+    let (mut store, _) = project(&dir);
+    let song = dir.join("trilha ação.wav");
+    tone(&song, 2);
+    let added = ae_tracks::probe_file(Path::new("ffprobe"), &song).unwrap();
+    let applied =
+        ae_tracks::music::add_music(&mut store, ae_tracks::Track::Sequence, added.file, None, 0)
+            .unwrap();
+    let Some(ae_store::Change::Insert { op }) = applied.changes.first() else {
+        panic!("{:?}", applied.changes);
+    };
+    // Not ducked: the videos of this project are not analysed.
+    ae_tracks::music::set_music_ducked(&mut store, ae_tracks::Track::Sequence, op.id, false)
+        .unwrap();
+    refused_over(&dir, &store, &song);
+
+    // The opener of the brand kit of the first clip.
+    let dir = scratch("sobre a vinheta");
+    let (mut store, _) = project(&dir);
+    let bumper = dir.join("vinheta.mp4");
+    let status = Command::new("ffmpeg")
+        .args(["-v", "error", "-y"])
+        .args(["-f", "lavfi", "-i", "testsrc2=s=320x240:r=30:d=1"])
+        .args(["-f", "lavfi", "-i", "sine=frequency=880:duration=1"])
+        .args(["-shortest", "-pix_fmt", "yuv420p"])
+        .arg(&bumper)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let kits = ae_brand::Kits::new(dir.join("marcas"));
+    let kit = kits.create("Marca").unwrap();
+    let ffprobe = Path::new("ffprobe");
+    kits.import(ffprobe, &kit.id, ae_brand::KitFile::Intro, &bumper)
+        .unwrap();
+    let first = store.assets().unwrap().remove(0);
+    ae_brand::apply_kit(&mut store, &first, &kits, ffprobe, &kit.id).unwrap();
+    let brand = ae_brand::brand_of(&store.operations(Some(first.id)).unwrap())
+        .unwrap()
+        .unwrap();
+    let opener = PathBuf::from(&brand.intro.as_ref().unwrap().path);
+    refused_over(&dir, &store, &opener);
+
+    // The sound of an external recorder of the second clip.
+    let dir = scratch("sobre o gravador");
+    let (mut store, _) = project(&dir);
+    let lapel = dir.join("lapela ação.wav");
+    tone(&lapel, 2);
+    let second = store.assets().unwrap().remove(1);
+    ae_audio::set_external(
+        &mut store,
+        &second,
+        &ae_audio::ExternalSound {
+            path: lapel.clone(),
+            stream: 0,
+            offset_us: 0,
+            peak: 0.5,
+            ratio: 10.0,
+        },
+    )
+    .unwrap();
+    refused_over(&dir, &store, &lapel);
+}
+
 #[test]
 fn the_opener_and_the_closer_of_the_first_clip_go_in_once_each() {
     if !require_h264() {

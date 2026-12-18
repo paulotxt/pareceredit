@@ -466,7 +466,9 @@ pub async fn export_sequence(
         {
             output.as_mut_os_string().push(".mp4");
         }
-        for source in &edits.sources {
+        // Before the task, so the message comes at once; the export checks
+        // the same files again.
+        for source in edits.inputs() {
             if ae_export::is_same_file(source, &output)? {
                 return Err(CommandError::new(
                     ErrorCode::WouldOverwriteSource,

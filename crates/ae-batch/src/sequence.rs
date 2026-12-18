@@ -308,6 +308,35 @@ pub struct SequenceEdits {
     pub speech: Vec<Vec<(i64, i64)>>,
 }
 
+impl SequenceEdits {
+    /// Every file of the user the export reads: the videos, the music of
+    /// the sequence, the opener and the closer, and the sound of an external
+    /// recorder of any clip. The export never writes over one of them
+    /// (invariant 1), as the export of one video checks them.
+    pub fn inputs(&self) -> impl Iterator<Item = &Path> {
+        let music = self
+            .music
+            .iter()
+            .map(|clip| Path::new(&clip.params.file.path));
+        let bumpers = self
+            .brand
+            .iter()
+            .flat_map(|brand| brand.intro.iter().chain(brand.outro.iter()))
+            .map(|file| Path::new(&file.path));
+        let recorders = self
+            .clips
+            .iter()
+            .filter_map(|(_, clip)| clip.external.as_ref())
+            .map(|sound| sound.path.as_path());
+        self.sources
+            .iter()
+            .map(PathBuf::as_path)
+            .chain(music)
+            .chain(bumpers)
+            .chain(recorders)
+    }
+}
+
 /// Exports the sequence of the project to `output`.
 pub fn export_sequence(
     store: &ProjectStore,
@@ -414,7 +443,8 @@ pub fn export_sequence_edits(
     if let Some(folder) = output.parent() {
         std::fs::create_dir_all(folder)?;
     }
-    for source in &edits.sources {
+    // Never over a file of the user (invariant 1).
+    for source in edits.inputs() {
         if ae_export::is_same_file(source, output)? {
             return Err(ExportError::WouldOverwriteSource.into());
         }
