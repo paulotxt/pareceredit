@@ -46,6 +46,16 @@ Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
 - [x] S13-T08 (aa177c9, 20ff2f4, b43b1e5, a97e82a) — FCPXML, EDL e XML do Premiere com várias fontes (S13-A3)
 - [x] S13-T09 (e3c4752, bbdbf9e, 1e707b3, b6d8cae, 35c396b e o commit de fechamento) — `accept --sprint 13`, documentação do usuário, relatório, auditoria, merge e tag
 
+### Sprint 14 — Prévia completa da sequência
+
+- [x] S14-T01 (73c6076 e o commit do ADR) — escopo das Sprints 14 e 15 (`DECISOES.md` item 16) e ADR 0027, com as decisões e as regras de medição antes de qualquer código
+- [ ] S14-T02 — `sequence_preview` no Rust e no app: as camadas de cada clipe pelo `clip_edits` e as regiões de ducking da música da sequência, com testes contra a exportação
+- [ ] S14-T03 — palco por elemento: geometria do encaixe, enquadramento e cor num módulo comum aos dois players; legendas por palco
+- [ ] S14-T04 — som na prévia da sequência: voz tratada por palco, efeitos do clipe e música da sequência com ducking
+- [ ] S14-T05 — controles no modo sequência (Antes/Depois, área segura, quadro inteiro), textos e e2e
+- [ ] S14-T06 — sondas e `accept --sprint 14` (S14-A1 a S14-A5 e as auxiliares)
+- [ ] S14-T07 — `verify` completo, `accept --sprint 14`, documentação do usuário, relatório, auditoria, merge e tag
+
 ## Diário
 
 - 2026-12-16 — Sprint 13 iniciada no branch `sprint/13-sequence`, a partir de `main` com a Sprint 12. ADR 0025 com as decisões e as regras de medição antes de qualquer código.
