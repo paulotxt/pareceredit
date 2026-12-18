@@ -56,9 +56,12 @@
   - o projeto abre, com o vídeo, a ficha dele e as tarefas de proxy e de análise concluídas;
   - logo depois, dois avisos "Algo deu errado", "Erro interno. Exporte o diagnóstico em Configurações.", com o detalhe técnico `stored data is not valid: unknown variant `clip`, ...`. O log registra os dois avisos (`command failed code=Internal`);
   - o painel de cortes mostra "Nenhum corte sugerido ainda", embora o projeto tenha cortes aceitos: a 2.0.0 não consegue ler as operações.
-- **Arquivo do projeto:** igual byte a byte antes e depois (SHA-256): a 2.0.0 não gravou nada nele.
+- **Arquivo do projeto:** a 2.0.0 gravou nele, pelo WAL do SQLite (`-wal` e `-shm`), sem mexer na sequência. A conferência compara as tabelas de uma cópia sem o `-wal` com as de uma cópia com ele (o arquivo principal sozinho não mostra nada em modo WAL):
+  - **mudaram:** `media_asset.proxy` (de nulo para o proxy que ela gerou no cache falso) e um `analysis_record` (a análise de cenas). Ela também criou um backup em `projeto com sequência.autoedit.backups`;
+  - **ficaram iguais:** `operation` (12 linhas, a sequência incluída), `command` (o histórico de desfazer), `edit_state`, `project`, `setting`, `transcript` e `word`.
+  - A primeira versão deste registro (1e707b3) dizia que nada tinha sido gravado, porque comparou só o SHA-256 do arquivo principal. O 2º ciclo da auditoria achou o erro.
 - **Desinstalação:** o app foi desinstalado pelo próprio desinstalador; não ficou nenhuma chave de registro.
-- **Leitura:** a v2.0.0 não recusa o projeto na abertura, como a CLI recusa; ela abre e avisa do erro sem estragar o arquivo. Isso fica registrado aqui, fora do critério (item 23). A primeira tentativa de instalação, pelo Git Bash, ficou parada sem gravar nada e foi encerrada; a segunda, pelo PowerShell, terminou com exit code 0.
+- **Leitura:** a v2.0.0 não recusa o projeto na abertura, como a CLI recusa: ela abre, avisa do erro, grava o proxy e a análise do vídeo e deixa as operações intactas. Isso fica registrado aqui, fora do critério (item 23). A primeira tentativa de instalação, pelo Git Bash, ficou parada sem gravar nada e foi encerrada; a segunda, pelo PowerShell, terminou com exit code 0.
 
 ### Rodada sobre b43b1e5, com o teto do ambiente a 56 fps (B15)
 
@@ -123,13 +126,23 @@
 O auditor rodou o `verify` completo e o `accept --sprint 13` por conta própria (exit code 0 nos dois; S13-A1 50 de 50, S13-A4 60,0 fps, teto 60,0). Ele reproduziu também a prova do S10-A1 com o arquivo de teste antigo. A reprovação veio por dois problemas:
 
 1. A exportação da sequência não conferia a música, as vinhetas nem o som do gravador externo antes de gravar (invariante 1). Corrigido em bbdbf9e (problema 8).
-2. Faltava o registro do app da v2.0 com um projeto com sequência (ADR 0025, item 23). Feito acima.
+2. Faltava o registro do app da v2.0 com um projeto com sequência (ADR 0025, item 23). Feito acima, e corrigido no 2º ciclo.
 
 Correções menores, todas feitas:
 - as conferências de uma fonte no parser do FCPXML (problema 9);
 - o B15 citava o commit errado para `accept-s13c.log`;
 - os commits 4ccc4c6 e 7f82ee6 faltavam no PROGRESSO.
 
-### Ciclo 2
+### Ciclo 2 (sobre b6d8cae): REPROVADA
 
-CICLO2
+O código foi aprovado. O auditor rodou o `verify` completo (11 de 11) e o `accept --sprint 13` (7 de 7, S13-A4 a 60,0 fps com o teto a 60,0). Ele conferiu a guarda da exportação, o controle dela e o parser.
+
+A reprovação foi de documentação:
+1. O registro do app da v2.0 dizia que ele não gravou nada no projeto. Isso estava errado: o SHA-256 do arquivo principal não vê o WAL. O registro foi reescrito acima, com a comparação das tabelas.
+2. A seção deste ciclo ainda tinha o marcador do rascunho.
+
+Regra daqui em diante: toda conferência de que um projeto não foi gravado inclui o `-wal` e o `-shm`, ou compara as tabelas.
+
+### Ciclo 3
+
+CICLO3

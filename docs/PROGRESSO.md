@@ -172,10 +172,17 @@ Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
   - a exportação da sequência não conferia a música, as vinhetas nem o gravador externo antes de gravar (invariante 1);
   - faltava o registro do app da v2.0 (ADR 0025, item 23).
   - Correções em bbdbf9e (guarda com testes; o controle mostra que o código antigo gravava por cima da música) e em 1e707b3:
-    - o app da 2.0.0 foi instalado em `target/`: ele abre o projeto, avisa "Algo deu errado" e não grava nada;
+    - o app da 2.0.0 foi instalado em `target/`: ele abre o projeto e avisa "Algo deu errado";
     - as conferências do S10-A1 voltaram ao parser;
     - o B15 e os hashes foram corrigidos.
   - `verify` completo e `accept --sprint 13` com exit code 0, 7 de 7. Próximo passo: 2º ciclo.
+
+- 2026-12-18 — Sprint 13: 2º ciclo de auditoria REPROVADO, só pela documentação (o código foi aprovado).
+  - O registro do app da 2.0.0 dizia que ele não gravou nada, mas só o hash do arquivo principal tinha sido comparado.
+  - Comparando as tabelas com o `-wal`:
+    - a 2.0.0 gravou `media_asset.proxy` e um `analysis_record`, e criou um backup;
+    - `operation` (12 linhas) e `command` ficaram iguais.
+  - Relatório e página do usuário corrigidos. Próximo passo: 3º ciclo.
 
 - 2026-12-16 — Sprint 12 CONCLUÍDA. 3º ciclo de auditoria (sobre 0e979c4): APROVADA, sem ressalvas. Três imprecisões menores de documentação foram corrigidas no commit de fechamento. Merge `--no-ff` em `main` (que traz junto b1e721d, a correção do PR #1), tag `sprint-12` e push. Próximo passo: Sprint 13 (sequência de vários vídeos), começando pelo S13-T01.
 - 2026-12-16 — Sprint 12: 2º ciclo de auditoria (sobre 1bfc0e6): PENDENTE DE MEDIÇÃO. As correções do 1º ciclo foram conferidas, e o código foi aprovado.
