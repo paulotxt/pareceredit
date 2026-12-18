@@ -79,6 +79,12 @@
    - **Por que não o contrário.** Mudar a exportação para o microssegundo da timeline obrigaria cada segmento a ganhar ou perder um quadro, refazendo o S13-A2. O player também não consegue encurtar um quadro do vídeo. A imagem da prévia continua no tempo real dos quadros de cada clipe, e a diferença dela para a exportação fica abaixo de 1 quadro em cada emenda, sem somar no que se ouve contra a imagem: a música é levada ao tempo da exportação a cada quadro.
    - O playhead e a timeline continuam no tempo do `SequenceMap`.
    - **Métrica auxiliar S14-relógio:** em todo clipe, o início usado pela prévia para a música é o início do segmento na exportação, contado pelo `xtask` com os quadros mantidos dos clipes anteriores. A diferença da timeline fica registrada.
+     - Tolerância de 1 µs: a biblioteca conta em inteiros e o `xtask` em ponto flutuante.
+     - Controle: a mesma conta com a posição de cada clipe na timeline precisa reprovar.
+   - **O que isso muda nas regras de medição abaixo**, escrito antes de medir para que nenhum critério afrouxe em silêncio:
+     - Itens 10 e 12 (S14-A1, S14-A3): o quadro da exportação de um quadro da prévia é achado pelo clipe e pelo quadro de saída dentro dele: os quadros mantidos dos clipes anteriores mais o quadro no clipe. Nunca pelo tempo da sequência vezes a taxa, que num clipe de 25 fps pode cair no quadro vizinho e reprovar uma prévia certa.
+     - Item 13 (S14-A4): a posição esperada da música é o tempo da exportação do quadro na tela (o início do segmento do clipe mais o tempo dentro dele). Contra o tempo do `SequenceMap`, os últimos clipes reprovariam por até 3,4 quadros.
+   - Se a exportação receber outra taxa de quadros que a da sequência, o relógio da prévia continua sendo o da taxa da sequência. A prévia mostra o caso comum, e essa diferença fica abaixo de 1 quadro por emenda.
 
 ## Regras de medição (fixadas antes de medir)
 

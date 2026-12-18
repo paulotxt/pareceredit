@@ -102,6 +102,9 @@ pub struct ClipPreviewView {
     pub end_us: f64,
     /// Where the clip starts in the sequence, in microseconds.
     pub at_us: f64,
+    /// Where the export starts its segment, in microseconds: the clock of
+    /// the music of the sequence and its ducking (ADR 0027, item 9a).
+    pub export_at_us: f64,
     pub captions: ClipCaptionsView,
     /// The framing, the zooms and the colour of its video, with the preset.
     pub frame: crate::frame::FrameView,
@@ -191,6 +194,7 @@ fn preview_view(
             start_us: us(clip.source.start),
             end_us: us(clip.source.end),
             at_us: clip.start_us as f64,
+            export_at_us: clip.export_at_us as f64,
             captions: ClipCaptionsView {
                 scene,
                 width,

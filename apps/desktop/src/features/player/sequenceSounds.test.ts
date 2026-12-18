@@ -88,6 +88,21 @@ describe("SequenceSounds", () => {
     expect(calls).toEqual(["effects stop", "effects ", "effects at 0.5", "music at 0.5"]);
   });
 
+  it("plays the music at the export time of the frame on screen", () => {
+    const { calls, effects, music } = fakes();
+    const sounds = new SequenceSounds(effects, music);
+    // The export starts the second clip 40 ms before the timeline does.
+    sounds.setShift((shown) => (shown.index === 1 ? -40_000 : 0));
+    sounds.frame(clip(0), 1, 2_960_000);
+    sounds.frame(clip(1), 0, 3_000_000);
+    sounds.frame(clip(1), 0.5, 3_500_000);
+    expect(calls.filter((call) => call.startsWith("music at"))).toEqual([
+      "music at 2.96",
+      "music at 2.96",
+      "music at 3.46",
+    ]);
+  });
+
   it("follows the music in sequence time, between the clips too", () => {
     const { calls, effects, music } = fakes();
     const sounds = new SequenceSounds(effects, music);

@@ -1022,6 +1022,11 @@ export type ClipPreviewView_Deserialize = {
 	endUs: number | null,
 	/**  Where the clip starts in the sequence, in microseconds. */
 	atUs: number | null,
+	/**
+	 *  Where the export starts its segment, in microseconds: the clock of
+	 *  the music of the sequence and its ducking (ADR 0027, item 9a).
+	 */
+	exportAtUs: number | null,
 	captions: ClipCaptionsView_Deserialize,
 	/**  The framing, the zooms and the colour of its video, with the preset. */
 	frame: FrameView_Deserialize,
@@ -1047,6 +1052,11 @@ export type ClipPreviewView_Serialize = {
 	endUs: number | null,
 	/**  Where the clip starts in the sequence, in microseconds. */
 	atUs: number | null,
+	/**
+	 *  Where the export starts its segment, in microseconds: the clock of
+	 *  the music of the sequence and its ducking (ADR 0027, item 9a).
+	 */
+	exportAtUs: number | null,
 	captions: ClipCaptionsView_Serialize,
 	/**  The framing, the zooms and the colour of its video, with the preset. */
 	frame: FrameView_Serialize,

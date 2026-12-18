@@ -10,6 +10,7 @@ use std::process::Command;
 
 use ae_batch::{export_sequence, set_sequence_format, Environment, SequenceFormat};
 use ae_core::project::MediaAsset;
+use ae_core::time::Micros;
 use ae_effects::Catalog;
 use ae_export::{ExportPreset, ExportSettings};
 use ae_media::{available_h264_encoders, classify, probe};
@@ -155,6 +156,9 @@ fn the_preview_of_the_sequence_reads_each_clip_as_the_export_does() {
     assert_eq!(preview.clips.len(), 2);
     let starts: Vec<i64> = preview.clips.iter().map(|clip| clip.start_us).collect();
     assert_eq!(starts, [0, 3_000_000]);
+    // On the grid: the export starts each clip there too.
+    let export_at: Vec<i64> = preview.clips.iter().map(|clip| clip.export_at_us).collect();
+    assert_eq!(export_at, [0, 3_000_000]);
     for (clip, (asset, edits)) in preview.clips.iter().zip(&export.clips) {
         assert_eq!(clip.asset.id, asset.id);
         assert_eq!(format!("{:?}", clip.edits), format!("{edits:?}"));
@@ -209,6 +213,61 @@ fn the_preview_plays_music_over_a_video_not_analysed_and_names_it() {
         ["aula ação 16x9.mp4", "aula 9x16.mp4"]
     );
     assert!(preview.regions.is_empty());
+}
+
+#[test]
+fn the_preview_puts_the_music_on_the_clock_of_the_export() {
+    let dir = scratch("prévia no relógio da exportação");
+    let (mut store, _) = project(&dir);
+    // The first clip off the grid of 25 fps: 1.01 s, while the export gives
+    // it whole frames (ADR 0027, item 9a).
+    let first = ae_sequence::Sequence::read(&store).unwrap().clips[0].id;
+    ae_sequence::trim(
+        &mut store,
+        first,
+        ae_core::ops::SourceRange::new(Micros(0), Micros(1_010_000)),
+    )
+    .unwrap();
+    let tone = dir.join("tom.wav");
+    let status = Command::new("ffmpeg")
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+        .arg("sine=frequency=440:sample_rate=48000:duration=1")
+        .arg(&tone)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let added = ae_tracks::probe_file(Path::new("ffprobe"), &tone).unwrap();
+    // On the second clip, half a second after its start on the timeline.
+    ae_tracks::music::add_music(
+        &mut store,
+        ae_tracks::Track::Sequence,
+        added.file,
+        None,
+        1_510_000,
+    )
+    .unwrap();
+
+    let preview = ae_batch::sequence_preview(
+        &store,
+        &sounds(&dir),
+        &dir.join("cache"),
+        ExportPreset::Original,
+    )
+    .unwrap();
+    let kept: i64 = preview.clips[0]
+        .kept_frames
+        .iter()
+        .map(|span| span.end - span.start)
+        .sum();
+    assert_eq!(preview.clips[0].export_at_us, 0);
+    assert_eq!(preview.clips[1].start_us, 1_010_000);
+    // The second clip starts after the whole frames of the first.
+    assert_eq!(preview.clips[1].export_at_us, kept * 40_000);
+    assert_ne!(preview.clips[1].export_at_us, preview.clips[1].start_us);
+    // The music moves with the clip it falls in.
+    let shift = preview.clips[1].export_at_us - preview.clips[1].start_us;
+    assert_eq!(preview.music.len(), 1);
+    assert_eq!(preview.music[0].start_us, 1_510_000 + shift);
 }
 
 /// Frames of the video of `path`, counted by decoding.

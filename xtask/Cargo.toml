@@ -14,9 +14,12 @@ vulkan = ["ae-transcribe/vulkan"]
 [dependencies]
 ae-analysis = { path = "../crates/ae-analysis" }
 ae-audio = { path = "../crates/ae-audio" }
+ae-batch = { path = "../crates/ae-batch" }
 ae-brand = { path = "../crates/ae-brand" }
+ae-captions = { path = "../crates/ae-captions" }
 ae-core = { path = "../crates/ae-core" }
 ae-cuts = { path = "../crates/ae-cuts" }
+ae-sequence = { path = "../crates/ae-sequence" }
 ae-effects = { path = "../crates/ae-effects" }
 ae-export = { path = "../crates/ae-export" }
 ae-frame = { path = "../crates/ae-frame" }

@@ -147,6 +147,7 @@ async function openSequence(page: Page): Promise<void> {
       durationUs: 3_000_000,
     });
     const previewClip = (id: number, atUs: number) => ({
+      exportAtUs: atUs,
       clipId: id,
       assetId: id,
       startUs: 0,

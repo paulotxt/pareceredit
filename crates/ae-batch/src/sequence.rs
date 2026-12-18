@@ -361,7 +361,8 @@ pub fn read_sequence_edits(
 
 /// What the preview of the sequence plays: for each clip, the same edits
 /// the export gives its segment ([`clip_edits`]), and the music of the
-/// sequence with where it goes down, in sequence time (ADR 0027, item 1).
+/// sequence with where it goes down, in the time of the export (ADR 0027,
+/// items 1 and 9a).
 #[derive(Debug, Clone)]
 pub struct SequencePreview {
     pub format: SequenceFormat,
@@ -371,11 +372,12 @@ pub struct SequencePreview {
     /// The rate of the sequence: the frames of every clip are on its grid.
     pub rate: FrameRate,
     pub clips: Vec<ClipPreview>,
-    /// The music of the sequence, in sequence time.
+    /// The music of the sequence, in the time of the export: each piece
+    /// moved with the clip it falls in, as the export moves it.
     pub music: Vec<MusicClip>,
     pub ducking: DuckingParams,
-    /// Where the music goes down under the speech of the clips, in sequence
-    /// time.
+    /// Where the music goes down under the speech of the clips, in the time
+    /// of the export.
     pub regions: Vec<ae_tracks::ducking::DuckRegion>,
     /// The videos whose speech is not analysed yet: under their clips the
     /// music does not go down, and the export refuses (ADR 0027, item 2).
@@ -392,6 +394,10 @@ pub struct ClipPreview {
     pub asset: MediaAsset,
     /// Where the clip starts, in sequence time.
     pub start_us: i64,
+    /// Where the export starts its segment: the frames of the clips before
+    /// it, at the rate of the sequence. The music and its ducking follow
+    /// this clock (ADR 0027, item 9a).
+    pub export_at_us: i64,
     /// The edits of the clip, as the export reads them.
     pub edits: AssetEdits,
     /// The frames the clip keeps, at the rate of the sequence.
@@ -415,47 +421,39 @@ pub fn sequence_preview(
         ..ExportSettings::default()
     };
     let size = output_size(edits.format, &settings, ratio).ok_or(ExportError::InvalidFrameRate)?;
-    let starts: Vec<i64> = placed.iter().map(|(_, _, start)| *start).collect();
-    // The speech of each clip, from where the clip starts on the timeline:
-    // the preview plays the timeline, not the frames of a file.
-    // Each clip keeps its speech to its own length, as in the export.
-    let speech: Vec<(i64, i64)> = edits
-        .speech
-        .iter()
-        .zip(&starts)
-        .zip(&edits.clips)
-        .flat_map(|((spans, &start), (_, clip))| {
-            let length = clip.cuts.output_duration().0;
-            spans
-                .iter()
-                .filter(move |&&(begin, _)| begin < length)
-                .map(move |&(begin, end)| (begin + start, end.min(length) + start))
-        })
-        .collect();
-    let regions = ae_tracks::ducking::regions_in_output(&speech, &edits.ducking, &[], |at| at);
+    // The music and its ducking in the time of the program, the clock that
+    // wins (ADR 0027, item 9a): the same reading as the export.
+    let program = program(&edits, rate);
+    let mut export_at = program.starts.iter();
+    let mut last = 0;
     let clips = edits
         .clips
         .into_iter()
         .zip(placed)
-        .map(
-            |((asset, edits), (clip_id, source, start_us))| ClipPreview {
+        .zip(&program.frames)
+        .map(|(((asset, edits), (clip_id, source, start_us)), &frames)| {
+            // A clip with no frame starts and ends where the next starts.
+            let export_at_us = export_at.next().copied().flatten().unwrap_or(last);
+            last = export_at_us + frames_to_micros(frames, ratio).0;
+            ClipPreview {
                 kept_frames: edits.cuts.kept_frames(rate),
                 clip_id,
                 source,
                 asset,
                 start_us,
+                export_at_us,
                 edits,
-            },
-        )
+            }
+        })
         .collect();
     Ok(SequencePreview {
         format: edits.format,
         size,
         rate,
         clips,
-        music: edits.music,
+        music: program.music,
         ducking: edits.ducking,
-        regions,
+        regions: program.regions,
         not_analysed,
     })
 }
@@ -603,55 +601,18 @@ pub fn export_sequence_edits(
     }
     let work = WorkFolder::new(env.cache)?;
 
-    // Each clip, with the frames it keeps at the rate of the sequence, and
-    // where it starts on the timeline and in the file. Its speech and the
-    // music go where its segment starts: they follow the frames of the
-    // file, not the microseconds of the timeline (clarification of item 18).
-    let kept: Vec<(i64, i64)> = edits
+    let Program {
+        frames: kept,
+        regions,
+        music,
+        ..
+    } = program(edits, frame_rate);
+    let clips: Vec<(&MediaAsset, &AssetEdits, i64)> = edits
         .clips
         .iter()
-        .map(|(_, clip)| {
-            let frames = clip
-                .cuts
-                .kept_frames(frame_rate)
-                .iter()
-                .map(|span| span.end - span.start)
-                .sum();
-            (clip.cuts.output_duration().0, frames)
-        })
-        .collect();
-    let placed = placements(&kept, rate);
-    let mut clips = Vec::new();
-    let mut speech = Vec::new();
-    for (index, (asset, clip)) in edits.clips.iter().enumerate() {
-        let (Some(&(_, frames)), Some(Some(at))) = (kept.get(index), placed.get(index)) else {
-            continue;
-        };
-        let length = frames_to_micros(frames, rate).0;
-        speech.extend(
-            edits
-                .speech
-                .get(index)
-                .into_iter()
-                .flatten()
-                .filter(|&&(start, _)| start < length)
-                .map(|&(start, end)| (start + at.export, end.min(length) + at.export)),
-        );
-        clips.push((asset, clip, frames));
-    }
-    let regions = ae_tracks::ducking::regions_in_output(&speech, &edits.ducking, &[], |at| at);
-    let starts: Vec<Placement> = placed.iter().flatten().copied().collect();
-    let music: Vec<MusicClip> = edits
-        .music
-        .iter()
-        .map(|clip| {
-            let start = to_export(&starts, clip.start_us);
-            MusicClip {
-                start_us: start,
-                end_us: start + clip.end_us - clip.start_us,
-                ..clip.clone()
-            }
-        })
+        .zip(&kept)
+        .filter(|(_, &frames)| frames > 0)
+        .map(|((asset, clip), &frames)| (asset, clip, frames))
         .collect();
     if clips.is_empty() {
         return Err(ExportError::NothingToExport.into());
@@ -940,6 +901,81 @@ pub fn export_sequence_edits(
         },
         segments: pieces.len(),
     })
+}
+
+/// Where the clips, their speech and the music of the sequence fall in the
+/// exported program, at `rate`: the export and the preview read it here
+/// (ADR 0027, item 9a).
+pub(crate) struct Program {
+    /// The frames each clip keeps, at `rate`.
+    pub frames: Vec<i64>,
+    /// Where each clip starts in the program; `None` for a clip with no
+    /// frame, which the export leaves out.
+    pub starts: Vec<Option<i64>>,
+    /// Where the music goes down under the speech of the clips, in the time
+    /// of the program.
+    pub regions: Vec<ae_tracks::ducking::DuckRegion>,
+    /// The music of the sequence, moved with the clip each piece falls in.
+    pub music: Vec<MusicClip>,
+}
+
+/// See [`Program`]. Each clip starts where its segment starts, with the
+/// frames of the clips before it, not at the microsecond of the timeline;
+/// its speech and the music go with it (clarification of ADR 0025, item
+/// 18): the rate can change in the export, and the rounding of each clip
+/// would add up.
+pub(crate) fn program(edits: &SequenceEdits, frame_rate: FrameRate) -> Program {
+    let rate = frame_rate.as_rational();
+    let kept: Vec<(i64, i64)> = edits
+        .clips
+        .iter()
+        .map(|(_, clip)| {
+            let frames = clip
+                .cuts
+                .kept_frames(frame_rate)
+                .iter()
+                .map(|span| span.end - span.start)
+                .sum();
+            (clip.cuts.output_duration().0, frames)
+        })
+        .collect();
+    let placed = placements(&kept, rate);
+    let mut speech = Vec::new();
+    for (index, (&(_, frames), at)) in kept.iter().zip(&placed).enumerate() {
+        let Some(at) = at else {
+            continue;
+        };
+        let length = frames_to_micros(frames, rate).0;
+        speech.extend(
+            edits
+                .speech
+                .get(index)
+                .into_iter()
+                .flatten()
+                .filter(|&&(start, _)| start < length)
+                .map(|&(start, end)| (start + at.export, end.min(length) + at.export)),
+        );
+    }
+    let regions = ae_tracks::ducking::regions_in_output(&speech, &edits.ducking, &[], |at| at);
+    let starts: Vec<Placement> = placed.iter().flatten().copied().collect();
+    let music = edits
+        .music
+        .iter()
+        .map(|clip| {
+            let start = to_export(&starts, clip.start_us);
+            MusicClip {
+                start_us: start,
+                end_us: start + clip.end_us - clip.start_us,
+                ..clip.clone()
+            }
+        })
+        .collect();
+    Program {
+        frames: kept.iter().map(|&(_, frames)| frames).collect(),
+        starts: placed.iter().map(|at| at.map(|at| at.export)).collect(),
+        regions,
+        music,
+    }
 }
 
 /// Where a clip starts on the timeline (the microseconds of the

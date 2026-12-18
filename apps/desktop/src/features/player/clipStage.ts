@@ -42,6 +42,11 @@ export interface ClipLayers {
   voiceUrl: string | null;
   /** Its sound effects, from where they start on the time of its video. */
   effects: PreviewEffect[];
+  /**
+   * The export time minus the sequence time of its start, in microseconds:
+   * the music of the sequence follows the export (ADR 0027, item 9a).
+   */
+  exportShiftUs: number;
 }
 
 /** The layers of `clip`, when they were read for it as it is now. */

@@ -66,6 +66,7 @@ function layersOf(preview: Preview | null, wholeFrame: boolean): LayersOf {
       },
       frame: playerFrameOf(frameFrom(clip.assetId, "", clip.frame), wholeFrame),
       voiceUrl: clip.voiceUrl,
+      exportShiftUs: (clip.exportAtUs ?? 0) - (clip.atUs ?? 0),
       effects: clip.effects
         .map((effect) => ({
           id: effect.id,
@@ -303,6 +304,7 @@ export function SequencePlayer({
   // New layers (an edit of a video, the whole frame) are drawn without a pause.
   useEffect(() => {
     sounds.setEffects((clip) => layers(clip)?.effects ?? null);
+    sounds.setShift((clip) => layers(clip)?.exportShiftUs ?? 0);
     for (const stage of stages.current ?? []) stage.setLayers(layers);
     engine.current?.refresh();
   }, [layers, sounds]);
