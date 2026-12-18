@@ -42,6 +42,8 @@ export interface SequencePlayerHandle {
   stages: () => { active: Element; tags: [StageTags, StageTags] };
   /** The subtitle layer of each stage, for the probes. */
   captions: () => [CaptionLayerHandle | null, CaptionLayerHandle | null];
+  /** The pieces of the music of the sequence and their elements, for the probes (S14-A4). */
+  music: () => ReturnType<SequenceSounds["musicProbe"]>;
 }
 
 /** The rate of the timecode until the sequence has a format of its own. */
@@ -321,6 +323,7 @@ export function SequencePlayer({
       };
     },
     captions: () => [captionLayers[0].current, captionLayers[1].current],
+    music: () => sounds.musicProbe(),
   }));
 
   // Space and K play and pause, from anywhere but a text field.
@@ -359,6 +362,10 @@ export function SequencePlayer({
             <div ref={clipBoxes[index]} className="absolute overflow-hidden">
               <video
                 ref={videos[index]}
+                // The proxies come from another origin (stream://, which
+                // allows any): without CORS the colour canvas could not read
+                // their frames.
+                crossOrigin="anonymous"
                 preload="auto"
                 playsInline
                 data-testid={`sequence-video-${index}`}

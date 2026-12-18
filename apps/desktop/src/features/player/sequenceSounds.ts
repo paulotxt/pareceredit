@@ -6,6 +6,7 @@
  */
 
 import type { PreviewEffect } from "@/features/effects/preview";
+import type { MusicPreview } from "@/features/tracks/musicPreview";
 import type { DuckRegion, MusicClip } from "@/features/tracks/types";
 
 import type { PlayClip } from "./sequencePlayback";
@@ -24,6 +25,7 @@ export interface MusicOut {
   setPlaying: (playing: boolean) => void;
   frame: (seconds: number, rate?: number) => void;
   dispose: () => void;
+  probe?: MusicPreview["probe"];
 }
 
 /** The effects of each clip, when they were read for it as it is now. */
@@ -84,6 +86,11 @@ export class SequenceSounds {
       this.effects.frame(mediaTime);
     }
     this.music.frame((us + (clip === null ? 0 : this.shiftOf(clip))) / 1_000_000);
+  }
+
+  /** The pieces of the music and their elements, for the probes (S14-A4). */
+  musicProbe(): ReturnType<MusicPreview["probe"]> | null {
+    return this.music.probe?.() ?? null;
   }
 
   dispose(): void {

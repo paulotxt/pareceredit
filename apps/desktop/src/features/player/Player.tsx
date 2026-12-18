@@ -166,6 +166,8 @@ export function Player({
   const colourCanvas = useRef<HTMLCanvasElement>(null);
   const renderer = useRef<ColourRenderer | null>(null);
   const [colourError, setColourError] = useState<string | null>(null);
+  /** The colour could not be drawn: until the colour changes, the video shows as it is. */
+  const colourFailed = useRef(false);
   const framed = frame !== null && frame.windows.length > 0;
   const coloured = frame?.colour !== null && frame?.colour !== undefined;
   // Read on every frame, outside React.
@@ -198,8 +200,16 @@ export function Player({
         if (target !== null) place(target, placement);
       }
     }
-    if (canvas !== null && renderer.current?.hasTable === true) {
-      renderer.current.draw(element, element.videoWidth, element.videoHeight);
+    if (canvas !== null && renderer.current?.hasTable === true && !colourFailed.current) {
+      try {
+        renderer.current.draw(element, element.videoWidth, element.videoHeight);
+      } catch (error) {
+        // A picture the canvas may not read: the video plays on without its
+        // colour, and the user is told (invariant 9).
+        colourFailed.current = true;
+        canvas.style.visibility = "hidden";
+        setColourError(error instanceof Error ? error.message : String(error));
+      }
     }
   });
   const timecode = useRef<HTMLSpanElement>(null);
@@ -356,6 +366,8 @@ export function Player({
     if (colourUrl === null || canvas === null) return;
     let cancelled = false;
     setColourError(null);
+    colourFailed.current = false;
+    canvas.style.visibility = "";
     void (async () => {
       try {
         renderer.current ??= new ColourRenderer(canvas);
@@ -504,6 +516,9 @@ export function Player({
           key={asset.proxyUrl}
           ref={video}
           src={asset.proxyUrl}
+          // The proxy comes from another origin (stream://, which allows any):
+          // without CORS the colour canvas could not read its frames.
+          crossOrigin="anonymous"
           preload="auto"
           playsInline
           className={

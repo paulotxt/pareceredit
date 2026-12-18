@@ -112,6 +112,13 @@ export class MusicPreview {
     }
   }
 
+  /** The pieces and the element of each file, for the probes (S14-A4). */
+  probe(): { clips: readonly MusicClip[]; elements: Map<string, HTMLAudioElement> } {
+    const elements = new Map<string, HTMLAudioElement>();
+    for (const [url, voice] of this.voices) elements.set(url, voice.element);
+    return { clips: this.clips, elements };
+  }
+
   dispose(): void {
     for (const voice of this.voices.values()) {
       voice.element.pause();

@@ -482,6 +482,17 @@ test("each clip of the sequence is framed, coloured and fitted as the export doe
     await page.evaluate(() => (window as unknown as { __voicesAsked: number[] }).__voicesAsked),
   ).toEqual([1]);
 
+  // The proxies of the app come from stream://, another origin: without
+  // CORS the colour canvas could not read their frames (the blob: URLs of
+  // this test are of the same origin, and would not show it).
+  for (const index of [0, 1]) {
+    expect(
+      await page
+        .getByTestId(`sequence-video-${index}`)
+        .evaluate((video: HTMLVideoElement) => video.crossOrigin),
+    ).toBe("anonymous");
+  }
+
   const missing = await page.evaluate(
     () => (window as unknown as { __missingCommands: string[] }).__missingCommands,
   );

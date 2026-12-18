@@ -305,7 +305,14 @@ export class ClipStage {
     place(video, placement);
     place(colour, placement);
     if (colour.style.display === "block" && this.renderer?.hasTable === true) {
-      this.renderer.draw(video, video.videoWidth, video.videoHeight);
+      try {
+        this.renderer.draw(video, video.videoWidth, video.videoHeight);
+      } catch (error) {
+        // A picture the canvas may not read: the clip plays on without its
+        // colour, and the user is told (invariant 9).
+        colour.style.display = "none";
+        this.parts.onColourError(error instanceof Error ? error.message : String(error));
+      }
     }
     this.parts.captions()?.show(mediaTime);
   }
