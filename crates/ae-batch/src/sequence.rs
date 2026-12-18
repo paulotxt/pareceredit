@@ -356,6 +356,104 @@ pub fn read_sequence_edits(
     sounds: &ae_effects::Catalog,
     cache: &Path,
 ) -> Result<SequenceEdits, BatchError> {
+    read_sequence(store, sounds, cache, true).map(|(edits, _, _)| edits)
+}
+
+/// What the preview of the sequence plays: for each clip, the same edits
+/// the export gives its segment ([`clip_edits`]), and the music of the
+/// sequence with where it goes down, in sequence time (ADR 0027, item 1).
+#[derive(Debug, Clone)]
+pub struct SequencePreview {
+    pub format: SequenceFormat,
+    /// The rate of the sequence: the frames of every clip are on its grid.
+    pub rate: FrameRate,
+    pub clips: Vec<ClipPreview>,
+    /// The music of the sequence, in sequence time.
+    pub music: Vec<MusicClip>,
+    pub ducking: DuckingParams,
+    /// Where the music goes down under the speech of the clips, in sequence
+    /// time.
+    pub regions: Vec<ae_tracks::ducking::DuckRegion>,
+    /// The videos whose speech is not analysed yet: under their clips the
+    /// music does not go down, and the export refuses (ADR 0027, item 2).
+    pub not_analysed: Vec<String>,
+}
+
+/// One clip of [`SequencePreview`].
+#[derive(Debug, Clone)]
+pub struct ClipPreview {
+    pub asset: MediaAsset,
+    /// Where the clip starts, in sequence time.
+    pub start_us: i64,
+    /// The edits of the clip, as the export reads them.
+    pub edits: AssetEdits,
+    /// The frames the clip keeps, at the rate of the sequence.
+    pub kept_frames: Vec<ae_core::timemap::FrameSpan>,
+}
+
+/// Reads what the preview of the sequence plays; see [`SequencePreview`].
+/// Unlike the export, a video not analysed yet is no error: its clips just
+/// have no speech for the music to go down under.
+pub fn sequence_preview(
+    store: &ProjectStore,
+    sounds: &ae_effects::Catalog,
+    cache: &Path,
+) -> Result<SequencePreview, BatchError> {
+    let (edits, starts, not_analysed) = read_sequence(store, sounds, cache, false)?;
+    let rate = edits
+        .format
+        .rate()
+        .and_then(|rate| FrameRate::try_from(rate).ok())
+        .ok_or(ExportError::InvalidFrameRate)?;
+    // The speech of each clip, from where the clip starts on the timeline:
+    // the preview plays the timeline, not the frames of a file.
+    // Each clip keeps its speech to its own length, as in the export.
+    let speech: Vec<(i64, i64)> = edits
+        .speech
+        .iter()
+        .zip(&starts)
+        .zip(&edits.clips)
+        .flat_map(|((spans, &start), (_, clip))| {
+            let length = clip.cuts.output_duration().0;
+            spans
+                .iter()
+                .filter(move |&&(begin, _)| begin < length)
+                .map(move |&(begin, end)| (begin + start, end.min(length) + start))
+        })
+        .collect();
+    let regions = ae_tracks::ducking::regions_in_output(&speech, &edits.ducking, &[], |at| at);
+    let clips = edits
+        .clips
+        .into_iter()
+        .zip(starts)
+        .map(|((asset, edits), start_us)| ClipPreview {
+            kept_frames: edits.cuts.kept_frames(rate),
+            asset,
+            start_us,
+            edits,
+        })
+        .collect();
+    Ok(SequencePreview {
+        format: edits.format,
+        rate,
+        clips,
+        music: edits.music,
+        ducking: edits.ducking,
+        regions,
+        not_analysed,
+    })
+}
+
+/// The reading shared by the export and the preview. With `strict`, a video
+/// whose speech the music needs and is not analysed is an error; without,
+/// its name is returned and its clips have no speech. Also returns where
+/// each clip starts, in sequence time.
+fn read_sequence(
+    store: &ProjectStore,
+    sounds: &ae_effects::Catalog,
+    cache: &Path,
+    strict: bool,
+) -> Result<(SequenceEdits, Vec<i64>, Vec<String>), BatchError> {
     let sequence = ae_sequence::Sequence::read(store)?;
     if sequence.clips.is_empty() {
         return Err(BatchError::Sequence("the project has no sequence".into()));
@@ -382,24 +480,37 @@ pub fn read_sequence_edits(
     let needs_speech = ducking.enabled && music.iter().any(|clip| clip.params.ducked);
     let mut clips = Vec::new();
     let mut speech = Vec::new();
+    let mut not_analysed: Vec<String> = Vec::new();
     for clip in &sequence.clips {
         let asset = asset_of(clip.asset_id)?;
         let edits = clip_edits(read_edits(store, asset, sounds, cache)?, clip.source);
         speech.push(if needs_speech {
-            let source =
-                ae_tracks::ducking::speech_of(asset, cache).map_err(|error| match error {
-                    ae_tracks::TracksError::NotAnalysed => {
-                        BatchError::SequenceNotAnalysed(file_name(&asset.original_path))
+            match ae_tracks::ducking::speech_of(asset, cache) {
+                Ok(source) => speech_in_output(&edits.cuts, &source),
+                Err(ae_tracks::TracksError::NotAnalysed) => {
+                    let name = file_name(&asset.original_path);
+                    if strict {
+                        return Err(BatchError::SequenceNotAnalysed(name));
                     }
-                    other => other.into(),
-                })?;
-            speech_in_output(&edits.cuts, &source)
+                    if !not_analysed.contains(&name) {
+                        not_analysed.push(name);
+                    }
+                    Vec::new()
+                }
+                Err(other) => return Err(other.into()),
+            }
         } else {
             Vec::new()
         });
         clips.push((asset.clone(), edits));
     }
-    Ok(SequenceEdits {
+    let starts = sequence
+        .map
+        .clips()
+        .iter()
+        .map(|placed| placed.start.0)
+        .collect();
+    let edits = SequenceEdits {
         clips,
         sources: assets
             .iter()
@@ -411,7 +522,8 @@ pub fn read_sequence_edits(
         music,
         ducking,
         speech,
-    })
+    };
+    Ok((edits, starts, not_analysed))
 }
 
 /// The name of the file of `path`, as messages show it.

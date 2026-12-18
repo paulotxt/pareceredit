@@ -242,7 +242,7 @@ fn colour_view(params: &ColourParams) -> ColourView {
     }
 }
 
-fn view(
+pub(crate) fn view(
     app: &AppHandle,
     store: &ProjectStore,
     asset: &MediaAsset,

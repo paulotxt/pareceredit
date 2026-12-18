@@ -110,6 +110,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         edits::redo,
         edits::edit_history,
         sequence::sequence_view,
+        sequence::sequence_preview,
         sequence::assemble_sequence,
         sequence::start_sequence,
         sequence::clear_sequence,

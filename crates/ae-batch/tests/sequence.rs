@@ -115,6 +115,76 @@ fn run(
     )
 }
 
+/// The sound library of a test, empty.
+fn sounds(dir: &Path) -> Catalog {
+    Catalog::load(&dir.join("biblioteca"), &dir.join("importados")).unwrap()
+}
+
+#[test]
+fn the_preview_of_the_sequence_reads_each_clip_as_the_export_does() {
+    let dir = scratch("prévia da sequência");
+    let (store, _) = project(&dir);
+    let cache = dir.join("cache");
+
+    let preview = ae_batch::sequence_preview(&store, &sounds(&dir), &cache).unwrap();
+    let export = ae_batch::read_sequence_edits(&store, &sounds(&dir), &cache).unwrap();
+
+    // The format of the first clip: 640 x 360 at 25 fps, the grid of every
+    // clip.
+    assert_eq!(preview.rate, ae_core::time::FrameRate::new(25, 1).unwrap());
+    assert_eq!(preview.clips.len(), 2);
+    let starts: Vec<i64> = preview.clips.iter().map(|clip| clip.start_us).collect();
+    assert_eq!(starts, [0, 3_000_000]);
+    for (clip, (asset, edits)) in preview.clips.iter().zip(&export.clips) {
+        assert_eq!(clip.asset.id, asset.id);
+        assert_eq!(format!("{:?}", clip.edits), format!("{edits:?}"));
+    }
+    // 3 s and 2 s at 25 fps, the 30 fps video included.
+    let frames: Vec<i64> = preview
+        .clips
+        .iter()
+        .map(|clip| {
+            clip.kept_frames
+                .iter()
+                .map(|span| span.end - span.start)
+                .sum()
+        })
+        .collect();
+    assert_eq!(frames, [75, 50]);
+    assert!(preview.music.is_empty() && preview.regions.is_empty());
+}
+
+#[test]
+fn the_preview_plays_music_over_a_video_not_analysed_and_names_it() {
+    let dir = scratch("prévia sem análise");
+    let (mut store, _) = project(&dir);
+    let tone = dir.join("tom.wav");
+    let status = Command::new("ffmpeg")
+        .args(["-v", "error", "-y"])
+        .args([
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:sample_rate=48000:duration=2",
+        ])
+        .arg(&tone)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let added = ae_tracks::probe_file(Path::new("ffprobe"), &tone).unwrap();
+    ae_tracks::music::add_music(&mut store, ae_tracks::Track::Sequence, added.file, None, 0)
+        .unwrap();
+
+    let preview = ae_batch::sequence_preview(&store, &sounds(&dir), &dir.join("cache")).unwrap();
+
+    assert_eq!(preview.music.len(), 1);
+    assert_eq!(
+        preview.not_analysed,
+        ["aula ação 16x9.mp4", "aula 9x16.mp4"]
+    );
+    assert!(preview.regions.is_empty());
+}
+
 /// Frames of the video of `path`, counted by decoding.
 fn frames(path: &Path) -> u64 {
     let output = Command::new("ffprobe")
@@ -493,6 +563,17 @@ fn the_music_of_the_sequence_goes_down_under_the_speech_of_the_next_clip() {
     ae_tracks::music::add_music(&mut store, ae_tracks::Track::Sequence, added.file, None, 0)
         .unwrap();
     let output = dir.join("com música.mp4");
+
+    // The preview plays the same ducking, in sequence time: the region
+    // starts going down before the seam at 4 s and is down under the speech.
+    let preview = ae_batch::sequence_preview(&store, &sounds(&dir), &dir.join("cache")).unwrap();
+    assert!(preview.not_analysed.is_empty());
+    let region = preview
+        .regions
+        .iter()
+        .find(|region| region.speech_start >= 3_900_000 && region.speech_start <= 4_100_000)
+        .unwrap_or_else(|| panic!("no region at the seam: {:?}", preview.regions));
+    assert!(region.attack_start < 4_000_000 && region.speech_end > 4_300_000);
 
     run(&dir, &store, &output, &CancelToken::new()).unwrap();
 

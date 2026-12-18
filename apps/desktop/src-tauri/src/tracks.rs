@@ -120,6 +120,18 @@ pub struct DuckRegionView {
     pub adjusted: bool,
 }
 
+pub(crate) fn region_view(region: &ae_tracks::ducking::DuckRegion) -> DuckRegionView {
+    DuckRegionView {
+        source_at_us: region.source_at as f64,
+        attack_start_ms: region.attack_start as f64 / 1000.0,
+        speech_start_ms: region.speech_start as f64 / 1000.0,
+        speech_end_ms: region.speech_end as f64 / 1000.0,
+        release_end_ms: region.release_end as f64 / 1000.0,
+        depth_db: region.depth_db,
+        adjusted: region.adjusted,
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct TracksView {
@@ -241,18 +253,7 @@ fn view(
             attack_ms: settings.attack_ms,
             release_ms: settings.release_ms,
         },
-        regions: regions
-            .iter()
-            .map(|region| DuckRegionView {
-                source_at_us: region.source_at as f64,
-                attack_start_ms: region.attack_start as f64 / 1000.0,
-                speech_start_ms: region.speech_start as f64 / 1000.0,
-                speech_end_ms: region.speech_end as f64 / 1000.0,
-                release_end_ms: region.release_end as f64 / 1000.0,
-                depth_db: region.depth_db,
-                adjusted: region.adjusted,
-            })
-            .collect(),
+        regions: regions.iter().map(region_view).collect(),
         waiting_for_analysis,
         in_onedrive,
     })
