@@ -100,7 +100,7 @@
 - **Pulos de corte dentro de um clipe no player da sequência:** não medidos. Os clipes da sonda do S13-A1 não têm corte, e a regra foi fixada antes da medição.
 - **Nível das vinhetas na sequência:** não medido. O teste confere segmentos e quadros; a validação da exportação confere a janela de loudness.
 - **Intercâmbio com taxas misturadas num editor de verdade:** não testado. No FCPXML, uma fonte de 29,97 numa sequência de 25 fps tem o `start` na borda de 1/25 s, não na do próprio formato. No XML do Premiere, a taxa do `file` é a da sequência.
-- **Número da versão:** o workspace continua em 2.0.0, a mesma versão da tag que recusa projetos com sequência. A troca de versão fica para a publicação.
+- **Número da versão:** o workspace continua em 2.0.0, a mesma versão da tag que recusa projetos com sequência. A troca de versão fica para a publicação. Resolvido depois da sprint: versão 2.1.0 em 48a40ee (ADR 0026).
 
 ## Arquivos criados e alterados
 
