@@ -566,7 +566,7 @@ fn build_profile(
 
 /// S11-A2, with an error turned into a failed metric that says why.
 fn upgrade_metric(root: &Path) -> Metric {
-    crate::upgrade::metric(root).unwrap_or_else(|error| Metric {
+    crate::upgrade::metric(root, &crate::upgrade::V1).unwrap_or_else(|error| Metric {
         id: "S11-A2".into(),
         description: "o instalador da v2 instala sobre a v1 preservando projetos e configurações"
             .into(),
