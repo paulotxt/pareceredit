@@ -9,6 +9,10 @@
  * seeks at once made the decoder drop frames. The cuts inside a clip are
  * jumped over on its own element, as the player of one video does.
  *
+ * With stages (ADR 0027, item 3), each element is part of a stage with the
+ * layers of its clip: the whole stage fades in and out with it, and an
+ * element counts as parked only once its stage is ready too.
+ *
  * Plain DOM code, driven by the frame callbacks: nothing of it goes through
  * React.
  */
@@ -34,8 +38,19 @@ export interface EngineListener {
   presented?: (element: number, clip: number, mediaTime: number, displayTime: number) => void;
 }
 
-type Element = 0 | 1;
+export type Element = 0 | 1;
 const other = (element: Element): Element => (element === 0 ? 1 : 0);
+
+/** The stages around the two elements (ADR 0027, item 3). */
+export interface EngineStages {
+  /** What fades in and out with each element. */
+  containers: [HTMLElement, HTMLElement];
+  /**
+   * Gets the layers of the stage of `element` ready for `clip`, its picture
+   * parked at `seconds`. Resolved when they are, or when they cannot be.
+   */
+  prepare: (element: Element, clip: PlayClip, seconds: number) => Promise<void>;
+}
 
 /** Waits for one of `events` on `element`; true when it was the first. */
 function next(element: HTMLMediaElement, ...events: string[]): Promise<boolean> {
@@ -53,6 +68,7 @@ export class SequenceEngine {
   private readonly listener: EngineListener;
   /** False only for the control of the probe: nothing waits ready. */
   private readonly standby: boolean;
+  private readonly stages: EngineStages | undefined;
   private sequence: Sequence = { clips: [], durationUs: 0, videos: new Map() };
   private list: PlayClip[] = [];
   private active: Element = 0;
@@ -77,11 +93,13 @@ export class SequenceEngine {
     standby = true,
     /** Where the playhead starts, once the sequence is given. */
     startUs = 0,
+    stages?: EngineStages,
   ) {
     this.atUs = startUs;
     this.elements = elements;
     this.listener = listener;
     this.standby = standby;
+    this.stages = stages;
     for (const [number, element] of elements.entries()) {
       const onError = (): void => reportMediaError(element);
       element.addEventListener("error", onError);
@@ -122,6 +140,24 @@ export class SequenceEngine {
     void this.seek(Math.min(this.atUs, Math.max(0, sequence.durationUs - 1)));
   }
 
+  /**
+   * The layers of the clips changed (an edit of a video, a new preview):
+   * each stage gets ready again for the clip it holds, without pausing.
+   */
+  refresh(): void {
+    if (this.stages === undefined) return;
+    for (const element of [0, 1] as const) {
+      const clip = this.list[this.holds[element]];
+      if (clip === undefined) continue;
+      void this.stages.prepare(element, clip, this.elements[element].currentTime);
+    }
+  }
+
+  /** The element on screen. */
+  activeElement(): Element {
+    return this.active;
+  }
+
   /** The clip on screen. */
   current(): PlayClip | null {
     return this.list[this.index] ?? null;
@@ -132,8 +168,9 @@ export class SequenceEngine {
   }
 
   private show(element: Element): void {
-    this.elements[element].style.opacity = "1";
-    this.elements[other(element)].style.opacity = "0";
+    const shown = this.stages?.containers ?? this.elements;
+    shown[element].style.opacity = "1";
+    shown[other(element)].style.opacity = "0";
   }
 
   private setPlaying(playing: boolean): void {
@@ -158,6 +195,10 @@ export class SequenceEngine {
     if (Math.abs(video.currentTime - seconds) > 1e-6 || video.seeking) {
       video.currentTime = seconds;
       await next(video, "seeked", "error");
+      if (load !== this.loads[element]) return false;
+    }
+    if (this.stages !== undefined) {
+      await this.stages.prepare(element, clip, seconds);
       if (load !== this.loads[element]) return false;
     }
     this.ready[element] = true;

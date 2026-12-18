@@ -600,6 +600,44 @@ useAppStore.subscribe((state, previous) => {
   }
 });
 
+/** Bumped by each read of the preview: an answer overtaken by a newer read is dropped. */
+let previewRead = 0;
+
+/**
+ * What the preview of the sequence plays for each clip, with the preset of
+ * the export dialog (ADR 0027, item 1).
+ */
+export function loadSequencePreview(): Promise<void> {
+  previewRead += 1;
+  const read = previewRead;
+  return guarded(async () => {
+    const view = await commands.sequencePreview(framePreset());
+    if (read === previewRead) useAppStore.getState().setSequencePreview(view);
+  });
+}
+
+// The preview of the sequence follows every edit: of the sequence, and of
+// any of its videos (the revision of the edits moves with each one).
+useAppStore.subscribe((state, previous) => {
+  const clips = state.sequence?.clips.length ?? 0;
+  const moved =
+    state.sequence !== previous.sequence ||
+    (state.edits !== null && state.edits.revision !== previous.edits?.revision);
+  if (!moved) return;
+  if (clips === 0) {
+    previewRead += 1;
+    if (state.sequencePreview !== null) state.setSequencePreview(null);
+    return;
+  }
+  void loadSequencePreview();
+});
+
+// The preset changes the frame of each clip and the size of the sequence.
+useUiStore.subscribe((state, previous) => {
+  if (state.exportOptions.preset === previous.exportOptions.preset) return;
+  if ((useAppStore.getState().sequence?.clips.length ?? 0) > 0) void loadSequencePreview();
+});
+
 export function loadTranscript(assetId: number): Promise<void> {
   return guarded(async () => {
     useAppStore.getState().setTranscript(await commands.transcriptView(assetId));

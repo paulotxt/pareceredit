@@ -12,6 +12,8 @@ import type { Skip } from "./Player";
 
 export interface PlayClip {
   index: number;
+  /** The operation of the clip. */
+  clipId: number;
   assetId: number;
   /** The proxy of its video; null while there is none. */
   url: string | null;
@@ -76,6 +78,7 @@ export function playlist(sequence: Sequence, proxyOf: ProxyOf): PlayClip[] {
     const lastFrame = keptUntil(skips, fps, Math.round((clip.endUs * fps) / 1_000_000) - 1);
     return {
       index,
+      clipId: clip.id,
       assetId: clip.assetId,
       url,
       fps,

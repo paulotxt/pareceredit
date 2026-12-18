@@ -258,6 +258,16 @@ async function open(page: Page, assembled = true): Promise<void> {
           return editView(args);
         },
         sequence_view: sequence,
+        // The layers of the clips are measured by the probes of Sprint 14.
+        sequence_preview: () => ({
+          revision,
+          width: 1280,
+          height: 720,
+          frameRate: [30, 1],
+          clips: [],
+          regions: [],
+          notAnalysed: [],
+        }),
         assemble_sequence: () =>
           sequencing(() => {
             clips = assets.map((asset) => ({

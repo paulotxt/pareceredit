@@ -392,6 +392,7 @@ export function AppShell() {
     ? (sequence?.redo ?? null)
     : (splitHistory.redo ?? edits?.redo ?? null);
   const sequencePlayer = useRef<SequencePlayerHandle>(null);
+  const sequencePreview = useAppStore((state) => state.sequencePreview);
   const mirror = useMemo(() => (sequence === null ? null : sequenceOf(sequence)), [sequence]);
   // The playhead of the sequence moved: the player of the sequence shows it,
   // or starts there when it is not on screen yet.
@@ -528,6 +529,9 @@ export function AppShell() {
           ref={sequencePlayer}
           sequence={mirror}
           assets={assets}
+          preview={sequencePreview}
+          wholeFrame={wholeFrame}
+          fontUrls={fontUrls}
           onFrame={onSequenceFrame}
         />
       );

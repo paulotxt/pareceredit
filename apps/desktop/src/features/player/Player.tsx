@@ -12,13 +12,7 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 import { ColourRenderer, fetchTable } from "@/features/frame/colourGl";
-import {
-  fitBox,
-  place,
-  WHOLE,
-  windowPlacement,
-  type PlayerFrame,
-} from "@/features/frame/stage";
+import { fitBox, place, WHOLE, windowPlacement, type PlayerFrame } from "@/features/frame/stage";
 import { windowAt } from "@/features/frame/types";
 import { playMedia, reportMediaError } from "@/lib/backend";
 import { formatTimecode, framesPerSecond } from "@/lib/format";

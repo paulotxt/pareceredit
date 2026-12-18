@@ -132,6 +132,15 @@ test("the timeline of a sequence of 20 clips and two hours runs at 60 fps", asyn
       caption_fonts: () => [],
       "plugin:event|listen": () => 0,
       sequence_view: () => sequence,
+      sequence_preview: () => ({
+        revision: 1,
+        width: 1280,
+        height: 720,
+        frameRate: [30, 1],
+        clips: [],
+        regions: [],
+        notAnalysed: [],
+      }),
       // The first video is the one chosen: its cuts, all accepted.
       edit_view: ({ assetId }: { assetId: number }) => {
         const video = videos[assetId - 1];
