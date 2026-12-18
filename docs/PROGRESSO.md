@@ -3,8 +3,8 @@
 > Atualizado pelo agente a cada tarefa. É a fonte da verdade para retomar o trabalho depois de uma interrupção ou compactação de contexto.
 
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
-- **Escopo:** v1 + v2, Sprints 0 a 11; ampliado em 2026-12-16 com as Sprints 12 e 13 (timeline de edição e sequência de vários vídeos, `DECISOES.md` item 15)
-- **Sprint atual:** nenhuma; o escopo (Sprints 0 a 13) está concluído (Sprint 13 CONCLUÍDA em 2026-12-18)
+- **Escopo:** v1 + v2, Sprints 0 a 11; ampliado em 2026-12-16 com as Sprints 12 e 13 (timeline de edição e sequência de vários vídeos, `DECISOES.md` item 15); ampliado em 2026-12-18 com as Sprints 14 e 15 (prévia completa e faixas da sequência, `DECISOES.md` item 16)
+- **Sprint atual:** 14 (Sprint 13 CONCLUÍDA; versão 2.1.0 com tag, publicação no GitHub parada por ordem do usuário)
 - **Última verificação completa:** 2026-12-18, `verify` com exit code 0, 11 de 11 passos, sobre ec94b58 (versão 2.1.0, `logs/verify-r21.log`); `installer --check` e `upgrade --from 2.0` com exit code 0
 
 ## Sprints
@@ -27,6 +27,8 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 11 | Estabilidade da v2 e release 2.0 | CONCLUÍDA | 2026-12-15 | 2026-12-16 | APROVADA (2ª auditoria) | [sprint-11.md](sprints/sprint-11.md) | sprint-11, v2.0.0 |
 | 12 | Timeline de edição de um vídeo (tempo editado) | CONCLUÍDA | 2026-12-16 | 2026-12-16 | APROVADA (3ª auditoria) | [sprint-12.md](sprints/sprint-12.md) | sprint-12 |
 | 13 | Sequência de vários vídeos | CONCLUÍDA | 2026-12-16 | 2026-12-18 | APROVADA (3ª auditoria) | [sprint-13.md](sprints/sprint-13.md) | sprint-13 |
+| 14 | Prévia completa da sequência | EM ANDAMENTO | 2026-12-18 | | | | |
+| 15 | Faixas da sequência | PENDENTE | | | | | |
 
 ## Tarefas da sprint atual
 

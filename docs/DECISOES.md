@@ -21,6 +21,7 @@ Entrevista: CONCLUÍDA (2026-12-09)
 | 13 | Pasta do projeto | `C:\dev\pareceredit` (cópia do kit; o kit original fica intacto em `Documents\02_PROJETOS_CLAUDE\autoedit-studio-kit`) | usuário |
 | 14 | Autor dos commits | `paulotxt` / `paulotxt@users.noreply.github.com`, configurado só neste repositório | usuário |
 | 15 | Ampliação do escopo (2026-12-16, depois do fim da v2) | Timeline de edição com vários vídeos em sequência: Sprint 12 (timeline de um vídeo no tempo editado) e Sprint 13 (sequência de vários vídeos), pelo plano aprovado na sessão | usuário |
+| 16 | Ampliação do escopo (2026-12-18, depois da versão 2.1.0) | O usuário pediu para continuar com as próximas sprints. O agente montou duas, só com as pendências já registradas da sequência (relatório da Sprint 13): Sprint 14 (prévia completa da sequência) e Sprint 15 (faixas da sequência). Ficam de fora o que a ESPECIFICACAO põe fora do escopo e o que depende de ação humana (B3, B5, B6, B8, B10). A publicação da v2.1.0 no GitHub fica parada por ordem do usuário | usuário (pedido) / agente (conteúdo) |
 
 ## Consequências das respostas
 
