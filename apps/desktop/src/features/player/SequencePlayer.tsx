@@ -10,8 +10,11 @@ import {
   type CaptionLayerHandle,
   type CaptionLayerStats,
 } from "@/features/captions/CaptionLayer";
+import { EffectsPreview } from "@/features/effects/preview";
 import { fitBox, playerFrameOf } from "@/features/frame/stage";
 import { frameFrom } from "@/features/frame/types";
+import { MusicPreview } from "@/features/tracks/musicPreview";
+import { musicFrom, regionFrom } from "@/features/tracks/types";
 import type { Sequence } from "@/features/timeline/sequence";
 import { formatTimecode, framesPerSecond } from "@/lib/format";
 import { isTyping } from "@/lib/keys";
@@ -19,6 +22,7 @@ import type { AssetView } from "@/lib/types";
 import { sequencePlayhead } from "@/store/playhead";
 
 import { ClipStage, type ClipLayers, type LayersOf, type StageTags } from "./clipStage";
+import { SequenceSounds } from "./sequenceSounds";
 import { SequenceEngine, type Element } from "./sequenceEngine";
 import { playlist, type PlayClip } from "./sequencePlayback";
 
@@ -53,6 +57,17 @@ function layersOf(preview: Preview | null, wholeFrame: boolean): LayersOf {
         keptFrames: clip.captions.keptFrames,
       },
       frame: playerFrameOf(frameFrom(clip.assetId, "", clip.frame), wholeFrame),
+      voiceUrl: clip.voiceUrl,
+      effects: clip.effects
+        .map((effect) => ({
+          id: effect.id,
+          start: (effect.sourceMs ?? 0) / 1000,
+          url: effect.url,
+          offset: (effect.trimStartMs ?? 0) / 1000,
+          length: (effect.lengthMs ?? 0) / 1000,
+          gain: 10 ** ((effect.volumeDb ?? 0) / 20),
+        }))
+        .sort((a, b) => a.start - b.start),
     });
   }
   // Layers read for another stretch of the clip (split since) are not its own.
@@ -68,13 +83,16 @@ function layersOf(preview: Preview | null, wholeFrame: boolean): LayersOf {
  * The player of the sequence of several videos: the clips one after the
  * other, without a pause at the seams (ADR 0025, item 12). Each of its two
  * elements is on a stage with the layers of its clip, read as the export
- * reads them (ADR 0027): the framing, the colour and the subtitles.
+ * reads them (ADR 0027): the framing, the colour, the subtitles and the
+ * treated voice. The sound effects of the clip on screen and the music of
+ * the sequence, ducked under the speech, play with them.
  */
 export function SequencePlayer({
   sequence,
   assets,
   preview = null,
   wholeFrame = false,
+  bypass = false,
   fontUrls = [],
   onFrame,
   onPlayingChange,
@@ -88,6 +106,8 @@ export function SequencePlayer({
   preview?: Preview | null;
   /** Shows the whole source of every clip, without its window. */
   wholeFrame?: boolean;
+  /** "Antes/Depois": the sound of the proxies instead of the treated voices. */
+  bypass?: boolean;
   /** Fonts the user imported, for the subtitles. */
   fontUrls?: readonly string[];
   /** Told the video and the instant of every frame shown, playing or seeking. */
@@ -106,6 +126,19 @@ export function SequencePlayer({
   const clipBoxes = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)] as const;
   const videos = [useRef<HTMLVideoElement>(null), useRef<HTMLVideoElement>(null)] as const;
   const colours = [useRef<HTMLCanvasElement>(null), useRef<HTMLCanvasElement>(null)] as const;
+  const voices = [useRef<HTMLAudioElement>(null), useRef<HTMLAudioElement>(null)] as const;
+  // The sounds that are not on a stage: the effects of the clip on screen
+  // and the music of the sequence.
+  const sounds = useMemo(() => new SequenceSounds(new EffectsPreview(), new MusicPreview()), []);
+  useEffect(() => () => sounds.dispose(), [sounds]);
+  useEffect(
+    () =>
+      sounds.setMusic(
+        (preview?.music ?? []).map(musicFrom),
+        (preview?.regions ?? []).map(regionFrom),
+      ),
+    [sounds, preview],
+  );
   const captionLayers = [
     useRef<CaptionLayerHandle>(null),
     useRef<CaptionLayerHandle>(null),
@@ -152,9 +185,14 @@ export function SequencePlayer({
       const clipBox = clipBoxes[index]?.current ?? null;
       const video = videos[index]?.current ?? null;
       const colour = colours[index]?.current ?? null;
-      return container === null || clipBox === null || video === null || colour === null
+      const voice = voices[index]?.current ?? null;
+      return container === null ||
+        clipBox === null ||
+        video === null ||
+        colour === null ||
+        voice === null
         ? null
-        : { container, clipBox, video, colour };
+        : { container, clipBox, video, colour, voice };
     });
     const [a, b] = parts;
     if (a === null || b === null || a === undefined || b === undefined) return;
@@ -183,8 +221,10 @@ export function SequencePlayer({
             position.current.value = String(us / 1_000_000);
           }
           if (clip !== null) listeners.current.onFrame?.(clip.assetId, mediaTime);
+          sounds.frame(clip, mediaTime, us);
         },
         playing: (now: boolean) => {
+          sounds.setPlaying(now);
           setPlaying(now);
           listeners.current.onPlayingChange?.(now);
         },
@@ -236,18 +276,24 @@ export function SequencePlayer({
     engine.current?.setSequence(sequence, list);
   }, [sequence, list]);
 
+  // "Antes/Depois" swaps which sound each stage lets through.
+  useEffect(() => {
+    for (const stage of stages.current ?? []) stage.setBypass(bypass);
+  }, [bypass, standby]);
+
   // New layers (an edit of a video, the whole frame) are drawn without a pause.
   useEffect(() => {
+    sounds.setEffects((clip) => layers(clip)?.effects ?? null);
     for (const stage of stages.current ?? []) stage.setLayers(layers);
     engine.current?.refresh();
-  }, [layers]);
+  }, [layers, sounds]);
 
   useImperativeHandle(ref, () => ({
     seek: (us) => void engine.current?.seek(us),
     play: () => engine.current?.play(),
     stages: () => {
       const [first, second] = stages.current ?? [];
-      const none: StageTags = { picture: -1, captions: -1, colour: -1 };
+      const none: StageTags = { picture: -1, captions: -1, colour: -1, voice: -1 };
       return {
         active: engine.current?.activeElement() ?? 0,
         tags: [first?.tags() ?? none, second?.tags() ?? none],
@@ -302,6 +348,11 @@ export function SequencePlayer({
                 aria-hidden
                 data-testid={`sequence-colour-${index}`}
                 className="pointer-events-none absolute top-0 left-0 hidden origin-top-left"
+              />
+              <audio
+                ref={voices[index]}
+                preload="auto"
+                data-testid={`sequence-voice-${index}`}
               />
               <CaptionLayer ref={captionLayers[index]} fontUrls={fontUrls} stats={stats[index]} />
             </div>

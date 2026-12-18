@@ -1,0 +1,82 @@
+/**
+ * The sounds of the player of the sequence that are not on a stage (ADR
+ * 0027, items 7 and 8): the effects of the clip on screen, played from the
+ * time of its video, and the music of the sequence, played from the time of
+ * the sequence with the gain of its ducking.
+ */
+
+import type { PreviewEffect } from "@/features/effects/preview";
+import type { DuckRegion, MusicClip } from "@/features/tracks/types";
+
+import type { PlayClip } from "./sequencePlayback";
+
+/** What is used of `EffectsPreview`. */
+export interface EffectsOut {
+  setEffects: (effects: PreviewEffect[]) => void;
+  setPlaying: (playing: boolean) => void;
+  frame: (mediaTime: number) => void;
+  dispose: () => void;
+}
+
+/** What is used of `MusicPreview`. */
+export interface MusicOut {
+  setMusic: (clips: MusicClip[], regions: DuckRegion[], removed: []) => void;
+  setPlaying: (playing: boolean) => void;
+  frame: (seconds: number, rate?: number) => void;
+  dispose: () => void;
+}
+
+/** The effects of each clip, when they were read for it as it is now. */
+export type EffectsOf = (clip: PlayClip) => PreviewEffect[] | null;
+
+export class SequenceSounds {
+  private effectsOf: EffectsOf = () => null;
+  /** The clip whose effects are given, and from which reading. */
+  private given: { clip: number; effectsOf: EffectsOf } | null = null;
+  private playing = false;
+
+  constructor(
+    private readonly effects: EffectsOut,
+    private readonly music: MusicOut,
+  ) {}
+
+  /** The effects of the clips, from now on. */
+  setEffects(effectsOf: EffectsOf): void {
+    this.effectsOf = effectsOf;
+  }
+
+  /** The music of the sequence and where it goes down, in sequence time. */
+  setMusic(clips: MusicClip[], regions: DuckRegion[]): void {
+    this.music.setMusic(clips, regions, []);
+  }
+
+  setPlaying(playing: boolean): void {
+    this.playing = playing;
+    this.effects.setPlaying(playing);
+    this.music.setPlaying(playing);
+  }
+
+  /**
+   * A frame of `clip` at `mediaTime` of its video, at `us` of the sequence.
+   * At a seam the effects of the clip before stop, as the export ends them
+   * with their clip, and those of the clip that enters are given.
+   */
+  frame(clip: PlayClip | null, mediaTime: number, us: number): void {
+    if (clip !== null) {
+      const given = this.given;
+      if (given?.clip !== clip.index || given.effectsOf !== this.effectsOf) {
+        this.effects.setPlaying(false);
+        this.effects.setEffects(this.effectsOf(clip) ?? []);
+        this.given = { clip: clip.index, effectsOf: this.effectsOf };
+        if (this.playing) this.effects.setPlaying(true);
+      }
+      this.effects.frame(mediaTime);
+    }
+    this.music.frame(us / 1_000_000);
+  }
+
+  dispose(): void {
+    this.effects.dispose();
+    this.music.dispose();
+  }
+}

@@ -1027,6 +1027,11 @@ export type ClipPreviewView_Deserialize = {
 	frame: FrameView_Deserialize,
 	/**  The treated voice of its video, when its preview is ready. */
 	voiceUrl?: string | null,
+	/**
+	 *  Its video has a voice chain whose treated voice is not rendered yet
+	 *  (ADR 0027, note of item 6): the app asks for it.
+	 */
+	voicePending: boolean,
 	effects: ClipEffectView[],
 };
 
@@ -1047,6 +1052,11 @@ export type ClipPreviewView_Serialize = {
 	frame: FrameView_Serialize,
 	/**  The treated voice of its video, when its preview is ready. */
 	voiceUrl: string | null,
+	/**
+	 *  Its video has a voice chain whose treated voice is not rendered yet
+	 *  (ADR 0027, note of item 6): the app asks for it.
+	 */
+	voicePending: boolean,
 	effects: ClipEffectView[],
 };
 
@@ -2154,6 +2164,8 @@ export type SequencePreviewView_Deserialize = {
 	height: number,
 	frameRate: [number, number],
 	clips: ClipPreviewView_Deserialize[],
+	/**  The music of the sequence, in sequence time. */
+	music: MusicView_Deserialize[],
 	/**
 	 *  Where the music of the sequence goes down, in milliseconds of the
 	 *  sequence.
@@ -2176,6 +2188,8 @@ export type SequencePreviewView_Serialize = {
 	height: number,
 	frameRate: [number, number],
 	clips: ClipPreviewView_Serialize[],
+	/**  The music of the sequence, in sequence time. */
+	music: MusicView_Serialize[],
 	/**
 	 *  Where the music of the sequence goes down, in milliseconds of the
 	 *  sequence.

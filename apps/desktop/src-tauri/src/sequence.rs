@@ -107,6 +107,9 @@ pub struct ClipPreviewView {
     pub frame: crate::frame::FrameView,
     /// The treated voice of its video, when its preview is ready.
     pub voice_url: Option<String>,
+    /// Its video has a voice chain whose treated voice is not rendered yet
+    /// (ADR 0027, note of item 6): the app asks for it.
+    pub voice_pending: bool,
     pub effects: Vec<ClipEffectView>,
 }
 
@@ -120,6 +123,8 @@ pub struct SequencePreviewView {
     pub height: u32,
     pub frame_rate: (u32, u32),
     pub clips: Vec<ClipPreviewView>,
+    /// The music of the sequence, in sequence time.
+    pub music: Vec<crate::tracks::MusicView>,
     /// Where the music of the sequence goes down, in milliseconds of the
     /// sequence.
     pub regions: Vec<crate::tracks::DuckRegionView>,
@@ -154,6 +159,7 @@ fn preview_view(
             .transpose()
             .map_err(|error| CommandError::new(ErrorCode::Internal, error.to_string()))?;
         let audio = crate::audio::view(app, &state.paths, store, &clip.asset)?;
+        let voice_pending = audio.chain.is_some() && audio.has_audio && audio.preview.is_none();
         let voice_url = if audio.chain.is_some() {
             audio.preview.map(|preview| preview.url)
         } else {
@@ -201,6 +207,7 @@ fn preview_view(
             },
             frame: crate::frame::view(app, store, &clip.asset, preset)?,
             voice_url,
+            voice_pending,
             effects,
         });
     }
@@ -210,6 +217,11 @@ fn preview_view(
         height: preview.size.1,
         frame_rate: rate,
         clips,
+        music: preview
+            .music
+            .iter()
+            .map(|clip| crate::tracks::music_view(app, clip))
+            .collect(),
         regions: preview
             .regions
             .iter()

@@ -166,7 +166,7 @@ fn file_url(app: &AppHandle, key: String, path: &str) -> String {
     url_for(&key)
 }
 
-fn music_view(app: &AppHandle, clip: &MusicClip) -> MusicView {
+pub(crate) fn music_view(app: &AppHandle, clip: &MusicClip) -> MusicView {
     let file = &clip.params.file;
     MusicView {
         id: small(clip.op.0),

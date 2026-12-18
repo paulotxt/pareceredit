@@ -1,7 +1,7 @@
 /**
- * One stage of the player of the sequence (ADR 0027, items 3 to 5): the
- * picture of one of the two elements, the canvas of its colour and its
- * subtitles, laid out for the clip the element holds. The engine asks the
+ * One stage of the player of the sequence (ADR 0027, items 3 to 6): the
+ * picture of one of the two elements, the canvas of its colour, its
+ * subtitles and its treated voice, laid out for the clip the element holds. The engine asks the
  * stage to get ready for a clip when it parks the element on it; from then
  * on every frame the element presents is drawn with the layers of that clip.
  *
@@ -22,9 +22,12 @@ import {
   type Box,
   type PlayerFrame,
 } from "@/features/frame/stage";
+import type { PreviewEffect } from "@/features/effects/preview";
 import { windowAt } from "@/features/frame/types";
+import { reportMediaError } from "@/lib/backend";
 
 import type { PlayClip } from "./sequencePlayback";
+import { followVoice, STAGE_FOLLOW } from "./voiceFollower";
 
 /** The layers of one clip, as the preview of the sequence gives them. */
 export interface ClipLayers {
@@ -35,6 +38,10 @@ export interface ClipLayers {
   captions: CaptionScene | null;
   /** The format, windows and colour of its video; null shows the picture as it is. */
   frame: PlayerFrame | null;
+  /** The treated voice of its video, on the time of the video; null plays the proxy. */
+  voiceUrl: string | null;
+  /** Its sound effects, from where they start on the time of its video. */
+  effects: PreviewEffect[];
 }
 
 /** The layers of `clip`, when they were read for it as it is now. */
@@ -45,6 +52,18 @@ export interface StageTags {
   picture: number;
   captions: number;
   colour: number;
+  voice: number;
+}
+
+/** Waits for one of `events` on `element`; true when it was the first. */
+function next(element: HTMLMediaElement, ...events: string[]): Promise<boolean> {
+  return new Promise((resolve) => {
+    const done = (event: Event): void => {
+      for (const name of events) element.removeEventListener(name, done);
+      resolve(event.type === events[0]);
+    };
+    for (const name of events) element.addEventListener(name, done);
+  });
 }
 
 /** The colour tables, fetched once each, for both stages. */
@@ -68,6 +87,8 @@ export interface StageParts {
   clipBox: HTMLElement;
   video: HTMLVideoElement;
   colour: HTMLCanvasElement;
+  /** The treated voice, heard instead of the sound of the proxy. */
+  voice: HTMLAudioElement;
   captions: () => CaptionLayerHandle | null;
   stats: CaptionLayerStats;
   /** A colour table that could not be read: the clip is shown without it. */
@@ -81,6 +102,11 @@ export class ClipStage {
   /** The clip the stage is ready for, by index. */
   private clip = -1;
   private colourClip = -1;
+  private voiceClip = -1;
+  /** "Antes/Depois": the sound of the proxy is heard instead of the voice. */
+  private bypass = false;
+  private readonly unfollow: () => void;
+  private readonly onVoiceError: () => void;
   private renderer: ColourRenderer | null = null;
   private box: Box = { left: 0, top: 0, width: 0, height: 0 };
   /** The box of the clip inside the container. */
@@ -106,6 +132,9 @@ export class ClipStage {
     this.onMetadata = () => this.layout();
     video.addEventListener("seeked", this.onSeeked);
     video.addEventListener("loadedmetadata", this.onMetadata);
+    this.unfollow = followVoice(video, parts.voice, STAGE_FOLLOW);
+    this.onVoiceError = () => reportMediaError(parts.voice);
+    parts.voice.addEventListener("error", this.onVoiceError);
   }
 
   destroy(): void {
@@ -113,6 +142,20 @@ export class ClipStage {
     this.parts.video.cancelVideoFrameCallback(this.handle);
     this.parts.video.removeEventListener("seeked", this.onSeeked);
     this.parts.video.removeEventListener("loadedmetadata", this.onMetadata);
+    this.parts.voice.removeEventListener("error", this.onVoiceError);
+    this.unfollow();
+  }
+
+  /** "Antes/Depois": only which of the two sounds is heard changes. */
+  setBypass(bypass: boolean): void {
+    this.bypass = bypass;
+    this.mute();
+  }
+
+  private mute(): void {
+    const voiced = this.layers?.voiceUrl !== null && this.layers?.voiceUrl !== undefined;
+    this.parts.video.muted = voiced && !this.bypass;
+    this.parts.voice.muted = this.bypass;
   }
 
   /** Where the layers of each clip come from; the next preparation uses them. */
@@ -136,13 +179,15 @@ export class ClipStage {
       picture: this.clip,
       captions: this.sceneClip.get(this.parts.stats.drawnTag) ?? -1,
       colour: this.colourClip,
+      voice: this.voiceClip,
     };
   }
 
   /**
    * Gets the layers ready for `clip`, whose picture the element shows at
-   * `seconds`: the subtitle engine has its scene and the colour its table.
-   * The frame of the entry is drawn with them before the stage is shown.
+   * `seconds`: the subtitle engine has its scene, the colour its table and
+   * the voice can play from there. The frame of the entry is drawn with
+   * them before the stage is shown.
    */
   async prepare(clip: PlayClip, seconds: number): Promise<void> {
     this.preparing += 1;
@@ -150,6 +195,7 @@ export class ClipStage {
     const layers = this.layersOf(clip);
     this.layers = layers;
     this.clip = clip.index;
+    this.mute();
     this.layout();
     this.sceneTag += 1;
     const tag = this.sceneTag;
@@ -160,6 +206,7 @@ export class ClipStage {
     await Promise.all([
       captions?.load(layers?.captions ?? null, tag) ?? Promise.resolve(),
       this.loadColour(clip.index, layers?.frame?.colour ?? null, run),
+      this.loadVoice(clip.index, layers?.voiceUrl ?? null, seconds, run),
     ]);
     if (run !== this.preparing) return;
     this.render(seconds);
@@ -188,6 +235,44 @@ export class ClipStage {
       this.parts.onColourError(error instanceof Error ? error.message : String(error));
     }
     this.colourClip = clip;
+  }
+
+  /** Parks the voice of the clip on `seconds` of its video, ready to play. */
+  private async loadVoice(
+    clip: number,
+    url: string | null,
+    seconds: number,
+    run: number,
+  ): Promise<void> {
+    const voice = this.parts.voice;
+    if (url === null) {
+      if (voice.getAttribute("src") !== null) {
+        voice.pause();
+        voice.removeAttribute("src");
+        voice.load();
+      }
+      this.voiceClip = clip;
+      return;
+    }
+    if (voice.getAttribute("src") !== url) {
+      voice.src = url;
+      if (!(await next(voice, "loadeddata", "error"))) {
+        if (run === this.preparing) this.voiceClip = clip;
+        return;
+      }
+      if (run !== this.preparing) return;
+    }
+    if (Math.abs(voice.currentTime - seconds) > 1e-3 || voice.seeking) {
+      voice.currentTime = seconds;
+      await next(voice, "seeked", "error");
+      if (run !== this.preparing) return;
+    }
+    // Enough is buffered to start at the entry with the picture.
+    if (voice.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
+      await next(voice, "canplay", "error");
+      if (run !== this.preparing) return;
+    }
+    this.voiceClip = clip;
   }
 
   /** The box of the clip in the format of the sequence, and the picture in it. */

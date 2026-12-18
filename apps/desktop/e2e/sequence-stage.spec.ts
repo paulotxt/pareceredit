@@ -72,6 +72,27 @@ async function openSequence(page: Page): Promise<void> {
     for (let b = 0; b < 2; b += 1)
       for (let g = 0; g < 2; g += 1) for (let r = 0; r < 2; r += 1) table.push(1 - r, 1 - g, 1 - b);
     const tableUrl = URL.createObjectURL(new Blob([new Float32Array(table)]));
+    // The treated voice of the second video: 3 s of silence, 48 kHz mono.
+    const samples = 48_000 * 3;
+    const wav = new DataView(new ArrayBuffer(44 + samples * 2));
+    const text = (at: number, value: string): void => {
+      for (let index = 0; index < value.length; index += 1)
+        wav.setUint8(at + index, value.charCodeAt(index));
+    };
+    text(0, "RIFF");
+    wav.setUint32(4, 36 + samples * 2, true);
+    text(8, "WAVEfmt ");
+    wav.setUint32(16, 16, true);
+    wav.setUint16(20, 1, true);
+    wav.setUint16(22, 1, true);
+    wav.setUint32(24, 48_000, true);
+    wav.setUint32(28, 96_000, true);
+    wav.setUint16(32, 2, true);
+    wav.setUint16(34, 16, true);
+    text(36, "data");
+    wav.setUint32(40, samples * 2, true);
+    const voiceUrl = URL.createObjectURL(new Blob([wav.buffer], { type: "audio/wav" }));
+    const voicesAsked: number[] = [];
     const width = 0.316_406_25; // 202 of 640 pixels: 9:16 of 360.
     const asset = (id: number, proxyUrl: string) => ({
       id,
@@ -139,7 +160,10 @@ async function openSequence(page: Page): Promise<void> {
         keptFrames: [{ start: 0, end: 90 }],
       },
       frame: frame(id === 1),
-      voiceUrl: null,
+      // The second has its treated voice; the first has a chain whose voice
+      // is not rendered yet.
+      voiceUrl: id === 2 ? voiceUrl : null,
+      voicePending: id === 1,
       effects: [],
     });
     let nextCallback = 1;
@@ -170,9 +194,14 @@ async function openSequence(page: Page): Promise<void> {
         height: 720,
         frameRate: [30, 1],
         clips: [previewClip(1, 0), previewClip(2, 3_000_000)],
+        music: [],
         regions: [],
         notAnalysed: [],
       }),
+      render_voice_preview: ({ assetId }) => {
+        voicesAsked.push(assetId as number);
+        return 5;
+      },
       sequence_tracks_view: () => ({
         revision: 1,
         music: [],
@@ -235,6 +264,7 @@ async function openSequence(page: Page): Promise<void> {
     const missing: string[] = [];
     Object.assign(window, {
       __missingCommands: missing,
+      __voicesAsked: voicesAsked,
       __TAURI_INTERNALS__: {
         metadata: {
           currentWindow: { label: "main" },
@@ -403,6 +433,20 @@ test("each clip of the sequence is framed, coloured and fitted as the export doe
     )
     .toBe(true);
   expect((await boxes(page, 0)).opacity).toBe("0");
+  // Its treated voice is heard instead of the sound of its proxy.
+  await expect
+    .poll(() =>
+      page.getByTestId("sequence-stage-1").evaluate((stage: HTMLElement) => {
+        const video = stage.querySelector("video");
+        const voice = stage.querySelector("audio");
+        return {
+          voice: voice?.getAttribute("src")?.startsWith("blob:") === true,
+          videoMuted: video?.muted,
+          voiceMuted: voice?.muted,
+        };
+      }),
+    )
+    .toEqual({ voice: true, videoMuted: true, voiceMuted: false });
   // Its subtitle, drawn by the engine of the export on its own stage (one
   // short word: about a hundred white pixels at the size of the test).
   await expect.poll(() => whitePixels(page, 1), { timeout: 10_000 }).toBeGreaterThan(50);
@@ -411,6 +455,20 @@ test("each clip of the sequence is framed, coloured and fitted as the export doe
   await seekSequence(page, 0.5);
   await expect.poll(async () => (await boxes(page, 0)).opacity).toBe("1");
   await expect.poll(() => whitePixels(page, 0), { timeout: 10_000 }).toBe(0);
+
+  // The first clip has no voice yet: its proxy is heard, and its voice was
+  // asked for once, however many times the preview was read.
+  expect(
+    await page
+      .getByTestId("sequence-stage-0")
+      .evaluate((stage: HTMLElement) => [
+        stage.querySelector("video")?.muted,
+        stage.querySelector("audio")?.getAttribute("src"),
+      ]),
+  ).toEqual([false, null]);
+  expect(
+    await page.evaluate(() => (window as unknown as { __voicesAsked: number[] }).__voicesAsked),
+  ).toEqual([1]);
 
   const missing = await page.evaluate(
     () => (window as unknown as { __missingCommands: string[] }).__missingCommands,

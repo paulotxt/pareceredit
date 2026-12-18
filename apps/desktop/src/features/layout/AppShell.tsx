@@ -531,6 +531,7 @@ export function AppShell() {
           assets={assets}
           preview={sequencePreview}
           wholeFrame={wholeFrame}
+          bypass={bypass}
           fontUrls={fontUrls}
           onFrame={onSequenceFrame}
         />
