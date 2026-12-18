@@ -530,13 +530,29 @@ export function deleteClips(clipIds: number[]): Promise<void> {
 }
 
 /** Asks where to write the sequence and starts its export (ADR 0025, item 14). */
-export function exportSequence(options: ExportOptions): Promise<void> {
+export function exportSequence(
+  options: ExportOptions,
+  target: ExportTarget = "video",
+): Promise<void> {
   return guarded(async () => {
+    if (target === "video") {
+      const path = await save({
+        filters: [{ name: "MP4", extensions: ["mp4"] }],
+        defaultPath: i18n.t("dialogs.exportSequence"),
+      });
+      if (path !== null) await commands.exportSequence(path, options);
+      return;
+    }
+    // A file for another editor is written at once (ADR 0025, item 21).
+    if (!isInterchange(target)) return;
+    const file = TARGET_FILES[target];
     const path = await save({
-      filters: [{ name: "MP4", extensions: ["mp4"] }],
-      defaultPath: i18n.t("dialogs.exportSequence"),
+      filters: [{ name: file.name, extensions: [file.extension] }],
+      defaultPath: i18n.t(`dialogs.exportSequenceTargets.${target}`),
     });
-    if (path !== null) await commands.exportSequence(path, options);
+    if (path === null) return;
+    const written = await commands.exportSequenceInterchange(path, target);
+    useAppStore.getState().notify({ kind: "written", path: written });
   });
 }
 

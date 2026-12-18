@@ -82,6 +82,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         audio::disable_audio_chain,
         audio::remove_external_audio,
         interchange::export_interchange,
+        interchange::export_sequence_interchange,
         interchange::export_caption_video,
         interchange::sync_external_audio,
         brand::brand_kits,

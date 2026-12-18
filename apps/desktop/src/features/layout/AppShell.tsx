@@ -790,11 +790,12 @@ export function AppShell() {
         <ExportDialog
           options={exportOptions}
           sequence
+          withTargets
           onClose={() => setExporting(false)}
-          onExport={(options) => {
+          onExport={(options, target) => {
             setExporting(false);
             setExportOptions(options);
-            void exportSequence(options);
+            void exportSequence(options, target ?? "video");
           }}
         />
       )}

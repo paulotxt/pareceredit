@@ -28,8 +28,11 @@ type QualityMode = "preset" | "quality" | "bitrate";
 export const EXPORT_TARGETS = ["video", "captions", "fcpxml", "edl", "premiere"] as const;
 export type ExportTarget = (typeof EXPORT_TARGETS)[number];
 
+/** What the export of the sequence writes: no subtitles alone (ADR 0025, item 21). */
+export const SEQUENCE_TARGETS = ["video", "fcpxml", "edl", "premiere"] as const;
+
 /** Whether `target` is a file for another editor, which keeps only the cuts. */
-export function isInterchange(target: ExportTarget): boolean {
+export function isInterchange(target: ExportTarget): target is "fcpxml" | "edl" | "premiere" {
   return target === "fcpxml" || target === "edl" || target === "premiere";
 }
 
@@ -154,7 +157,7 @@ export function ExportDialog({
               value={target}
               onChange={(event) => setTarget(event.target.value as ExportTarget)}
             >
-              {EXPORT_TARGETS.map((name) => (
+              {(sequence ? SEQUENCE_TARGETS : EXPORT_TARGETS).map((name) => (
                 <option key={name} value={name}>
                   {t(`export.targets.${name}`)}
                 </option>
@@ -163,7 +166,11 @@ export function ExportDialog({
           </label>
         )}
         {target !== "video" && (
-          <p className="text-xs text-muted">{t(`export.targetHints.${target}`)}</p>
+          <p className="text-xs text-muted">
+            {sequence && interchange
+              ? t("export.sequenceTargetHint")
+              : t(`export.targetHints.${target}`)}
+          </p>
         )}
         {!interchange && (
           <label className="flex flex-col gap-1 text-sm">

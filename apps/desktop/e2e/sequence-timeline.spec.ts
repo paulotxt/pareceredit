@@ -313,6 +313,7 @@ async function open(page: Page, assembled = true): Promise<void> {
         cut_sequence: () => sequencing(() => undefined),
         "plugin:dialog|save": () => "C:\\saída\\Sequência - ParecerEdit.mp4",
         export_sequence: () => 7,
+        export_sequence_interchange: () => "C:\\saída\\Sequência - ParecerEdit.edl",
         "plugin:dialog|open": () => "C:\\músicas\\trilha.mp3",
         sequence_tracks_view: seqTracks,
         add_sequence_music: (args: { path: string; atMs: number }) => {
@@ -381,6 +382,7 @@ async function open(page: Page, assembled = true): Promise<void> {
         "delete_clips",
         "cut_sequence",
         "export_sequence",
+        "export_sequence_interchange",
         "add_sequence_music",
         "set_sequence_music_span",
         "set_sequence_music_volume",
@@ -673,8 +675,10 @@ test("in the sequence, Exportar exports the whole sequence with the options chos
   await page.getByRole("button", { name: "Exportar", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Exportar sequência" });
   await expect(dialog).toContainText("Um segmento por clipe");
-  // The targets for other editors are of one video: not offered here.
-  await expect(dialog.getByText("O que exportar")).toHaveCount(0);
+  // No subtitles alone for the sequence; the video is the default.
+  const target = dialog.getByRole("combobox", { name: /^O que exportar/ });
+  await expect(target).toHaveValue("video");
+  await expect(target.locator("option")).toHaveCount(4);
   await dialog.getByRole("combobox", { name: /^Formato/ }).selectOption("vertical");
   await dialog.getByRole("button", { name: "Escolher destino e exportar" }).click();
   await expect
@@ -685,6 +689,21 @@ test("in the sequence, Exportar exports the whole sequence with the options chos
         options: { preset: "vertical", frameRate: null, quality: null, bitrateKbps: null },
       },
     ]);
+});
+
+test("in the sequence, Exportar writes the cuts of every clip as an EDL", async ({ page }) => {
+  await open(page);
+  await expect(sequenceCanvas(page)).toBeVisible();
+  await page.getByRole("button", { name: "Exportar", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Exportar sequência" });
+  await dialog.getByRole("combobox", { name: /^O que exportar/ }).selectOption("edl");
+  await expect(dialog).toContainText("aponta para os vídeos originais");
+  await dialog.getByRole("button", { name: "Escolher destino e exportar" }).click();
+  await expect
+    .poll(() => calls(page, "export_sequence_interchange"))
+    .toEqual([{ outputPath: "C:\\saída\\Sequência - ParecerEdit.mp4", format: "edl" }]);
+  await expect(page.getByText("Sequência - ParecerEdit.edl")).toBeVisible();
+  expect(await calls(page, "export_sequence")).toEqual([]);
 });
 
 test("the project settings show the format of the sequence and choose another", async ({

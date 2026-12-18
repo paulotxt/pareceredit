@@ -329,6 +329,11 @@
     "diagnosticsFile": "pareceredit-diagnostico.txt",
     "exportFile": "{{name}} - ParecerEdit.mp4",
     "exportSequence": "Sequência - ParecerEdit.mp4",
+    "exportSequenceTargets": {
+      "fcpxml": "Sequência - ParecerEdit.fcpxml",
+      "edl": "Sequência - ParecerEdit.edl",
+      "premiere": "Sequência - ParecerEdit.xml"
+    },
     "model": "Modelo de transcrição",
     "font": "Fontes TTF ou OTF",
     "sound": "Sons (WAV, MP3, FLAC, OGG, M4A)",
@@ -951,6 +956,7 @@
       "edl": "Lista de cortes (EDL CMX 3600)",
       "premiere": "Projeto para Premiere Pro (XML)"
     },
+    "sequenceTargetHint": "Só os cortes de cada clipe vão para o arquivo, na ordem da sequência, que aponta para os vídeos originais. Vinhetas, música, legendas, áudio tratado e efeitos ficam de fora.",
     "targetHints": {
       "captions": "Um arquivo .mov com fundo transparente, no tamanho e nos quadros por segundo da exportação, para pôr sobre o vídeo em outro editor.",
       "fcpxml": "Só os cortes vão para o arquivo, que aponta para o vídeo original. Legendas, áudio tratado e efeitos ficam de fora.",

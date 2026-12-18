@@ -75,6 +75,13 @@ export const commands = {
 	 */
 	exportInterchange: (assetId: number, outputPath: string, format: InterchangeFormat, options?: InvokeOptions) => __TAURI_INVOKE<string>("export_interchange", { assetId, outputPath, format }, options),
 	/**
+	 * Writes the sequence of the project as a file for another editor and
+	 * returns where (ADR 0025, item 21). Only the cuts of each clip go in; the
+	 * file names the originals, which are only read, and never goes over one
+	 * of them. Quick: no task.
+	 */
+	exportSequenceInterchange: (outputPath: string, format: InterchangeFormat, options?: InvokeOptions) => __TAURI_INVOKE<string>("export_sequence_interchange", { outputPath, format }, options),
+	/**
 	 * Starts writing the subtitles of `asset_id` alone, as ProRes 4444 with
 	 * alpha, at the size and rate of its export with `options`. Returns the
 	 * task id.
