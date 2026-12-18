@@ -4,7 +4,7 @@ O ParecerEdit edita vídeos de fala no seu computador: corta silêncios e vício
 
 ## Sumário
 
-Vem da versão 1.0? Comece pelas [novidades da versão 2.0](novidades-2.0.md), que dizem também como atualizar.
+Vem da versão 2.0? Veja as [novidades da versão 2.1](novidades-2.1.md), que dizem também como atualizar. Vem da 1.0? Comece pelas [novidades da versão 2.0](novidades-2.0.md).
 
 1. [Primeiros passos](primeiros-passos.md): projeto, importação e prévia.
 2. [Cortes](cortes.md): silêncios, respirações e a fila de revisão.

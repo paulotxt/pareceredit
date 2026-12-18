@@ -1,5 +1,6 @@
 //! S11-A2: the v2 installer installs over the v1 and keeps the projects and
-//! the settings (ADR 0023, items 13 to 18, with the note on item 17).
+//! the settings (ADR 0023, items 13 to 18, with the note on item 17). The
+//! same test, from the 2.0, measures the 2.1 (ADR 0026, item 4).
 //!
 //! The v1 installation and project are made by the v1 itself: its installer
 //! (kept from Sprint 6 in `target/accept/v1-installer/`), its CLI and its
@@ -24,10 +25,46 @@ use crate::sprint06::{
     PRODUCT_KEY,
 };
 
-/// The v1 installer as Sprint 6 built and tested it.
-const V1_INSTALLER: &str = "target/accept/v1-installer/ParecerEdit_1.0.0_x64-setup.exe";
-/// Its SHA-256, taken when it was set aside (`logs/s11-v1-installer.sha256`).
-const V1_SHA256: &str = "c2ec26288facdd45dfe8da4a7bdeda18015e814ed17ab5937b9ff9bdcf47dc84";
+/// A version installed before this one, by its own installer.
+pub struct Old {
+    /// The installer, set aside under `target/accept/`.
+    installer: &'static str,
+    /// Its SHA-256, taken when it was set aside.
+    sha256: &'static str,
+    /// What `ae version` of that installation says, after `ae `.
+    version: &'static str,
+    /// Its name in the lines of the metric.
+    label: &'static str,
+    id: &'static str,
+    description: &'static str,
+    rule: &'static str,
+}
+
+/// The v1 installer as Sprint 6 built and tested it
+/// (`logs/s11-v1-installer.sha256`).
+pub const V1: Old = Old {
+    installer: "target/accept/v1-installer/ParecerEdit_1.0.0_x64-setup.exe",
+    sha256: "c2ec26288facdd45dfe8da4a7bdeda18015e814ed17ab5937b9ff9bdcf47dc84",
+    version: "1.0.0",
+    label: "v1",
+    id: "S11-A2",
+    description: "o instalador da v2 instala sobre a v1 preservando projetos e configurações",
+    rule: "regra do ADR 0023, itens 13 a 18, com a nota do item 17",
+};
+
+/// The 2.0.0 installer of Sprint 11, 29 minutes before the tag; the only
+/// commit of code between them (8de1f88) touches shortcuts and settings
+/// (ADR 0026, item 4; `logs/r21-v2.0-installer.sha256`).
+pub const V2_0: Old = Old {
+    installer: "target/accept/v2.0-installer/ParecerEdit_2.0.0_x64-setup.exe",
+    sha256: "8cac3d08f49ec534b2bf366fca049ea52bc0eaabb65df4fc9326c503084f6549",
+    version: "2.0.0",
+    label: "2.0",
+    id: "R21-A1",
+    description: "o instalador desta versão instala sobre a 2.0 preservando projetos e \
+                  configurações",
+    rule: "regra do ADR 0026, item 4 (a do S11-A2, a partir da 2.0)",
+};
 
 /// Settings a user could change in v1, in the v1 format (the four fields of
 /// its `Settings`).
@@ -162,20 +199,27 @@ fn sha256(path: &Path) -> Result<String> {
         .collect())
 }
 
-/// S11-A2, the whole sequence; `checks` gets one line per step, in order.
-fn sequence(root: &Path, dir: &Path, checks: &mut Vec<String>) -> Result<bool> {
+/// The whole sequence, from `old`; `checks` gets one line per step, in
+/// order.
+fn sequence(root: &Path, dir: &Path, old: &Old, checks: &mut Vec<String>) -> Result<bool> {
     let mut pass = true;
     let mut check = |ok: bool, line: String, checks: &mut Vec<String>| {
         pass &= ok;
         checks.push(format!("{}{line}", if ok { "" } else { "FALHOU: " }));
     };
 
-    let v1_installer = root.join(V1_INSTALLER);
+    let v1_installer = root.join(old.installer);
     let found = sha256(&v1_installer)
-        .with_context(|| format!("the v1 installer is not at {V1_INSTALLER}"))?;
-    if found != V1_SHA256 {
-        bail!("{V1_INSTALLER} is not the v1 installer set aside (SHA-256 {found})");
+        .with_context(|| format!("the {} installer is not at {}", old.label, old.installer))?;
+    if found != old.sha256 {
+        bail!(
+            "{} is not the {} installer set aside (SHA-256 {found})",
+            old.installer,
+            old.label
+        );
     }
+    let label = old.label;
+    let new = env!("CARGO_PKG_VERSION");
     // Built before the v1 runs: a build failure leaves nothing installed.
     let v2_installer = build_installer(root)?;
 
@@ -190,8 +234,8 @@ fn sequence(root: &Path, dir: &Path, checks: &mut Vec<String>) -> Result<bool> {
     let version = run(&setup, &setup.ae(), &["version".into()])?;
     let first = version.lines().next().unwrap_or_default().trim().to_owned();
     check(
-        first == "ae 1.0.0",
-        format!("v1 instalada: {first}"),
+        first == format!("ae {}", old.version),
+        format!("{label} instalada: {first}"),
         checks,
     );
     // Kept to try the project with the v1 after the v2 changed it.
@@ -199,8 +243,8 @@ fn sequence(root: &Path, dir: &Path, checks: &mut Vec<String>) -> Result<bool> {
     fs::create_dir_all(dir.join("v1-cli"))?;
     fs::copy(setup.ae(), &v1_cli)?;
 
-    let opened = open_app(&setup, "1.0.0")?;
-    check(opened, format!("app da v1 abriu: {opened}"), checks);
+    let opened = open_app(&setup, old.version)?;
+    check(opened, format!("app da {label} abriu: {opened}"), checks);
     // The v1 app writes no settings on its own (measured: false); the file
     // in its format comes from the test (ADR 0023, note on item 15).
     let written_by_v1 = setup.settings().is_file();
@@ -219,7 +263,7 @@ fn sequence(root: &Path, dir: &Path, checks: &mut Vec<String>) -> Result<bool> {
     fs::create_dir_all(&media)?;
     let input = media.join("fala-base.mp4");
     fs::copy(root.join("tests/fixtures/fala-base.mp4"), &input)?;
-    let project = media.join("projeto da v1.autoedit");
+    let project = media.join(format!("projeto da {label}.autoedit"));
     run(
         &setup,
         &setup.ae(),
@@ -245,7 +289,7 @@ fn sequence(root: &Path, dir: &Path, checks: &mut Vec<String>) -> Result<bool> {
     });
     check(
         v1_operations > 0,
-        format!("projeto da v1 com {v1_operations} operações, user_version {v1_version}"),
+        format!("projeto da {label} com {v1_operations} operações, user_version {v1_version}"),
         checks,
     );
 
@@ -254,8 +298,8 @@ fn sequence(root: &Path, dir: &Path, checks: &mut Vec<String>) -> Result<bool> {
     let version = run(&setup, &setup.ae(), &["version".into()])?;
     let first = version.lines().next().unwrap_or_default().trim().to_owned();
     check(
-        first == format!("ae {}", env!("CARGO_PKG_VERSION")) && first != "ae 1.0.0",
-        format!("v2 instalada por cima: {first}"),
+        first == format!("ae {new}") && first != format!("ae {}", old.version),
+        format!("{new} instalada por cima: {first}"),
         checks,
     );
     let listed = run(
@@ -266,20 +310,20 @@ fn sequence(root: &Path, dir: &Path, checks: &mut Vec<String>) -> Result<bool> {
     let listed = listed.lines().filter(|line| line.starts_with('{')).count();
     check(
         listed == v1_operations,
-        format!("CLI da v2 abriu e listou {listed} operações"),
+        format!("CLI da {new} abriu e listou {listed} operações"),
         checks,
     );
     let after = snapshot(&project)?;
     check(
         after == before,
-        "operações, revisão e histórico de desfazer iguais aos da v1".into(),
+        format!("operações, revisão e histórico de desfazer iguais aos da {label}"),
         checks,
     );
     let v2_version = user_version(&project)?;
     check(
         v2_version == ae_store::SCHEMA_VERSION && v1_version <= v2_version,
         format!(
-            "user_version {v2_version}, o da v2 é {} (o schema não mudou: nota do item 17)",
+            "user_version {v2_version}, o da {new} é {} (o schema não mudou: nota do item 17)",
             ae_store::SCHEMA_VERSION
         ),
         checks,
@@ -288,7 +332,7 @@ fn sequence(root: &Path, dir: &Path, checks: &mut Vec<String>) -> Result<bool> {
     let opened = open_app(&setup, env!("CARGO_PKG_VERSION"))?;
     check(
         opened,
-        format!("app da v2 abriu com as mesmas pastas: {opened}"),
+        format!("app da {new} abriu com as mesmas pastas: {opened}"),
         checks,
     );
     let kept: serde_json::Map<String, Value> =
@@ -300,8 +344,8 @@ fn sequence(root: &Path, dir: &Path, checks: &mut Vec<String>) -> Result<bool> {
     check(
         same && !damaged,
         format!(
-            "configurações da v1 preservadas e lidas sem cópia .damaged: {} (arquivo gravado \
-             pela v1 ao abrir: {written_by_v1})",
+            "configurações da {label} preservadas e lidas sem cópia .damaged: {} (arquivo \
+             gravado pela {label} ao abrir: {written_by_v1})",
             same && !damaged
         ),
         checks,
@@ -333,7 +377,7 @@ fn sequence(root: &Path, dir: &Path, checks: &mut Vec<String>) -> Result<bool> {
     };
     check(
         seconds > 1.0,
-        format!("projeto reenquadrado 9:16 e exportado pela v2: {seconds:.1} s"),
+        format!("projeto reenquadrado 9:16 e exportado pela {new}: {seconds:.1} s"),
         checks,
     );
     let operations = run(
@@ -344,7 +388,7 @@ fn sequence(root: &Path, dir: &Path, checks: &mut Vec<String>) -> Result<bool> {
     let reframed = operations.contains("\"reframe\"");
     check(
         reframed,
-        format!("operação da v2 no projeto: {reframed}"),
+        format!("reenquadramento da {new} no projeto: {reframed}"),
         checks,
     );
 
@@ -353,30 +397,42 @@ fn sequence(root: &Path, dir: &Path, checks: &mut Vec<String>) -> Result<bool> {
     // know, such as the brand kit, makes it refuse the project with a
     // message; the v2 still opens it.
     let v1_operations = |project: &Path| -> Result<std::process::Output> {
-        let mut old = Command::new(&v1_cli);
-        old.args([OsString::from("operations"), project.into()]);
-        setup.with_data(&mut old);
-        old.output().context("failed to start the v1 CLI")
+        let mut cli = Command::new(&v1_cli);
+        cli.args([OsString::from("operations"), project.into()]);
+        setup.with_data(&mut cli);
+        cli.output().context("failed to start the old CLI")
     };
     let reframed_in_v1 = v1_operations(&project)?.status.success();
     checks.push(format!(
-        "a v1 abre o projeto só com o reenquadramento: {reframed_in_v1}"
+        "a {label} abre o projeto só com o reenquadramento: {reframed_in_v1}"
     ));
-    let brands = setup.data.join("Roaming/ParecerEdit/brands");
-    let kit = ae_brand::Kits::new(&brands).create("Kit da atualização")?;
-    run(
-        &setup,
-        &setup.ae(),
-        &[
-            "brand".into(),
-            "apply".into(),
-            project.clone().into(),
-            "1".into(),
-            kit.id.clone().into(),
-            "--brands".into(),
-            brands.into(),
-        ],
-    )?;
+    // A kind the old version does not know: the brand kit for the v1, the
+    // clips of a sequence for the 2.0 (ADR 0025, item 23).
+    let (newer, kind) = if old.version == V1.version {
+        let brands = setup.data.join("Roaming/ParecerEdit/brands");
+        let kit = ae_brand::Kits::new(&brands).create("Kit da atualização")?;
+        run(
+            &setup,
+            &setup.ae(),
+            &[
+                "brand".into(),
+                "apply".into(),
+                project.clone().into(),
+                "1".into(),
+                kit.id.clone().into(),
+                "--brands".into(),
+                brands.into(),
+            ],
+        )?;
+        ("o kit de marca", "\"brand\"")
+    } else {
+        run(
+            &setup,
+            &setup.ae(),
+            &["sequence".into(), project.clone().into(), "assemble".into()],
+        )?;
+        ("uma sequência", "\"clip\"")
+    };
     let with_kit = run(
         &setup,
         &setup.ae(),
@@ -390,12 +446,12 @@ fn sequence(root: &Path, dir: &Path, checks: &mut Vec<String>) -> Result<bool> {
         &["operations".into(), project.clone().into()],
     )?;
     check(
-        with_kit.contains("\"brand\"")
+        with_kit.contains(kind)
             && !refused.status.success()
             && !message.is_empty()
             && still == with_kit,
         format!(
-            "com o kit de marca, a v1 recusa o projeto com a mensagem \"{}\" e a v2 \
+            "com {newer}, a {label} recusa o projeto com a mensagem \"{}\" e a {new} \
              continua abrindo",
             message.lines().last().unwrap_or_default()
         ),
@@ -420,19 +476,24 @@ fn sequence(root: &Path, dir: &Path, checks: &mut Vec<String>) -> Result<bool> {
     Ok(pass)
 }
 
-/// S11-A2 as a metric. Refuses to run where ParecerEdit is really installed
-/// (item 18): the test would replace that installation.
-pub fn metric(root: &Path) -> Result<Metric> {
+/// The upgrade from `old` as a metric (S11-A2 from the v1, R21-A1 from the
+/// 2.0). Refuses to run where ParecerEdit is really installed (ADR 0023,
+/// item 18): the test would replace that installation.
+pub fn metric(root: &Path, old: &Old) -> Result<Metric> {
     if installed()? {
         bail!("ParecerEdit is installed on this machine: the test would replace that installation");
     }
-    let dir = root.join("target/accept/sprint11/atualizacao");
+    let dir = if old.id == V1.id {
+        root.join("target/accept/sprint11/atualizacao")
+    } else {
+        root.join(format!("target/accept/atualizacao-{}", old.label))
+    };
     if dir.exists() {
         fs::remove_dir_all(&dir)?;
     }
     fs::create_dir_all(&dir)?;
     let mut checks = Vec::new();
-    let result = sequence(root, &dir, &mut checks);
+    let result = sequence(root, &dir, old, &mut checks);
     // Whatever failed, nothing stays installed.
     let uninstaller = dir.join("instalado/ParecerEdit/uninstall.exe");
     if installed()? && uninstaller.is_file() {
@@ -451,17 +512,40 @@ pub fn metric(root: &Path) -> Result<Metric> {
         }
     };
     Ok(Metric {
-        id: "S11-A2".into(),
-        description: "o instalador da v2 instala sobre a v1 preservando projetos e configurações"
-            .into(),
+        id: old.id.into(),
+        description: old.description.into(),
         value: if pass { 1.0 } else { 0.0 },
         unit: "pass".into(),
         target: "= 1".into(),
         pass,
         note: Some(format!(
-            "regra do ADR 0023, itens 13 a 18, com a nota do item 17; instalador da v1 \
-             SHA-256 {V1_SHA256}; {}",
+            "{}; instalador da {} SHA-256 {}; {}",
+            old.rule,
+            old.label,
+            old.sha256,
             checks.join("; ")
         )),
     })
+}
+
+/// `cargo xtask upgrade --from 2.0`: the upgrade from the 2.0 to this
+/// version, outside any sprint (ADR 0026, item 4). Prints the metric and
+/// fails when it does not pass.
+pub fn run_from(root: &Path, from: &str) -> Result<()> {
+    let old = match from {
+        "1.0" => &V1,
+        "2.0" => &V2_0,
+        other => bail!("unknown version to upgrade from: {other} (1.0 or 2.0)"),
+    };
+    let metric = metric(root, old)?;
+    println!(
+        "[{}] {}: {}",
+        if metric.pass { "ok  " } else { "FAIL" },
+        metric.id,
+        metric.note.as_deref().unwrap_or_default()
+    );
+    if !metric.pass {
+        bail!("the upgrade from {from} failed");
+    }
+    Ok(())
 }

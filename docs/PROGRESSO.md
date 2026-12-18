@@ -5,7 +5,7 @@
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11; ampliado em 2026-12-16 com as Sprints 12 e 13 (timeline de edição e sequência de vários vídeos, `DECISOES.md` item 15)
 - **Sprint atual:** nenhuma; o escopo (Sprints 0 a 13) está concluído (Sprint 13 CONCLUÍDA em 2026-12-18)
-- **Última verificação completa:** 2026-12-18, `verify` com exit code 0, 11 de 11 passos, sobre 1e707b3 (`logs/verify13b.log`), e `accept --sprint 13` com exit code 0: 7 métricas, 7 aprovadas, S13-A4 a 60,0 fps com a página vazia a 60,0 (`logs/accept-s13f.log`)
+- **Última verificação completa:** 2026-12-18, `verify` com exit code 0, 11 de 11 passos, sobre ec94b58 (versão 2.1.0, `logs/verify-r21.log`); `installer --check` e `upgrade --from 2.0` com exit code 0
 
 ## Sprints
 
@@ -187,6 +187,16 @@ Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
 - 2026-12-18 — Sprint 13: 3º ciclo de auditoria APROVADO, sem ressalvas, sobre 35c396b (as correções de documento do 2º ciclo).
   - Merge `--no-ff` em `main`, tag `sprint-13` e push.
   - O escopo combinado (Sprints 0 a 13) está concluído.
+
+- 2026-12-18 — Versão 2.1.0, a pedido do usuário, no branch `release/2.1` (ADR 0026).
+  - Versão 2.1.0 no workspace e no app (48a40ee). Novidades em `docs/usuario/novidades-2.1.md` (ec94b58).
+  - `cargo xtask upgrade --from 2.0|1.0` (5d9f8eb): o teste do S11-A2 também a partir da 2.0 (R21-A1). O instalador da 2.0 foi guardado em `target/accept/v2.0-installer`.
+  - Evidência:
+    - `verify` completo com exit code 0, 11 de 11;
+    - `installer --check` (S6-A3) com exit code 0, `ae 2.1.0`;
+    - R21-A1 e S11-A2 com exit code 0 (ADR 0026, "Resultado").
+  - Merge em `main`, tag `v2.1.0` e push.
+  - A versão no GitHub, com o instalador anexado, espera a ordem do usuário. Sem a chave do atualizador (B6), ela sai sem `latest.json`.
 
 - 2026-12-16 — Sprint 12 CONCLUÍDA. 3º ciclo de auditoria (sobre 0e979c4): APROVADA, sem ressalvas. Três imprecisões menores de documentação foram corrigidas no commit de fechamento. Merge `--no-ff` em `main` (que traz junto b1e721d, a correção do PR #1), tag `sprint-12` e push. Próximo passo: Sprint 13 (sequência de vários vídeos), começando pelo S13-T01.
 - 2026-12-16 — Sprint 12: 2º ciclo de auditoria (sobre 1bfc0e6): PENDENTE DE MEDIÇÃO. As correções do 1º ciclo foram conferidas, e o código foi aprovado.

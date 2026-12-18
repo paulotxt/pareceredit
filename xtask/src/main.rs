@@ -37,7 +37,10 @@ commands:
   licenses [--check]     write (or check) the full package list of THIRD_PARTY.md
   installer [--check]    build the NSIS installer; with --check, install it into
                          target/, open the app, import and export with the installed
-                         CLI, and uninstall it (S6-A3)";
+                         CLI, and uninstall it (S6-A3)
+  upgrade [--from 2.0]   install the old version into target/, make a project with it,
+                         install this version over it and check what was kept
+                         (from 1.0: S11-A2; from 2.0: R21-A1)";
 
 fn main() -> ExitCode {
     util::trim_path();
@@ -51,6 +54,14 @@ fn main() -> ExitCode {
         Some("fixtures") => fixtures::run(args.iter().any(|a| a == "--force")),
         Some("installer") => {
             sprint06::installer(&util::repo_root(), args.iter().any(|a| a == "--check"))
+        }
+        Some("upgrade") => {
+            let from = args
+                .iter()
+                .position(|a| a == "--from")
+                .and_then(|i| args.get(i + 1))
+                .map_or("2.0", String::as_str);
+            upgrade::run_from(&util::repo_root(), from)
         }
         Some("licenses") => licenses::run(&util::repo_root(), args.iter().any(|a| a == "--check")),
         _ => {

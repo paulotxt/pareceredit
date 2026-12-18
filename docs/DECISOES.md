@@ -76,3 +76,4 @@ Cada ADR fica em `docs/adr/NNNN-titulo.md`, com as seções Contexto, Decisão, 
 | [0023](adr/0023-decisoes-da-sprint-11.md) | Decisões da Sprint 11 (regressão com mapa de ressalvas, sonda de teto de quadros, perfil, v2 instalada sobre a v1, relatório final, UX, caso da Sprint 7) | 11 | aceito |
 | [0024](adr/0024-decisoes-da-sprint-12.md) | Decisões da Sprint 12 (timeline no tempo editado, clipes, dividir, apagar com ripple, aparar, ímã, navegação, medição) | 12 | aceito |
 | [0025](adr/0025-decisoes-da-sprint-13.md) | Decisões da Sprint 13 (clipe de sequência, mapa da sequência, gatilho e compatibilidade, gestos, player de dois vídeos, exportação por segmentos, medição) | 13 | aceito |
+| [0026](adr/0026-versao-2-1.md) | Versão 2.1.0 (número, instalador, atualização a partir da 2.0, publicação) | — | aceito |

@@ -28,7 +28,7 @@ O atualizador só aceita versões assinadas com a chave do projeto. A chave priv
 
 ## Gerar uma versão publicável
 
-1. Atualize a versão em `apps/desktop/src-tauri/Cargo.toml` e em `crates/ae-cli/Cargo.toml`.
+1. Atualize a versão no `version` do workspace (`Cargo.toml`), que todos os crates herdam, nas versões das dependências internas que a declaram (`apps/desktop/src-tauri/Cargo.toml`, `crates/ae-store/Cargo.toml`) e em `apps/desktop/package.json`.
 2. Gere o instalador assinado:
 
    ```powershell
@@ -40,7 +40,7 @@ O atualizador só aceita versões assinadas com a chave do projeto. A chave priv
 
    O build gera o instalador e o arquivo de assinatura `.sig` ao lado dele.
 
-3. Confira com `cargo xtask installer --check`.
+3. Confira com `cargo xtask installer --check`, e confira a atualização a partir da versão anterior com `cargo xtask upgrade --from 2.0` (ou `--from 1.0`). O teste instala a versão anterior em `target/`, com `%APPDATA%` e `%LOCALAPPDATA%` falsos, faz um projeto com ela, instala esta versão por cima e confere o que ficou (ADR 0026, item 4). Ele recusa rodar se o ParecerEdit estiver instalado de verdade na máquina.
 4. Crie a versão no GitHub (`vX.Y.Z`) e anexe:
    - o instalador;
    - o `latest.json`, que o atualizador lê. O formato é o do atualizador do Tauri:
