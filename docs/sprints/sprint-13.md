@@ -143,6 +143,6 @@ A reprovação foi de documentação:
 
 Regra daqui em diante: toda conferência de que um projeto não foi gravado inclui o `-wal` e o `-shm`, ou compara as tabelas.
 
-### Ciclo 3
+### Ciclo 3 (sobre 35c396b): APROVADA
 
-CICLO3
+Nenhuma ressalva. Entre 1e707b3 e 35c396b só mudaram documentos, então o auditor aproveitou as medições do ciclo 2 (`verify` 11 de 11, `accept` 7 de 7). Ele refez a comparação das tabelas com o `-wal`, numa cópia, e ela confere com o relatório: mudaram `media_asset.proxy` e `analysis_record`; `operation` e `command` ficaram iguais; o arquivo principal tem o mesmo hash. Os critérios S13-A1 a S13-A5 e C1 a C5 estão aprovados.

@@ -4,7 +4,7 @@
 
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11; ampliado em 2026-12-16 com as Sprints 12 e 13 (timeline de edição e sequência de vários vídeos, `DECISOES.md` item 15)
-- **Sprint atual:** 13 (Sprint 12 CONCLUÍDA)
+- **Sprint atual:** nenhuma; o escopo (Sprints 0 a 13) está concluído (Sprint 13 CONCLUÍDA em 2026-12-18)
 - **Última verificação completa:** 2026-12-18, `verify` com exit code 0, 11 de 11 passos, sobre 1e707b3 (`logs/verify13b.log`), e `accept --sprint 13` com exit code 0: 7 métricas, 7 aprovadas, S13-A4 a 60,0 fps com a página vazia a 60,0 (`logs/accept-s13f.log`)
 
 ## Sprints
@@ -26,7 +26,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 10 | Kit de marca e interoperabilidade (v2) | CONCLUÍDA | 2026-12-15 | 2026-12-15 | APROVADA (2ª auditoria) | [sprint-10.md](sprints/sprint-10.md) | sprint-10 |
 | 11 | Estabilidade da v2 e release 2.0 | CONCLUÍDA | 2026-12-15 | 2026-12-16 | APROVADA (2ª auditoria) | [sprint-11.md](sprints/sprint-11.md) | sprint-11, v2.0.0 |
 | 12 | Timeline de edição de um vídeo (tempo editado) | CONCLUÍDA | 2026-12-16 | 2026-12-16 | APROVADA (3ª auditoria) | [sprint-12.md](sprints/sprint-12.md) | sprint-12 |
-| 13 | Sequência de vários vídeos | EM AUDITORIA | 2026-12-16 | | | [sprint-13.md](sprints/sprint-13.md) | |
+| 13 | Sequência de vários vídeos | CONCLUÍDA | 2026-12-16 | 2026-12-18 | APROVADA (3ª auditoria) | [sprint-13.md](sprints/sprint-13.md) | sprint-13 |
 
 ## Tarefas da sprint atual
 
@@ -42,7 +42,7 @@ Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
 - [x] S13-T06 (bd3a45a, 157707e, 0c3af76, c23833b) — formato da sequência e exportação por segmentos: emenda por cópia, loudness da sequência, vinhetas uma vez; fixture de 25 fps (S13-A2)
 - [x] S13-T07 (725d55b, 74c333b, 2a65514, ec5454c) — música da sequência com ducking pela fala de cada clipe
 - [x] S13-T08 (aa177c9, 20ff2f4, b43b1e5, a97e82a) — FCPXML, EDL e XML do Premiere com várias fontes (S13-A3)
-- [ ] S13-T09 — `accept --sprint 13`, documentação do usuário, relatório, auditoria, merge e tag
+- [x] S13-T09 (e3c4752, bbdbf9e, 1e707b3, b6d8cae, 35c396b e o commit de fechamento) — `accept --sprint 13`, documentação do usuário, relatório, auditoria, merge e tag
 
 ## Diário
 
@@ -183,6 +183,10 @@ Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
     - a 2.0.0 gravou `media_asset.proxy` e um `analysis_record`, e criou um backup;
     - `operation` (12 linhas) e `command` ficaram iguais.
   - Relatório e página do usuário corrigidos. Próximo passo: 3º ciclo.
+
+- 2026-12-18 — Sprint 13: 3º ciclo de auditoria APROVADO, sem ressalvas, sobre 35c396b (as correções de documento do 2º ciclo).
+  - Merge `--no-ff` em `main`, tag `sprint-13` e push.
+  - O escopo combinado (Sprints 0 a 13) está concluído.
 
 - 2026-12-16 — Sprint 12 CONCLUÍDA. 3º ciclo de auditoria (sobre 0e979c4): APROVADA, sem ressalvas. Três imprecisões menores de documentação foram corrigidas no commit de fechamento. Merge `--no-ff` em `main` (que traz junto b1e721d, a correção do PR #1), tag `sprint-12` e push. Próximo passo: Sprint 13 (sequência de vários vídeos), começando pelo S13-T01.
 - 2026-12-16 — Sprint 12: 2º ciclo de auditoria (sobre 1bfc0e6): PENDENTE DE MEDIÇÃO. As correções do 1º ciclo foram conferidas, e o código foi aprovado.
