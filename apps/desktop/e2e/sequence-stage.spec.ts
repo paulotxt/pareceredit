@@ -1,14 +1,37 @@
+import { readFileSync } from "node:fs";
+
 import { expect, test, type Page } from "@playwright/test";
+
+/** A template that ships with the app, as the Rust side sends it. */
+const TEMPLATE = JSON.parse(
+  readFileSync(
+    new URL("../../../crates/ae-subtitles/templates/minimalista.json", import.meta.url),
+    "utf8",
+  ),
+) as unknown;
+
+/** One block on screen from 0 to 2 s of the output of the second clip. */
+const SCENE = JSON.stringify({
+  template: TEMPLATE,
+  captions: [
+    {
+      start_us: 0,
+      end_us: 2_000_000,
+      lines: [[{ text: "Segundo", start_us: 0, end_us: 2_000_000 }]],
+    },
+  ],
+});
 
 /**
  * The stages of the player of the sequence (ADR 0027, items 3 and 4) with
  * real videos recorded here, in a sequence of 1280 × 720. The first clip is
  * a 640 × 360 source, red on the left half and blue on the right, reframed
  * to 9:16 with the window on the left edge and a colour table that inverts
- * every colour. The second is a green source shown as it is.
+ * every colour. The second is a green source shown as it is, with one
+ * subtitle block over its first 2 s.
  */
 async function openSequence(page: Page): Promise<void> {
-  await page.addInitScript(() => {
+  await page.addInitScript((scene: string) => {
     const record = (left: string, right: string): Promise<string> =>
       new Promise<string>((resolve) => {
         const canvas = document.createElement("canvas");
@@ -109,7 +132,7 @@ async function openSequence(page: Page): Promise<void> {
       endUs: 3_000_000,
       atUs,
       captions: {
-        scene: null,
+        scene: id === 2 ? scene : null,
         width: id === 1 ? 202 : 640,
         height: 360,
         frameRate: [30, 1],
@@ -229,7 +252,7 @@ async function openSequence(page: Page): Promise<void> {
         },
       },
     });
-  });
+  }, SCENE);
   await page.goto("/");
 }
 
@@ -266,6 +289,47 @@ async function boxes(page: Page, index: number) {
       )?.style.display,
     };
   });
+}
+
+/**
+ * How many pixels of the subtitle layer of stage `index` are near white. The
+ * picture and the colour under it are hidden during the screenshot: only the
+ * layer is counted.
+ */
+async function whitePixels(page: Page, index: number): Promise<number> {
+  const stage = page.getByTestId(`sequence-stage-${index}`);
+  const hide = (visibility: string) =>
+    stage.evaluate((element: HTMLElement, value: string) => {
+      for (const under of element.querySelectorAll<HTMLElement>(
+        "video, canvas[data-testid^='sequence-colour']",
+      ))
+        under.style.visibility = value;
+    }, visibility);
+  await hide("hidden");
+  const png = await stage.getByTestId("caption-layer").screenshot({ omitBackground: true });
+  await hide("");
+  return page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext("2d");
+    if (context === null) return 0;
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, image.width, image.height).data;
+    let white = 0;
+    for (let index = 0; index < pixels.length; index += 4) {
+      if (
+        (pixels[index] ?? 0) > 230 &&
+        (pixels[index + 1] ?? 0) > 230 &&
+        (pixels[index + 2] ?? 0) > 230
+      )
+        white += 1;
+    }
+    return white;
+  }, png.toString("base64"));
 }
 
 /** The colour at a quarter of the width, half the height, of a colour canvas. */
@@ -339,6 +403,14 @@ test("each clip of the sequence is framed, coloured and fitted as the export doe
     )
     .toBe(true);
   expect((await boxes(page, 0)).opacity).toBe("0");
+  // Its subtitle, drawn by the engine of the export on its own stage (one
+  // short word: about a hundred white pixels at the size of the test).
+  await expect.poll(() => whitePixels(page, 1), { timeout: 10_000 }).toBeGreaterThan(50);
+
+  // Back on the first clip, which has none: its stage draws nothing.
+  await seekSequence(page, 0.5);
+  await expect.poll(async () => (await boxes(page, 0)).opacity).toBe("1");
+  await expect.poll(() => whitePixels(page, 0), { timeout: 10_000 }).toBe(0);
 
   const missing = await page.evaluate(
     () => (window as unknown as { __missingCommands: string[] }).__missingCommands,
