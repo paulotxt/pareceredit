@@ -100,6 +100,31 @@ pub struct SequenceProbeConfig {
     /// app reads them, with the proxies and the treated voices the app makes.
     #[serde(default)]
     pub project_path: Option<String>,
+    /// With `project_path`: the subtitles of the sequence are measured
+    /// instead of its passages (ADR 0027, items 10 and 14).
+    #[serde(default)]
+    pub captions: Option<SequenceCaptionsPlan>,
+}
+
+/// A frame the subtitles probe of the sequence captures: the source time
+/// of clip `clip` it is positioned on.
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SequenceCaptionSample {
+    pub clip: u32,
+    pub source_us: u32,
+}
+
+/// The subtitles probe of the sequence (ADR 0027, items 10 and 14): the
+/// layer of the stage on screen captured at `samples`, then `play_ms` played
+/// from `play_from_us` of the sequence four times, the layer following the
+/// picture and still in turn.
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SequenceCaptionsPlan {
+    pub samples: Vec<SequenceCaptionSample>,
+    pub play_from_us: u32,
+    pub play_ms: u32,
 }
 
 /// The crash probe (ADR 0016, items 7 to 9): the app opens (or creates) the

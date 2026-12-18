@@ -2148,6 +2148,27 @@ export type ReplaceOutcome_Serialize = {
 	replaced: number,
 };
 
+/**
+ *  A frame the subtitles probe of the sequence captures: the source time
+ *  of clip `clip` it is positioned on.
+ */
+export type SequenceCaptionSample = {
+	clip: number,
+	sourceUs: number,
+};
+
+/**
+ *  The subtitles probe of the sequence (ADR 0027, items 10 and 14): the
+ *  layer of the stage on screen captured at `samples`, then `play_ms` played
+ *  from `play_from_us` of the sequence four times, the layer following the
+ *  picture and still in turn.
+ */
+export type SequenceCaptionsPlan = {
+	samples: SequenceCaptionSample[],
+	playFromUs: number,
+	playMs: number,
+};
+
 /**  The format of the sequence (ADR 0025, item 11). */
 export type SequenceFormatView = {
 	width: number,
@@ -2243,6 +2264,11 @@ export type SequenceProbeConfig_Deserialize = {
 	 *  app reads them, with the proxies and the treated voices the app makes.
 	 */
 	projectPath?: string | null,
+	/**
+	 *  With `project_path`: the subtitles of the sequence are measured
+	 *  instead of its passages (ADR 0027, items 10 and 14).
+	 */
+	captions?: SequenceCaptionsPlan | null,
 };
 
 /**
@@ -2261,6 +2287,11 @@ export type SequenceProbeConfig_Serialize = {
 	 *  app reads them, with the proxies and the treated voices the app makes.
 	 */
 	projectPath: string | null,
+	/**
+	 *  With `project_path`: the subtitles of the sequence are measured
+	 *  instead of its passages (ADR 0027, items 10 and 14).
+	 */
+	captions: SequenceCaptionsPlan | null,
 };
 
 /**  A video of the sequence probe: a proxy and its rate. */

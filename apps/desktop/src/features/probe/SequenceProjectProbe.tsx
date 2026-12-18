@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { commands, type SequenceProbeConfig } from "@/bindings";
 import { SequencePlayer, type SequencePlayerHandle } from "@/features/player/SequencePlayer";
 import { playlist, type PlayClip } from "@/features/player/sequencePlayback";
-import { sequenceOf } from "@/features/timeline/sequence";
+import { sequenceOf, toSequence } from "@/features/timeline/sequence";
 import { filePosition } from "@/features/tracks/musicPreview";
 import { musicFrom } from "@/features/tracks/types";
 import { connect, loadFonts, loadSequence, openProject } from "@/lib/backend";
@@ -27,7 +27,7 @@ const SETTLED_FRAMES = 2;
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** What is not ready yet in the store, or `null` when everything is. */
-function notReady(): string | null {
+function notReady(voices: boolean): string | null {
   const state = useAppStore.getState();
   if (state.project === undefined || state.project === null) return "no project";
   if (state.assets.length === 0) return "no videos";
@@ -37,11 +37,62 @@ function notReady(): string | null {
   const preview = state.sequencePreview;
   if (preview === null) return "no preview";
   if (preview.clips.length !== state.sequence.clips.length) return "preview of another sequence";
-  const voices = preview.clips.filter((clip) => clip.voiceUrl === null).length;
-  if (voices > 0) return `${voices} clips without their voice`;
+  const unvoiced = preview.clips.filter((clip) => clip.voiceUrl === null).length;
+  if (voices && unvoiced > 0) return `${unvoiced} clips without their voice`;
   const scenes = preview.clips.filter((clip) => clip.captions.scene === null).length;
   if (scenes > 0) return `${scenes} clips without subtitles`;
   return null;
+}
+
+/** Passes of the subtitles probe: the layer following the picture, then still, twice. */
+const CAPTION_PASSES = [true, false, true, false];
+
+/** Waits until `ready`, or `ms`; whether it got ready. */
+async function waitFor(ready: () => boolean, ms: number): Promise<boolean> {
+  const deadline = performance.now() + ms;
+  while (!ready()) {
+    if (performance.now() > deadline) return false;
+    await pause(20);
+  }
+  return true;
+}
+
+function base64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  let text = "";
+  for (let at = 0; at < bytes.length; at += 0x8000) {
+    text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  }
+  return btoa(text);
+}
+
+/** A frame of the subtitles of the stage on screen, captured (S14-A1). */
+interface CaptionSampleReport {
+  clip: number;
+  sourceUs: number;
+  error?: string;
+  sequenceUs?: number;
+  mediaTime?: number | null;
+  atUs?: number | null;
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  /** RGBA of the crop, base64. */
+  pixels?: string;
+}
+
+/** A pass of the subtitles probe (S14-A5). */
+interface CaptionPass {
+  layer: boolean;
+  /** (clip, mediaTime) of every frame the stage on screen presented. */
+  presented: [number, number][];
+  /** (clip, output time) of every frame the workers of both stages drew. */
+  drawn: [number, number | null][];
+  renderMs: number[];
+  rafIntervals: number[];
+  focused: boolean;
+  visible: boolean;
 }
 
 /** One frame of the stage on screen, with its layers and its sounds. */
@@ -121,6 +172,10 @@ export function SequenceProjectProbe({ config }: { config: SequenceProbeConfig }
   useEffect(() => note(`assets ${assets.length}`), [assets]);
   useEffect(() => note(`preview ${preview === null ? "null" : preview.revision}`), [preview]);
   const clipsNow = useRef(clips);
+  const sequenceRef = useRef(sequence);
+  useEffect(() => {
+    sequenceRef.current = sequence;
+  }, [sequence]);
   const previewNow = useRef(preview);
   const musicNow = useRef(music);
   useEffect(() => {
@@ -140,11 +195,13 @@ export function SequenceProjectProbe({ config }: { config: SequenceProbeConfig }
       // whose arrival reads its preview and asks for the missing voices.
       await loadSequence();
       await loadFonts();
-      let reason = notReady();
+      // The subtitles probe has videos without a voice chain.
+      const voices = config.captions === null || config.captions === undefined;
+      let reason = notReady(voices);
       while (reason !== null && performance.now() - started < READY_TIMEOUT_MS) {
         await pause(500);
         if (cancelled) return;
-        reason = notReady();
+        reason = notReady(voices);
       }
       if (reason !== null) {
         await commands.sequenceProbeReport(
@@ -162,7 +219,7 @@ export function SequenceProjectProbe({ config }: { config: SequenceProbeConfig }
 
   // Play the sequence once and report.
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || (config.captions !== null && config.captions !== undefined)) return;
     let cancelled = false;
     const silence = (): void => {
       // The probe runs unattended: no sound. The volume, never `muted`:
@@ -242,6 +299,137 @@ export function SequenceProjectProbe({ config }: { config: SequenceProbeConfig }
             currentTime: video.currentTime,
             seeking: video.seeking,
           })),
+        }),
+      );
+    };
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [ready, config]);
+
+  // The subtitles of the sequence: captured, then played (S14-A1, S14-A5).
+  useEffect(() => {
+    const plan = config.captions;
+    if (!ready || plan === null || plan === undefined) return;
+    let cancelled = false;
+    const run = async (): Promise<void> => {
+      for (const element of container.current?.querySelectorAll("video, audio") ?? [])
+        (element as HTMLMediaElement).volume = 0;
+      await pause(3000);
+      const handle = player.current;
+      const sequenceNow = sequenceRef.current;
+      if (cancelled || handle === null || sequenceNow === null) return;
+      const video = (element: number): HTMLVideoElement | null =>
+        container.current?.querySelector<HTMLVideoElement>(
+          `[data-testid="sequence-video-${element}"]`,
+        ) ?? null;
+      /** The stage on screen holds `clip`, has drawn its subtitles and rests. */
+      const settledOn = (clip: number): boolean => {
+        const { active, tags } = handle.stages();
+        const shown = video(active);
+        return (
+          tags[active].picture === clip &&
+          tags[active].captions === clip &&
+          shown !== null &&
+          !shown.seeking &&
+          shown.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA
+        );
+      };
+      const captured: CaptionSampleReport[] = [];
+      for (const sample of plan.samples) {
+        const at = toSequence(sequenceNow, sample.clip, sample.sourceUs);
+        if (at === null) {
+          captured.push({ clip: sample.clip, sourceUs: sample.sourceUs, error: "outside" });
+          continue;
+        }
+        handle.seek(at);
+        await pause(100);
+        const settled = await waitFor(() => settledOn(sample.clip), 10_000);
+        // The frame the seek presented reaches the worker, and is drawn.
+        await pause(300);
+        if (cancelled) return;
+        const { active } = handle.stages();
+        const layer = handle.captions()[active];
+        if (!settled || layer === null) {
+          captured.push({ clip: sample.clip, sourceUs: sample.sourceUs, error: "not settled" });
+          continue;
+        }
+        const capture = await layer.capture();
+        captured.push({
+          clip: sample.clip,
+          sourceUs: sample.sourceUs,
+          sequenceUs: at,
+          mediaTime: video(active)?.currentTime ?? null,
+          atUs: capture.atUs,
+          x: capture.x,
+          y: capture.y,
+          width: capture.width,
+          height: capture.height,
+          pixels: base64(capture.pixels),
+        });
+      }
+
+      const passes: CaptionPass[] = [];
+      for (const layerOn of CAPTION_PASSES) {
+        handle.freezeCaptions(!layerOn);
+        handle.seek(plan.playFromUs);
+        await pause(1000);
+        if (cancelled) return;
+        const stats = handle.captionStats();
+        for (const counts of stats) {
+          counts.drawnAtUs.length = 0;
+          counts.drawnTags.length = 0;
+          counts.renderMs.length = 0;
+        }
+        frames.current = [];
+        const rafIntervals: number[] = [];
+        let lastRaf = 0;
+        const raf = { handle: 0 };
+        const onRaf = (now: number): void => {
+          if (lastRaf !== 0) rafIntervals.push(now - lastRaf);
+          lastRaf = now;
+          raf.handle = requestAnimationFrame(onRaf);
+        };
+        raf.handle = requestAnimationFrame(onRaf);
+        handle.play();
+        await pause(plan.playMs);
+        handle.pause();
+        cancelAnimationFrame(raf.handle);
+        // The last frames asked for reach the worker.
+        await pause(200);
+        passes.push({
+          layer: layerOn,
+          presented: frames.current
+            .filter((frame) => frame.shown === true)
+            .map((frame) => [frame.clip, frame.mediaTime]),
+          drawn: ([0, 1] as const).flatMap((element) =>
+            stats[element].drawnAtUs.map((atUs, index): [number, number | null] => [
+              handle.clipOfScene(element, stats[element].drawnTags[index] ?? -1),
+              atUs,
+            ]),
+          ),
+          renderMs: [...stats[0].renderMs, ...stats[1].renderMs],
+          rafIntervals,
+          focused: document.hasFocus(),
+          visible: document.visibilityState === "visible",
+        });
+      }
+      handle.freezeCaptions(false);
+      if (cancelled) return;
+      await commands.sequenceProbeReport(
+        JSON.stringify({
+          project: true,
+          ready: true,
+          captions: true,
+          clips: clipsNow.current.map((clip) => ({
+            fps: clip.fps,
+            firstFrame: clip.firstFrame,
+            lastFrame: clip.lastFrame,
+            skips: clip.skips,
+          })),
+          samples: captured,
+          passes,
         }),
       );
     };

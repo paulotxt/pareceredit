@@ -30,7 +30,7 @@ const VIDEOS: [&str; 3] = ["fala-base.mp4", "fala-25.mp4", "fala-ruido-snr10.mp4
 /// Clips of the sequence of the passage probe (item 11), as (video, first
 /// frame, frames) in the rate of the video: 51 clips that alternate the
 /// three videos, of 15, 20 and 25 frames, each from its own place.
-fn passage_clips(rates: [f64; 3]) -> Vec<(usize, i64, i64)> {
+fn passage_clips(rates: [f64; 3]) -> Vec<ProbeClip> {
     let lengths = [15, 20, 25];
     (0..51usize)
         .map(|index| {
@@ -59,15 +59,49 @@ const WORDS: [&str; 8] = [
     "sequência",
 ];
 
-/// The real project of the probes; see the module documentation. Returns
-/// its path and the rates of its three videos.
+/// A clip of a probe: (video, first frame, frames) in the rate of the video.
+type ProbeClip = (usize, i64, i64);
+
+/// What a project of the probes has, besides its three videos with their
+/// transcripts: see [`build_project`].
+struct ProjectSpec {
+    /// The name of the file, under `work`.
+    file: &'static str,
+    /// The clips, as (video, first frame, frames) in the rate of the video,
+    /// from the rates of the three videos.
+    clips: fn([f64; 3]) -> Vec<ProbeClip>,
+    /// The cuts inside each clip, as (first, end) frames from its first frame.
+    cuts: &'static [(i64, i64)],
+    /// The built-in subtitle template of every video.
+    template: &'static str,
+    /// A voice chain on every video, the colour of the 25 fps one and the
+    /// music of the sequence (the probe of S14-A2 and S14-A4).
+    sounds_and_colour: bool,
+}
+
+/// The project of S14-A2 and S14-A4 (items 11 and 13).
+const PASSAGE_PROJECT: ProjectSpec = ProjectSpec {
+    file: "projeto da sequência.autoedit",
+    clips: passage_clips,
+    cuts: &[(5, 9)],
+    template: "minimalista",
+    sounds_and_colour: true,
+};
+
+/// The real project of the probes of S14-A2 and S14-A4; see the module
+/// documentation. Returns its path and the rates of its three videos.
 pub(crate) fn sequence_project(root: &Path, work: &Path) -> Result<(PathBuf, [f64; 3])> {
-    use ae_core::ops::SourceRange;
+    build_project(root, work, &PASSAGE_PROJECT)
+}
+
+/// Builds the project `spec` under `work` with the library, as the app
+/// builds it. Returns its path and the rates of its three videos.
+fn build_project(root: &Path, work: &Path, spec: &ProjectSpec) -> Result<(PathBuf, [f64; 3])> {
     use ae_core::words::{Word, WordId};
     use ae_store::{fast_hash, Change, NewAsset, ProjectStore, TranscriptInfo, TranscriptRecord};
 
     let fixtures = root.join("tests/fixtures");
-    let project = work.join("projeto da sequência.autoedit");
+    let project = work.join(spec.file);
     if project.exists() {
         fs::remove_file(&project)?;
     }
@@ -127,11 +161,17 @@ pub(crate) fn sequence_project(root: &Path, work: &Path) -> Result<(PathBuf, [f6
                 }),
             }],
         )?;
-        let template = ae_subtitles::builtin_template("minimalista")
-            .context("the built-in template minimalista is missing")?;
+        let template = ae_subtitles::builtin_template(spec.template)
+            .with_context(|| format!("the built-in template {} is missing", spec.template))?;
         ae_captions::set_template(&mut store, &asset, template)?;
-        ae_audio::set_chain(&mut store, &asset, &ae_audio::VoiceChain::default())?;
+        if spec.sounds_and_colour {
+            ae_audio::set_chain(&mut store, &asset, &ae_audio::VoiceChain::default())?;
+        }
         assets.push(asset);
+    }
+    if !spec.sounds_and_colour {
+        place_clips(&mut store, &assets, rates, spec)?;
+        return Ok((project, rates));
     }
     // The colour of the 25 fps video: adjustments, no LUT.
     ae_frame::colour::set_colour(
@@ -145,26 +185,7 @@ pub(crate) fn sequence_project(root: &Path, work: &Path) -> Result<(PathBuf, [f6
         }),
     )?;
 
-    let clips = passage_clips(rates);
-    for (index, &(video, first, frames)) in clips.iter().enumerate() {
-        let fps = rates[video];
-        let asset = &assets[video];
-        let source = SourceRange::new(at(first, fps), at(first + frames, fps));
-        if index == 0 {
-            ae_sequence::start(&mut store, std::slice::from_ref(asset), "sequence.start")?;
-            let id = ae_sequence::Sequence::read(&store)?
-                .clips
-                .first()
-                .context("the sequence started without its clip")?
-                .id;
-            ae_sequence::trim(&mut store, id, source)?;
-        } else {
-            ae_sequence::insert(&mut store, asset, source, index)?;
-        }
-        // A cut of 4 frames inside the clip, from its 6th frame.
-        let cut = SourceRange::new(at(first + 5, fps), at(first + 9, fps));
-        ae_cuts::cut_range(&mut store, asset, cut)?;
-    }
+    place_clips(&mut store, &assets, rates, spec)?;
     // The music of the sequence: a tone under `work`, from inside the 10th
     // clip, so that the export moves it with that clip (item 9a).
     let tone = work.join("música da sequência.wav");
@@ -206,6 +227,37 @@ pub(crate) fn sequence_project(root: &Path, work: &Path) -> Result<(PathBuf, [f6
         tenth + 100_000,
     )?;
     Ok((project, rates))
+}
+
+/// The clips of `spec` in the sequence of `store`, each with its cuts.
+fn place_clips(
+    store: &mut ae_store::ProjectStore,
+    assets: &[ae_core::project::MediaAsset],
+    rates: [f64; 3],
+    spec: &ProjectSpec,
+) -> Result<()> {
+    use ae_core::ops::SourceRange;
+    for (index, &(video, first, frames)) in (spec.clips)(rates).iter().enumerate() {
+        let fps = rates[video];
+        let asset = &assets[video];
+        let source = SourceRange::new(at(first, fps), at(first + frames, fps));
+        if index == 0 {
+            ae_sequence::start(store, std::slice::from_ref(asset), "sequence.start")?;
+            let id = ae_sequence::Sequence::read(store)?
+                .clips
+                .first()
+                .context("the sequence started without its clip")?
+                .id;
+            ae_sequence::trim(store, id, source)?;
+        } else {
+            ae_sequence::insert(store, asset, source, index)?;
+        }
+        for &(from, to) in spec.cuts {
+            let cut = SourceRange::new(at(first + from, fps), at(first + to, fps));
+            ae_cuts::cut_range(store, asset, cut)?;
+        }
+    }
+    Ok(())
 }
 
 /// The catalogue of sounds of a probe: empty, under `work`.
@@ -318,6 +370,21 @@ fn passage_probe(
     data: &Path,
 ) -> Result<Value> {
     let name = if standby { "com-espera" } else { "controle" };
+    project_probe(root, work, project, name, standby, Value::Null, data)
+}
+
+/// Runs the probe of the app on `project` (named `name` in its files and
+/// in `logs/`), with the subtitles plan `captions` or none, and checks the
+/// app got it ready.
+fn project_probe(
+    root: &Path,
+    work: &Path,
+    project: &Path,
+    name: &str,
+    standby: bool,
+    captions: Value,
+    data: &Path,
+) -> Result<Value> {
     let config = work.join(format!("sonda-projeto-{name}.json"));
     fs::write(
         &config,
@@ -326,6 +393,7 @@ fn passage_probe(
             "clips": [],
             "standby": standby,
             "projectPath": project.to_string_lossy(),
+            "captions": captions,
         }))?,
     )?;
     let report = work.join(format!("sonda-projeto-{name}-resultado.json"));
@@ -492,7 +560,6 @@ fn sound_totals(report: &Value) -> Result<[(usize, usize, f64); 2]> {
 /// project, with the clips waiting, and the same probe without (the
 /// control of S13-A1, recorded only).
 fn passage_metrics(root: &Path, work: &Path, project: &Path) -> Result<Vec<Metric>> {
-    crate::sprint00::build_app(root)?;
     let data = crate::sprint00::fresh_app_data(&work.join("app"))?;
     let report = passage_probe(root, work, project, true, &data)?;
     // The same data: the proxies and the voices are in its cache already.
@@ -626,6 +693,559 @@ fn passage_metrics(root: &Path, work: &Path, project: &Path) -> Result<Vec<Metri
     ])
 }
 
+/// The project of S14-A1 and S14-A5 (items 10 and 14): three clips of 6 s,
+/// one of each video, so the sequence joins 30 to 25 and 25 to 30 fps, two
+/// cuts inside each, and the animated subtitles of social-media.
+const CAPTIONS_PROJECT: ProjectSpec = ProjectSpec {
+    file: "projeto das legendas.autoedit",
+    clips: caption_clips,
+    cuts: &[(40, 46), (100, 104)],
+    template: "social-media",
+    sounds_and_colour: false,
+};
+
+fn caption_clips(rates: [f64; 3]) -> Vec<ProbeClip> {
+    [(0, 1.0), (1, 2.0), (2, 2.0)]
+        .into_iter()
+        .map(|(video, second)| {
+            let fps = rates[video];
+            (
+                video,
+                (second * fps).round() as i64,
+                (6.0 * fps).round() as i64,
+            )
+        })
+        .collect()
+}
+
+/// A clip of the project, as the xtask places it: where the export starts
+/// it in frames of the sequence, the frames it keeps on the grid of the
+/// sequence (the subtitles of the stage draw on it), and the frames of its
+/// video it keeps, at the rate of the video.
+struct PlacedClip {
+    export_frame: i64,
+    kept: Vec<ae_core::timemap::FrameSpan>,
+    fps: f64,
+    native: Vec<i64>,
+}
+
+fn placed_clips(
+    project: &Path,
+    work: &Path,
+) -> Result<(Vec<PlacedClip>, ae_core::time::FrameRate)> {
+    let store = ae_store::ProjectStore::open(project)?;
+    let preview = ae_batch::sequence_preview(
+        &store,
+        &sounds(work)?,
+        &work.join("cache"),
+        ae_export::ExportPreset::Original,
+    )?;
+    let sequence_fps = rate_of(&preview);
+    let mut clips = Vec::new();
+    for clip in &preview.clips {
+        let fps = clip
+            .asset
+            .probe
+            .video
+            .as_ref()
+            .and_then(|video| video.frame_rate)
+            .map(|rate| rate.num() as f64 / rate.den() as f64)
+            .context("a clip without its rate")?;
+        let map = &clip.edits.cuts;
+        // The frames of the video the clip keeps: those whose start is kept.
+        let first = (clip.source.start.0 as f64 * fps / 1e6).round() as i64;
+        let last = (clip.source.end.0 as f64 * fps / 1e6).round() as i64;
+        let native = (first..last)
+            .filter(|&frame| {
+                let start = Micros((frame as f64 / fps * 1e6).round() as i64 + 1);
+                map.to_output(start).is_some()
+            })
+            .collect();
+        clips.push(PlacedClip {
+            export_frame: (clip.export_at_us as f64 * sequence_fps / 1e6).round() as i64,
+            kept: clip.kept_frames.clone(),
+            fps,
+            native,
+        });
+    }
+    Ok((clips, preview.rate))
+}
+
+/// The output frame of the clip and the time its subtitles show for the
+/// frame of its video at `media_time` (as `outputFrame` of the layer).
+fn caption_frame(
+    clip: &PlacedClip,
+    media_time: f64,
+    rate: ae_core::time::FrameRate,
+) -> Option<(i64, i64)> {
+    let ratio = rate.as_rational();
+    let fps = ratio.num() as f64 / ratio.den() as f64;
+    let frame = (media_time * fps).round() as i64;
+    let output = crate::sprint04::output_frame(&clip.kept, frame)?;
+    Some((output, rate.frame_start(output)?.0))
+}
+
+/// Exports the sequence of `project` to `output`, as the app does, at the
+/// constant quality `quality`, or that of the preset.
+fn export_project(project: &Path, work: &Path, output: &Path, quality: Option<u8>) -> Result<()> {
+    let store = ae_store::ProjectStore::open(project)?;
+    let encoders = ae_media::available_h264_encoders(Path::new("ffmpeg"));
+    let models = ae_transcribe::ModelStore::new(work.join("modelos"));
+    let catalog = sounds(work)?;
+    let fonts = ae_subtitles::builtin_fonts();
+    let env = ae_batch::Environment {
+        ffmpeg: Path::new("ffmpeg"),
+        ffprobe: Path::new("ffprobe"),
+        cache: &work.join("cache"),
+        models: &models,
+        fonts: &fonts,
+        encoders: &encoders,
+        use_gpu: false,
+        sounds: &catalog,
+        luts: &work.join("luts"),
+    };
+    ae_batch::export_sequence(
+        &store,
+        output,
+        ae_export::ExportSettings {
+            quality: quality.map(ae_export::Quality::Constant),
+            ..ae_export::ExportSettings::default()
+        },
+        &env,
+        &ae_tasks::CancelToken::new(),
+        |_| {},
+    )?;
+    Ok(())
+}
+
+/// Fraction of the pixels of the export frame `with` (subtitles burnt in)
+/// that differ by more than the tolerance of S4-A1 from the capture `rgba`
+/// of the layer (at `x`, `y`, `width` × `height`) laid over the export
+/// frame `without` subtitles, over the whole frame, with the largest
+/// difference of a channel between `with` and `without` outside the crop.
+///
+/// The picture under the layer is the export's own, so only the subtitles
+/// are compared. Outside the crop the layer draws nothing, and the two
+/// encodings of the noisy picture differ there by more than the tolerance
+/// in about 1 % of the pixels: there a pixel counts when the export burnt a
+/// subtitle on it, a difference above `SUBTITLE_LEVEL`. A subtitle of the
+/// export the preview did not draw fails, crop or no crop (item 10,
+/// clarification).
+fn caption_difference(
+    with: &[u8],
+    without: &[u8],
+    frame_width: usize,
+    crop: (usize, usize, usize, usize),
+    rgba: &[u8],
+) -> (f64, u8) {
+    let (x0, y0, width, height) = crop;
+    let pixels = with.len() / 3;
+    let mut different = 0usize;
+    let mut outside = 0u8;
+    for (index, (got, under)) in with
+        .chunks_exact(3)
+        .zip(without.chunks_exact(3))
+        .enumerate()
+    {
+        let (x, y) = (index % frame_width, index / frame_width);
+        if !(x >= x0 && y >= y0 && x < x0 + width && y < y0 + height) {
+            let level = (0..3)
+                .map(|channel| got[channel].abs_diff(under[channel]))
+                .max()
+                .unwrap_or(0);
+            outside = outside.max(level);
+            if level > SUBTITLE_LEVEL {
+                different += 1;
+            }
+            continue;
+        }
+        let mut expected = [under[0], under[1], under[2]];
+        let at = ((y - y0) * width + (x - x0)) * 4;
+        let alpha = u32::from(rgba[at + 3]);
+        for channel in 0..3 {
+            let over =
+                u32::from(rgba[at + channel]) * alpha + u32::from(under[channel]) * (255 - alpha);
+            expected[channel] = ((over + 127) / 255) as u8;
+        }
+        if (0..3).any(|channel| {
+            got[channel].abs_diff(expected[channel]) > crate::sprint04::PIXEL_TOLERANCE
+        }) {
+            different += 1;
+        }
+    }
+    (different as f64 / pixels as f64, outside)
+}
+
+/// The 20 frames of S14-A1, as (clip, frame of its video): the two sides of
+/// each seam, then 16 spread over the three clips.
+fn caption_samples(clips: &[PlacedClip]) -> Vec<(usize, i64)> {
+    let mut samples = Vec::new();
+    for index in 0..clips.len().saturating_sub(1) {
+        if let (Some(&last), Some(&first)) =
+            (clips[index].native.last(), clips[index + 1].native.first())
+        {
+            samples.push((index, last));
+            samples.push((index + 1, first));
+        }
+    }
+    let all: Vec<(usize, i64)> = clips
+        .iter()
+        .enumerate()
+        .flat_map(|(index, clip)| clip.native.iter().map(move |&frame| (index, frame)))
+        .filter(|sample| !samples.contains(sample))
+        .collect();
+    let spread = 20 - samples.len();
+    for n in 0..spread {
+        if let Some(&sample) = all.get((n * 2 + 1) * all.len() / (spread * 2)) {
+            samples.push(sample);
+        }
+    }
+    samples
+}
+
+/// The difference, in levels of a channel, above which a pixel of the export
+/// with subtitles is surely a subtitle: outside the subtitles, the two
+/// encodings of the same frame of the fixtures, with and without them,
+/// differed by at most the level the note of S14-A1 reports (measured in
+/// the T06 on its 20 frames).
+const SUBTITLE_LEVEL: u8 = 127;
+
+/// S14-A1 and S14-A5 (items 10 and 14).
+fn caption_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
+    let (project, _rates) = build_project(root, work, &CAPTIONS_PROJECT)?;
+    let (clips, rate) = placed_clips(&project, work)?;
+    let samples = caption_samples(&clips);
+
+    // The export with the subtitles, and the same project without them.
+    let with = work.join("legendas-com.mp4");
+    export_project(&project, work, &with, None)?;
+    let bare_project = work.join("projeto das legendas sem legendas.autoedit");
+    fs::copy(&project, &bare_project)?;
+    {
+        let mut store = ae_store::ProjectStore::open(&bare_project)?;
+        for asset in store.assets()? {
+            ae_captions::disable(&mut store, &asset)?;
+        }
+    }
+    let without = work.join("legendas-sem.mp4");
+    export_project(&bare_project, work, &without, None)?;
+
+    // The probe of the app: the captures, then four passes of 15 s.
+    let plan = serde_json::json!({
+        "samples": samples
+            .iter()
+            .map(|&(clip, frame)| serde_json::json!({
+                "clip": clip,
+                "sourceUs": ((frame as f64 + 0.5) / clips[clip].fps * 1e6).round() as i64,
+            }))
+            .collect::<Vec<_>>(),
+        "playFromUs": 500_000,
+        "playMs": 15_000,
+    });
+    let data = crate::sprint00::fresh_app_data(&work.join("app-legendas"))?;
+    let report = project_probe(root, work, &project, "legendas", true, plan, &data)?;
+    let captured = report
+        .get("samples")
+        .and_then(Value::as_array)
+        .context("the probe reported no captures")?;
+    if captured.len() != samples.len() {
+        bail!("{} of {} frames captured", captured.len(), samples.len());
+    }
+
+    // S14-A1: each capture over the export without subtitles, against the
+    // export with them; the control, against the export frame before.
+    let info = ae_media::probe(Path::new("ffprobe"), &with)?;
+    let video = info.video.as_ref().context("the export has no picture")?;
+    let (width, height) = (video.width as usize, video.height as usize);
+    let mut wanted = std::collections::BTreeSet::new();
+    let mut expected = Vec::new();
+    for &(clip, frame) in &samples {
+        let placed = &clips[clip];
+        let (output, at_us) = caption_frame(placed, frame as f64 / placed.fps, rate)
+            .with_context(|| format!("frame {frame} of clip {clip} is not kept"))?;
+        let export = placed.export_frame + output;
+        wanted.insert(export);
+        wanted.insert(export - 1);
+        expected.push((export, at_us));
+    }
+    let decode = |video: &Path| crate::sprint04::decode_frames(video, &wanted, width * height * 3);
+    let (with_frames, without_frames) = (decode(&with)?, decode(&without)?);
+    let frame_of = |frames: &[Vec<u8>], export: i64| -> Result<Vec<u8>> {
+        let index = wanted
+            .iter()
+            .position(|&frame| frame == export)
+            .context("an export frame was not decoded")?;
+        Ok(frames[index].clone())
+    };
+    let mut aligned = Vec::new();
+    let mut before = Vec::new();
+    let mut outside_levels = Vec::new();
+    let mut crops = Vec::new();
+    let mut late = Vec::new();
+    let mut changed = 0usize;
+    for ((capture, &(export, at_us)), &(clip, frame)) in
+        captured.iter().zip(&expected).zip(&samples)
+    {
+        if let Some(error) = capture.get("error").and_then(Value::as_str) {
+            bail!("frame {frame} of clip {clip}: {error}");
+        }
+        let number = |key: &str| capture.get(key).and_then(Value::as_u64).unwrap_or(0) as usize;
+        let crop = (number("x"), number("y"), number("width"), number("height"));
+        let rgba = crate::sprint04::decode_base64(
+            capture.get("pixels").and_then(Value::as_str).unwrap_or(""),
+        )?;
+        if rgba.len() != crop.2 * crop.3 * 4 {
+            bail!(
+                "capture of frame {frame} of clip {clip}: {} bytes for {}x{}",
+                rgba.len(),
+                crop.2,
+                crop.3
+            );
+        }
+        let drawn = capture.get("atUs").and_then(Value::as_i64);
+        if drawn != Some(at_us) {
+            late.push(format!(
+                "clipe {clip}, quadro {frame}: {drawn:?} µs, esperado {at_us}"
+            ));
+        }
+        let (on, under) = (
+            frame_of(&with_frames, export)?,
+            frame_of(&without_frames, export)?,
+        );
+        let (fraction, level) = caption_difference(&on, &under, width, crop, &rgba);
+        aligned.push(fraction);
+        outside_levels.push(level);
+        crops.push(format!("{}x{}", crop.2, crop.3));
+        let (on_before, under_before) = (
+            frame_of(&with_frames, export - 1)?,
+            frame_of(&without_frames, export - 1)?,
+        );
+        // The control counts only the frames whose subtitles differ from
+        // those of the frame before, inside the crop it compares: the
+        // subtitles of each, alone, are where the export with them differs
+        // from the export without by more than `SUBTITLE_LEVEL`, above what
+        // the two encodings of the picture ever differ by.
+        let subtitles_change = {
+            let (x0, y0, w, h) = crop;
+            let alone = |a: &[u8], b: &[u8]| -> Vec<bool> {
+                a.chunks_exact(3)
+                    .zip(b.chunks_exact(3))
+                    .enumerate()
+                    .filter(|(index, _)| {
+                        let (x, y) = (index % width, index / width);
+                        x >= x0 && y >= y0 && x < x0 + w && y < y0 + h
+                    })
+                    .map(|(_, (x, y))| (0..3).any(|c| x[c].abs_diff(y[c]) > SUBTITLE_LEVEL))
+                    .collect()
+            };
+            let now = alone(&on, &under);
+            let then = alone(&on_before, &under_before);
+            let pixels = on.len() / 3;
+            now.iter().zip(&then).filter(|(a, b)| a != b).count() as f64 / pixels as f64
+                > crate::sprint04::MAX_DIFFERENT
+        };
+        if subtitles_change {
+            changed += 1;
+            before.push(caption_difference(&on_before, &under_before, width, crop, &rgba).0);
+        }
+    }
+    let worst = aligned.iter().copied().fold(0.0, f64::max);
+    let caught = before
+        .iter()
+        .filter(|&&fraction| fraction > crate::sprint04::MAX_DIFFERENT)
+        .count();
+    let percents = |list: &[f64]| {
+        list.iter()
+            .map(|fraction| format!("{:.3}", fraction * 100.0))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let mut metrics = vec![
+        Metric {
+            id: "S14-A1".into(),
+            description: "pixels que diferem entre a camada de legendas do palco na tela e a \
+                          exportação da sequência, pior de 20 quadros (as 2 emendas, 30→25 e \
+                          25→30 fps, e 16 espalhados; 2 cortes em cada clipe)"
+                .into(),
+            value: worst * 100.0,
+            unit: "% do quadro".into(),
+            target: "<= 0,5 e todo atUs no começo do quadro esperado".into(),
+            pass: worst <= crate::sprint04::MAX_DIFFERENT && late.is_empty(),
+            note: Some(format!(
+                "template social-media; captura sobre o quadro da exportação sem legendas, \
+                 contra o mesmo quadro com elas; tolerância {} por canal no recorte da camada \
+                 e {} fora dele; por quadro: {}; recorte por quadro: {}; maior diferença fora \
+                 do recorte, por quadro: {:?}; {}",
+                crate::sprint04::PIXEL_TOLERANCE,
+                SUBTITLE_LEVEL,
+                percents(&aligned),
+                crops.join(", "),
+                outside_levels,
+                if late.is_empty() {
+                    "todo atUs foi o começo do quadro esperado, no tempo do clipe".to_owned()
+                } else {
+                    late.join("; ")
+                }
+            )),
+        },
+        Metric {
+            id: "S14-A1-controle".into(),
+            description: "controle: as mesmas capturas contra o quadro anterior da exportação, \
+                          nos quadros cuja legenda muda dele"
+                .into(),
+            value: caught as f64,
+            unit: format!("de {changed}"),
+            target: format!("= {changed} (todos reprovam)"),
+            pass: changed > 0 && caught == changed,
+            note: Some(format!("por quadro: {}", percents(&before))),
+        },
+    ];
+    metrics.extend(animation_metrics(&report, &clips, rate)?);
+    Ok(metrics)
+}
+
+/// S14-A5 (item 14): per pass, the frames of the videos the stage on screen
+/// presented against the frames the clips keep between the first and the
+/// last presented, and, in the passes with the layer, the redraws and the
+/// presented frames whose own subtitle frame a worker drew.
+fn animation_metrics(
+    report: &Value,
+    clips: &[PlacedClip],
+    rate: ae_core::time::FrameRate,
+) -> Result<Vec<Metric>> {
+    let passes = report
+        .get("passes")
+        .and_then(Value::as_array)
+        .context("the probe reported no passes")?;
+    let mut worst_share = f64::INFINITY;
+    let mut worst_sync = f64::INFINITY;
+    let mut fewest_redraws = usize::MAX;
+    let mut lines = Vec::new();
+    for (number, pass) in passes.iter().enumerate() {
+        let layer = pass.get("layer").and_then(Value::as_bool) == Some(true);
+        let presented: Vec<(usize, f64)> = pass
+            .get("presented")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|frame| Some((frame.get(0)?.as_u64()? as usize, frame.get(1)?.as_f64()?)))
+            .collect();
+        let (Some(&(first_clip, first_time)), Some(&(last_clip, last_time))) =
+            (presented.first(), presented.last())
+        else {
+            bail!("pass {} presented no frame", number + 1);
+        };
+        let frame_of = |clip: usize, time: f64| (time * clips[clip].fps).round() as i64;
+        let seen: std::collections::HashSet<(usize, i64)> = presented
+            .iter()
+            .map(|&(clip, time)| (clip, frame_of(clip, time)))
+            .collect();
+        // The entry of a clip after the first is on screen as its stage is
+        // shown, parked there: no frame is presented for it then (item 11).
+        let (from, to) = (
+            frame_of(first_clip, first_time),
+            frame_of(last_clip, last_time),
+        );
+        let mut expected = Vec::new();
+        for (clip, placed) in clips
+            .iter()
+            .enumerate()
+            .take(last_clip + 1)
+            .skip(first_clip)
+        {
+            for (index, &frame) in placed.native.iter().enumerate() {
+                if clip > first_clip && index == 0 {
+                    continue;
+                }
+                if (clip == first_clip && frame < from) || (clip == last_clip && frame > to) {
+                    continue;
+                }
+                expected.push((clip, frame));
+            }
+        }
+        let shown = expected.iter().filter(|frame| seen.contains(frame)).count();
+        let share = shown as f64 / expected.len().max(1) as f64;
+        let redraws = pass
+            .get("renderMs")
+            .and_then(Value::as_array)
+            .map_or(0, Vec::len);
+        let drawn: std::collections::HashSet<(usize, i64)> = pass
+            .get("drawn")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|frame| Some((frame.get(0)?.as_i64()? as usize, frame.get(1)?.as_i64()?)))
+            .collect();
+        let in_sync = presented
+            .iter()
+            .filter(|&&(clip, time)| {
+                caption_frame(&clips[clip], time, rate)
+                    .is_some_and(|(_, at_us)| drawn.contains(&(clip, at_us)))
+            })
+            .count();
+        let sync = in_sync as f64 / presented.len().max(1) as f64;
+        if layer {
+            worst_share = worst_share.min(share);
+            worst_sync = worst_sync.min(sync);
+            fewest_redraws = fewest_redraws.min(redraws);
+        }
+        let raf: Vec<f64> = pass
+            .get("rafIntervals")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_f64)
+            .collect();
+        lines.push(format!(
+            "passada {} ({}): {shown} de {} ({:.1} %), {redraws} redesenhos, {:.1} % em dia, \
+             quadros da página p95 {:.1} ms",
+            number + 1,
+            if layer { "camada" } else { "parada" },
+            expected.len(),
+            share * 100.0,
+            sync * 100.0,
+            crate::sprint04::percentile(&raf, 0.95),
+        ));
+    }
+    if !worst_share.is_finite() {
+        bail!("the probe played no pass with the layer");
+    }
+    Ok(vec![
+        Metric {
+            id: "S14-A5".into(),
+            description: "quadros mantidos apresentados pelo palco na tela enquanto as legendas \
+                          social-media animam, 15 s da sequência por passada, pior passada com a \
+                          camada"
+                .into(),
+            value: worst_share * 100.0,
+            unit: "%".into(),
+            target: ">= 97, com >= 20 redesenhos".into(),
+            pass: worst_share >= 0.97 && fewest_redraws >= 20,
+            note: Some(lines.join("; ")),
+        },
+        Metric {
+            id: "S14-A5-sincronia".into(),
+            description: "quadros apresentados cujo quadro de legenda o worker do clipe \
+                          desenhou, pior passada com a camada"
+                .into(),
+            value: worst_sync * 100.0,
+            unit: "%".into(),
+            target: ">= 95".into(),
+            pass: worst_sync >= 0.95,
+            note: None,
+        },
+    ])
+}
+
+/// The metrics a development run measures: all of them, unless
+/// `PARECEREDIT_ACCEPT_ONLY` names some (relogio, passagens, legendas). The
+/// acceptance of the sprint always runs without it.
+fn wanted(group: &str) -> bool {
+    std::env::var("PARECEREDIT_ACCEPT_ONLY").map_or(true, |only| {
+        only.split(',').any(|name| name.trim() == group)
+    })
+}
+
 pub fn measure(root: &Path) -> Result<Vec<Metric>> {
     let work = root.join("target/accept/sprint14");
     if work.exists() {
@@ -633,9 +1253,22 @@ pub fn measure(root: &Path) -> Result<Vec<Metric>> {
     }
     fs::create_dir_all(&work)?;
     fs::create_dir_all(root.join("logs"))?;
-    let (project, _rates) = sequence_project(root, &work)?;
-    let mut metrics = clock_metrics(&project, &work)?;
-    metrics.extend(passage_metrics(root, &work, &project)?);
+    let mut metrics = Vec::new();
+    if wanted("passagens") || wanted("legendas") {
+        crate::sprint00::build_app(root)?;
+    }
+    if wanted("relogio") || wanted("passagens") {
+        let (project, _rates) = sequence_project(root, &work)?;
+        if wanted("relogio") {
+            metrics.extend(clock_metrics(&project, &work)?);
+        }
+        if wanted("passagens") {
+            metrics.extend(passage_metrics(root, &work, &project)?);
+        }
+    }
+    if wanted("legendas") {
+        metrics.extend(caption_metrics(root, &work)?);
+    }
     Ok(metrics)
 }
 
