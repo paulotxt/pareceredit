@@ -5,6 +5,9 @@ import type { ProjectSettingsView } from "@/bindings";
 import { Button } from "@/components/ui/button";
 import { Glossary } from "@/features/transcript/TranscriptPanel";
 import { fetchProjectSettings, renameProject } from "@/lib/backend";
+import { useSequenceOnScreen } from "@/store/app";
+
+import { SequenceFormat } from "./SequenceFormat";
 
 const FIELD = "h-8 rounded-sm border border-border bg-background px-2 text-sm";
 
@@ -17,6 +20,7 @@ export function ProjectSettings({ onClose }: { onClose: () => void }) {
   const [view, setView] = useState<ProjectSettingsView | null>(null);
   const [failed, setFailed] = useState(false);
   const [name, setName] = useState("");
+  const inSequence = useSequenceOnScreen();
 
   useEffect(() => {
     let alive = true;
@@ -90,6 +94,7 @@ export function ProjectSettings({ onClose }: { onClose: () => void }) {
               <span className="text-xs text-muted">{t("projectSettings.nameHint")}</span>
             </form>
             <Glossary />
+            {inSequence && <SequenceFormat />}
             <dl className="flex flex-col gap-2 text-sm">
               <div className="flex flex-col">
                 <dt className="text-xs text-muted">{t("projectSettings.file")}</dt>

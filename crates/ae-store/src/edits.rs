@@ -6,7 +6,7 @@
 //! lists, so they survive closing the app.
 
 use ae_core::analysis::{AnalysisKind, AnalysisRecord, AnalysisStatus};
-use ae_core::ops::{Anchor, OpId, Operation, SourceRange};
+use ae_core::ops::{OpId, Operation, SourceRange};
 use ae_core::project::AssetId;
 use ae_core::time::Micros;
 use ae_core::words::Word;
@@ -170,12 +170,10 @@ fn operation_from(row: OperationRow) -> Result<Operation, StoreError> {
     })
 }
 
+/// The video column of an operation: null for one of the whole sequence
+/// (ADR 0025, item 5), which the reads by video never see.
 fn asset_of(op: &Operation) -> Option<i64> {
-    match op.anchor {
-        Anchor::Source { asset_id, .. }
-        | Anchor::Word { asset_id, .. }
-        | Anchor::Timeline { asset_id, .. } => Some(asset_id.0),
-    }
+    op.anchor.asset_id().map(|asset| asset.0)
 }
 
 fn stored(transaction: &Transaction<'_>, id: OpId) -> Result<Option<Operation>, StoreError> {

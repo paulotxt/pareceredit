@@ -3,7 +3,7 @@
  * bindings type every float as `number | null` (a NaN would be sent as
  * null); Rust never sends one here, and a null becomes the neutral value.
  */
-import type { TracksView } from "@/bindings";
+import type { MusicView, SequenceTracksView, TracksView } from "@/bindings";
 
 export interface MusicClip {
   id: number;
@@ -83,15 +83,33 @@ export interface Tracks {
 /** Default depth of the ducking, as in ADR 0019, item 8. */
 export const DEFAULT_DEPTH_DB = 15;
 
+function musicFrom(clip: MusicView): MusicClip {
+  return { ...clip, volumeDb: clip.volumeDb ?? 0, bpm: clip.bpm ?? null };
+}
+
+/** The music of the sequence and its ducking (ADR 0025, item 18). */
+export interface SequenceTracks {
+  revision: number;
+  /** Sequence time. */
+  music: MusicClip[];
+  ducking: Tracks["ducking"];
+  inOnedrive: boolean;
+}
+
+export function sequenceTracksFrom(view: SequenceTracksView): SequenceTracks {
+  return {
+    revision: view.revision,
+    music: view.music.map(musicFrom),
+    ducking: { ...view.ducking, depthDb: view.ducking.depthDb ?? DEFAULT_DEPTH_DB },
+    inOnedrive: view.inOnedrive,
+  };
+}
+
 export function tracksFrom(view: TracksView): Tracks {
   return {
     assetId: view.assetId,
     revision: view.revision,
-    music: view.music.map((clip) => ({
-      ...clip,
-      volumeDb: clip.volumeDb ?? 0,
-      bpm: clip.bpm ?? null,
-    })),
+    music: view.music.map(musicFrom),
     overlays: view.overlays.map((clip) => ({
       ...clip,
       x: clip.x ?? 0.5,

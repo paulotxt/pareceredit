@@ -4,3 +4,5 @@ src/bindings.ts
 playwright-report
 test-results
 pnpm-lock.yaml
+# Written byte for byte by a Rust test (ae-core, the answer key of the mirror).
+src/features/timeline/sequence.fixture.json

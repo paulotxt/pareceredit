@@ -85,6 +85,16 @@ commands:
   brand remove <project> <media id>
                               apply a kit (subtitle template, logo, opener, closer and
                               glossary) to a media file, or take it off
+  sequence <project> [assemble | clear | insert <media id> <start ms> <end ms> [<index>]
+           | move <clip> <index> | trim <clip> <start ms> <end ms> | split <clip> <ms>
+           | delete <clip>... | cut <start ms> <end ms>
+           | format [<width> <height> <rate> | auto]
+           | export <output> [export options] [--fonts <folder>] [--cache <folder>]]
+                              the sequence of several videos: without an action, its
+                              clips in order; with one, the edit (one undo step each);
+                              format: its size and rate (auto follows the first clip);
+                              export: one segment per clip joined by copy, the sound
+                              finished once, validated
   proxy <input> <output>      generate the editing proxy of a media file
   export <input> <output> [--export-preset <name>] [--fps <rate>]
          [--quality <0-51> | --bitrate <kbit/s>]
@@ -231,6 +241,218 @@ fn operations_command(args: &[String]) -> Result<()> {
     for operation in store.operations(None)? {
         println!("{}", serde_json::to_string(&operation)?);
     }
+    Ok(())
+}
+
+const SEQUENCE_USAGE: &str = "usage: ae sequence <project> [assemble | clear \
+     | insert <media id> <start ms> <end ms> [<index>] | move <clip> <index> \
+     | trim <clip> <start ms> <end ms> | split <clip> <ms> | delete <clip>... \
+     | cut <start ms> <end ms> | format [<width> <height> <rate> | auto] \
+     | music [add <file> <at ms> | delete <music id> | ducking on|off] \
+     | interchange <fcpxml|edl|premiere> <file> \
+     | export <output> [export options] [--fonts <folder>] [--cache <folder>]]";
+
+/// The sequence of several videos (docs/adr/0025-decisoes-da-sprint-13.md):
+/// its clips in order, as JSON lines, or one edit of it.
+fn sequence_command(args: &[String]) -> Result<()> {
+    use ae_core::ops::{OpId, SourceRange};
+    use ae_core::time::Micros;
+    use ae_sequence as sequence;
+
+    let Some((project, action)) = args.split_first() else {
+        bail!("{SEQUENCE_USAGE}");
+    };
+    let number = |text: &String| -> Result<i64> {
+        text.parse::<i64>()
+            .with_context(|| format!("`{text}` is not a whole number\n{SEQUENCE_USAGE}"))
+    };
+    let millis = |text: &String| number(text).map(Micros::from_millis);
+    let index = |text: &String| -> Result<usize> {
+        usize::try_from(number(text)?).with_context(|| format!("`{text}` is not a place"))
+    };
+    let mut store = ProjectStore::open(Path::new(project))
+        .with_context(|| format!("cannot open the project `{project}`"))?;
+    let asset = |store: &ProjectStore, id: i64| -> Result<ae_core::project::MediaAsset> {
+        store
+            .assets()?
+            .into_iter()
+            .find(|asset| asset.id.0 == id)
+            .with_context(|| format!("media {id} is not in the project"))
+    };
+    let applied = match action {
+        [verb, output, options @ ..] if verb == "export" && !output.starts_with("--") => {
+            return sequence_export(&store, Path::new(output), options);
+        }
+        [verb, format, output] if verb == "interchange" => {
+            return sequence_interchange(&store, format, Path::new(output));
+        }
+        [verb, rest @ ..] if verb == "format" => {
+            let format = match rest {
+                [] => {
+                    let first = sequence::Sequence::read(&store)?
+                        .clips
+                        .first()
+                        .map(|clip| asset(&store, clip.asset_id.0))
+                        .transpose()?;
+                    let format = ae_batch::sequence_format(&store, first.as_ref())?;
+                    println!("{}", json!({ "format": format }));
+                    return Ok(());
+                }
+                [auto] if auto == "auto" => None,
+                [width, height, rate] => {
+                    let (num, den) = rate.split_once('/').unwrap_or((rate, "1"));
+                    Some(ae_batch::SequenceFormat {
+                        width: u32::try_from(number(width)?)?,
+                        height: u32::try_from(number(height)?)?,
+                        frame_rate: (number(&num.to_owned())?, number(&den.to_owned())?),
+                    })
+                }
+                _ => bail!("{SEQUENCE_USAGE}"),
+            };
+            ae_batch::set_sequence_format(&store, format)?;
+            println!("{}", json!({ "format": format }));
+            return Ok(());
+        }
+        [] => {
+            let read = sequence::Sequence::read(&store)?;
+            for placed in read.map.clips() {
+                let clip = placed.clip;
+                println!(
+                    "{}",
+                    json!({
+                        "clip": clip.id.0,
+                        "media": clip.asset_id.0,
+                        "start_us": clip.source.start.0,
+                        "end_us": clip.source.end.0,
+                        "rank": clip.rank,
+                        "at_us": placed.start.0,
+                        "duration_us": placed.duration.0,
+                    })
+                );
+            }
+            return Ok(());
+        }
+        [verb] if verb == "assemble" => Some(sequence::assemble(&mut store)?),
+        [verb] if verb == "clear" => sequence::clear(&mut store)?,
+        [verb, media, start, end, rest @ ..] if verb == "insert" && rest.len() <= 1 => {
+            let media = asset(&store, number(media)?)?;
+            let at = rest.first().map(index).transpose()?.unwrap_or(usize::MAX);
+            let range = SourceRange::new(millis(start)?, millis(end)?);
+            Some(sequence::insert(&mut store, &media, range, at)?)
+        }
+        [verb, clip, to] if verb == "move" => {
+            sequence::move_clip(&mut store, OpId(number(clip)?), index(to)?)?
+        }
+        [verb, clip, start, end] if verb == "trim" => {
+            let range = SourceRange::new(millis(start)?, millis(end)?);
+            Some(sequence::trim(&mut store, OpId(number(clip)?), range)?)
+        }
+        [verb, clip, at] if verb == "split" => Some(sequence::split(
+            &mut store,
+            OpId(number(clip)?),
+            millis(at)?,
+        )?),
+        [verb, clips @ ..] if verb == "delete" && !clips.is_empty() => {
+            let ids = clips
+                .iter()
+                .map(|clip| number(clip).map(OpId))
+                .collect::<Result<Vec<_>>>()?;
+            Some(sequence::delete(&mut store, &ids)?)
+        }
+        [verb, rest @ ..] if verb == "music" => {
+            use ae_tracks::{ducking, music, Track};
+            match rest {
+                [] => {
+                    let operations = ae_tracks::sequence_operations(&store)?;
+                    for clip in music::clips(&operations)? {
+                        println!(
+                            "{}",
+                            json!({
+                                "music": clip.op.0,
+                                "file": clip.params.file.path,
+                                "start_us": clip.start_us,
+                                "end_us": clip.end_us,
+                                "volume_db": clip.params.volume_db,
+                                "ducked": clip.params.ducked,
+                            })
+                        );
+                    }
+                    let settings = ducking::settings(&operations)?;
+                    println!("{}", json!({ "ducking": settings.enabled }));
+                    return Ok(());
+                }
+                [verb, file, at] if verb == "add" => {
+                    let added = ae_tracks::probe_file(ffprobe(), Path::new(file))?;
+                    let beats = ae_tracks::beats::detect(ffmpeg(), Path::new(file))?;
+                    Some(music::add_music(
+                        &mut store,
+                        Track::Sequence,
+                        added.file,
+                        beats,
+                        millis(at)?.0,
+                    )?)
+                }
+                [verb, id] if verb == "delete" => Some(music::delete_music(
+                    &mut store,
+                    Track::Sequence,
+                    OpId(number(id)?),
+                )?),
+                [verb, state] if verb == "ducking" && (state == "on" || state == "off") => {
+                    let operations = ae_tracks::sequence_operations(&store)?;
+                    let settings = ducking::DuckingParams {
+                        enabled: state == "on",
+                        ..ducking::settings(&operations)?
+                    };
+                    Some(ducking::set_ducking(&mut store, Track::Sequence, settings)?)
+                }
+                _ => bail!("{SEQUENCE_USAGE}"),
+            }
+        }
+        [verb, start, end] if verb == "cut" => {
+            Some(sequence::cut(&mut store, millis(start)?, millis(end)?)?)
+        }
+        _ => bail!("{SEQUENCE_USAGE}"),
+    };
+    let revision = match applied {
+        Some(applied) => applied.revision,
+        None => store.revision()?,
+    };
+    println!("{}", json!({ "revision": revision }));
+    Ok(())
+}
+
+/// Exports the sequence (ADR 0025, item 14) and validates the result.
+fn sequence_export(store: &ProjectStore, output: &Path, options: &[String]) -> Result<()> {
+    let settings = export_settings(options)?;
+    let folders = folders(options, true, true)?;
+    let encoders = working_encoders()?;
+    let env = Environment {
+        ffmpeg: ffmpeg(),
+        ffprobe: ffprobe(),
+        cache: &folders.cache,
+        models: &folders.models,
+        fonts: &folders.fonts,
+        encoders: &encoders,
+        use_gpu: false,
+        sounds: &folders.sounds,
+        luts: &folders.luts,
+    };
+    let exported =
+        ae_batch::export_sequence(store, output, settings, &env, &CancelToken::new(), |_| {})?;
+    let report = &exported.report;
+    println!(
+        "{}",
+        json!({
+            "output": exported.output,
+            "validated": true,
+            "width": report.width,
+            "height": report.height,
+            "frame_rate": report.frame_rate,
+            "duration_us": report.duration,
+            "encoder": report.encoder.ffmpeg_name(),
+            "segments": exported.segments,
+        })
+    );
     Ok(())
 }
 
@@ -906,16 +1128,39 @@ fn check_not_source(asset: &ae_core::project::MediaAsset, output: &Path) -> Resu
     Ok(())
 }
 
+/// The interchange format named `name`.
+fn interchange_format(name: &str) -> Option<ae_interop::Format> {
+    match name {
+        "fcpxml" => Some(ae_interop::Format::Fcpxml),
+        "edl" => Some(ae_interop::Format::Edl),
+        "premiere" => Some(ae_interop::Format::Premiere),
+        _ => None,
+    }
+}
+
+/// The sequence as a file for another editor (ADR 0025, item 21), written
+/// to `output`, never over one of the videos of the project.
+fn sequence_interchange(store: &ProjectStore, format: &str, output: &Path) -> Result<()> {
+    let format = interchange_format(format).with_context(|| SEQUENCE_USAGE.to_owned())?;
+    for asset in store.assets()? {
+        check_not_source(&asset, output)?;
+    }
+    let cache = default_cache()?;
+    let sounds = ae_effects::Catalog::default();
+    let text = ae_batch::sequence_interchange(ffprobe(), store, &sounds, &cache, format)
+        .context("cannot describe the sequence")?;
+    ae_media::write_atomically(output, |part| std::fs::write(part, text.as_bytes()))?;
+    println!("{}", json!({ "output": output }));
+    Ok(())
+}
+
 fn interchange_command(args: &[String]) -> Result<()> {
     let usage = "usage: ae interchange <project> <fcpxml|edl|premiere> <folder>";
     let [project, format, folder, ..] = args else {
         bail!("{usage}");
     };
-    let format = match format.as_str() {
-        "fcpxml" => ae_interop::Format::Fcpxml,
-        "edl" => ae_interop::Format::Edl,
-        "premiere" => ae_interop::Format::Premiere,
-        _ => bail!("{usage}"),
+    let Some(format) = interchange_format(format) else {
+        bail!("{usage}");
     };
     let store = ProjectStore::open(Path::new(project))
         .with_context(|| format!("cannot open the project `{project}`"))?;
@@ -1118,6 +1363,7 @@ fn run(args: &[String]) -> Result<()> {
         "sync-audio" => sync_audio_command(rest),
         "brands" => brands_command(rest),
         "brand" => brand_command(rest),
+        "sequence" => sequence_command(rest),
         "encoders" => {
             println!("{}", json!(encoder_names(&working_encoders()?)));
             Ok(())

@@ -6,12 +6,18 @@ mod batch;
 mod interchange;
 mod pipeline;
 mod recipe;
+mod sequence;
 
 pub use batch::{describe, run_batch, BatchReport, FileReport, FileStatus};
-pub use interchange::interchange;
+pub use interchange::{interchange, sequence_interchange};
 pub use pipeline::{
     analyse, export_asset, export_caption_video_of, export_edits, find_voice, process_asset,
     read_edits, transcribe_asset, AssetEdits, BatchError, Environment, Exported, Failure,
     Processed, Steps,
 };
 pub use recipe::{Listed, Recipe, RecipeError, RecipeStore, RECIPE_VERSION};
+pub use sequence::{
+    clip_edits, export_sequence, export_sequence_edits, read_sequence_edits, sequence_format,
+    set_sequence_format, SequenceEdits, SequenceExported, SequenceFormat, DEFAULT_TARGET_LUFS,
+    FORMAT_KEY,
+};

@@ -20,6 +20,7 @@
     "saving": "Salvando…",
     "export": "Exportar",
     "exportHint": "Exportar o vídeo selecionado (Ctrl+E)",
+    "exportSequenceHint": "Exportar a sequência inteira (Ctrl+E)",
     "close": "Fechar projeto",
     "projectSettings": "Configurações do projeto",
     "undo": "Desfazer",
@@ -57,7 +58,20 @@
     "file": "Arquivo do projeto",
     "created": "Criado",
     "createdValue": "{{date}}, com a versão {{version}}",
-    "close": "Fechar"
+    "close": "Fechar",
+    "sequence": {
+      "title": "Formato da sequência",
+      "current": "{{width}} × {{height}}, {{rate}} fps",
+      "followsFirst": "Vem do primeiro clipe, depois da rotação.",
+      "chosen": "Escolhido aqui. Vale para a exportação da sequência.",
+      "width": "Largura",
+      "height": "Altura",
+      "rate": "Quadros por segundo",
+      "apply": "Usar este formato",
+      "follow": "Seguir o primeiro clipe",
+      "hint": "Cada clipe é levado a este formato com barras pretas, sem cortar a imagem.",
+      "even": "Largura e altura precisam ser números pares, de 2 a 8192."
+    }
   },
   "sections": {
     "home": {
@@ -114,11 +128,13 @@
       "cloudOnly": "Só existe na nuvem. Baixe o arquivo antes de importar",
       "noVideo": "Não tem vídeo",
       "unreadable": "Não foi possível ler o arquivo",
-      "unreadableFolder": "Não foi possível ler a pasta"
+      "unreadableFolder": "Não foi possível ler a pasta",
+      "notInSequence": "Importado, mas não entrou no fim da sequência. Arraste-o para a linha do tempo"
     }
   },
   "media": {
     "listLabel": "Mídias do projeto",
+    "dragHint": "Clique para escolher; arraste até a linha do tempo para pôr na sequência",
     "missing": "Arquivo original não encontrado",
     "proxyQueued": "Proxy na fila",
     "proxyRunning": "Gerando proxy: {{percent}}%",
@@ -133,6 +149,10 @@
   },
   "player": {
     "label": "Player",
+    "sequence": {
+      "label": "Player da sequência",
+      "previewOnly": "A prévia da sequência mostra só a imagem e o som dos proxies. Este controle vale na prévia de um vídeo; a exportação não muda."
+    },
     "play": "Reproduzir",
     "pause": "Pausar",
     "position": "Posição",
@@ -308,6 +328,12 @@
     "text": "Arquivo de texto",
     "diagnosticsFile": "pareceredit-diagnostico.txt",
     "exportFile": "{{name}} - ParecerEdit.mp4",
+    "exportSequence": "Sequência - ParecerEdit.mp4",
+    "exportSequenceTargets": {
+      "fcpxml": "Sequência - ParecerEdit.fcpxml",
+      "edl": "Sequência - ParecerEdit.edl",
+      "premiere": "Sequência - ParecerEdit.xml"
+    },
     "model": "Modelo de transcrição",
     "font": "Fontes TTF ou OTF",
     "sound": "Sons (WAV, MP3, FLAC, OGG, M4A)",
@@ -335,6 +361,7 @@
     "wouldOverwriteSource": "O destino é o próprio arquivo original. Escolha outro nome ou outra pasta.",
     "conflict": "O projeto mudou enquanto essa ação era preparada. Tente de novo.",
     "notAnalysed": "A análise deste vídeo ainda não terminou. Aguarde a tarefa de análise.",
+    "sequenceNotAnalysed": "A música da sequência abaixa sob a fala de cada clipe, e a análise de voz de um vídeo da sequência ainda não terminou. O vídeo está no detalhe abaixo: aguarde a análise dele ou desligue o ducking da sequência.",
     "noAudio": "Este vídeo não tem áudio para analisar.",
     "io": "Não foi possível ler ou gravar o arquivo.",
     "internal": "Erro interno. Exporte o diagnóstico em Configurações.",
@@ -348,11 +375,14 @@
     "invalidFont": "Esse arquivo não é uma fonte TTF ou OTF.",
     "missingFont": "A legenda usa uma fonte que não está disponível. Importe a fonte ou escolha outro template.",
     "captionEngine": "A prévia da legenda não pôde ser desenhada. A exportação não é afetada; exporte o diagnóstico em Configurações.",
+    "notInSequence": "Este vídeo não tem clipe na sequência. Arraste-o da lista de mídia para a timeline para vê-lo.",
     "invalidAudio": "Esse ajuste de áudio não pode ser usado. A redução de ruído vai de 0 a 100 dB e o alvo de volume, de −40 a −5 LUFS.",
     "invalidSound": "Esse arquivo não pode virar um efeito sonoro: ele precisa ter som, durar até 30 segundos e ter a licença informada.",
     "missingSound": "Um efeito usa um som que não está mais na biblioteca. Importe o som de novo ou troque o efeito por outro som.",
     "missingFile": "Um arquivo de música, de sobreposição ou do kit de marca não está mais onde foi adicionado, ou mudou. Ponha o arquivo de volta, aplique o kit de novo ou tire o item.",
     "noCaptions": "Este vídeo não tem legendas. Ligue as legendas antes de exportá-las sozinhas.",
+    "noVideos": "O projeto não tem vídeos para montar a sequência. Importe os vídeos antes.",
+    "shortClip": "Cada clipe precisa ficar com pelo menos 40 ms na sequência. Divida mais longe das bordas ou escolha um trecho maior.",
     "cloudOnly": "O arquivo está só na nuvem do OneDrive. Marque-o para ficar sempre neste computador e tente de novo.",
     "invalidMedia": "O arquivo não tem o som ou a imagem de que esse uso precisa.",
     "overlap": "Duas músicas não tocam ao mesmo tempo na faixa de música. Mova uma delas.",
@@ -419,7 +449,30 @@
       "toSource": "Ver a fonte inteira",
       "toEdited": "Ver o vídeo editado"
     },
-    "tracks": "{{music}} músicas, {{overlays}} sobreposições, {{effects}} efeitos, {{blocks}} blocos de legenda"
+    "tracks": "{{music}} músicas, {{overlays}} sobreposições, {{effects}} efeitos, {{blocks}} blocos de legenda",
+    "assemble": "Montar sequência",
+    "assembleHint": "Põe todos os vídeos do projeto, inteiros e na ordem de importação, numa sequência. Também dá para arrastar um vídeo da lista até aqui.",
+    "dropHere": "Solte para pôr o vídeo na sequência",
+    "sequence": {
+      "canvas": "Linha do tempo da sequência: {{clips}} de {{videos}}, {{seams}}, {{length}} no total",
+      "clips_one": "{{count}} clipe",
+      "clips_other": "{{count}} clipes",
+      "videos_one": "{{count}} vídeo",
+      "videos_other": "{{count}} vídeos",
+      "seams_one": "{{count}} corte fechado",
+      "seams_other": "{{count}} cortes fechados",
+      "help": "Sequência: cada clipe é um trecho de um vídeo, e os cortes do vídeo fecham dentro dele. Clique num clipe para escolher o vídeo dele nos painéis (Ctrl + clique escolhe mais de um). Arraste o clipe para mudar a ordem; o resto encosta. Arraste a borda para aparar. S ou Ctrl+B divide no playhead; Delete apaga os clipes escolhidos. Shift + arrastar marca um trecho; Delete corta o trecho. Arraste o ruler para percorrer. Com o ímã (N), as bordas param nas bordas dos clipes e no playhead (Alt solta). A roda desloca; Ctrl + roda aproxima. Arraste um vídeo da lista para pôr na sequência.",
+      "clear": "Desfazer a sequência",
+      "clearHint": "Volta à linha do tempo de um vídeo só. Os cortes de cada vídeo ficam; Ctrl+Z traz a sequência de volta.",
+      "lane": "Sequência",
+      "menu": {
+        "split": "Dividir o clipe no playhead",
+        "delete_one": "Apagar o clipe",
+        "delete_other": "Apagar os {{count}} clipes",
+        "cut": "Cortar o trecho marcado",
+        "clear": "Desfazer a sequência"
+      }
+    }
   },
   "history": {
     "listLabel": "Edições do projeto, da mais recente para a mais antiga",
@@ -442,6 +495,17 @@
       "timeline": {
         "split": "dividir o clipe",
         "join": "juntar os clipes"
+      },
+      "sequence": {
+        "assemble": "montar a sequência",
+        "drop": "pôr o vídeo na sequência",
+        "clear": "desfazer a sequência",
+        "insert": "pôr o vídeo na sequência",
+        "move": "mover o clipe",
+        "trim": "aparar o clipe",
+        "split": "dividir o clipe",
+        "delete": "apagar o clipe",
+        "cut": "cortar o trecho da sequência"
       },
       "transcript": {
         "set": "transcrever"
@@ -881,6 +945,9 @@
   },
   "export": {
     "title": "Exportar vídeo",
+    "sequenceTitle": "Exportar sequência",
+    "sequenceRate": "Os da sequência",
+    "sequenceHint": "Um segmento por clipe, emendado sem segunda codificação; o som é normalizado uma vez, na sequência inteira. A música e as sobreposições de cada vídeo ficam de fora.",
     "target": "O que exportar",
     "targets": {
       "video": "Vídeo editado (MP4)",
@@ -889,6 +956,7 @@
       "edl": "Lista de cortes (EDL CMX 3600)",
       "premiere": "Projeto para Premiere Pro (XML)"
     },
+    "sequenceTargetHint": "Só os cortes de cada clipe vão para o arquivo, na ordem da sequência, que aponta para os vídeos originais. Vinhetas, música, legendas, áudio tratado e efeitos ficam de fora.",
     "targetHints": {
       "captions": "Um arquivo .mov com fundo transparente, no tamanho e nos quadros por segundo da exportação, para pôr sobre o vídeo em outro editor.",
       "fcpxml": "Só os cortes vão para o arquivo, que aponta para o vídeo original. Legendas, áudio tratado e efeitos ficam de fora.",
@@ -1114,6 +1182,16 @@
     "title": "Música e sobreposições",
     "loading": "Carregando…",
     "count": "{{music}} músicas, {{overlays}} sobreposições",
+    "outOfSequence": "A música e as sobreposições deste vídeo entram só na exportação dele sozinho. A exportação da sequência deixa as duas de fora.",
+    "sequence": {
+      "title": "Música da sequência",
+      "hint": "Vale para a sequência inteira e entra na exportação dela. A prévia da sequência toca só o som dos vídeos, sem esta música.",
+      "empty": "Nenhuma música na sequência. A música entra no ponto do cursor da sequência.",
+      "list": "Trechos de música da sequência",
+      "start": "Início",
+      "ducking": "Ducking da sequência",
+      "duckingHint": "A música abaixa sob a fala de cada clipe, pela análise de voz do vídeo dele."
+    },
     "hint": "Os itens entram no ponto do cursor e ficam no lugar da timeline editada quando os cortes mudam. Na timeline: arraste para mover, arraste a borda para aparar, Delete exclui.",
     "onedrive": "O arquivo está numa pasta do OneDrive. Mantenha-o disponível neste computador.",
     "missing": "O arquivo não está em {{path}}. Ponha-o de volta ou exclua o item.",

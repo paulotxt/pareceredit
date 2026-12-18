@@ -9,6 +9,7 @@ import type {
   CaptionsView,
   EditView,
   EffectsView,
+  SequenceView,
   ErrorCode,
   FontView,
   ImportOutcome,
@@ -19,7 +20,12 @@ import type {
 } from "@/lib/types";
 
 /** Failures that start in the interface, not in a command. */
-export type InterfaceErrorCode = "unexpected" | "captionEngine" | "playback";
+export type InterfaceErrorCode =
+  | "unexpected"
+  | "captionEngine"
+  | "playback"
+  /** A panel asked for an instant of a video that has no clip in the sequence. */
+  | "notInSequence";
 
 /** A message for the user. `key` and `params` go through i18n when shown. */
 export type Notice =
@@ -44,6 +50,11 @@ interface AppState {
   saving: number;
   /** Cuts and gains of the selected asset; `null` until they are loaded. */
   edits: EditView | null;
+  /**
+   * The sequence of several videos of the project, whatever video is
+   * selected; `null` until it is loaded. No clips: the project has none.
+   */
+  sequence: SequenceView | null;
   /** Words of the selected asset; `null` until they are loaded. */
   transcript: TranscriptView | null;
   /** The subtitles of the selection. */
@@ -73,6 +84,7 @@ interface AppState {
   saveStarted: () => void;
   saveEnded: () => void;
   setEdits: (edits: EditView | null) => void;
+  setSequence: (sequence: SequenceView | null) => void;
   setTranscript: (transcript: TranscriptView | null) => void;
   setCaptions: (captions: CaptionsView | null) => void;
   setFonts: (fonts: FontView[]) => void;
@@ -98,6 +110,7 @@ export const useAppStore = create<AppState>((set) => ({
   importing: false,
   saving: 0,
   edits: null,
+  sequence: null,
   transcript: null,
   captions: null,
   fonts: [],
@@ -116,6 +129,7 @@ export const useAppStore = create<AppState>((set) => ({
           selectedAssetId: null,
           tasks: {},
           edits: null,
+          sequence: null,
           transcript: null,
           captions: null,
           audio: null,
@@ -131,6 +145,7 @@ export const useAppStore = create<AppState>((set) => ({
         selectedAssetId: assets[0]?.id ?? null,
         tasks: {},
         edits: null,
+        sequence: null,
         transcript: null,
         captions: null,
         audio: null,
@@ -181,6 +196,7 @@ export const useAppStore = create<AppState>((set) => ({
   // An answer for an asset that is no longer selected is dropped.
   setEdits: (edits) =>
     set((state) => (edits === null || edits.assetId === state.selectedAssetId ? { edits } : {})),
+  setSequence: (sequence) => set({ sequence }),
   setTranscript: (transcript) =>
     set((state) =>
       transcript === null || transcript.assetId === state.selectedAssetId ? { transcript } : {},
@@ -243,3 +259,11 @@ export function lastTaskOf(
 export function proxyTaskOf(tasks: Record<number, TaskView>, fileName: string): TaskView | null {
   return activeTaskOf(tasks, "proxy", fileName);
 }
+
+/**
+ * Whether the sequence of several videos is on screen: its player then takes
+ * the place of the player of one video, and shows only the picture and the
+ * sound of the proxies (ADR 0025, item 12).
+ */
+export const useSequenceOnScreen = (): boolean =>
+  useAppStore((state) => (state.sequence?.clips.length ?? 0) > 0);

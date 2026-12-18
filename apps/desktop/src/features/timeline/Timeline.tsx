@@ -73,6 +73,7 @@ import {
   type Edge,
   type TimelineView,
 } from "./timelineModel";
+import { readColors, type Colors } from "./colors";
 import { TimelineMenu, type MenuItem } from "./TimelineMenu";
 
 const THUMBNAIL_HEIGHT = 40;
@@ -167,33 +168,6 @@ type Selection =
   | { lane: "clip"; sourceStart: number; sourceEnd: number }
   /** A stretch marked for a cut, in source milliseconds. */
   | { lane: "range"; startMs: number; endMs: number };
-
-interface Colors {
-  surface: string;
-  border: string;
-  foreground: string;
-  muted: string;
-  accent: string;
-  success: string;
-  warning: string;
-  danger: string;
-}
-
-function readColors(element: Element): Colors {
-  const style = getComputedStyle(element);
-  const color = (name: string, fallback: string): string =>
-    style.getPropertyValue(`--color-${name}`).trim() || fallback;
-  return {
-    surface: color("surface", "#16181c"),
-    border: color("border", "#2a2e35"),
-    foreground: color("foreground", "#e7e9ee"),
-    muted: color("muted", "#8b919c"),
-    accent: color("accent", "#adadfb"),
-    success: color("success", "#71dd8c"),
-    warning: color("warning", "#ffb55b"),
-    danger: color("danger", "#ff4747"),
-  };
-}
 
 /** Pieces of one lane placed on the source timeline, sorted by start. */
 interface Row<T> {

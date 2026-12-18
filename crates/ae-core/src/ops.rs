@@ -62,6 +62,22 @@ pub enum Anchor {
     /// B-roll. The range of such an operation is in output time, not in
     /// source time (ADR 0019, items 1 and 2).
     Timeline { asset_id: AssetId, at: Micros },
+    /// A moment of the sequence of several videos: its music. The range is
+    /// in sequence time, and the operation belongs to no video (ADR 0025,
+    /// item 5).
+    Sequence { at: Micros },
+}
+
+impl Anchor {
+    /// The video the operation belongs to; `None` for the sequence.
+    pub fn asset_id(&self) -> Option<AssetId> {
+        match *self {
+            Self::Source { asset_id, .. }
+            | Self::Word { asset_id, .. }
+            | Self::Timeline { asset_id, .. } => Some(asset_id),
+            Self::Sequence { .. } => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -87,6 +103,9 @@ pub enum OpKind {
     /// The brand kit applied to the video: its name, its folder, the
     /// opener and the closer and the glossary (ADR 0022, items 14 to 19).
     Brand,
+    /// A clip of the sequence of several videos: a stretch of one video,
+    /// in source time, with its place in the order (ADR 0025, item 1).
+    Clip,
 }
 
 /// Who created an operation.

@@ -17,10 +17,18 @@ import {
   type RelinkOutcome,
   type TracksView,
   type UpdaterView,
+  type SequenceFormatView,
+  type SequenceTracksView,
 } from "@/bindings";
 import { isInterchange, type ExportTarget } from "@/features/export/ExportDialog";
 import { frameFrom, type Colour, type Lut } from "@/features/frame/types";
-import { tracksFrom, type Tracks } from "@/features/tracks/types";
+import {
+  sequenceTracksFrom,
+  tracksFrom,
+  type MusicClip,
+  type SequenceTracks,
+  type Tracks,
+} from "@/features/tracks/types";
 import i18n from "@/i18n";
 import { fileStem } from "@/lib/format";
 import type {
@@ -45,6 +53,7 @@ import type {
   UpdateView,
   OperationStateView,
   ProjectView,
+  SequenceView,
   WaveformWindow,
 } from "@/lib/types";
 import { type InterfaceErrorCode, useAppStore } from "@/store/app";
@@ -127,8 +136,12 @@ async function guarded(action: () => Promise<void>): Promise<void> {
 export function applyEvent(event: AppEvent): void {
   const store = useAppStore.getState();
   if (event.type === "task") store.upsertTask(event.payload);
-  else if (event.type === "asset") store.upsertAsset(event.payload);
-  else if (event.type === "batchFile") store.addBatchFile(event.payload);
+  else if (event.type === "asset") {
+    const known = store.assets.some((asset) => asset.id === event.payload.id);
+    store.upsertAsset(event.payload);
+    // A video imported into a project with a sequence went to its end.
+    if (!known && (store.sequence?.clips.length ?? 0) > 0) void loadSequence();
+  } else if (event.type === "batchFile") store.addBatchFile(event.payload);
   // The treated voice is ready: the player gets it.
   else if (event.type === "audioPreview") {
     if (event.payload === store.selectedAssetId) void loadAudio(event.payload);
@@ -455,6 +468,137 @@ export function undoEdit(assetId: number): Promise<void> {
 export function redoEdit(assetId: number): Promise<void> {
   return editing(() => commands.redo(assetId));
 }
+
+export function loadSequence(): Promise<void> {
+  return guarded(async () => {
+    useAppStore.getState().setSequence(await commands.sequenceView());
+  });
+}
+
+/**
+ * Runs a command that edits the sequence and shows it. The undo history is
+ * the project's, so the edits of the selected video are read again for what
+ * undo and redo would do next.
+ */
+function sequencing(call: () => Promise<SequenceView>): Promise<void> {
+  return guarded(async () => {
+    const store = useAppStore.getState();
+    store.setSequence(await writing(call));
+    const selected = useAppStore.getState().selectedAssetId;
+    if (selected !== null) store.setEdits(await commands.editView(selected));
+  });
+}
+
+/** "Montar sequência": every video, whole, in import order. */
+export function assembleSequence(): Promise<void> {
+  return sequencing(() => commands.assembleSequence());
+}
+
+/** The first video dragged onto the timeline: the one on screen and it, in this order. */
+export function startSequence(assetIds: number[]): Promise<void> {
+  return sequencing(() => commands.startSequence(assetIds));
+}
+
+/** "Desfazer a sequência". */
+export function clearSequence(): Promise<void> {
+  return sequencing(() => commands.clearSequence());
+}
+
+export function insertClip(
+  assetId: number,
+  startUs: number,
+  endUs: number,
+  index: number,
+): Promise<void> {
+  return sequencing(() => commands.insertClip(assetId, startUs, endUs, index));
+}
+
+export function moveClip(clipId: number, index: number): Promise<void> {
+  return sequencing(() => commands.moveClip(clipId, index));
+}
+
+export function trimClip(clipId: number, startUs: number, endUs: number): Promise<void> {
+  return sequencing(() => commands.trimClip(clipId, startUs, endUs));
+}
+
+export function splitClip(clipId: number, atUs: number): Promise<void> {
+  return sequencing(() => commands.splitClip(clipId, atUs));
+}
+
+export function deleteClips(clipIds: number[]): Promise<void> {
+  return sequencing(() => commands.deleteClips(clipIds));
+}
+
+/** Asks where to write the sequence and starts its export (ADR 0025, item 14). */
+export function exportSequence(
+  options: ExportOptions,
+  target: ExportTarget = "video",
+): Promise<void> {
+  return guarded(async () => {
+    if (target === "video") {
+      const path = await save({
+        filters: [{ name: "MP4", extensions: ["mp4"] }],
+        defaultPath: i18n.t("dialogs.exportSequence"),
+      });
+      if (path !== null) await commands.exportSequence(path, options);
+      return;
+    }
+    // A file for another editor is written at once (ADR 0025, item 21).
+    if (!isInterchange(target)) return;
+    const file = TARGET_FILES[target];
+    const path = await save({
+      filters: [{ name: file.name, extensions: [file.extension] }],
+      defaultPath: i18n.t(`dialogs.exportSequenceTargets.${target}`),
+    });
+    if (path === null) return;
+    const written = await commands.exportSequenceInterchange(path, target);
+    useAppStore.getState().notify({ kind: "written", path: written });
+  });
+}
+
+/** The format of the sequence; `null` without clips or when it cannot be read (reported). */
+export async function fetchSequenceFormat(): Promise<SequenceFormatView | null> {
+  try {
+    return await commands.sequenceFormat();
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
+}
+
+/**
+ * Chooses the format of the sequence, or (`null`) lets it follow the first
+ * clip; the format afterwards, `undefined` when refused (reported).
+ */
+export async function chooseSequenceFormat(
+  format: SequenceFormatView | null,
+): Promise<SequenceFormatView | null | undefined> {
+  try {
+    return await commands.setSequenceFormat(format);
+  } catch (error) {
+    reportError(error);
+    return undefined;
+  }
+}
+
+/** Takes a stretch of sequence time, in microseconds, out of the sequence. */
+export function cutSequence(startUs: number, endUs: number): Promise<void> {
+  return sequencing(() => commands.cutSequence(startUs, endUs));
+}
+
+// Any other edit of the project (a cut accepted in a panel, Ctrl+Z, a
+// suggestion of the engine) moves the revision: a sequence that shows an
+// older one is read again. Only when the revision of the edits changes, so
+// the answer of the sequence never starts another read.
+useAppStore.subscribe((state, previous) => {
+  const edits = state.edits;
+  const sequence = state.sequence;
+  if (edits === null || edits.revision === previous.edits?.revision) return;
+  // Without clips too: the redo of "Montar sequência" brings them back.
+  if (sequence !== null && sequence.revision !== edits.revision) {
+    void loadSequence();
+  }
+});
 
 export function loadTranscript(assetId: number): Promise<void> {
   return guarded(async () => {
@@ -975,6 +1119,87 @@ function tracksChanging(assetId: number, call: () => Promise<TracksView>): Promi
   });
 }
 
+/**
+ * Runs a command that changes the music of the sequence; its tracks
+ * afterwards, or null when refused (reported).
+ */
+async function sequenceTracking(
+  call: () => Promise<SequenceTracksView>,
+): Promise<SequenceTracks | null> {
+  try {
+    const tracks = sequenceTracksFrom(await writing(call));
+    // The change entered the history: undo and redo change.
+    useAppStore.getState().setSequence(await commands.sequenceView());
+    return tracks;
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
+}
+
+/** The music of the sequence and its ducking; null when it cannot be read (reported). */
+export async function loadSequenceTracks(): Promise<SequenceTracks | null> {
+  try {
+    return sequenceTracksFrom(await commands.sequenceTracksView());
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
+}
+
+/** Puts the whole of a sound file on the music of the sequence at `atMs` of it. */
+export function addSequenceMusic(path: string, atMs: number): Promise<SequenceTracks | null> {
+  return sequenceTracking(() => commands.addSequenceMusic(path, Math.max(0, Math.round(atMs))));
+}
+
+/** Moves a piece of the music of the sequence so it starts at `startMs`. */
+export function moveSequenceMusic(
+  clip: MusicClip,
+  startMs: number,
+): Promise<SequenceTracks | null> {
+  const start = Math.max(0, Math.round(startMs));
+  return sequenceTracking(() =>
+    commands.setSequenceMusicSpan(clip.id, start, start + clip.endMs - clip.startMs, clip.trimMs),
+  );
+}
+
+export function setSequenceMusicVolume(
+  musicId: number,
+  volumeDb: number,
+): Promise<SequenceTracks | null> {
+  return sequenceTracking(() => commands.setSequenceMusicVolume(musicId, volumeDb));
+}
+
+export function setSequenceMusicFades(
+  musicId: number,
+  fadeInMs: number,
+  fadeOutMs: number,
+): Promise<SequenceTracks | null> {
+  return sequenceTracking(() => commands.setSequenceMusicFades(musicId, fadeInMs, fadeOutMs));
+}
+
+export function setSequenceMusicDucked(
+  musicId: number,
+  ducked: boolean,
+): Promise<SequenceTracks | null> {
+  return sequenceTracking(() => commands.setSequenceMusicDucked(musicId, ducked));
+}
+
+export function deleteSequenceMusic(musicId: number): Promise<SequenceTracks | null> {
+  return sequenceTracking(() => commands.deleteSequenceMusic(musicId));
+}
+
+export function setSequenceDucking(ducking: Tracks["ducking"]): Promise<SequenceTracks | null> {
+  return sequenceTracking(() =>
+    commands.setSequenceDucking(
+      ducking.enabled,
+      ducking.depthDb,
+      ducking.attackMs,
+      ducking.releaseMs,
+    ),
+  );
+}
+
 /** The music, ducking and overlays of `assetId`. */
 export function loadTracks(assetId: number): Promise<void> {
   return guarded(async () => {
@@ -1356,4 +1581,14 @@ export function applyBrandKit(
 
 export function removeBrandKit(assetId: number): Promise<AssetBrandView | null | undefined> {
   return brandChanging(assetId, () => commands.removeBrandKit(assetId));
+}
+
+/** Undoes the last edit of the project while the sequence is shown. */
+export function undoSequence(): Promise<void> {
+  return sequencing(() => commands.undoSequence());
+}
+
+/** Redoes the last edit undone while the sequence is shown. */
+export function redoSequence(): Promise<void> {
+  return sequencing(() => commands.redoSequence());
 }

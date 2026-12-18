@@ -105,6 +105,15 @@ export async function openWithTreatedVoice(
           path: "C:\\p\\audio.autoedit",
           assets: [asset(await proxy)],
         }),
+        // No sequence of several videos.
+        sequence_view: () => ({
+          revision: 1,
+          clips: [],
+          durationUs: 0,
+          videos: [],
+          undo: null,
+          redo: null,
+        }),
         tasks_snapshot: () => [],
         transcript_view: () => ({ assetId: 1, model: null, words: [] }),
         captions_view: () => ({

@@ -18,8 +18,8 @@ use ae_frame::{
     final_window, upscale, window_size, Aspect, Centre, FollowMode, Reframe, Size, Zoom, ZoomTrack,
 };
 use ae_media::{
-    encode_frames, encode_h264_mp4, plan_frame, write_atomically, EncodeSpec, Frame, GraphArgs,
-    H264Encoder, MediaError, OverlayInput, PictureInput, TranscodePlan,
+    encode_frames, encode_h264_mp4, fit_filter, plan_frame, write_atomically, EncodeSpec, Frame,
+    GraphArgs, H264Encoder, MediaError, OverlayInput, PictureInput, TranscodePlan,
 };
 use ae_subtitles::{Canvas, Engine, Scene};
 use ae_tasks::CancelToken;
@@ -650,6 +650,11 @@ pub struct Subtitles<'a> {
 
 /// Output pad of the picture with the subtitles laid over it.
 const SUBTITLED_LABEL: &str = "vsub";
+/// The picture of a segment at the size of the sequence.
+const FITTED_LABEL: &str = "vfit";
+/// The end of the sound of a segment: stereo, neither normalised nor
+/// limited (ADR 0025, item 15).
+const SEGMENT_STEREO: &str = "aformat=channel_layouts=stereo";
 
 /// Refuses a scene whose template or block styles use a font family that
 /// none of `fonts` provides, instead of drawing it with another font.
@@ -855,6 +860,7 @@ pub fn export_unedited(
         overlay: None,
         audio_inputs: &[],
         picture_inputs: &[],
+        audio_file: None,
         bitrate_kbps,
     };
     let expected = ExpectedOutput {
@@ -886,6 +892,33 @@ const LOUDNESS_CORRECTIONS: usize = 3;
 /// A measured loudness this close to the target needs no correction, in LU.
 const LOUDNESS_PRECISION_LU: f64 = 0.1;
 
+/// The gain that brings a sound to `target` LUFS through the finishing
+/// (gain and limiter), or `None` when nothing is loud enough to measure.
+///
+/// `measure(None)` measures the sound before the finishing; `measure(Some(
+/// gain))` after the finishing with that gain. The first measurement gives
+/// the gain; what the limiter takes away (or a rounding of the measurement)
+/// is made up a few times at most: on very peaky sound each step gains less.
+pub fn normalised_gain(
+    target: f64,
+    mut measure: impl FnMut(Option<f64>) -> Result<Option<f64>, ExportError>,
+) -> Result<Option<f64>, ExportError> {
+    let Some(measured) = measure(None)? else {
+        return Ok(None);
+    };
+    let mut gain = normalization_gain(target, Some(measured));
+    for _ in 0..LOUDNESS_CORRECTIONS {
+        let Some(after) = measure(Some(gain))? else {
+            break;
+        };
+        if (after - target).abs() <= LOUDNESS_PRECISION_LU {
+            break;
+        }
+        gain = (gain + target - after).clamp(-MAX_GAIN_DB, MAX_GAIN_DB);
+    }
+    Ok(Some(gain))
+}
+
 /// The filters of the voice chain after the cuts, and the loudness the
 /// export must then have.
 ///
@@ -905,9 +938,9 @@ fn voice_filters(
     request: &ExportRequest<'_>,
     voice: &Voice<'_>,
     effects: Option<&Path>,
-    keep: &[FrameRange],
-    rate: FrameRate,
+    (keep, rate): (&[FrameRange], FrameRate),
     gains: &str,
+    finish: bool,
     cancel: &CancelToken,
 ) -> Result<(String, String, Option<ExpectedLoudness>), ExportError> {
     let join = |first: &str, second: &str| match (first.is_empty(), second.is_empty()) {
@@ -978,27 +1011,27 @@ fn voice_filters(
         None => (join(&pre_mix, &finishing(gain)), String::new()),
     };
 
+    // A segment of a sequence: the shaping only, in stereo; the finishing
+    // comes after the join, on the whole sequence (ADR 0025, item 15).
+    if !finish {
+        return Ok(match effects {
+            Some(_) => (pre_mix, SEGMENT_STEREO.to_owned(), None),
+            None => (join(&pre_mix, TO_STEREO), String::new(), None),
+        });
+    }
     let first = match effects {
         Some(_) => "",
         None => TO_STEREO,
     };
-    let Some(measured) = measure(first)? else {
+    let gain = normalised_gain(target, |gain| match gain {
+        None => measure(first),
+        Some(gain) => measure(&finishing(gain)),
+    })?;
+    let Some(gain) = gain else {
         // Nothing loud enough to measure: no gain, and no target to check.
         let (pre, post) = filters(0.0);
         return Ok((pre, post, None));
     };
-    let mut gain = normalization_gain(target, Some(measured));
-    // What the limiter takes away (or a rounding of the measurement) is made
-    // up, a few times at most: on very peaky sound each step gains less.
-    for _ in 0..LOUDNESS_CORRECTIONS {
-        let Some(after) = measure(&finishing(gain))? else {
-            break;
-        };
-        if (after - target).abs() <= LOUDNESS_PRECISION_LU {
-            break;
-        }
-        gain = (gain + target - after).clamp(-MAX_GAIN_DB, MAX_GAIN_DB);
-    }
     let expected = ExpectedLoudness {
         integrated_mlufs: (target * 1000.0).round() as i32,
         max_true_peak_mdbtp: (MAX_TRUE_PEAK_DBTP * 1000.0).round() as i32,
@@ -1020,12 +1053,53 @@ pub fn export_edited(
     cancel: &CancelToken,
     on_progress: impl FnMut(f32),
 ) -> Result<ExportReport, ExportError> {
+    export_with(request, edits, None, cancel, on_progress)
+}
+
+/// What makes an export a segment of a sequence (ADR 0025, item 14).
+#[derive(Debug, Clone, Copy)]
+pub struct Segment<'a> {
+    /// The size of the sequence: the picture is scaled to fit and centred,
+    /// with black bars, after everything else.
+    pub size: (u32, u32),
+    /// Where the sound goes: a WAV of 32-bit float samples at 48 kHz in
+    /// stereo, shaped but neither normalised nor limited. Not written when
+    /// the video has no sound and no effects.
+    pub sound: &'a Path,
+}
+
+/// Exports one clip of a sequence: like [`export_edited`], at the size of
+/// the sequence, the picture alone in `request.output` and the sound in
+/// `segment.sound`. The opener and the closer are not played here: the
+/// sequence plays them once.
+pub fn export_segment(
+    request: &ExportRequest<'_>,
+    edits: &Edits<'_>,
+    segment: &Segment<'_>,
+    cancel: &CancelToken,
+    on_progress: impl FnMut(f32),
+) -> Result<ExportReport, ExportError> {
+    if is_same_file(request.input, segment.sound)? {
+        return Err(ExportError::WouldOverwriteSource);
+    }
+    export_with(request, edits, Some(segment), cancel, on_progress)
+}
+
+fn export_with(
+    request: &ExportRequest<'_>,
+    edits: &Edits<'_>,
+    segment: Option<&Segment<'_>>,
+    cancel: &CancelToken,
+    on_progress: impl FnMut(f32),
+) -> Result<ExportReport, ExportError> {
+    let finish = segment.is_none();
     let has_cuts = edits.cuts.output_duration() != edits.cuts.source_duration();
     let gains = gain_filters(edits.gains);
     let subtitles = edits
         .subtitles
         .filter(|subtitles| !subtitles.scene.captions.is_empty());
-    if !has_cuts
+    if finish
+        && !has_cuts
         && gains.is_empty()
         && subtitles.is_none()
         && edits.voice.is_none()
@@ -1100,11 +1174,23 @@ pub fn export_edited(
     let voice_input = 1 + usize::from(subtitles.is_some());
     let effects_pad = format!("{}:a", voice_input + usize::from(sound_file.is_some()));
     let (pre_mix, post_mix, loudness) = match (&voice, audio) {
-        (Some(voice), _) => voice_filters(request, voice, effects, &keep, rate, &gains, cancel)?,
+        (Some(voice), _) => voice_filters(
+            request,
+            voice,
+            effects,
+            (&keep, rate),
+            &gains,
+            finish,
+            cancel,
+        )?,
         // No voice chain: the sum goes through the limiter, with no target.
         (None, _) if has_sound && effects.is_some() => (
             "aformat=channel_layouts=stereo".to_owned(),
-            finishing_filters_stereo(0.0),
+            if finish {
+                finishing_filters_stereo(0.0)
+            } else {
+                SEGMENT_STEREO.to_owned()
+            },
             None,
         ),
         _ => (String::new(), String::new(), None),
@@ -1149,7 +1235,11 @@ pub fn export_edited(
     if !has_sound && effects.is_some() {
         filter.push_str(&format!(
             ";\n[{effects_pad}]{}[{AUDIO_LABEL}]\n",
-            finishing_filters_stereo(0.0)
+            if finish {
+                finishing_filters_stereo(0.0)
+            } else {
+                SEGMENT_STEREO.to_owned()
+            }
         ));
     }
     // The overlays (B-roll, logo) come after the sound files, over the cut
@@ -1173,14 +1263,28 @@ pub fn export_edited(
         }
         None => under_subtitles,
     };
+    // A segment is brought to the size of the sequence after everything
+    // else, its captions included (ADR 0025, item 14).
+    let (width, height, video_label) = match segment {
+        Some(segment) => {
+            let (width, height) = segment.size;
+            filter.push_str(&format!(
+                ";\n[{video_label}]{}[{FITTED_LABEL}]\n",
+                fit_filter(width, height)
+            ));
+            (width, height, FITTED_LABEL.to_owned())
+        }
+        None => (plan.width, plan.height, video_label),
+    };
     // The opener and the closer go around everything else, the subtitles
     // included; their inputs come after the overlays'.
     let has_audio = has_sound || effects.is_some();
     let mut picture_inputs = picture_inputs;
+    let no_bumpers = Bumpers::default();
     let bumped = bumper_graph(
-        &edits.bumpers,
+        if finish { &edits.bumpers } else { &no_bumpers },
         voice_input + audio_count + picture_inputs.len(),
-        (plan.width, plan.height),
+        (width, height),
         plan.frame_rate,
         &video_label,
         has_audio.then_some(AUDIO_LABEL),
@@ -1218,15 +1322,24 @@ pub fn export_edited(
         window: program_window,
         ..loudness
     });
-    let (width, height) = (plan.width, plan.height);
+    // The captions are drawn at the size of the video's own picture, under
+    // the bars of a segment.
+    let (frame_width, frame_height) = (plan.width, plan.height);
     let total_frames = graph.total_frames;
     let write = |out: &mut dyn std::io::Write| match &subtitles {
-        Some(subtitles) => write_subtitle_frames(subtitles, width, height, rate, total_frames, out),
+        Some(subtitles) => write_subtitle_frames(
+            subtitles,
+            frame_width,
+            frame_height,
+            rate,
+            total_frames,
+            out,
+        ),
         None => Ok(()),
     };
     let overlay = subtitles.map(|_| OverlayInput {
-        width,
-        height,
+        width: frame_width,
+        height: frame_height,
         frame_rate: plan.frame_rate,
         write: &write,
     });
@@ -1260,15 +1373,17 @@ pub fn export_edited(
         overlay,
         audio_inputs: &audio_inputs,
         picture_inputs: &picture_inputs,
+        audio_file: segment.map(|segment| segment.sound),
         bitrate_kbps,
     };
     let expected = ExpectedOutput {
-        width: plan.width,
-        height: plan.height,
+        width,
+        height,
         frame_rate: plan.frame_rate,
         duration,
         video_duration: Some(duration),
-        has_audio,
+        // The sound of a segment is in its own file.
+        has_audio: has_audio && finish,
         loudness,
     };
     let result = write_atomically(request.output, |part| -> Result<H264Encoder, ExportError> {
@@ -1278,8 +1393,8 @@ pub fn export_edited(
     });
     ae_media::remove_leftover(&graph_file);
     Ok(ExportReport {
-        width: plan.width,
-        height: plan.height,
+        width,
+        height,
         frame_rate: plan.frame_rate,
         duration,
         encoder: result?,

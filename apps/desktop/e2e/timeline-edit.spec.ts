@@ -83,6 +83,15 @@ async function open(page: Page, spriteUrl: string | null = null): Promise<void> 
           path: "C:\\p\\um-minuto.autoedit",
           assets: [asset],
         }),
+        // No sequence of several videos.
+        sequence_view: () => ({
+          revision: 1,
+          clips: [],
+          durationUs: 0,
+          videos: [],
+          undo: null,
+          redo: null,
+        }),
         tasks_snapshot: () => [],
         // The words of the media: none, it was never transcribed.
         transcript_view: () => ({ assetId: 1, model: null, words: [] }),

@@ -14,12 +14,13 @@ Vem da versão 1.0? Comece pelas [novidades da versão 2.0](novidades-2.0.md), q
 6. [Efeitos sonoros](efeitos.md): biblioteca, sugestões e prévia.
 7. [Música, sobreposições e timeline multipista](faixas.md): ducking, batida, B-roll e logo.
 8. [Imagem](imagem.md): formato, enquadramento, zoom de ênfase e cor.
-9. [Exportação](exportacao.md).
-10. [Receitas e lote](receitas-e-lote.md).
-11. [Kit de marca](marca.md): cores, logo, vinhetas, template e glossário por cliente.
-12. [Atalhos de teclado](atalhos.md).
-13. [Configurações](configuracoes.md): modelos, pastas, cache, FFmpeg e encoder.
-14. [Problemas comuns e onde ficam os dados](problemas.md).
+9. [Sequência de vários vídeos](sequencia.md): montar, editar, música e exportação.
+10. [Exportação](exportacao.md).
+11. [Receitas e lote](receitas-e-lote.md).
+12. [Kit de marca](marca.md): cores, logo, vinhetas, template e glossário por cliente.
+13. [Atalhos de teclado](atalhos.md).
+14. [Configurações](configuracoes.md): modelos, pastas, cache, FFmpeg e encoder.
+15. [Problemas comuns e onde ficam os dados](problemas.md).
 
 ## Requisitos
 

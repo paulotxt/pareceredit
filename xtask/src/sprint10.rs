@@ -39,14 +39,14 @@ const CLI_OFFSET_S: f64 = 1.5;
 /// One `METRIC` line: its label (`s10a1`...), the words without `=` and the
 /// `key=value` pairs.
 #[derive(Debug, Default)]
-struct MetricLine {
-    label: String,
-    words: Vec<String>,
-    values: BTreeMap<String, String>,
+pub(crate) struct MetricLine {
+    pub(crate) label: String,
+    pub(crate) words: Vec<String>,
+    pub(crate) values: BTreeMap<String, String>,
 }
 
 impl MetricLine {
-    fn number(&self, key: &str) -> Option<f64> {
+    pub(crate) fn number(&self, key: &str) -> Option<f64> {
         self.values
             .get(key)
             .and_then(|value| value.trim_end_matches(['s', '%']).parse().ok())
@@ -86,7 +86,11 @@ fn metric_lines(stdout: &str) -> Vec<MetricLine> {
 
 /// Runs one integration test with its output, keeps it in `logs/` and
 /// returns its `METRIC` lines and whether it passed.
-fn run_metric_test(root: &Path, krate: &str, test: &str) -> Result<(Vec<MetricLine>, bool)> {
+pub(crate) fn run_metric_test(
+    root: &Path,
+    krate: &str,
+    test: &str,
+) -> Result<(Vec<MetricLine>, bool)> {
     let output = Command::new(env!("CARGO"))
         .current_dir(root)
         .args(["test", "-p", krate, "--test", test, "--"])

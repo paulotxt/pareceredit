@@ -19,8 +19,8 @@ use ae_effects::bus::{audible, encode_bus, Bank, BusError};
 use ae_effects::project::{project, EffectsError, Projected};
 use ae_effects::Catalog;
 use ae_export::{
-    export_edited, write_subtitle_files, Bumper, Bumpers, Edits, ExportError, ExportReport,
-    ExportRequest, ExportSettings, Framing, Overlay, Subtitles, Voice,
+    export_edited, export_segment, write_subtitle_files, Bumper, Bumpers, Edits, ExportError,
+    ExportReport, ExportRequest, ExportSettings, Framing, Overlay, Segment, Subtitles, Voice,
 };
 use ae_frame::{Centre, ColourParams, FollowMode, FrameError, Reframe, Zoom};
 use ae_media::{H264Encoder, MediaError};
@@ -87,6 +87,15 @@ pub enum BatchError {
     External(#[from] ae_audio::ExternalError),
     #[error("the external sound `{0}` cannot be read: {1}")]
     ExternalMissing(String, std::io::Error),
+    #[error("sequence: {0}")]
+    SequenceRead(#[from] ae_sequence::SequenceError),
+    #[error("sequence: {0}")]
+    Sequence(String),
+    #[error(
+        "the voice activity of {0} is not analysed yet: the music of the sequence cannot go \
+         down under its speech"
+    )]
+    SequenceNotAnalysed(String),
     #[error("cancelled")]
     Cancelled,
 }
@@ -128,7 +137,9 @@ impl BatchError {
             | Self::External(_)
             | Self::Brand(_)
             | Self::Interop(_)
-            | Self::ExternalMissing(..) => Failure::Export,
+            | Self::ExternalMissing(..)
+            | Self::Sequence(_)
+            | Self::SequenceNotAnalysed(_) => Failure::Export,
             Self::Io(_) => Failure::Disk,
             _ => Failure::Other,
         }
@@ -479,8 +490,57 @@ pub fn export_edits(
     settings: ExportSettings,
     env: &Environment<'_>,
     cancel: &CancelToken,
-    mut on_progress: impl FnMut(f32),
+    on_progress: impl FnMut(f32),
 ) -> Result<Exported, BatchError> {
+    let target = Target {
+        output,
+        settings,
+        segment: None,
+    };
+    let report = export_to(asset, edits, &target, env, cancel, on_progress)?;
+    let input = Path::new(&asset.original_path);
+    let subtitle_files = match &edits.scene {
+        Some(scene) => write_subtitle_files(input, output, scene, report.width, report.height)?,
+        None => Vec::new(),
+    };
+    Ok(Exported {
+        output: output.to_owned(),
+        report,
+        subtitle_files,
+    })
+}
+
+/// Exports one clip of a sequence: `edits` already hold the cuts of the
+/// clip and its captions and effects in its own time; see
+/// [`ae_export::export_segment`].
+pub(crate) fn export_segment_of(
+    asset: &MediaAsset,
+    edits: &AssetEdits,
+    target: &Target<'_>,
+    env: &Environment<'_>,
+    cancel: &CancelToken,
+    on_progress: impl FnMut(f32),
+) -> Result<ExportReport, BatchError> {
+    export_to(asset, edits, target, env, cancel, on_progress)
+}
+
+/// Where an export goes, and how.
+pub(crate) struct Target<'a> {
+    pub(crate) output: &'a Path,
+    pub(crate) settings: ExportSettings,
+    /// A segment of a sequence, instead of a whole video.
+    pub(crate) segment: Option<Segment<'a>>,
+}
+
+fn export_to(
+    asset: &MediaAsset,
+    edits: &AssetEdits,
+    target: &Target<'_>,
+    env: &Environment<'_>,
+    cancel: &CancelToken,
+    mut on_progress: impl FnMut(f32),
+) -> Result<ExportReport, BatchError> {
+    let (output, settings) = (target.output, target.settings);
     let input = Path::new(&asset.original_path);
     // A kit that was deleted, or an opener that is gone, stops here with
     // its name (ADR 0022, item 19).
@@ -670,18 +730,12 @@ pub fn export_edits(
             },
         ),
     };
-    let report = export_edited(&request, &export, cancel, |done| {
-        on_progress(prepare_share + done * (1.0 - prepare_share));
-    })?;
-    let subtitle_files = match &edits.scene {
-        Some(scene) => write_subtitle_files(input, output, scene, report.width, report.height)?,
-        None => Vec::new(),
+    let progress = |done: f32| on_progress(prepare_share + done * (1.0 - prepare_share));
+    let report = match &target.segment {
+        Some(segment) => export_segment(&request, &export, segment, cancel, progress)?,
+        None => export_edited(&request, &export, cancel, progress)?,
     };
-    Ok(Exported {
-        output: output.to_owned(),
-        report,
-        subtitle_files,
-    })
+    Ok(report)
 }
 
 /// Writes the subtitles of `asset` alone as ProRes 4444 with alpha

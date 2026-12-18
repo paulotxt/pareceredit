@@ -63,6 +63,15 @@ test("following a proxy being generated causes no long task", async ({ page }) =
       },
       current_project: () => project,
       // As in the app: the proxy of an asset is queued when its project opens.
+      // No sequence of several videos.
+      sequence_view: () => ({
+        revision: 1,
+        clips: [],
+        durationUs: 0,
+        videos: [],
+        undo: null,
+        redo: null,
+      }),
       tasks_snapshot: () => [
         {
           id: 1,

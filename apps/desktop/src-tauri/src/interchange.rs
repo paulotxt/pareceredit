@@ -107,6 +107,50 @@ pub async fn export_interchange(
     .map_err(|error| CommandError::new(ErrorCode::Internal, error.to_string()))?
 }
 
+/// Writes the sequence of the project as a file for another editor and
+/// returns where (ADR 0025, item 21). Only the cuts of each clip go in; the
+/// file names the originals, which are only read, and never goes over one
+/// of them. Quick: no task.
+#[tauri::command]
+pub async fn export_sequence_interchange(
+    app: AppHandle,
+    output_path: String,
+    format: InterchangeFormat,
+) -> Result<String, CommandError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let sounds = crate::effects::catalog(&state.paths)?;
+        let format = Format::from(format);
+        let (output, text) = state.with_project(|open| {
+            let assets = open.store.assets()?;
+            let mut output = PathBuf::new();
+            for asset in &assets {
+                output = output_for(asset, &output_path, format.extension())?;
+            }
+            if assets.is_empty() {
+                return Err(CommandError::new(
+                    ErrorCode::Internal,
+                    "the project has no video",
+                ));
+            }
+            let text = ae_batch::sequence_interchange(
+                &state.tools.ffprobe,
+                &open.store,
+                &sounds,
+                &state.paths.cache,
+                format,
+            )
+            .map_err(batch_command_error)?;
+            Ok((output, text))
+        })?;
+        ae_media::write_atomically(&output, |part| std::fs::write(part, text.as_bytes()))?;
+        tracing::info!(output = %output.display(), ?format, "sequence interchange file written");
+        Ok(output.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|error| CommandError::new(ErrorCode::Internal, error.to_string()))?
+}
+
 /// Starts writing the subtitles of `asset_id` alone, as ProRes 4444 with
 /// alpha, at the size and rate of its export with `options`. Returns the
 /// task id.

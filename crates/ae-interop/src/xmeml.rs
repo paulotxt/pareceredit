@@ -4,66 +4,65 @@
 
 use std::fmt::Write as _;
 
+use ae_core::time::FrameRate;
+
 use crate::timecode::{frames_to_timecode, is_ntsc, timecode_base};
 use crate::url::file_url;
-use crate::{escape, Program};
+use crate::{escape, Edit, Source};
 
-/// The `<rate>` element of `program`.
-fn rate(program: &Program<'_>) -> String {
-    let ntsc = if is_ntsc(program.rate) {
-        "TRUE"
-    } else {
-        "FALSE"
-    };
+/// The `<rate>` element of `rate`.
+fn rate_element(rate: FrameRate) -> String {
+    let ntsc = if is_ntsc(rate) { "TRUE" } else { "FALSE" };
     format!(
         "<rate><timebase>{}</timebase><ntsc>{ntsc}</ntsc></rate>",
-        timecode_base(program.rate)
+        timecode_base(rate)
     )
 }
 
 /// The `<timecode>` element of frame `frame`.
-fn timecode(program: &Program<'_>, frame: i64) -> String {
+fn timecode(rate: FrameRate, frame: i64) -> String {
     format!(
         "<timecode>{}<string>{}</string><frame>{frame}</frame><displayformat>NDF</displayformat></timecode>",
-        rate(program),
-        frames_to_timecode(frame, program.rate)
+        rate_element(rate),
+        frames_to_timecode(frame, rate)
     )
 }
 
-/// The full `<file>` element, written in the first clip item; the others
-/// point at it by its id.
-fn file(program: &Program<'_>, name: &str) -> String {
+/// The full `<file>` element of `source`, written in the first clip item
+/// that uses it; the others point at it by its id. Its frames are at the
+/// rate of the edit, as the `in` and `out` of the clip items.
+fn file(source: &Source<'_>, id: &str, rate: FrameRate) -> String {
     let mut file = String::new();
     let _ = write!(
         file,
-        "<file id=\"file-1\"><name>{name}</name><pathurl>{}</pathurl>{}<duration>{}</duration>{}<media>",
-        escape(&file_url(program.source, true)),
-        rate(program),
-        program.source_frames,
-        timecode(program, program.start_frame),
+        "<file id=\"{id}\"><name>{}</name><pathurl>{}</pathurl>{}<duration>{}</duration>{}<media>",
+        escape(&source.file_name()),
+        escape(&file_url(source.path, true)),
+        rate_element(rate),
+        source.frames,
+        timecode(rate, source.start_frame),
     );
     let _ = write!(
         file,
         "<video><samplecharacteristics>{}<width>{}</width><height>{}</height><pixelaspectratio>square</pixelaspectratio></samplecharacteristics></video>",
-        rate(program),
-        program.width,
-        program.height
+        rate_element(rate),
+        source.width,
+        source.height
     );
-    if program.audio_channels > 0 {
+    if source.audio_channels > 0 {
         let _ = write!(
             file,
             "<audio><samplecharacteristics><depth>16</depth><samplerate>{}</samplerate></samplecharacteristics><channelcount>{}</channelcount></audio>",
-            program.audio_rate, program.audio_channels
+            source.audio_rate, source.audio_channels
         );
     }
     file.push_str("</media></file>");
     file
 }
 
-pub(crate) fn write(program: &Program<'_>) -> String {
-    let name = escape(program.name);
-    let clip_name = escape(&program.file_name());
-    let rate_element = rate(program);
+pub(crate) fn write(edit: &Edit<'_>) -> String {
+    let name = escape(edit.name);
+    let rate = rate_element(edit.rate);
     let mut xml = String::new();
     xml.push_str(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE xmeml>\n<xmeml version=\"4\">\n",
@@ -72,61 +71,79 @@ pub(crate) fn write(program: &Program<'_>) -> String {
         xml,
         "  <sequence id=\"sequence-1\">\n    <name>{name}</name>"
     );
-    let _ = writeln!(xml, "    <duration>{}</duration>", program.output_frames());
-    let _ = writeln!(xml, "    {rate_element}\n    {}", timecode(program, 0));
+    let _ = writeln!(xml, "    <duration>{}</duration>", edit.output_frames());
+    let _ = writeln!(xml, "    {rate}\n    {}", timecode(edit.rate, 0));
     xml.push_str("    <media>\n      <video>\n");
     let _ = writeln!(
         xml,
-        "        <format><samplecharacteristics>{rate_element}<width>{}</width><height>{}</height><pixelaspectratio>square</pixelaspectratio></samplecharacteristics></format>",
-        program.width, program.height
+        "        <format><samplecharacteristics>{rate}<width>{}</width><height>{}</height><pixelaspectratio>square</pixelaspectratio></samplecharacteristics></format>",
+        edit.width, edit.height
     );
-    let mut file_written = false;
+    let mut written = vec![false; edit.sources.len()];
     let mut clip_item = |xml: &mut String,
                          id: String,
+                         index: usize,
                          start: i64,
                          span: (i64, i64),
                          track: Option<u16>| {
-        let file_element = if file_written {
-            "<file id=\"file-1\"/>".to_owned()
+        let Some(source) = edit.sources.get(index) else {
+            return;
+        };
+        let file_id = format!("file-{}", index + 1);
+        let file_element = if written[index] {
+            format!("<file id=\"{file_id}\"/>")
         } else {
-            file_written = true;
-            file(program, &clip_name)
+            written[index] = true;
+            file(source, &file_id, edit.rate)
         };
         let source_track = track.map_or_else(String::new, |index| {
             format!("<sourcetrack><mediatype>audio</mediatype><trackindex>{index}</trackindex></sourcetrack>")
         });
         let _ = writeln!(
             xml,
-            "          <clipitem id=\"{id}\"><name>{clip_name}</name><duration>{}</duration>{rate_element}<start>{start}</start><end>{}</end><in>{}</in><out>{}</out>{file_element}{source_track}</clipitem>",
-            program.source_frames,
+            "          <clipitem id=\"{id}\"><name>{}</name><duration>{}</duration>{rate}<start>{start}</start><end>{}</end><in>{}</in><out>{}</out>{file_element}{source_track}</clipitem>",
+            escape(&source.file_name()),
+            source.frames,
             start + span.1 - span.0,
             span.0,
             span.1,
         );
     };
+    let placed: Vec<_> = edit
+        .events
+        .iter()
+        .zip(edit.placed())
+        .map(|(event, (source, span, at))| (event.source, source.audio_channels, span, at))
+        .collect();
     xml.push_str("        <track>\n");
-    for (index, (span, at)) in program.placed().enumerate() {
+    for (number, &(index, _, span, at)) in placed.iter().enumerate() {
         clip_item(
             &mut xml,
-            format!("clipitem-v{}", index + 1),
+            format!("clipitem-v{}", number + 1),
+            index,
             at,
             (span.start, span.end),
             None,
         );
     }
     xml.push_str("        </track>\n      </video>\n");
-    if program.audio_channels > 0 {
+    let (audio_channels, _) = edit.audio();
+    if audio_channels > 0 {
         xml.push_str("      <audio>\n");
-        for channel in 1..=program.audio_channels.min(2) {
+        for channel in 1..=audio_channels.min(2) {
             xml.push_str("        <track>\n");
-            for (index, (span, at)) in program.placed().enumerate() {
-                clip_item(
-                    &mut xml,
-                    format!("clipitem-a{channel}-{}", index + 1),
-                    at,
-                    (span.start, span.end),
-                    Some(channel),
-                );
+            // A source with fewer channels has no clip item on this track.
+            for (number, &(index, channels, span, at)) in placed.iter().enumerate() {
+                if channels >= channel {
+                    clip_item(
+                        &mut xml,
+                        format!("clipitem-a{channel}-{}", number + 1),
+                        index,
+                        at,
+                        (span.start, span.end),
+                        Some(channel),
+                    );
+                }
             }
             xml.push_str("        </track>\n");
         }

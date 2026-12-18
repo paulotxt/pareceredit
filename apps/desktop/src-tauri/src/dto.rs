@@ -318,6 +318,8 @@ pub enum ImportIssueKind {
     Unreadable,
     /// A folder whose files could not be listed.
     UnreadableFolder,
+    /// Imported, but not added at the end of the sequence.
+    NotInSequence,
 }
 
 #[derive(Debug, Clone, Serialize, Type)]
@@ -389,6 +391,9 @@ pub enum ErrorCode {
     Conflict,
     /// The analyses of the media have not finished yet.
     NotAnalysed,
+    /// A video of the sequence has no voice activity yet, and the music of
+    /// the sequence goes down under its speech; the detail names it.
+    SequenceNotAnalysed,
     /// The media has no audio track to work on.
     NoAudio,
     /// The transcription model chosen is not on this machine.
@@ -445,6 +450,11 @@ pub enum ErrorCode {
     TasksRunning,
     /// The video has no subtitles to write alone.
     NoCaptions,
+    /// "Montar sequência" in a project without videos.
+    NoVideos,
+    /// A clip of the sequence shorter than 40 ms, or a split too near its
+    /// edges.
+    ShortClip,
     Io,
     Internal,
 }

@@ -14,7 +14,7 @@ use ae_effects::suggest::speech_in_output;
 use ae_store::{Applied, Change, ProjectStore};
 use serde::{Deserialize, Serialize};
 
-use crate::common::{self, TracksError};
+use crate::common::{self, Track, TracksError};
 
 pub const DEFAULT_DEPTH_DB: f32 = 15.0;
 pub const MIN_DEPTH_DB: f32 = 6.0;
@@ -123,10 +123,10 @@ impl DuckRegion {
 
 /// The settings of `operations`, or the defaults when there are none.
 pub fn settings(operations: &[Operation]) -> Result<DuckingParams, TracksError> {
-    match operations
-        .iter()
-        .find(|op| op.kind == OpKind::Ducking && matches!(op.anchor, Anchor::Timeline { .. }))
-    {
+    match operations.iter().find(|op| {
+        op.kind == OpKind::Ducking
+            && matches!(op.anchor, Anchor::Timeline { .. } | Anchor::Sequence { .. })
+    }) {
         Some(op) => common::params(op, SETTINGS),
         None => Ok(DuckingParams::default()),
     }
@@ -154,22 +154,39 @@ pub fn regions(
     params: &DuckingParams,
     adjustments: &[(i64, RegionChoice)],
 ) -> Vec<DuckRegion> {
+    let anchored: Vec<(i64, RegionChoice)> = adjustments
+        .iter()
+        .filter_map(|&(at, choice)| Some((map.to_output(Micros(at))?.0, choice)))
+        .collect();
+    regions_in_output(&speech_in_output(map, speech), params, &anchored, |at| {
+        map.to_source(Micros(at)).map_or(at, |source| source.0)
+    })
+}
+
+/// The regions for `speech` already in output time, sorted: the stretches
+/// of the sequence, where each clip brings its own (ADR 0025, item 18).
+/// `anchored` are the adjustments at their output instants; `to_source`
+/// gives the instant a region's adjustment would be anchored to.
+pub fn regions_in_output(
+    speech: &[(i64, i64)],
+    params: &DuckingParams,
+    anchored: &[(i64, RegionChoice)],
+    to_source: impl Fn(i64) -> i64,
+) -> Vec<DuckRegion> {
     if !params.enabled {
         return Vec::new();
     }
     let attack = i64::from(params.attack_ms) * 1000;
     let release = i64::from(params.release_ms) * 1000;
     let mut merged: Vec<(i64, i64)> = Vec::new();
-    for (start, end) in speech_in_output(map, speech) {
+    for &(start, end) in speech {
         match merged.last_mut() {
-            Some(last) if start - last.1 < attack + release + HOLD_US => last.1 = end,
+            Some(last) if start - last.1 < attack + release + HOLD_US => {
+                last.1 = last.1.max(end);
+            }
             _ => merged.push((start, end)),
         }
     }
-    let anchored: Vec<(i64, RegionChoice)> = adjustments
-        .iter()
-        .filter_map(|&(at, choice)| Some((map.to_output(Micros(at))?.0, choice)))
-        .collect();
     merged
         .into_iter()
         .map(|(start, end)| {
@@ -184,7 +201,7 @@ pub fn regions(
                 None => params.depth_db,
             };
             DuckRegion {
-                source_at: map.to_source(Micros(start)).map_or(start, |at| at.0),
+                source_at: to_source(start),
                 attack_start: start - attack,
                 speech_start: start,
                 speech_end: end,
@@ -270,20 +287,21 @@ pub fn for_asset(
     Ok(regions(map, &speech, &params, &adjustments(operations)?))
 }
 
-fn settings_op(store: &ProjectStore, asset: &MediaAsset) -> Result<Option<Operation>, TracksError> {
-    Ok(common::on_timeline(store, asset, OpKind::Ducking)?
+fn settings_op(store: &ProjectStore, track: Track<'_>) -> Result<Option<Operation>, TracksError> {
+    Ok(common::on_timeline(store, track, OpKind::Ducking)?
         .into_iter()
         .next())
 }
 
-/// Stores the settings of the ducking of `asset`: one command.
-pub fn set_ducking(
+/// Stores the settings of the ducking of `track`: one command.
+pub fn set_ducking<'a>(
     store: &mut ProjectStore,
-    asset: &MediaAsset,
+    track: impl Into<Track<'a>>,
     params: DuckingParams,
 ) -> Result<Applied, TracksError> {
     params.check()?;
-    let change = match settings_op(store, asset)? {
+    let track = track.into();
+    let change = match settings_op(store, track)? {
         Some(before) => {
             let after = Operation {
                 params: common::json(&params, "ducking")?,
@@ -293,7 +311,7 @@ pub fn set_ducking(
         }
         None => Change::Insert {
             op: common::manual_on_timeline(
-                asset,
+                track,
                 OpKind::Ducking,
                 0,
                 1,

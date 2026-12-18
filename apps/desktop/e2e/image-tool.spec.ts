@@ -100,6 +100,15 @@ test("the image tool sets the format, the zooms and the colour", async ({ page }
         path: "C:\\p\\entrevista.autoedit",
         assets: [asset],
       }),
+      // No sequence of several videos.
+      sequence_view: () => ({
+        revision: 1,
+        clips: [],
+        durationUs: 0,
+        videos: [],
+        undo: null,
+        redo: null,
+      }),
       tasks_snapshot: () => [],
       transcript_view: () => ({ assetId: 1, model: "small", words }),
       recent_projects: () => [],

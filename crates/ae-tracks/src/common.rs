@@ -63,37 +63,80 @@ pub(crate) fn params<T: DeserializeOwned>(
         .map_err(|error| TracksError::Corrupt(what, error.to_string()))
 }
 
-/// The operations of `kind` that `asset` has on its timeline.
-pub(crate) fn on_timeline(
-    store: &ProjectStore,
-    asset: &MediaAsset,
-    kind: OpKind,
-) -> Result<Vec<Operation>, StoreError> {
+/// Whose timeline a track is on: the edited timeline of one video, or the
+/// sequence of several videos (ADR 0025, item 18).
+#[derive(Debug, Clone, Copy)]
+pub enum Track<'a> {
+    Video(&'a MediaAsset),
+    Sequence,
+}
+
+impl<'a> From<&'a MediaAsset> for Track<'a> {
+    fn from(asset: &'a MediaAsset) -> Self {
+        Self::Video(asset)
+    }
+}
+
+impl Track<'_> {
+    fn anchor(self, at: Micros) -> Anchor {
+        match self {
+            Self::Video(asset) => Anchor::Timeline {
+                asset_id: asset.id,
+                at,
+            },
+            Self::Sequence => Anchor::Sequence { at },
+        }
+    }
+}
+
+/// The operations of the sequence of several videos: its music and its
+/// ducking settings, which belong to no video.
+pub fn sequence_operations(store: &ProjectStore) -> Result<Vec<Operation>, StoreError> {
     Ok(store
-        .operations(Some(asset.id))?
+        .operations(None)?
         .into_iter()
-        .filter(|op| op.kind == kind && matches!(op.anchor, Anchor::Timeline { .. }))
+        .filter(|op| matches!(op.anchor, Anchor::Sequence { .. }))
         .collect())
 }
 
-/// The operation `id` of `kind` on the timeline of `asset`.
-pub(crate) fn find(
+/// The operations of `kind` on the timeline of `track`.
+pub(crate) fn on_timeline<'a>(
     store: &ProjectStore,
-    asset: &MediaAsset,
+    track: impl Into<Track<'a>>,
+    kind: OpKind,
+) -> Result<Vec<Operation>, StoreError> {
+    let operations = match track.into() {
+        Track::Video(asset) => store
+            .operations(Some(asset.id))?
+            .into_iter()
+            .filter(|op| matches!(op.anchor, Anchor::Timeline { .. }))
+            .collect(),
+        Track::Sequence => sequence_operations(store)?,
+    };
+    Ok(operations
+        .into_iter()
+        .filter(|op| op.kind == kind)
+        .collect())
+}
+
+/// The operation `id` of `kind` on the timeline of `track`.
+pub(crate) fn find<'a>(
+    store: &ProjectStore,
+    track: impl Into<Track<'a>>,
     id: OpId,
     kind: OpKind,
     what: &'static str,
 ) -> Result<Operation, TracksError> {
-    on_timeline(store, asset, kind)?
+    on_timeline(store, track, kind)?
         .into_iter()
         .find(|op| op.id == id)
         .ok_or(TracksError::NotThisKind(what))
 }
 
-/// A new operation of the user on the timeline of `asset`: manual,
+/// A new operation of the user on the timeline of `track`: manual,
 /// accepted and pinned, from `start_us` to `end_us` in output time.
-pub(crate) fn manual_on_timeline(
-    asset: &MediaAsset,
+pub(crate) fn manual_on_timeline<'a>(
+    track: impl Into<Track<'a>>,
     kind: OpKind,
     start_us: i64,
     end_us: i64,
@@ -102,10 +145,7 @@ pub(crate) fn manual_on_timeline(
     Operation {
         id: OpId(0),
         kind,
-        anchor: Anchor::Timeline {
-            asset_id: asset.id,
-            at: Micros(start_us),
-        },
+        anchor: track.into().anchor(Micros(start_us)),
         range: SourceRange::new(Micros(start_us), Micros(end_us)),
         params,
         origin: Origin::Manual,
@@ -126,6 +166,9 @@ pub(crate) fn moved(
     let anchor = match before.anchor {
         Anchor::Timeline { asset_id, .. } => Anchor::Timeline {
             asset_id,
+            at: Micros(start_us),
+        },
+        Anchor::Sequence { .. } => Anchor::Sequence {
             at: Micros(start_us),
         },
         other => other,

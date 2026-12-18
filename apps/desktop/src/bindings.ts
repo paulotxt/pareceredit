@@ -75,6 +75,13 @@ export const commands = {
 	 */
 	exportInterchange: (assetId: number, outputPath: string, format: InterchangeFormat, options?: InvokeOptions) => __TAURI_INVOKE<string>("export_interchange", { assetId, outputPath, format }, options),
 	/**
+	 * Writes the sequence of the project as a file for another editor and
+	 * returns where (ADR 0025, item 21). Only the cuts of each clip go in; the
+	 * file names the originals, which are only read, and never goes over one
+	 * of them. Quick: no task.
+	 */
+	exportSequenceInterchange: (outputPath: string, format: InterchangeFormat, options?: InvokeOptions) => __TAURI_INVOKE<string>("export_sequence_interchange", { outputPath, format }, options),
+	/**
 	 * Starts writing the subtitles of `asset_id` alone, as ProRes 4444 with
 	 * alpha, at the size and rate of its export with `options`. Returns the
 	 * task id.
@@ -157,6 +164,47 @@ export const commands = {
 	redo: (assetId: number, options?: InvokeOptions) => __TAURI_INVOKE<EditView_Serialize>("redo", { assetId }, options),
 	/** The edits made to the open project, newest first. */
 	editHistory: (options?: InvokeOptions) => __TAURI_INVOKE<HistoryEntryView[]>("edit_history", undefined, options),
+	sequenceView: (options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("sequence_view", undefined, options),
+	/** "Montar sequência": every video of the project, whole, in import order. */
+	assembleSequence: (options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("assemble_sequence", undefined, options),
+	/**
+	 * Starts the sequence with these videos, each whole, in this order: a
+	 * video dragged onto the timeline of a project without a sequence, with
+	 * the one on screen (ADR 0025, item 6).
+	 */
+	startSequence: (assetIds: number[], options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("start_sequence", { assetIds }, options),
+	/**
+	 * "Desfazer a sequência": the clips and the music of the sequence go; the
+	 * cuts of each video stay.
+	 */
+	clearSequence: (options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("clear_sequence", undefined, options),
+	/**
+	 * Puts a stretch of a video in the sequence at `index` (past the end: at
+	 * the end).
+	 */
+	insertClip: (assetId: number, startUs: number | null, endUs: number | null, index: number, options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("insert_clip", { assetId, startUs, endUs, index }, options),
+	moveClip: (clipId: number, index: number, options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("move_clip", { clipId, index }, options),
+	trimClip: (clipId: number, startUs: number | null, endUs: number | null, options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("trim_clip", { clipId, startUs, endUs }, options),
+	/** Splits a clip at an instant of its video. */
+	splitClip: (clipId: number, atUs: number | null, options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("split_clip", { clipId, atUs }, options),
+	deleteClips: (clipIds: number[], options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("delete_clips", { clipIds }, options),
+	/** Takes a stretch of sequence time out of the sequence. */
+	cutSequence: (startUs: number | null, endUs: number | null, options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("cut_sequence", { startUs, endUs }, options),
+	undoSequence: (options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("undo_sequence", undefined, options),
+	redoSequence: (options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("redo_sequence", undefined, options),
+	/** The format of the sequence, `None` without clips. */
+	sequenceFormat: (options?: InvokeOptions) => __TAURI_INVOKE<SequenceFormatView | null>("sequence_format", undefined, options),
+	/**
+	 * Chooses the format of the sequence, or (`None`) lets it follow the first
+	 * clip again. Not a step of the undo history, like the other settings.
+	 */
+	setSequenceFormat: (format: SequenceFormatView | null, options?: InvokeOptions) => __TAURI_INVOKE<SequenceFormatView | null>("set_sequence_format", { format }, options),
+	/**
+	 * Starts the export of the sequence to `output_path` and returns the task
+	 * id: one segment per clip, joined by copy, the sound finished once
+	 * (ADR 0025, item 14).
+	 */
+	exportSequence: (outputPath: string, options: ExportOptionsView_Deserialize, _options?: InvokeOptions) => __TAURI_INVOKE<number>("export_sequence", { outputPath, options }, _options),
 	/** The models, which are on this machine and which one is used. */
 	modelsView: (options?: InvokeOptions) => __TAURI_INVOKE<ModelsView_Serialize>("models_view", undefined, options),
 	/** Chooses the model to transcribe with. */
@@ -264,6 +312,20 @@ export const commands = {
 	setOverlaySpan: (assetId: number, overlayId: number, startMs: number, endMs: number, trimMs: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("set_overlay_span", { assetId, overlayId, startMs, endMs, trimMs }, options),
 	setOverlayPlacement: (assetId: number, overlayId: number, x: number | null, y: number | null, width: number | null, opacity: number | null, layer: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("set_overlay_placement", { assetId, overlayId, x, y, width, opacity, layer }, options),
 	deleteOverlay: (assetId: number, overlayId: number, options?: InvokeOptions) => __TAURI_INVOKE<TracksView_Serialize>("delete_overlay", { assetId, overlayId }, options),
+	sequenceTracksView: (options?: InvokeOptions) => __TAURI_INVOKE<SequenceTracksView_Serialize>("sequence_tracks_view", undefined, options),
+	/**
+	 * Puts the whole of a sound file on the music track of the sequence at
+	 * `at_ms` of the sequence.
+	 */
+	addSequenceMusic: (path: string, atMs: number, options?: InvokeOptions) => __TAURI_INVOKE<SequenceTracksView_Serialize>("add_sequence_music", { path, atMs }, options),
+	/** Moves or trims a piece of the music of the sequence. */
+	setSequenceMusicSpan: (musicId: number, startMs: number, endMs: number, trimMs: number, options?: InvokeOptions) => __TAURI_INVOKE<SequenceTracksView_Serialize>("set_sequence_music_span", { musicId, startMs, endMs, trimMs }, options),
+	setSequenceMusicVolume: (musicId: number, volumeDb: number | null, options?: InvokeOptions) => __TAURI_INVOKE<SequenceTracksView_Serialize>("set_sequence_music_volume", { musicId, volumeDb }, options),
+	setSequenceMusicFades: (musicId: number, fadeInMs: number, fadeOutMs: number, options?: InvokeOptions) => __TAURI_INVOKE<SequenceTracksView_Serialize>("set_sequence_music_fades", { musicId, fadeInMs, fadeOutMs }, options),
+	setSequenceMusicDucked: (musicId: number, ducked: boolean, options?: InvokeOptions) => __TAURI_INVOKE<SequenceTracksView_Serialize>("set_sequence_music_ducked", { musicId, ducked }, options),
+	deleteSequenceMusic: (musicId: number, options?: InvokeOptions) => __TAURI_INVOKE<SequenceTracksView_Serialize>("delete_sequence_music", { musicId }, options),
+	/** The settings of the ducking of the music of the sequence. */
+	setSequenceDucking: (enabled: boolean, depthDb: number | null, attackMs: number, releaseMs: number, options?: InvokeOptions) => __TAURI_INVOKE<SequenceTracksView_Serialize>("set_sequence_ducking", { enabled, depthDb, attackMs, releaseMs }, options),
 	frameView: (assetId: number, preset: string, options?: InvokeOptions) => __TAURI_INVOKE<FrameView_Serialize>("frame_view", { assetId, preset }, options),
 	/** Sets the format of the video, or takes it away with `None`. */
 	setFrameFormat: (assetId: number, preset: string, format: FormatView | null, options?: InvokeOptions) => __TAURI_INVOKE<FrameView_Serialize>("set_frame_format", { assetId, preset, format }, options),
@@ -322,6 +384,11 @@ export const commands = {
 	 * closes the app. Does nothing outside a probe.
 	 */
 	captionsProbeReport: (report: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("captions_probe_report", { report }, options),
+	/**
+	 * Stores the report of the sequence probe, JSON made by the webview, and
+	 * closes the app. Does nothing outside a probe.
+	 */
+	sequenceProbeReport: (report: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("sequence_probe_report", { report }, options),
 	/**
 	 * Appends `line` to the report of the crash probe and waits until it is on
 	 * the disk: a line there means the command before it was confirmed. Does
@@ -884,6 +951,21 @@ export type CaptionsView_Serialize = {
 	keptFrames: FrameSpanView[],
 };
 
+/**  One clip, in the order of the sequence. */
+export type ClipView = {
+	id: number,
+	assetId: number,
+	/**  Entry and exit in the time of the video, in microseconds. */
+	startUs: number | null,
+	endUs: number | null,
+	/**
+	 *  Where the clip starts in the sequence, and how long it lasts there,
+	 *  once the cuts of its video are closed; in microseconds.
+	 */
+	atUs: number | null,
+	durationUs: number | null,
+};
+
 /**  The colour of a video as the panel shows it. */
 export type ColourView = ColourView_Serialize | ColourView_Deserialize;
 
@@ -1105,6 +1187,11 @@ export type ErrorCode = "noProject" | "alreadyExists" | "notAProject" | "newerVe
 "conflict" | 
 /**  The analyses of the media have not finished yet. */
 "notAnalysed" | 
+/**
+ *  A video of the sequence has no voice activity yet, and the music of
+ *  the sequence goes down under its speech; the detail names it.
+ */
+"sequenceNotAnalysed" | 
 /**  The media has no audio track to work on. */
 "noAudio" | 
 /**  The transcription model chosen is not on this machine. */
@@ -1161,7 +1248,14 @@ export type ErrorCode = "noProject" | "alreadyExists" | "notAProject" | "newerVe
 /**  Refused while tasks run. */
 "tasksRunning" | 
 /**  The video has no subtitles to write alone. */
-"noCaptions" | "io" | "internal";
+"noCaptions" | 
+/**  "Montar sequência" in a project without videos. */
+"noVideos" | 
+/**
+ *  A clip of the sequence shorter than 40 ms, or a split too near its
+ *  edges.
+ */
+"shortClip" | "io" | "internal";
 
 /**  How to export, as the interface sends it. */
 export type ExportOptionsView = ExportOptionsView_Serialize | ExportOptionsView_Deserialize;
@@ -1492,7 +1586,9 @@ export type ImportIssueKind = "alreadyImported" |
 /**  The content is only in the cloud: reading it would download it. */
 "cloudOnly" | "noVideo" | "unreadable" | 
 /**  A folder whose files could not be listed. */
-"unreadableFolder";
+"unreadableFolder" | 
+/**  Imported, but not added at the end of the sequence. */
+"notInSequence";
 
 export type ImportOutcome = {
 	/**  Media files found among what was given. */
@@ -1777,6 +1873,13 @@ export type ProbeRequest_Deserialize =
 	kind: "stress",
 } & StressProbeConfig | 
 /**
+ *  Play clips of two videos with the player of the sequence and report
+ *  every frame presented.
+ */
+{
+	kind: "sequence",
+} & SequenceProbeConfig_Deserialize | 
+/**
  *  Render the app as usual, then create a project, import the media
  *  file, wait for its proxy, play it, export it and reopen the project;
  *  then wait for the analyses, cut the silences, undo and redo, export
@@ -1804,6 +1907,13 @@ export type ProbeRequest_Serialize =
 {
 	kind: "stress",
 } & StressProbeConfig | 
+/**
+ *  Play clips of two videos with the player of the sequence and report
+ *  every frame presented.
+ */
+{
+	kind: "sequence",
+} & SequenceProbeConfig_Serialize | 
 /**
  *  Render the app as usual, then create a project, import the media
  *  file, wait for its proxy, play it, export it and reopen the project;
@@ -1919,6 +2029,137 @@ export type ReplaceOutcome_Serialize = {
 	replaced: number,
 };
 
+/**  The format of the sequence (ADR 0025, item 11). */
+export type SequenceFormatView = {
+	width: number,
+	height: number,
+	rateNum: number,
+	rateDen: number,
+	/**  Chosen in the project settings; otherwise it follows the first clip. */
+	chosen: boolean,
+};
+
+/**  A clip of the sequence probe: `video` is an index into the videos. */
+export type SequenceProbeClip = {
+	video: number,
+	startUs: number,
+	endUs: number,
+};
+
+/**
+ *  The sequence probe (ADR 0025, item 19): the player of the sequence plays
+ *  `clips` from the first to the last, and the webview reports every frame
+ *  either `<video>` presented. With `standby` off, nothing waits on the next
+ *  clip: the control of the criterion.
+ */
+export type SequenceProbeConfig = SequenceProbeConfig_Serialize | SequenceProbeConfig_Deserialize;
+
+/**
+ *  The sequence probe (ADR 0025, item 19): the player of the sequence plays
+ *  `clips` from the first to the last, and the webview reports every frame
+ *  either `<video>` presented. With `standby` off, nothing waits on the next
+ *  clip: the control of the criterion.
+ */
+export type SequenceProbeConfig_Deserialize = {
+	videos: SequenceProbeVideo_Deserialize[],
+	clips: SequenceProbeClip[],
+	standby: boolean,
+};
+
+/**
+ *  The sequence probe (ADR 0025, item 19): the player of the sequence plays
+ *  `clips` from the first to the last, and the webview reports every frame
+ *  either `<video>` presented. With `standby` off, nothing waits on the next
+ *  clip: the control of the criterion.
+ */
+export type SequenceProbeConfig_Serialize = {
+	videos: SequenceProbeVideo_Serialize[],
+	clips: SequenceProbeClip[],
+	standby: boolean,
+};
+
+/**  A video of the sequence probe: a proxy and its rate. */
+export type SequenceProbeVideo = SequenceProbeVideo_Serialize | SequenceProbeVideo_Deserialize;
+
+/**  A video of the sequence probe: a proxy and its rate. */
+export type SequenceProbeVideo_Deserialize = {
+	path: string,
+	/**  Filled at startup: where the webview reads the video. */
+	url?: string,
+	frameRate: [number, number],
+	durationMs: number,
+};
+
+/**  A video of the sequence probe: a proxy and its rate. */
+export type SequenceProbeVideo_Serialize = {
+	path: string,
+	/**  Filled at startup: where the webview reads the video. */
+	url: string,
+	frameRate: [number, number],
+	durationMs: number,
+};
+
+/**  The music of the sequence and its ducking (ADR 0025, item 18). */
+export type SequenceTracksView = SequenceTracksView_Serialize | SequenceTracksView_Deserialize;
+
+/**  The music of the sequence and its ducking (ADR 0025, item 18). */
+export type SequenceTracksView_Deserialize = {
+	revision: number,
+	/**  In sequence time. */
+	music: MusicView_Deserialize[],
+	ducking: DuckingView,
+	/**  A file just added lives in a folder that OneDrive synchronises. */
+	inOnedrive: boolean,
+};
+
+/**  The music of the sequence and its ducking (ADR 0025, item 18). */
+export type SequenceTracksView_Serialize = {
+	revision: number,
+	/**  In sequence time. */
+	music: MusicView_Serialize[],
+	ducking: DuckingView,
+	/**  A file just added lives in a folder that OneDrive synchronises. */
+	inOnedrive: boolean,
+};
+
+/**
+ *  A video of the sequence: its length and its accepted cuts, merged and
+ *  sorted, which close inside each of its clips. Sent once per video, not
+ *  once per clip.
+ */
+export type SequenceVideoView = {
+	assetId: number,
+	durationUs: number | null,
+	cuts: StretchView[],
+};
+
+/**  The sequence and what undo and redo would do. */
+export type SequenceView = SequenceView_Serialize | SequenceView_Deserialize;
+
+/**  The sequence and what undo and redo would do. */
+export type SequenceView_Deserialize = {
+	revision: number,
+	/**  Empty when the project has no sequence. */
+	clips: ClipView[],
+	durationUs: number | null,
+	/**  The videos of the clips, each once. */
+	videos: SequenceVideoView[],
+	undo?: string | null,
+	redo?: string | null,
+};
+
+/**  The sequence and what undo and redo would do. */
+export type SequenceView_Serialize = {
+	revision: number,
+	/**  Empty when the project has no sequence. */
+	clips: ClipView[],
+	durationUs: number | null,
+	/**  The videos of the clips, each once. */
+	videos: SequenceVideoView[],
+	undo: string | null,
+	redo: string | null,
+};
+
 /**  One sound of the library, built-in or imported. */
 export type SoundView = SoundView_Serialize | SoundView_Deserialize;
 
@@ -1988,6 +2229,12 @@ export type StressProbeConfig = {
 	seed: number,
 	/**  How many times the app was started on this project before. */
 	launch: number,
+};
+
+/**  A stretch of a video in microseconds. */
+export type StretchView = {
+	startUs: number | null,
+	endUs: number | null,
 };
 
 /**  What a background task is doing; the webview turns it into a sentence. */

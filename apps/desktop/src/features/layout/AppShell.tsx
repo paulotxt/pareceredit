@@ -25,12 +25,16 @@ import { ImportPrompt } from "@/features/media/ImportButtons";
 import { InfoPanel } from "@/features/media/InfoPanel";
 import { MediaList } from "@/features/media/MediaList";
 import { Player, type PlayerFrame, type PlayerHandle } from "@/features/player/Player";
+import { SequencePlayer, type SequencePlayerHandle } from "@/features/player/SequencePlayer";
 import { ProxyWaiting } from "@/features/player/ProxyWaiting";
 import { ProjectSettings } from "@/features/project/ProjectSettings";
 import { ProjectStart } from "@/features/project/ProjectStart";
 import { SettingsView } from "@/features/settings/SettingsView";
 import { TaskList } from "@/features/tasks/TaskList";
+import { SequenceTimeline } from "@/features/timeline/SequenceTimeline";
+import { clipIndexAt, landingOf, sequenceOf } from "@/features/timeline/sequence";
 import { Timeline, type TimelineEdit } from "@/features/timeline/Timeline";
+import { addDropTarget } from "@/features/timeline/videoDrag";
 import { redoSplit, undoSplit, useSplitHistory } from "@/features/timeline/splits";
 import { MusicPreview } from "@/features/tracks/musicPreview";
 import { OverlayLayer, type OverlayLayerHandle } from "@/features/tracks/OverlayLayer";
@@ -38,9 +42,14 @@ import { removedStretches } from "@/features/tracks/timemap";
 import { TracksPanel } from "@/features/tracks/TracksPanel";
 import {
   adjustOperation,
+  reportFailure,
+  assembleSequence,
+  loadSequence,
+  startSequence,
   closeProject,
   createProject,
   cutRange,
+  exportSequence,
   exportTarget,
   loadAudio,
   loadCaptions,
@@ -62,13 +71,15 @@ import {
   pickFilesToImport,
   pickFolderToImport,
   redoEdit,
+  redoSequence,
   undoEdit,
+  undoSequence,
   exportUpscale,
 } from "@/lib/backend";
 import { cn } from "@/lib/cn";
 import { isTyping } from "@/lib/keys";
 import { useAppStore } from "@/store/app";
-import { playhead } from "@/store/playhead";
+import { playhead, sequencePlayhead } from "@/store/playhead";
 import type { AssetView, CaptionBlockView, CaptionsView, WordView } from "@/lib/types";
 import { SECTIONS, TOOLS, type Tool, useUiStore } from "@/store/ui";
 
@@ -163,14 +174,20 @@ function ToolTabs({
   );
 }
 
-/** Undo: the split of the timeline first, when it is the last thing done. */
-function undo(assetId: number): void {
-  if (!undoSplit(assetId)) void undoEdit(assetId);
+/**
+ * Undo: the split of the timeline first, when it is the last thing done.
+ * In a sequence the splits are clips of the project, so the session's
+ * splits of one video, left from before it, are not undone unseen.
+ */
+function undo(assetId: number, inSequence: boolean): void {
+  if (inSequence) void undoSequence();
+  else if (!undoSplit(assetId)) void undoEdit(assetId);
 }
 
 /** Redo: the split of the timeline first, when it is the last thing undone. */
-function redo(assetId: number): void {
-  if (!redoSplit(assetId)) void redoEdit(assetId);
+function redo(assetId: number, inSequence: boolean): void {
+  if (inSequence) void redoSequence();
+  else if (!redoSplit(assetId)) void redoEdit(assetId);
 }
 
 export function AppShell() {
@@ -184,6 +201,14 @@ export function AppShell() {
   const assets = useAppStore((state) => state.assets);
   const selectedId = useAppStore((state) => state.selectedAssetId);
   const selected = assets.find((asset) => asset.id === selectedId) ?? null;
+  const selectAsset = useAppStore((state) => state.selectAsset);
+  const projectId = project?.id ?? null;
+  const sequence = useAppStore((state) => state.sequence);
+  const inSequence = (sequence?.clips.length ?? 0) > 0;
+  const videoCount = useMemo(
+    () => assets.filter((asset) => asset.videoCodec !== null).length,
+    [assets],
+  );
   const version = useAppVersion();
   const player = useRef<PlayerHandle>(null);
   const allEdits = useAppStore((state) => state.edits);
@@ -370,14 +395,77 @@ export function AppShell() {
   );
   // Undo and redo take the splits of the timeline first, while one is the
   // last thing done (ADR 0024, item 4); then the project.
-  const { undo: localUndo, redo: localRedo } = useSplitHistory(selected?.id ?? null);
+  const splitHistory = useSplitHistory(selected?.id ?? null);
+  // What undo and redo would do: in a sequence, the last edit of the project
+  // as the sequence reports it.
+  const undoLabel = inSequence
+    ? (sequence?.undo ?? null)
+    : (splitHistory.undo ?? edits?.undo ?? null);
+  const redoLabel = inSequence
+    ? (sequence?.redo ?? null)
+    : (splitHistory.redo ?? edits?.redo ?? null);
+  const sequencePlayer = useRef<SequencePlayerHandle>(null);
+  const mirror = useMemo(() => (sequence === null ? null : sequenceOf(sequence)), [sequence]);
+  // The playhead of the sequence moved: the player of the sequence shows it,
+  // or starts there when it is not on screen yet.
+  const seekSequence = useCallback(
+    (us: number): void => {
+      sequencePlayhead.us = us;
+      setSection("home");
+      sequencePlayer.current?.seek(us);
+    },
+    [setSection],
+  );
+  // A panel asks for an instant of its video: in a sequence, where a clip
+  // shows it, the clip on screen first.
   const seek = (seconds: number): void => {
-    setSection("home");
     playhead.seconds = seconds;
+    if (inSequence && mirror !== null && selectedAssetId !== null) {
+      const current = clipIndexAt(mirror, sequencePlayhead.us);
+      const at = landingOf(mirror, selectedAssetId, seconds * 1_000_000, current);
+      if (at !== null) seekSequence(at);
+      else reportFailure("notInSequence", selected?.fileName ?? "");
+      return;
+    }
+    setSection("home");
     player.current?.seek(seconds);
   };
+  // What the panels of the chosen video follow while the sequence plays.
+  const onSequenceFrame = useCallback((assetId: number, mediaTime: number): void => {
+    if (assetId === useAppStore.getState().selectedAssetId) playhead.seconds = mediaTime;
+  }, []);
+  const chooseAsset = useCallback(
+    (assetId: number): void => {
+      if (assetId !== useAppStore.getState().selectedAssetId) selectAsset(assetId);
+    },
+    [selectAsset],
+  );
 
-  // Ctrl+K opens the command palette; Ctrl+E exports the selected asset;
+  // The sequence of the project, asked when it opens.
+  useEffect(() => {
+    if (projectId !== null) void loadSequence();
+  }, [projectId]);
+  // A video dropped on the timeline of one video starts the sequence with
+  // the video on screen: before it when dropped on its first half.
+  const timelineSection = useRef<HTMLElement>(null);
+  const [dropHover, setDropHover] = useState(false);
+  useEffect(() => {
+    const element = timelineSection.current;
+    if (element === null || inSequence || selectedAssetId === null) return;
+    return addDropTarget({
+      element,
+      hover: (point) => setDropHover(point !== null),
+      drop: (assetId, point) => {
+        setDropHover(false);
+        const box = element.getBoundingClientRect();
+        const before = point.x < box.left + box.width / 2;
+        void startSequence(before ? [assetId, selectedAssetId] : [selectedAssetId, assetId]);
+      },
+    });
+  }, [inSequence, selectedAssetId]);
+
+  // Ctrl+K opens the command palette; Ctrl+E exports the selected asset, or
+  // the sequence while it is on screen;
   // Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y) undo and redo, from anywhere in the
   // app but a text field.
   useEffect(() => {
@@ -385,18 +473,19 @@ export function AppShell() {
       if (!event.ctrlKey || event.altKey) return;
       const key = event.key.toLowerCase();
       if (key === "k" && !event.shiftKey) setPalette(true);
+      else if (key === "e" && !event.shiftKey && (selected !== null || inSequence))
+        setExporting(true);
       else if (selected === null) return;
-      else if (key === "e" && !event.shiftKey) setExporting(true);
       // In a text field, undo and redo are the field's own.
       else if (isTyping(event.target)) return;
-      else if (key === "z" && !event.shiftKey) undo(selected.id);
-      else if ((key === "z" && event.shiftKey) || key === "y") redo(selected.id);
+      else if (key === "z" && !event.shiftKey) undo(selected.id, inSequence);
+      else if ((key === "z" && event.shiftKey) || key === "y") redo(selected.id, inSequence);
       else return;
       event.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selected]);
+  }, [selected, inSequence]);
 
   const hasProject = project !== null && project !== undefined;
 
@@ -408,10 +497,10 @@ export function AppShell() {
     };
     if (selected !== null) {
       add("export", t("palette.export"), () => setExporting(true), "Ctrl+E");
-      if (localUndo !== null || edits?.undo)
-        add("undo", t("palette.undo"), () => undo(selected.id), "Ctrl+Z");
-      if (localRedo !== null || edits?.redo)
-        add("redo", t("palette.redo"), () => redo(selected.id), "Ctrl+Shift+Z");
+      if (undoLabel !== null)
+        add("undo", t("palette.undo"), () => undo(selected.id, inSequence), "Ctrl+Z");
+      if (redoLabel !== null)
+        add("redo", t("palette.redo"), () => redo(selected.id, inSequence), "Ctrl+Shift+Z");
       for (const name of TOOLS) {
         add(`tool-${name}`, t("palette.tool", { tool: t(`tools.${name}`) }), () => {
           setSection("home");
@@ -434,7 +523,7 @@ export function AppShell() {
       );
     }
     return list;
-  }, [t, selected, edits, localUndo, localRedo, hasProject, setSection, setTool]);
+  }, [t, selected, undoLabel, redoLabel, inSequence, hasProject, setSection, setTool]);
 
   let content: ReactNode;
   if (section === "settings") {
@@ -446,6 +535,15 @@ export function AppShell() {
     else if (assets.length === 0) content = <ImportPrompt />;
     else if (selected === null)
       content = <p className="text-sm text-muted">{t("player.noSelection")}</p>;
+    else if (inSequence && mirror !== null)
+      content = (
+        <SequencePlayer
+          ref={sequencePlayer}
+          sequence={mirror}
+          assets={assets}
+          onFrame={onSequenceFrame}
+        />
+      );
     else if (selected.proxyUrl === null) content = <ProxyWaiting asset={selected} />;
     else
       content = (
@@ -535,14 +633,14 @@ export function AppShell() {
                   variant="ghost"
                   size="icon"
                   className="size-8"
-                  disabled={localUndo === null && (edits === null || edits.undo === null)}
+                  disabled={undoLabel === null}
                   aria-label={t("topbar.undo")}
                   title={
-                    (localUndo ?? edits?.undo)
-                      ? t("topbar.undoHint", { action: actionName(localUndo ?? edits?.undo ?? "") })
+                    undoLabel !== null
+                      ? t("topbar.undoHint", { action: actionName(undoLabel) })
                       : t("topbar.nothingToUndo")
                   }
-                  onClick={() => undo(selected.id)}
+                  onClick={() => undo(selected.id, inSequence)}
                 >
                   <Undo2 aria-hidden />
                 </Button>
@@ -550,14 +648,14 @@ export function AppShell() {
                   variant="ghost"
                   size="icon"
                   className="size-8"
-                  disabled={localRedo === null && (edits === null || edits.redo === null)}
+                  disabled={redoLabel === null}
                   aria-label={t("topbar.redo")}
                   title={
-                    (localRedo ?? edits?.redo)
-                      ? t("topbar.redoHint", { action: actionName(localRedo ?? edits?.redo ?? "") })
+                    redoLabel !== null
+                      ? t("topbar.redoHint", { action: actionName(redoLabel) })
                       : t("topbar.nothingToRedo")
                   }
-                  onClick={() => redo(selected.id)}
+                  onClick={() => redo(selected.id, inSequence)}
                 >
                   <Redo2 aria-hidden />
                 </Button>
@@ -578,10 +676,10 @@ export function AppShell() {
                 <Button
                   variant="primary"
                   size="sm"
-                  disabled={selected === null}
-                  title={t("topbar.exportHint")}
+                  disabled={selected === null && !inSequence}
+                  title={inSequence ? t("topbar.exportSequenceHint") : t("topbar.exportHint")}
                   onClick={() => {
-                    if (selected !== null) setExporting(true);
+                    if (selected !== null || inSequence) setExporting(true);
                   }}
                 >
                   <Download aria-hidden />
@@ -604,10 +702,38 @@ export function AppShell() {
               </div>
             </section>
             <section
+              ref={timelineSection}
               aria-label={t("timeline.label")}
-              className="flex h-56 shrink-0 items-center border-t border-border bg-surface px-4 py-2"
+              className={cn(
+                "relative flex h-56 shrink-0 items-center border-t border-border bg-surface px-4 py-2",
+                dropHover && "outline outline-2 -outline-offset-2 outline-accent",
+              )}
             >
-              {selected !== null ? (
+              {dropHover && (
+                <p className="pointer-events-none absolute inset-x-0 top-1 z-10 text-center text-xs text-accent">
+                  {t("timeline.dropHere")}
+                </p>
+              )}
+              {!inSequence && selected !== null && videoCount >= 2 && sequence !== null && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="absolute bottom-1 left-4 z-10 h-6 px-2 text-xs"
+                  title={t("timeline.assembleHint")}
+                  onClick={() => void assembleSequence()}
+                >
+                  {t("timeline.assemble")}
+                </Button>
+              )}
+              {inSequence && sequence !== null ? (
+                <SequenceTimeline
+                  sequence={sequence}
+                  assets={assets}
+                  selectedAssetId={selectedAssetId}
+                  onSeek={seekSequence}
+                  onSelectAsset={chooseAsset}
+                />
+              ) : selected !== null ? (
                 <Timeline
                   asset={selected}
                   operations={edits?.operations ?? []}
@@ -660,7 +786,20 @@ export function AppShell() {
       )}
       {palette && <CommandPalette commands={paletteCommands} onClose={() => setPalette(false)} />}
       {shortcuts && <ShortcutsDialog onClose={() => setShortcuts(false)} />}
-      {exporting && selected !== null && (
+      {exporting && inSequence && (
+        <ExportDialog
+          options={exportOptions}
+          sequence
+          withTargets
+          onClose={() => setExporting(false)}
+          onExport={(options, target) => {
+            setExporting(false);
+            setExportOptions(options);
+            void exportSequence(options, target ?? "video");
+          }}
+        />
+      )}
+      {exporting && !inSequence && selected !== null && (
         <ExportDialog
           options={exportOptions}
           upscaleFor={upscaleFor}

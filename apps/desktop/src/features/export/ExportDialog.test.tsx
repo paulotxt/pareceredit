@@ -28,6 +28,22 @@ describe("export options", () => {
     });
   });
 
+  it("for the sequence, says what the export of several videos does", () => {
+    render(
+      <ExportDialog
+        options={DEFAULT_EXPORT_OPTIONS}
+        sequence
+        onExport={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("dialog", { name: ptBR.export.sequenceTitle })).toBeTruthy();
+    expect(screen.getByText(ptBR.export.sequenceHint)).toBeTruthy();
+    // The rate given by no option is the one of the sequence, not of a video.
+    expect(screen.getByRole("option", { name: ptBR.export.sequenceRate })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: ptBR.export.sourceRate })).toBeNull();
+  });
+
   it("writes rates as people read them", () => {
     expect(formatRate([25, 1])).toBe("25");
     expect(formatRate([30_000, 1_001])).toBe("29,970");

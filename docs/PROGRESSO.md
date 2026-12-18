@@ -4,8 +4,8 @@
 
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11; ampliado em 2026-12-16 com as Sprints 12 e 13 (timeline de edição e sequência de vários vídeos, `DECISOES.md` item 15)
-- **Sprint atual:** 13 (Sprint 12 CONCLUÍDA)
-- **Última verificação completa:** 2026-12-16, `verify` com exit code 0, 11 de 11 passos, sobre 1bfc0e6 (`logs/verify12c.log`), e `accept --sprint 12` com exit code 0: 5 métricas, 5 aprovadas, S12-A3 a 59,6 fps com a página vazia a 60,0 (`logs/accept-s12c.log`)
+- **Sprint atual:** nenhuma; o escopo (Sprints 0 a 13) está concluído (Sprint 13 CONCLUÍDA em 2026-12-18)
+- **Última verificação completa:** 2026-12-18, `verify` com exit code 0, 11 de 11 passos, sobre 1e707b3 (`logs/verify13b.log`), e `accept --sprint 13` com exit code 0: 7 métricas, 7 aprovadas, S13-A4 a 60,0 fps com a página vazia a 60,0 (`logs/accept-s13f.log`)
 
 ## Sprints
 
@@ -26,25 +26,167 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 10 | Kit de marca e interoperabilidade (v2) | CONCLUÍDA | 2026-12-15 | 2026-12-15 | APROVADA (2ª auditoria) | [sprint-10.md](sprints/sprint-10.md) | sprint-10 |
 | 11 | Estabilidade da v2 e release 2.0 | CONCLUÍDA | 2026-12-15 | 2026-12-16 | APROVADA (2ª auditoria) | [sprint-11.md](sprints/sprint-11.md) | sprint-11, v2.0.0 |
 | 12 | Timeline de edição de um vídeo (tempo editado) | CONCLUÍDA | 2026-12-16 | 2026-12-16 | APROVADA (3ª auditoria) | [sprint-12.md](sprints/sprint-12.md) | sprint-12 |
-| 13 | Sequência de vários vídeos | PENDENTE | | | | | |
+| 13 | Sequência de vários vídeos | CONCLUÍDA | 2026-12-16 | 2026-12-18 | APROVADA (3ª auditoria) | [sprint-13.md](sprints/sprint-13.md) | sprint-13 |
 
 ## Tarefas da sprint atual
 
 (O agente lista aqui as tarefas da sprint em andamento: `- [ ]` pendente, `- [x]` feita com o hash do commit.)
 
-Sprint 12 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
+Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- **Tarefa atual:** nenhuma (a lista da Sprint 13 entra com o S13-T01)
-- [x] S12-T01 (7b2ede6) — ampliação do escopo (`DECISOES.md` item 15), Sprints 12 e 13 em `SPRINTS.md` e ADR 0024 com as decisões e as regras de medição, fixadas antes de medir
-- [x] S12-T02 (7255d41) — geometria do tempo editado: trechos mantidos, ida e volta fonte↔editado em O(log n), clipes entre cortes e divisões, pontos do ímã; testes de propriedade (S12-A1)
-- [x] S12-T03 (e0530e2) — timeline no tempo editado: clipes encostados com miniaturas e waveform, sugestões de corte dentro dos clipes, faixas sem conversão para a fonte, playhead e clique pelo mapa; botão "Editado / Fonte"
-- [x] S12-T04 (e0530e2) — edição no tempo editado: escolher clipe, aparar bordas com prévia ao vivo, apagar com ripple, dividir no playhead (Ctrl+B e S), marcar trecho; tudo desfazível (a divisão e a junção pelo histórico próprio de `splits.ts`, ddc3666, depois do 1º ciclo de auditoria)
-- [x] S12-T05 (e0530e2) — navegação: roda rola e Ctrl+roda aproxima, arrastar no ruler e no playhead percorre, ímã (N) nas bordas, playhead, peças e batidas
-- [x] S12-T06 (e0530e2) — cabeçalho das faixas, menu do botão direito, atalhos no guia e no diálogo, i18n
-- [x] S12-T07 (e0530e2) — e2e: dividir, apagar com ripple, aparar e desfazer (S12-A2); timeline de 2 h a ≥ 58 fps no tempo editado (S12-A3); testes antigos ajustados ao modo novo
-- [x] S12-T08 (062a5c5, d9ef1de, ddc3666, 1bfc0e6, 0e979c4 e o commit de fechamento) — `accept --sprint 12`, documentação do usuário, relatório, três ciclos de auditoria, merge e tag
+- [x] S13-T01 (320c84b, 7f82ee6) — ADR 0025 (decisões e regras de medição, antes de qualquer código) e prova da reprodução sem pausa entre dois vídeos (S13-A1, item 12 e 19)
+- [x] S13-T02 (c42b87e) — modelo: `OpKind::Clip`, `Anchor::Sequence`, `SequenceMap` em Rust com testes de propriedade (o espelho em TypeScript entra com a timeline, no S13-T04; o teste de compatibilidade com a v2.0.0, no S13-T03, que cria a sequência)
+- [x] S13-T03 (5f17a13, 4ccc4c6) — comandos do app e da CLI: montar e desfazer a sequência, inserir, mover, aparar, dividir, apagar, trecho; importar acrescenta ao fim
+- [x] S13-T04 (785b477, 391f4cc, 7c3d2a0) — timeline de sequência: clipes de vários vídeos, arrastar da lista, reordenar com ripple, ímã, clique escolhe o vídeo; 60 fps com 20 clipes (S13-A4)
+- [x] S13-T05 (48099ae, ef70a52) — player da sequência (resultado da prova)
+- [x] S13-T06 (bd3a45a, 157707e, 0c3af76, c23833b) — formato da sequência e exportação por segmentos: emenda por cópia, loudness da sequência, vinhetas uma vez; fixture de 25 fps (S13-A2)
+- [x] S13-T07 (725d55b, 74c333b, 2a65514, ec5454c) — música da sequência com ducking pela fala de cada clipe
+- [x] S13-T08 (aa177c9, 20ff2f4, b43b1e5, a97e82a) — FCPXML, EDL e XML do Premiere com várias fontes (S13-A3)
+- [x] S13-T09 (e3c4752, bbdbf9e, 1e707b3, b6d8cae, 35c396b e o commit de fechamento) — `accept --sprint 13`, documentação do usuário, relatório, auditoria, merge e tag
 
 ## Diário
+
+- 2026-12-16 — Sprint 13 iniciada no branch `sprint/13-sequence`, a partir de `main` com a Sprint 12. ADR 0025 com as decisões e as regras de medição antes de qualquer código.
+- 2026-12-16 — Sprint 13: S13-T01 feita. A prova dos dois `<video>` alternados passou no Edge: 900 emendas entre proxies de 30 e 25 fps, 0 quadros errados, 100 % em dia, atraso máximo de 0,82 quadro. O controle sem espera deu de 80 % a 86 %. O player segue o ADR 0025, item 12, com os dois ajustes da nota. Próximo passo: S13-T02 (modelo).
+- 2026-12-16 — Sprint 13: S13-T02 e S13-T03 feitas.
+  - Modelo: `OpKind::Clip`, `Anchor::Sequence` e `SequenceMap` com testes de propriedade.
+  - Crate `ae-sequence` com os comandos, que viraram comandos do app e `ae sequence` na CLI.
+  - S13-A5 medido: a CLI v2.0.0, compilada da tag numa worktree em `target/`, passou nas 6 checagens.
+  - Próximo passo: S13-T04 (timeline da sequência).
+
+- 2026-12-16 — Sprint 13: S13-T04 feita.
+  - Timeline da sequência (`SequenceTimeline.tsx`): clipes de vários vídeos com miniaturas, nomes e emendas; clicar escolhe o vídeo; arrastar move; a borda apara; S divide; Delete apaga; Shift + arrastar marca um trecho; Ctrl+Z e Ctrl+Shift+Z desfazem e refazem.
+  - Arrastar um vídeo da lista usa eventos de ponteiro (nota no ADR 0025, item 6). Soltar na timeline de um vídeo começa a sequência, e o botão "Montar sequência" põe todos os vídeos.
+  - e2e `sequence-timeline.spec.ts`: 8 de 8 (`logs/e2e-seq5.log`). A suíte inteira: 38 passaram e 2 foram pulados (`logs/e2e-all13b.log`, antes do teste do desfazer). `verify --quick` com exit code 0 (`logs/vq1304c.log`).
+  - S13-A4 medido direto no Playwright, sem o `accept`: 60,0 fps, 300 quadros, nenhum acima de 25 ms (`logs/e2e-seqfps2.log`). O teto da página vazia não rodou junto (a spec só roda com a variável do `accept`). A medida oficial, com o teto antes, fica para o `accept --sprint 13` no S13-T09.
+  - Falta testar com um player montado: todos os mocks têm `proxyUrl: null`. O S13-T05 troca esse caminho, e a prova do S13-A1 deve cobrir o clique num clipe de outro vídeo e o scrub que cruza a emenda entre vídeos.
+  - Próximo passo: S13-T05 (player da sequência).
+
+- 2026-12-16 — Sprint 13: S13-T05 feita.
+  - Player da sequência com dois `<video>` alternados, pelos três ajustes da prova (`sequenceEngine.ts`). Com a sequência na tela, ele ocupa o lugar do player de um vídeo; a prévia mostra a imagem e o som dos proxies (ADR 0025, esclarecimento do item 12).
+  - Sonda do app `PARECEREDIT_PROBE_SEQUENCE`, no `accept --sprint 13` (`logs/accept-s13a.log`, resultados em `target/accept/sprint13/sonda-sequencia-*-resultado.json`):
+    - S13-A1: 50 de 50 passagens em dia, 0 quadros errados, atraso de 0,29 a 0,81 quadro;
+    - controle sem espera: 39 de 50, atraso de −1,22 a 0,80.
+  - Na mesma rodada: teto da página vazia 59,8 fps e S13-A4 a 60,0 fps, agora pelo `accept` (substitui a medida direta do S13-T04). S13-A5: 6 de 6.
+  - e2e: 39 passaram e 2 foram pulados (`logs/e2e-all13c.log`). `verify --quick` com exit code 0 (`logs/vq1305.log`).
+  - Não medido: os pulos de corte dentro de um clipe no player da sequência (os clipes da sonda não têm corte, e a regra do S13-A1 foi fixada antes da medição). Vai para o relatório.
+  - Correções (ef70a52):
+    - no modo sequência, "Antes/Depois" da voz, a área segura das legendas e "Mostrar o quadro inteiro" ficam desativados, com uma dica visível;
+    - o "Ir para" de um corte aceito leva à emenda dele. Um instante fora dos clipes leva à borda do clipe mais próximo, e um vídeo sem clipe na sequência gera um aviso.
+  - Evidência: Vitest 49 arquivos, 266 testes; e2e `sequence-timeline` 9 de 9 (`logs/e2e-seq6.log`); `verify --quick` com exit code 0 (`logs/vq1305b.log`).
+  - Próximo passo: S13-T06 (formato da sequência e exportação por segmentos).
+
+- 2026-12-16 — Sprint 13: S13-T06 feita.
+  - Prova da emenda por cópia, antes do código (`target/spike-s13-concat`), com h264_nvenc e h264_mf:
+    - 60+60+60 = 180 quadros;
+    - extradata idêntica e quadros-chave em 0, 60 e 120;
+    - barras do vídeo girado em luma 16.
+    - Os esclarecimentos foram gravados no ADR 0025 antes do código.
+  - Núcleo (bd3a45a):
+    - `ae_batch::export_sequence` gera um segmento por clipe pelo pipeline do próprio vídeo, levado ao formato da sequência com barras, todos no codificador do primeiro segmento;
+    - o ffprobe confere os parâmetros e a extradata antes do concat por cópia;
+    - o som sai em WAV por segmento, com bordas cumulativas de amostra, e é normalizado uma vez na sequência inteira;
+    - as vinhetas entram uma vez cada, com o nível delas;
+    - a pasta de trabalho no cache some no sucesso, no erro e no cancelamento.
+    - A leitura (`read_sequence_edits`) é separada da exportação (`export_sequence_edits`): o app lê no pedido e exporta numa tarefa.
+    - CLI: `sequence format` e `sequence export`.
+  - S13-A2 (157707e), no `accept --sprint 13` (`logs/accept-s13b.log`, exit code 0): 6 de 6.
+    - 575 quadros para 575 esperados.
+    - Os 4 lados de emenda caem no quadro certo, e o controle deslocado de 1 quadro reprova.
+    - −16,0 LUFS, fontes intactas e 3 segmentos conferidos.
+    - Na mesma rodada: S13-A1 50 de 50 (controle 36), S13-A4 60,0 fps (teto 60,0) e S13-A5 6 de 6.
+    - Depois da rodada, duas regras do S13-A2 ficaram mais estritas:
+      - o empate ficou exato, sem a folga de 0,5;
+      - o controle reprova em cada lado de cada emenda, com o quadro anterior e com o seguinte ao esperado (antes bastava um lado, com o seguinte).
+    - As duas regras, aplicadas às diferenças gravadas (`emendas.json`), passam nos 4 lados: o esperado fica em 0,03, 0,31, 0,34 e 0,03, contra pelo menos 0,70 nos vizinhos. A nova rodada veio no S13-T07 (`logs/accept-s13c.log`) e passou: 6 de 6, com a maior diferença no quadro esperado em 0,34.
+  - App (0c3af76):
+    - com a sequência na tela, "Exportar" e Ctrl+E abrem "Exportar sequência" (formato, quadros por segundo e qualidade);
+    - as configurações do projeto mostram o formato da sequência e deixam escolher outro ou voltar a seguir o primeiro clipe;
+    - o painel de música avisa que a exportação da sequência deixa música e sobreposições de fora (item 17).
+  - Correções depois da revisão (c23833b):
+    - vinhetas testadas: a abertura e o encerramento da marca do primeiro clipe entram uma vez cada (4 segmentos, 225 quadros). Antes, nenhuma prova passava por elas;
+    - o formato da sequência exige lados pares (4:2:0 e H.264). As configurações do projeto avisam e não enviam valor ímpar.
+  - Evidência:
+    - teste de integração `ae-batch/tests/sequence.rs`: 5 de 5 (formato do primeiro clipe, formato escolhido, cancelada sem resto, nunca sobre a fonte, vinhetas);
+    - Vitest: 49 arquivos, 267 testes;
+    - e2e: 41 passaram e 2 foram pulados (`logs/e2e-all13d.log`);
+    - e2e `sequence-timeline` depois das correções: 11 de 11 (`logs/e2e-seq8.log`);
+    - `verify --quick` com exit code 0 (`logs/vq1306.log`, `logs/vq1306b.log`).
+  - Não medido: o nível das vinhetas na sequência (o teste confere segmentos e quadros; a validação da exportação confere a janela de loudness).
+  - Próximo passo: S13-T07 (música da sequência com ducking).
+
+- 2026-12-16 — Sprint 13: S13-T07 feita. Os esclarecimentos do item 18 foram gravados no ADR 0025 antes do código.
+  - Núcleo (725d55b):
+    - a música e os ajustes do ducking podem ficar na sequência (`Anchor::Sequence`), além da timeline de um vídeo; as funções de um vídeo seguem iguais, pelo tipo `Track`;
+    - a leitura guarda a fala de cada clipe no tempo do clipe e a coloca no quadro em que o segmento dele começa; as regiões podem atravessar uma emenda;
+    - a música é misturada ao programa antes do ganho final, nas medições e na passada final; as vinhetas ficam sem música;
+    - um vídeo sem análise de voz para a exportação com o nome dele;
+    - CLI: `sequence music [add | delete | ducking on|off]`. "Desfazer a sequência" (`sequence clear`) apaga também a música e o ducking dela, conferido pela CLI.
+  - S13-A5 (74c333b): a música da sequência entra pelo comando `sequence music add`, não mais direto no banco.
+  - App (2a65514): no modo sequência, o painel de faixas mostra a seção "Música da sequência" (adicionar no cursor da sequência, início, volume, fades, ducking, excluir e os ajustes do ducking da sequência). Ela avisa que a prévia da sequência não toca essa música.
+  - Correções depois da revisão (ec5454c):
+    - a música também anda com os quadros do clipe em que cai, como a fala. Antes ela ficava no microssegundo do `SequenceMap`, e clipes fora da grade de quadros a deslocariam até meio quadro cada, somando;
+    - o app tem um código de erro próprio para o vídeo da sequência sem análise de voz, com o nome dele no detalhe.
+  - Evidência:
+    - teste de integração `the_music_of_the_sequence_goes_down_under_the_speech_of_the_next_clip`: um tom de 9 kHz sobre um clipe silencioso de 4 s e um clipe de fala. A música mede −36,8 dB antes, −41,0 dB na rampa e −51,9 dB sob a fala: 15,1 dB de ducking (depth 15), com o ataque começando antes da emenda;
+    - esse teste usa um clipe de 4 s a 30 fps (120 quadros inteiros), então prova a região que atravessa a emenda, mas não separa a posição por quadros da posição por microssegundo. Quem prova isso é o teste de unidade `the_music_follows_the_frames_its_clip_starts_on_in_the_file`: clipes de 4,01 s e 4,03 s a 25 fps começam em 4 s e 8 s no arquivo, e a música colocada no início do segundo clipe vai junto;
+    - `ae-batch/tests/sequence.rs`: 7 de 7, com o vídeo não analisado nomeado no erro;
+    - `ae-tracks/tests/music.rs`: 7 de 7, com a faixa da sequência isolada da de cada vídeo;
+    - Vitest: 267 testes; e2e: 42 passaram e 2 foram pulados (`logs/e2e-all13e.log`), com o teste novo da música da sequência em `sequence-timeline` (12 de 12);
+    - `accept --sprint 13` com exit code 0 (`logs/accept-s13c.log`): S13-A5 6 de 6, S13-A2 6 de 6 com as regras estritas, S13-A1 50 de 50 (controle 35), S13-A4 60,0 fps (teto 60,0);
+    - `verify --quick` com exit code 0 (`logs/vq1307.log`, `logs/vq1307b.log`).
+  - Pendências para o relatório:
+    - a timeline da sequência não tem faixa de música; o início é um campo numérico;
+    - a prévia da sequência não toca a música da sequência;
+    - a seção da música não avisa antes da exportação que um vídeo da sequência não foi analisado; o erro só aparece ao exportar;
+    - os ajustes de regiões soltas do ducking (presos à fonte) não valem para a música da sequência.
+  - Próximo passo: S13-T08 (FCPXML, EDL e XML do Premiere com várias fontes, S13-A3).
+
+- 2026-12-18 — Sprint 13: S13-T08 feita. Os esclarecimentos do item 21 foram gravados no ADR 0025 antes do código.
+  - Núcleo (aa177c9):
+    - `ae_interop::Edit` descreve várias fontes e uma lista de eventos. O `Program` de um vídeo virou um `Edit` de uma fonte;
+    - cada clipe dá os quadros que o mapa do vídeo dentro dele mantém (`TimeMap::within`), na taxa da sequência. A exportação da sequência passou a usar a mesma função (`clip_edits`);
+    - cada fonte tem o próprio `format` no FCPXML, o próprio `file` no XML do Premiere e o próprio timecode, convertido para a taxa da sequência. Com mais de uma fonte, cada evento do EDL ganha a linha `* SOURCE FILE:`;
+    - CLI: `ae sequence interchange <fcpxml|edl|premiere> <arquivo>`, que recusa gravar sobre um vídeo do projeto.
+  - App (b43b1e5): o diálogo "Exportar sequência" oferece o vídeo e os três formatos (sem as legendas sozinhas). O arquivo é gravado na hora, com aviso de onde ficou.
+  - Evidência:
+    - **saída de um vídeo igual:** os três formatos ficaram iguais byte a byte em 36 casos (4 taxas, 3 combinações de som e timecode), comparados com arquivos gravados antes da mudança (`target/interop-golden-before` contra `target/interop-golden-after`);
+    - **S10-A1 sem mudança:** o arquivo de teste de antes da S13-T08 (`git show b9f05ed:crates/ae-interop/tests/roundtrip.rs`), sem nenhuma alteração, rodado contra os escritores novos: 20 casos `s10a1`, os 2 da fixture real incluídos, todos com `identical=1 control=1` (`logs/s10a1-old-test.log`). O parser de hoje foi estendido para várias fontes, e as funções de teste do S10-A1 seguem iguais;
+    - **S13-A3** (20ff2f4), no `accept --sprint 13` (`logs/accept-s13d.log`): 3 de 3 taxas (30, 25 e 30000/1001 fps), com 7 clipes de 3 fontes (um todo cortado, duas fontes de mesmo nome em pastas diferentes, uma sem som e com timecode 01:00:00:00). Controles vistos nos três formatos: um clipe movido de 1 quadro, uma entrada de fonte movida de 1 quadro e um evento trocado para o outro `fala base.mp4`;
+    - teste com arquivos reais `the_sequence_as_a_file_for_another_editor`: 3 fontes (25 fps, 30 fps vertical, muda com timecode) e um corte. Deu 4 eventos contínuos, 162 quadros, o timecode lido e os formatos de cada fonte;
+    - na mesma rodada do `accept`, o S13-A2 deu 6 de 6 (575 quadros, as 4 bordas das emendas no quadro certo). É a prova de que a troca de `clip_edits` para `TimeMap::within` não mudou nenhum quadro da exportação. O S13-A5 deu 6 de 6;
+    - depois da rodada, a regra do S10-A1 dentro do S13-A3 ficou mais estrita: agora exige todos os casos `s10a1` iguais e com controle, e a fixture real presente, como a própria regra do S10-A1. Antes bastava haver um caso. A nova regra é medida no `accept` da S13-T09;
+    - Vitest: 267 testes; e2e `sequence-timeline` 13 de 13 (`logs/e2e-seq10.log`); suíte e2e inteira com 41 aprovados, 2 pulados e 2 reprovados, os de quadros (`logs/e2e-all13f.log`, B15);
+    - `verify --quick` com exit code 0 (`logs/vq1308.log`).
+  - Reprovado por ambiente (B15): no mesmo `accept`, S13-A4 deu 56,9 fps, com a página vazia a 56,1 (antes 60,0), e S13-A1 deu 45 de 50, com 0 quadros errados e atraso máximo de 1,02 quadro. A S13-T08 não mexeu no player nem na timeline. Remedição na S13-T09.
+  - Pendências para o relatório: fontes de taxas diferentes não foram abertas num editor de verdade. No FCPXML, uma fonte de 29,97 numa sequência de 25 fps tem o `start` na borda de 1/25 s, não na do próprio formato; o Final Cut costuma ser estrito nisso. No XML do Premiere, a taxa do `file` é a da sequência, não a da fonte.
+  - Próximo passo: S13-T09 (`verify` completo e `accept` com o ambiente livre, documentação, relatório, auditoria, merge e tag).
+
+- 2026-12-18 — Sprint 13: S13-T09, rodada final com o ambiente livre (o usuário fechou os programas; B15 resolvido).
+  - `verify` completo: exit code 0, 11 de 11 passos, sobre fe51e62 (`logs/verify13.log`).
+  - `accept --sprint 13`: exit code 0, 7 de 7 (`logs/accept-s13e.log`). S13-A1 50 de 50 (controle 32), S13-A2 6 de 6, S13-A3 3 de 3 com o S10-A1 pela regra dele, S13-A4 60,0 fps (teto 60,0), S13-A5 6 de 6.
+  - Página do usuário `docs/usuario/sequencia.md`, ligada no sumário. Relatório `docs/sprints/sprint-13.md`.
+  - Próximo passo: auditoria.
+
+- 2026-12-18 — Sprint 13: 1º ciclo de auditoria REPROVADO. Motivos:
+  - a exportação da sequência não conferia a música, as vinhetas nem o gravador externo antes de gravar (invariante 1);
+  - faltava o registro do app da v2.0 (ADR 0025, item 23).
+  - Correções em bbdbf9e (guarda com testes; o controle mostra que o código antigo gravava por cima da música) e em 1e707b3:
+    - o app da 2.0.0 foi instalado em `target/`: ele abre o projeto e avisa "Algo deu errado";
+    - as conferências do S10-A1 voltaram ao parser;
+    - o B15 e os hashes foram corrigidos.
+  - `verify` completo e `accept --sprint 13` com exit code 0, 7 de 7. Próximo passo: 2º ciclo.
+
+- 2026-12-18 — Sprint 13: 2º ciclo de auditoria REPROVADO, só pela documentação (o código foi aprovado).
+  - O registro do app da 2.0.0 dizia que ele não gravou nada, mas só o hash do arquivo principal tinha sido comparado.
+  - Comparando as tabelas com o `-wal`:
+    - a 2.0.0 gravou `media_asset.proxy` e um `analysis_record`, e criou um backup;
+    - `operation` (12 linhas) e `command` ficaram iguais.
+  - Relatório e página do usuário corrigidos. Próximo passo: 3º ciclo.
+
+- 2026-12-18 — Sprint 13: 3º ciclo de auditoria APROVADO, sem ressalvas, sobre 35c396b (as correções de documento do 2º ciclo).
+  - Merge `--no-ff` em `main`, tag `sprint-13` e push.
+  - O escopo combinado (Sprints 0 a 13) está concluído.
 
 - 2026-12-16 — Sprint 12 CONCLUÍDA. 3º ciclo de auditoria (sobre 0e979c4): APROVADA, sem ressalvas. Três imprecisões menores de documentação foram corrigidas no commit de fechamento. Merge `--no-ff` em `main` (que traz junto b1e721d, a correção do PR #1), tag `sprint-12` e push. Próximo passo: Sprint 13 (sequência de vários vídeos), começando pelo S13-T01.
 - 2026-12-16 — Sprint 12: 2º ciclo de auditoria (sobre 1bfc0e6): PENDENTE DE MEDIÇÃO. As correções do 1º ciclo foram conferidas, e o código foi aprovado.

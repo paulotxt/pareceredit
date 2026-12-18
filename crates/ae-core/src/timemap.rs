@@ -77,6 +77,16 @@ impl TimeMap {
         Self::from_cuts(duration, &[])
     }
 
+    /// The map of a stretch of the source, `window`, with the cuts inside
+    /// it: what a clip of a sequence shows (ADR 0025, item 3). Its output
+    /// starts at the entry of the clip.
+    pub fn within(&self, window: SourceRange) -> Self {
+        let mut cuts = self.cuts();
+        cuts.push(SourceRange::new(Micros::ZERO, window.start));
+        cuts.push(SourceRange::new(window.end, self.source_duration));
+        Self::from_cuts(self.source_duration, &cuts)
+    }
+
     /// The pieces that survive, in order.
     pub fn pieces(&self) -> &[KeptPiece] {
         &self.pieces
@@ -186,6 +196,18 @@ mod tests {
 
     fn range(start: i64, end: i64) -> SourceRange {
         SourceRange::new(Micros(start), Micros(end))
+    }
+
+    #[test]
+    fn a_window_keeps_only_the_kept_pieces_inside_it() {
+        let map = TimeMap::from_cuts(Micros(100), &[range(10, 20), range(50, 60)]);
+        let clip = map.within(range(15, 55));
+        let kept: Vec<SourceRange> = clip.pieces().iter().map(|piece| piece.source).collect();
+        assert_eq!(kept, vec![range(20, 50)]);
+        assert_eq!(clip.output_duration(), Micros(30));
+        assert_eq!(clip.source_duration(), Micros(100));
+        // A window all inside a cut keeps nothing.
+        assert_eq!(map.within(range(11, 19)).output_duration(), Micros::ZERO);
     }
 
     #[test]

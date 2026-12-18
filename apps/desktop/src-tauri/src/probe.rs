@@ -8,6 +8,8 @@
 //! app reports the pixels of chosen frames and how playback went; with
 //! `PARECEREDIT_PROBE_STRESS`, the app edits without pause and appends each
 //! confirmed command to the report file, until it is killed (S6-A2); with
+//! `PARECEREDIT_PROBE_SEQUENCE`, the player of the sequence plays clips of
+//! two videos and reports every frame either element presented (S13-A1); with
 //! `PARECEREDIT_PROBE_FLOW`, the app
 //! takes a media file through the whole Sprint 1 flow, using the same commands
 //! as the interface; with neither, the app reports the base layout it
@@ -36,6 +38,9 @@ const CAPTIONS_MEDIA_ID: &str = "captions-probe";
 /// JSON file with the project and media of the crash probe
 /// (`StressProbeConfig`), written by `cargo xtask accept --sprint 6`.
 const STRESS_VAR: &str = "PARECEREDIT_PROBE_STRESS";
+/// JSON file with the videos and clips of the sequence probe
+/// (`SequenceProbeConfig`), written by `cargo xtask accept --sprint 13`.
+const SEQUENCE_VAR: &str = "PARECEREDIT_PROBE_SEQUENCE";
 /// File that receives the probe result as JSON.
 const REPORT_VAR: &str = "PARECEREDIT_PROBE_REPORT";
 const MEDIA_ID: &str = "preview-probe";
@@ -56,6 +61,40 @@ pub struct ProbeTarget {
     flow: Option<FlowProbeConfig>,
     captions: Option<CaptionsProbeConfig>,
     stress: Option<StressProbeConfig>,
+    sequence: Option<SequenceProbeConfig>,
+}
+
+/// A video of the sequence probe: a proxy and its rate.
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SequenceProbeVideo {
+    pub path: String,
+    /// Filled at startup: where the webview reads the video.
+    #[serde(default)]
+    pub url: String,
+    pub frame_rate: (u32, u32),
+    pub duration_ms: u32,
+}
+
+/// A clip of the sequence probe: `video` is an index into the videos.
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SequenceProbeClip {
+    pub video: u32,
+    pub start_us: u32,
+    pub end_us: u32,
+}
+
+/// The sequence probe (ADR 0025, item 19): the player of the sequence plays
+/// `clips` from the first to the last, and the webview reports every frame
+/// either `<video>` presented. With `standby` off, nothing waits on the next
+/// clip: the control of the criterion.
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SequenceProbeConfig {
+    pub videos: Vec<SequenceProbeVideo>,
+    pub clips: Vec<SequenceProbeClip>,
+    pub standby: bool,
 }
 
 /// The crash probe (ADR 0016, items 7 to 9): the app opens (or creates) the
@@ -175,6 +214,9 @@ pub enum ProbeRequest {
     Captions(CaptionsProbeConfig),
     /// Render the app as usual, then edit a project until killed.
     Stress(StressProbeConfig),
+    /// Play clips of two videos with the player of the sequence and report
+    /// every frame presented.
+    Sequence(SequenceProbeConfig),
     /// Render the app as usual, then create a project, import the media
     /// file, wait for its proxy, play it, export it and reopen the project;
     /// then wait for the analyses, cut the silences, undo and redo, export
@@ -293,6 +335,7 @@ pub fn setup(app: &AppHandle) {
         flow: None,
         captions: None,
         stress: None,
+        sequence: None,
     };
     if let (Some(report), Some(media)) = (&target.report, std::env::var_os(FLOW_VAR)) {
         // The folder has an accent and a space on purpose (CLAUDE.md section 6).
@@ -342,6 +385,27 @@ pub fn setup(app: &AppHandle) {
             Err(error) => tracing::error!(%error, "crash probe configuration"),
         }
     }
+    if let (Some(_), Some(config)) = (&target.report, std::env::var_os(SEQUENCE_VAR)) {
+        let read = std::fs::read_to_string(&config)
+            .map_err(|error| error.to_string())
+            .and_then(|json| {
+                serde_json::from_str::<SequenceProbeConfig>(&json)
+                    .map_err(|error| error.to_string())
+            });
+        match read {
+            Ok(mut config) => {
+                for (index, video) in config.videos.iter_mut().enumerate() {
+                    let id = format!("sequence-probe-{index}");
+                    app.state::<MediaRegistry>()
+                        .register(&id, PathBuf::from(&video.path));
+                    video.url = stream::url_for(&id);
+                }
+                target.sequence = Some(config);
+            }
+            // The report then holds the layout, which the measurement rejects.
+            Err(error) => tracing::error!(%error, "sequence probe configuration"),
+        }
+    }
     if let (Some(_), Some(media)) = (&target.report, std::env::var_os(MEDIA_VAR)) {
         app.state::<MediaRegistry>()
             .register(MEDIA_ID, PathBuf::from(media));
@@ -361,6 +425,9 @@ pub fn probe_request(target: State<'_, ProbeTarget>) -> ProbeRequest {
     }
     if let (Some(_), Some(captions)) = (&target.report, &target.captions) {
         return ProbeRequest::Captions(captions.clone());
+    }
+    if let (Some(_), Some(sequence)) = (&target.report, &target.sequence) {
+        return ProbeRequest::Sequence(sequence.clone());
     }
     match (&target.report, target.preview) {
         (None, _) => ProbeRequest::None,
@@ -413,6 +480,17 @@ pub fn preview_probe_report(
 /// closes the app. Does nothing outside a probe.
 #[tauri::command]
 pub fn captions_probe_report(
+    app: AppHandle,
+    target: State<'_, ProbeTarget>,
+    report: String,
+) -> Result<(), String> {
+    finish(&app, &target, Ok(report))
+}
+
+/// Stores the report of the sequence probe, JSON made by the webview, and
+/// closes the app. Does nothing outside a probe.
+#[tauri::command]
+pub fn sequence_probe_report(
     app: AppHandle,
     target: State<'_, ProbeTarget>,
     report: String,

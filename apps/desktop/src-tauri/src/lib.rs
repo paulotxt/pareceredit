@@ -16,6 +16,7 @@ mod paths;
 mod preferences;
 mod probe;
 mod recent;
+mod sequence;
 mod settings;
 mod state;
 mod stream;
@@ -81,6 +82,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         audio::disable_audio_chain,
         audio::remove_external_audio,
         interchange::export_interchange,
+        interchange::export_sequence_interchange,
         interchange::export_caption_video,
         interchange::sync_external_audio,
         brand::brand_kits,
@@ -107,6 +109,21 @@ fn specta_builder() -> Builder<tauri::Wry> {
         edits::undo,
         edits::redo,
         edits::edit_history,
+        sequence::sequence_view,
+        sequence::assemble_sequence,
+        sequence::start_sequence,
+        sequence::clear_sequence,
+        sequence::insert_clip,
+        sequence::move_clip,
+        sequence::trim_clip,
+        sequence::split_clip,
+        sequence::delete_clips,
+        sequence::cut_sequence,
+        sequence::undo_sequence,
+        sequence::redo_sequence,
+        sequence::sequence_format,
+        sequence::set_sequence_format,
+        sequence::export_sequence,
         transcription::models_view,
         transcription::select_model,
         transcription::download_model,
@@ -147,6 +164,14 @@ fn specta_builder() -> Builder<tauri::Wry> {
         tracks::set_overlay_span,
         tracks::set_overlay_placement,
         tracks::delete_overlay,
+        tracks::sequence_tracks_view,
+        tracks::add_sequence_music,
+        tracks::set_sequence_music_span,
+        tracks::set_sequence_music_volume,
+        tracks::set_sequence_music_fades,
+        tracks::set_sequence_music_ducked,
+        tracks::delete_sequence_music,
+        tracks::set_sequence_ducking,
         frame::frame_view,
         frame::set_frame_format,
         frame::add_frame_hold,
@@ -170,6 +195,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         probe::layout_probe_report,
         probe::flow_probe_report,
         probe::captions_probe_report,
+        probe::sequence_probe_report,
         probe::stress_probe_journal,
         preferences::preferences_view,
         preferences::set_cache_limit,

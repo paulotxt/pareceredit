@@ -12,6 +12,7 @@ import { reportLayout } from "./features/probe/layoutProbe";
 import { runStressProbe } from "./features/probe/stressProbe";
 import { CaptionsProbe } from "./features/probe/CaptionsProbe";
 import { PreviewProbe } from "./features/probe/PreviewProbe";
+import { SequenceProbe } from "./features/probe/SequenceProbe";
 import { connect, reportFailure } from "./lib/backend";
 
 // What no code catches still reaches the user and the log.
@@ -41,6 +42,8 @@ if (probe.kind === "preview") {
   root.render(<PreviewProbe config={probe} />);
 } else if (probe.kind === "captions") {
   root.render(<CaptionsProbe config={probe} />);
+} else if (probe.kind === "sequence") {
+  root.render(<SequenceProbe config={probe} />);
 } else if ("__colourMeasurement" in window) {
   // The S9-A3 measurement (`e2e/colour-parity.spec.ts`) runs the web build
   // and asks for the colour renderer of the preview; the app never does.
