@@ -202,6 +202,21 @@ fn read_fcpxml(xml: &str) -> ReadBack {
         }
     }
     assert!(!assets.is_empty(), "FCPXML without an asset");
+    // With one source, the checks of S10-A1 as they were: its asset is in
+    // the format of the sequence, and every clip of the spine refers to it.
+    if let [(only, _, _)] = assets.as_slice() {
+        let asset_format = elements
+            .iter()
+            .find(|(path, _, _)| path == "fcpxml/resources/asset")
+            .map(|(_, attributes, _)| attribute(attributes, "format"));
+        assert_eq!(asset_format, Some(attribute(&sequence.1, "format")));
+        for (_, attributes, _) in elements
+            .iter()
+            .filter(|(path, _, _)| path == "fcpxml/library/event/project/sequence/spine/asset-clip")
+        {
+            assert_eq!(attribute(attributes, "ref"), Some(only.as_str()));
+        }
+    }
     let mut video: Vec<Event4> = Vec::new();
     let mut sound: Vec<Event4> = Vec::new();
     let mut sources = Vec::new();

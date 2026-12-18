@@ -34,9 +34,9 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
-- [x] S13-T01 (320c84b e o commit da nota) — ADR 0025 (decisões e regras de medição, antes de qualquer código) e prova da reprodução sem pausa entre dois vídeos (S13-A1, item 12 e 19)
+- [x] S13-T01 (320c84b, 7f82ee6) — ADR 0025 (decisões e regras de medição, antes de qualquer código) e prova da reprodução sem pausa entre dois vídeos (S13-A1, item 12 e 19)
 - [x] S13-T02 (c42b87e) — modelo: `OpKind::Clip`, `Anchor::Sequence`, `SequenceMap` em Rust com testes de propriedade (o espelho em TypeScript entra com a timeline, no S13-T04; o teste de compatibilidade com a v2.0.0, no S13-T03, que cria a sequência)
-- [x] S13-T03 (5f17a13) — comandos do app e da CLI: montar e desfazer a sequência, inserir, mover, aparar, dividir, apagar, trecho; importar acrescenta ao fim
+- [x] S13-T03 (5f17a13, 4ccc4c6) — comandos do app e da CLI: montar e desfazer a sequência, inserir, mover, aparar, dividir, apagar, trecho; importar acrescenta ao fim
 - [x] S13-T04 (785b477, 391f4cc, 7c3d2a0) — timeline de sequência: clipes de vários vídeos, arrastar da lista, reordenar com ripple, ímã, clique escolhe o vídeo; 60 fps com 20 clipes (S13-A4)
 - [x] S13-T05 (48099ae, ef70a52) — player da sequência (resultado da prova)
 - [x] S13-T06 (bd3a45a, 157707e, 0c3af76, c23833b) — formato da sequência e exportação por segmentos: emenda por cópia, loudness da sequência, vinhetas uma vez; fixture de 25 fps (S13-A2)

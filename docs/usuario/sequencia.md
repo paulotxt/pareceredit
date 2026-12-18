@@ -11,7 +11,7 @@ Um projeto sem sequência funciona como antes: a timeline mostra um vídeo só.
 - Com uma sequência montada, um vídeo importado entra como clipe no fim.
 - **Desfazer a sequência** (no menu da timeline) volta à timeline de um vídeo só. Os cortes de cada vídeo ficam. A música da sequência sai junto. `Ctrl+Z` traz tudo de volta.
 
-A versão 2.0.0 já publicada não conhece a sequência: ela recusa um projeto com sequência, com uma mensagem, e não muda nada nele. Depois de **Desfazer a sequência**, a 2.0.0 volta a abri-lo.
+A versão 2.0.0 já publicada não conhece a sequência e não lê as operações de um projeto com sequência. A linha de comando dela recusa o projeto com uma mensagem. O app dela abre o projeto, mas mostra "Algo deu errado" e os painéis vazios. Ela não grava nada no arquivo. Depois de **Desfazer a sequência**, a 2.0.0 volta a ler o projeto inteiro.
 
 ## Editar a sequência
 
@@ -63,7 +63,7 @@ Com a sequência na tela, **Exportar** (ou `Ctrl+E`) abre **Exportar sequência*
 - **Vídeo editado (MP4):** cada clipe sai pelo caminho de exportação do seu vídeo, com cortes, legendas, voz tratada, efeitos, enquadramento e cor. Depois, os segmentos são emendados sem uma segunda codificação da imagem. O som da sequência inteira é normalizado uma vez, no volume final do vídeo do primeiro clipe (ou −16 LUFS). A abertura e o encerramento do kit de marca do vídeo do primeiro clipe entram uma vez cada.
 - **FCPXML, EDL ou XML do Premiere:** só os cortes de cada clipe, na ordem da sequência, apontando para os vídeos originais. Vinhetas, música, legendas, áudio tratado e efeitos ficam de fora. Cada clipe tem os mesmos quadros do vídeo exportado. No EDL, cada evento traz também o caminho do arquivo, para separar dois vídeos de mesmo nome.
 
-A exportação nunca grava por cima de um dos vídeos do projeto.
+A exportação nunca grava por cima de um arquivo que ela lê: os vídeos do projeto, a música da sequência, as vinhetas e o som de um gravador externo.
 
 Ainda não testamos, num editor de verdade, a abertura de uma sequência com vídeos de taxas diferentes: no FCPXML, o Final Cut costuma ser estrito com o alinhamento de quadros nesse caso.
 

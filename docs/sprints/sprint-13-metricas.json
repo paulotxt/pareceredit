@@ -41,16 +41,16 @@
     {
       "id": "S13-A1-controle",
       "description": "controle: a mesma sonda sem espera (o segundo vídeo só se posiciona na hora da emenda); registrado, não reprova",
-      "value": 32.0,
+      "value": 34.0,
       "unit": "de 50",
       "target": "registrado (ADR 0025, item 19)",
       "pass": true,
-      "note": "atraso de -1.21 a -0.20 quadro; 1 errados; menos passagens em dia que com a espera"
+      "note": "atraso de -1.21 a 1.29 quadro; 0 errados; menos passagens em dia que com a espera"
     },
     {
       "id": "S13-teto-fps",
       "description": "quadros por segundo de uma página vazia no mesmo Edge (teto da máquina)",
-      "value": 59.99720943211944,
+      "value": 60.00199342170836,
       "unit": "fps",
       "target": "diagnóstico, sem limite",
       "pass": true,
@@ -59,11 +59,11 @@
     {
       "id": "S13-A4",
       "description": "quadros por segundo da timeline de sequência: 20 clipes de 3 vídeos, 2 h, 3000 cortes aceitos fechados dentro dos clipes",
-      "value": 59.9991973351527,
+      "value": 60.00120002400048,
       "unit": "fps",
       "target": ">= 58, no máximo 5% dos quadros acima de 25 ms",
       "pass": true,
-      "note": "299 quadros; 95% em até 16.8 ms, pior 17.0 ms, 0 acima de 25 ms; miniaturas de cada vídeo, 3000 emendas, canvas de 1704 pixels do dispositivo (janela de 1920x1080 a 150%); zoom e rolagem a cada quadro; Edge com IPC simulado"
+      "note": "300 quadros; 95% em até 16.8 ms, pior 17.0 ms, 0 acima de 25 ms; miniaturas de cada vídeo, 3000 emendas, canvas de 1704 pixels do dispositivo (janela de 1920x1080 a 150%); zoom e rolagem a cada quadro; Edge com IPC simulado"
     }
   ]
 }

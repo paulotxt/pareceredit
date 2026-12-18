@@ -36,6 +36,20 @@
 - **Ducking da música da sequência:** no teste de integração, a música mede −36,8 dB antes da fala, −41,0 dB na rampa e −51,9 dB sob a fala, 15,1 dB de ducking, com o ataque antes da emenda.
 - **Prova do player (S13-T01):** 900 emendas, 0 quadros errados, atraso máximo de 0,82 quadro.
 
+### O app da v2.0.0 com um projeto com sequência (ADR 0025, item 23, só observado)
+
+- **Montagem:**
+  - o instalador `ParecerEdit_2.0.0_x64-setup.exe` foi instalado em `target/accept/s13-v2app`, com `%APPDATA%` e `%LOCALAPPDATA%` falsos e sem atalhos, como no S11-A2;
+  - esse instalador foi gerado às 15:27 de 2026-12-16, antes da tag v2.0.0. O único commit de código entre os dois (8de1f88) mexe nas teclas de atalho e nas configurações, não na abertura de um projeto.
+- **Projeto:** uma cópia do projeto da rodada do S13-A5, com a sequência montada pela versão nova, aberta pela lista de projetos recentes. A página foi conduzida pelo protocolo de depuração do WebView2.
+- **O que o app da 2.0.0 mostrou:**
+  - o projeto abre, com o vídeo, a ficha dele e as tarefas de proxy e de análise concluídas;
+  - logo depois, dois avisos "Algo deu errado", "Erro interno. Exporte o diagnóstico em Configurações.", com o detalhe técnico `stored data is not valid: unknown variant `clip`, ...`. O log registra os dois avisos (`command failed code=Internal`);
+  - o painel de cortes mostra "Nenhum corte sugerido ainda", embora o projeto tenha cortes aceitos: a 2.0.0 não consegue ler as operações.
+- **Arquivo do projeto:** igual byte a byte antes e depois (SHA-256): a 2.0.0 não gravou nada nele.
+- **Desinstalação:** o app foi desinstalado pelo próprio desinstalador; não ficou nenhuma chave de registro.
+- **Leitura:** a v2.0.0 não recusa o projeto na abertura, como a CLI recusa; ela abre e avisa do erro sem estragar o arquivo. Isso fica registrado aqui, fora do critério (item 23). A primeira tentativa de instalação, pelo Git Bash, ficou parada sem gravar nada e foi encerrada; a segunda, pelo PowerShell, terminou com exit code 0.
+
 ### Rodada sobre b43b1e5, com o teto do ambiente a 56 fps (B15)
 
 `accept --sprint 13` com exit code 1 (`logs/accept-s13d.log`): S13-A2, S13-A3 e S13-A5 aprovados; S13-A4 a 56,9 fps com a página vazia a 56,1, e S13-A1 com 45 de 50 (0 quadros errados, atraso máximo de 1,02 quadro). Na suíte e2e inteira logo depois, só os testes de quadros reprovaram. Com os programas do usuário fechados, a rodada final acima passou.
@@ -59,7 +73,9 @@
 5. **Regras do S13-A2 mais estritas.** Depois da primeira rodada, o empate passou a ser exato (sem a folga de 0,5) e o controle passou a valer em cada lado de cada emenda. As rodadas seguintes passaram com as regras novas.
 6. **Música fora da grade de quadros.** Na primeira versão, a música ficava no microssegundo do `SequenceMap`, e clipes de duração fora da grade de quadros a deslocariam até meio quadro cada. Agora ela anda com o quadro em que o clipe começa no arquivo, como a fala (teste de unidade com clipes de 4,01 s e 4,03 s a 25 fps).
 7. **PDB corrompido.** Uma sessão interrompida deixou o PDB de um teste corrompido (LNK1285). O arquivo foi apagado dentro de `target/` e o teste recompilou.
-8. **Teto de quadros do ambiente (B15).** Numa rodada, a página vazia caiu para 56,1 fps (antes 60,0), e o S13-A1 e o S13-A4 reprovaram junto, com o navegador do usuário aberto. Com os programas fechados, a rodada final mediu de novo.
+8. **Exportação por cima de um arquivo lido (1º ciclo da auditoria).** A exportação da sequência comparava a saída só com os vídeos. Uma saída com o nome da música da sequência, de uma vinheta ou do som de um gravador externo trocaria esse arquivo do usuário (invariante 1). A exportação de um vídeo já bloqueava esse caso. Agora a biblioteca e o app conferem a mesma lista (`SequenceEdits::inputs`), em bbdbf9e, com um teste para cada tipo de arquivo. Sem a correção, o teste novo exportou por cima da música (`logs/s13-guard-control.log`).
+9. **Conferências do S10-A1 no parser (1º ciclo da auditoria).** Ao ler várias fontes, o parser do FCPXML deixou de exigir, com uma fonte só, que o asset estivesse no formato da sequência e que todo `asset-clip` apontasse para ele. As duas conferências voltaram para o caso de uma fonte.
+10. **Teto de quadros do ambiente (B15).** Numa rodada, a página vazia caiu para 56,1 fps (antes 60,0), e o S13-A1 e o S13-A4 reprovaram junto, com o navegador do usuário aberto. Com os programas fechados, a rodada final mediu de novo.
 
 ## Pendências
 
@@ -75,7 +91,7 @@
 
 ## Arquivos criados e alterados
 
-`git diff --stat main...HEAD`: 104 arquivos, 31 criados e 73 alterados (mais os desta rodada final).
+`git diff --stat main...HEAD` em fe51e62: 104 arquivos, 31 criados e 73 alterados. Os commits da rodada final e do 1º ciclo de auditoria acrescentam documentos, a guarda da exportação (`crates/ae-batch/src/sequence.rs`, `crates/ae-batch/tests/sequence.rs`, `apps/desktop/src-tauri/src/sequence.rs`) e o parser do teste (`crates/ae-interop/tests/roundtrip.rs`).
 
 **Criados:**
 
@@ -92,4 +108,18 @@
 
 ## Auditoria
 
-AUDITORIA
+### Ciclo 1 (sobre e3c4752): REPROVADA
+
+O auditor rodou o `verify` completo e o `accept --sprint 13` por conta própria (exit code 0 nos dois; S13-A1 50 de 50, S13-A4 60,0 fps, teto 60,0). Ele reproduziu também a prova do S10-A1 com o arquivo de teste antigo. A reprovação veio por dois problemas:
+
+1. A exportação da sequência não conferia a música, as vinhetas nem o som do gravador externo antes de gravar (invariante 1). Corrigido em bbdbf9e (problema 8).
+2. Faltava o registro do app da v2.0 com um projeto com sequência (ADR 0025, item 23). Feito acima.
+
+Correções menores, todas feitas:
+- as conferências de uma fonte no parser do FCPXML (problema 9);
+- o B15 citava o commit errado para `accept-s13c.log`;
+- os commits 4ccc4c6 e 7f82ee6 faltavam no PROGRESSO.
+
+### Ciclo 2
+
+CICLO2
