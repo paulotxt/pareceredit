@@ -5,7 +5,7 @@
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11; ampliado em 2026-12-16 com as Sprints 12 e 13 (timeline de edição e sequência de vários vídeos, `DECISOES.md` item 15)
 - **Sprint atual:** 13 (Sprint 12 CONCLUÍDA)
-- **Última verificação completa:** 2026-12-16, `verify` com exit code 0, 11 de 11 passos, sobre 1bfc0e6 (`logs/verify12c.log`), e `accept --sprint 12` com exit code 0: 5 métricas, 5 aprovadas, S12-A3 a 59,6 fps com a página vazia a 60,0 (`logs/accept-s12c.log`)
+- **Última verificação completa:** 2026-12-18, `verify` com exit code 0, 11 de 11 passos, sobre fe51e62 (`logs/verify13.log`), e `accept --sprint 13` com exit code 0: 7 métricas, 7 aprovadas, S13-A4 a 60,0 fps com a página vazia a 60,0 (`logs/accept-s13e.log`)
 
 ## Sprints
 
@@ -26,7 +26,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 10 | Kit de marca e interoperabilidade (v2) | CONCLUÍDA | 2026-12-15 | 2026-12-15 | APROVADA (2ª auditoria) | [sprint-10.md](sprints/sprint-10.md) | sprint-10 |
 | 11 | Estabilidade da v2 e release 2.0 | CONCLUÍDA | 2026-12-15 | 2026-12-16 | APROVADA (2ª auditoria) | [sprint-11.md](sprints/sprint-11.md) | sprint-11, v2.0.0 |
 | 12 | Timeline de edição de um vídeo (tempo editado) | CONCLUÍDA | 2026-12-16 | 2026-12-16 | APROVADA (3ª auditoria) | [sprint-12.md](sprints/sprint-12.md) | sprint-12 |
-| 13 | Sequência de vários vídeos | EM ANDAMENTO | 2026-12-16 | | | | |
+| 13 | Sequência de vários vídeos | EM AUDITORIA | 2026-12-16 | | | [sprint-13.md](sprints/sprint-13.md) | |
 
 ## Tarefas da sprint atual
 
@@ -161,6 +161,12 @@ Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
   - Reprovado por ambiente (B15): no mesmo `accept`, S13-A4 deu 56,9 fps, com a página vazia a 56,1 (antes 60,0), e S13-A1 deu 45 de 50, com 0 quadros errados e atraso máximo de 1,02 quadro. A S13-T08 não mexeu no player nem na timeline. Remedição na S13-T09.
   - Pendências para o relatório: fontes de taxas diferentes não foram abertas num editor de verdade. No FCPXML, uma fonte de 29,97 numa sequência de 25 fps tem o `start` na borda de 1/25 s, não na do próprio formato; o Final Cut costuma ser estrito nisso. No XML do Premiere, a taxa do `file` é a da sequência, não a da fonte.
   - Próximo passo: S13-T09 (`verify` completo e `accept` com o ambiente livre, documentação, relatório, auditoria, merge e tag).
+
+- 2026-12-18 — Sprint 13: S13-T09, rodada final com o ambiente livre (o usuário fechou os programas; B15 resolvido).
+  - `verify` completo: exit code 0, 11 de 11 passos, sobre fe51e62 (`logs/verify13.log`).
+  - `accept --sprint 13`: exit code 0, 7 de 7 (`logs/accept-s13e.log`). S13-A1 50 de 50 (controle 32), S13-A2 6 de 6, S13-A3 3 de 3 com o S10-A1 pela regra dele, S13-A4 60,0 fps (teto 60,0), S13-A5 6 de 6.
+  - Página do usuário `docs/usuario/sequencia.md`, ligada no sumário. Relatório `docs/sprints/sprint-13.md`.
+  - Próximo passo: auditoria.
 
 - 2026-12-16 — Sprint 12 CONCLUÍDA. 3º ciclo de auditoria (sobre 0e979c4): APROVADA, sem ressalvas. Três imprecisões menores de documentação foram corrigidas no commit de fechamento. Merge `--no-ff` em `main` (que traz junto b1e721d, a correção do PR #1), tag `sprint-12` e push. Próximo passo: Sprint 13 (sequência de vários vídeos), começando pelo S13-T01.
 - 2026-12-16 — Sprint 12: 2º ciclo de auditoria (sobre 1bfc0e6): PENDENTE DE MEDIÇÃO. As correções do 1º ciclo foram conferidas, e o código foi aprovado.

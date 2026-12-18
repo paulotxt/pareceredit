@@ -1,0 +1,69 @@
+{
+  "sprint": 13,
+  "fixtures_unchanged": true,
+  "metrics": [
+    {
+      "id": "S13-A5",
+      "description": "compatibility with the v2.0.0 CLI built from its tag: open, cuts, refusal of a sequence and reading after it is taken apart",
+      "value": 6.0,
+      "unit": "checks",
+      "target": "6 of 6",
+      "pass": true,
+      "note": "[ok] control: the v2.0.0 CLI has no `sequence` command (refused); [ok] v2.0.0 project read by the new version: 1 media with the same fields, 7 operations, same text: true; [ok] cuts edited by the new version read by v2.0.0: 11 operations, changed: true, same text: true; [ok] v2.0.0 with a sequence of 1 clips: exit non-zero, message `error: stored data is not valid: unknown variant `clip`, expected one of `cut`, `caption_block`, `caption_style`, `audio_chain`, `volume`, `ducking`, `sfx`, `emphasis`, `music`, `overlay`, `zoom`, `reframe`, `lut`, `external_audio`, `brand`: unknown variant `clip`, expected one of `cut`, `caption_block`, `caption_style`, `audio_chain`, `volume`, `ducking`, `sfx`, `emphasis`, `music`, `overlay`, `zoom`, `reframe`, `lut`, `external_audio`, `brand``; [ok] v2.0.0 after \"Desfazer a sequência\": exit 0, same operations as before: true; [ok] sources unchanged (SHA-256)"
+    },
+    {
+      "id": "S13-A3",
+      "description": "taxas em que FCPXML, EDL e XML do Premiere de uma sequência de três fontes, lidos de volta pelo parser independente do S10-A1, têm a fonte e os quadros de cada clipe iguais aos do SequenceMap",
+      "value": 3.0,
+      "unit": "de 3 taxas",
+      "target": "3 de 3, com o S10-A1 passando no mesmo teste",
+      "pass": true,
+      "note": "3 casos s13a3 (30, 25 e 30000/1001 fps; 7 clipes, um todo cortado; duas fontes de mesmo nome em pastas diferentes; uma sem som e com timecode); controle: clipe movido de 1 quadro, entrada de fonte movida de 1 quadro e evento trocado de fonte vistos nos três formatos; 20 casos s10a1 no mesmo teste, pela regra do S10-A1: passou; teste com arquivos reais (`ae-batch`): passou; logs em logs/accept-s10-roundtrip.log e logs/accept-s13-interchange-real.log"
+    },
+    {
+      "id": "S13-A2",
+      "description": "exportação de uma sequência de 3 fixtures (16:9 em pasta acentuada, 9:16 pela rotação, 25 fps), cada clipe com um corte aceito dentro: duração, quadro de cada lado das emendas, loudness e fontes intactas",
+      "value": 6.0,
+      "unit": "de 6 conferências",
+      "target": "6 de 6",
+      "pass": true,
+      "note": "575 quadros para 575 esperados; 4 lados de emenda no quadro certo: true (maior diferença 0.34), controle deslocado de 1 quadro para trás e para a frente reprovado em todos os lados: true; -16.0 LUFS; fontes intactas: true; corte aceito dentro de cada clipe: true; 1280x720 a 30 fps, 3 segmentos com os parâmetros conferidos pelo app antes da emenda; C:\\dev\\pareceredit\\target/accept/sprint13\\exportação da sequência\\emendas.json"
+    },
+    {
+      "id": "S13-A1",
+      "description": "passagens entre vídeos na prévia da sequência em dia (|atraso| <= 1 quadro), no quadro certo; 51 clipes que alternam proxies de 30 e 25 fps, com 10, 15 e 20 quadros",
+      "value": 50.0,
+      "unit": "de 50",
+      "target": ">= 48 e 0 quadros errados",
+      "pass": true,
+      "note": "atraso de 0.29 a 0.81 quadro; 0 errados (0 sem os quadros da regra); sonda do app (WebView2, proxies servidos por stream://)"
+    },
+    {
+      "id": "S13-A1-controle",
+      "description": "controle: a mesma sonda sem espera (o segundo vídeo só se posiciona na hora da emenda); registrado, não reprova",
+      "value": 32.0,
+      "unit": "de 50",
+      "target": "registrado (ADR 0025, item 19)",
+      "pass": true,
+      "note": "atraso de -1.21 a -0.20 quadro; 1 errados; menos passagens em dia que com a espera"
+    },
+    {
+      "id": "S13-teto-fps",
+      "description": "quadros por segundo de uma página vazia no mesmo Edge (teto da máquina)",
+      "value": 59.99720943211944,
+      "unit": "fps",
+      "target": "diagnóstico, sem limite",
+      "pass": true,
+      "note": "301 quadros, 0 acima de 25 ms; janela de 1920x1080 a 150%"
+    },
+    {
+      "id": "S13-A4",
+      "description": "quadros por segundo da timeline de sequência: 20 clipes de 3 vídeos, 2 h, 3000 cortes aceitos fechados dentro dos clipes",
+      "value": 59.9991973351527,
+      "unit": "fps",
+      "target": ">= 58, no máximo 5% dos quadros acima de 25 ms",
+      "pass": true,
+      "note": "299 quadros; 95% em até 16.8 ms, pior 17.0 ms, 0 acima de 25 ms; miniaturas de cada vídeo, 3000 emendas, canvas de 1704 pixels do dispositivo (janela de 1920x1080 a 150%); zoom e rolagem a cada quadro; Edge com IPC simulado"
+    }
+  ]
+}
