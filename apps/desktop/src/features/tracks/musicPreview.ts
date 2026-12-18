@@ -28,6 +28,14 @@ export interface MusicFollow {
   leadSeconds: number;
   /** Whether a change of speed keeps the pitch (a time stretch) or not (a resampling). */
   preservesPitch: boolean;
+  /** The elements of every piece are made as the music is given, not as each piece starts. */
+  preload: boolean;
+  /**
+   * A piece that starts within this many ms of output after a frame is
+   * started on a timer, to play from its first frame; 0 starts it on the
+   * first frame inside it.
+   */
+  lookAheadMs: number;
 }
 
 /** The values of the player of one video: those of before Sprint 14. */
@@ -35,6 +43,8 @@ export const PLAYER_MUSIC: MusicFollow = {
   driftSeconds: DRIFT_SECONDS,
   leadSeconds: 0,
   preservesPitch: true,
+  preload: false,
+  lookAheadMs: 0,
 };
 
 /**
@@ -43,12 +53,16 @@ export const PLAYER_MUSIC: MusicFollow = {
  * every change of speed with the pitch kept cost 20 to 60 ms of the time
  * of the element (the time stretch fills its window), so a resampling
  * catches up instead; and a jump of the picture over a cut costs the piece
- * about 16 ms, which a drift left alone up to 40 ms piles up.
+ * about 16 ms, which a drift left alone up to 40 ms piles up. A piece that
+ * waited for its first frame to start was heard late on it: it is made
+ * beforehand and started on a timer, a start-up ahead of its first frame.
  */
 export const SEQUENCE_MUSIC: MusicFollow = {
   driftSeconds: 0.015,
   leadSeconds: 0.033,
   preservesPitch: false,
+  preload: true,
+  lookAheadMs: 100,
 };
 
 /** Speed of a piece that brings back a `drift` (piece minus picture, in seconds). */
@@ -86,6 +100,8 @@ export class MusicPreview {
   private playing = false;
   private out: MusicOut | null = null;
   private readonly voices = new Map<string, Voice>();
+  /** The pieces about to start, by file, on their timer. */
+  private readonly pending = new Map<string, ReturnType<typeof setTimeout>>();
   /** Files whose failure was already shown: one notice per file. */
   private readonly reported = new Set<string>();
 
@@ -106,17 +122,21 @@ export class MusicPreview {
     const wanted = new Set(this.clips.map((clip) => clip.url));
     for (const [url, voice] of this.voices) {
       if (!wanted.has(url)) {
+        this.cancel(url);
         voice.element.pause();
         voice.element.removeAttribute("src");
         this.voices.delete(url);
       }
     }
+    if (this.follow.preload) for (const clip of this.clips) this.voice(clip);
   }
 
   setPlaying(playing: boolean): void {
     this.playing = playing;
-    if (!playing) for (const voice of this.voices.values()) voice.element.pause();
-    else void this.output()?.resume();
+    if (!playing) {
+      for (const url of [...this.pending.keys()]) this.cancel(url);
+      for (const voice of this.voices.values()) voice.element.pause();
+    } else void this.output()?.resume();
   }
 
   /** Called with the source time of every frame shown, and the speed of the picture. */
@@ -124,6 +144,15 @@ export class MusicPreview {
     const outputMs = toOutput(this.removed, mediaTime * 1000);
     for (const clip of this.clips) {
       const position = filePosition(clip, outputMs);
+      const ahead = clip.startMs - outputMs;
+      if (position === null && this.playing && ahead > 0 && ahead <= this.follow.lookAheadMs) {
+        this.startSoon(clip, ahead / rate, rate);
+        continue;
+      }
+      if (position !== null && this.pending.has(clip.url)) {
+        // Its timer is late: the frame inside the piece starts it.
+        this.cancel(clip.url);
+      }
       const voice = position === null ? this.voices.get(clip.url) : this.voice(clip);
       if (voice === undefined) continue;
       const element = voice.element;
@@ -156,6 +185,7 @@ export class MusicPreview {
   }
 
   dispose(): void {
+    for (const url of [...this.pending.keys()]) this.cancel(url);
     for (const voice of this.voices.values()) {
       voice.element.pause();
       voice.element.removeAttribute("src");
@@ -197,6 +227,37 @@ export class MusicPreview {
       this.voices.set(clip.url, voice);
     }
     return voice;
+  }
+
+  /**
+   * Starts `clip`, which begins in `inMs` of wall time, so that it is heard
+   * from its first frame: parked on its first sample now, played a start-up
+   * before it begins.
+   */
+  private startSoon(clip: MusicClip, inMs: number, rate: number): void {
+    if (this.pending.has(clip.url)) return;
+    const voice = this.voice(clip);
+    const element = voice.element;
+    if (!element.paused) return;
+    const first = clip.trimMs / 1000;
+    const leadMs = this.follow.leadSeconds * 1000;
+    element.currentTime = first;
+    element.playbackRate = rate;
+    this.setGain(voice, musicGain(clip, this.regions, clip.startMs));
+    const go = (): void => {
+      this.pending.delete(clip.url);
+      if (!this.playing) return;
+      // Less time left than a start-up: it starts that much into the piece.
+      if (inMs < leadMs) element.currentTime = first + (leadMs - inMs) / 1000;
+      this.start(clip, element);
+    };
+    this.pending.set(clip.url, setTimeout(go, Math.max(0, inMs - leadMs)));
+  }
+
+  private cancel(url: string): void {
+    const timer = this.pending.get(url);
+    if (timer !== undefined) clearTimeout(timer);
+    this.pending.delete(url);
   }
 
   private setGain(voice: Voice, value: number): void {
