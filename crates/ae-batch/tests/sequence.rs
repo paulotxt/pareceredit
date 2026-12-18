@@ -126,8 +126,28 @@ fn the_preview_of_the_sequence_reads_each_clip_as_the_export_does() {
     let (store, _) = project(&dir);
     let cache = dir.join("cache");
 
-    let preview = ae_batch::sequence_preview(&store, &sounds(&dir), &cache).unwrap();
+    let preview =
+        ae_batch::sequence_preview(&store, &sounds(&dir), &cache, ExportPreset::Original).unwrap();
     let export = ae_batch::read_sequence_edits(&store, &sounds(&dir), &cache).unwrap();
+    assert_eq!(preview.size, (640, 360));
+    let ids: Vec<_> = ae_sequence::Sequence::read(&store)
+        .unwrap()
+        .clips
+        .iter()
+        .map(|clip| clip.id)
+        .collect();
+    assert_eq!(
+        preview
+            .clips
+            .iter()
+            .map(|clip| clip.clip_id)
+            .collect::<Vec<_>>(),
+        ids
+    );
+    // The Vertical preset makes the sequence 9:16, as its export.
+    let vertical =
+        ae_batch::sequence_preview(&store, &sounds(&dir), &cache, ExportPreset::Vertical).unwrap();
+    assert_eq!(vertical.size, (1080, 1920));
 
     // The format of the first clip: 640 x 360 at 25 fps, the grid of every
     // clip.
@@ -175,7 +195,13 @@ fn the_preview_plays_music_over_a_video_not_analysed_and_names_it() {
     ae_tracks::music::add_music(&mut store, ae_tracks::Track::Sequence, added.file, None, 0)
         .unwrap();
 
-    let preview = ae_batch::sequence_preview(&store, &sounds(&dir), &dir.join("cache")).unwrap();
+    let preview = ae_batch::sequence_preview(
+        &store,
+        &sounds(&dir),
+        &dir.join("cache"),
+        ExportPreset::Original,
+    )
+    .unwrap();
 
     assert_eq!(preview.music.len(), 1);
     assert_eq!(
@@ -566,7 +592,13 @@ fn the_music_of_the_sequence_goes_down_under_the_speech_of_the_next_clip() {
 
     // The preview plays the same ducking, in sequence time: the region
     // starts going down before the seam at 4 s and is down under the speech.
-    let preview = ae_batch::sequence_preview(&store, &sounds(&dir), &dir.join("cache")).unwrap();
+    let preview = ae_batch::sequence_preview(
+        &store,
+        &sounds(&dir),
+        &dir.join("cache"),
+        ExportPreset::Original,
+    )
+    .unwrap();
     assert!(preview.not_analysed.is_empty());
     let region = preview
         .regions

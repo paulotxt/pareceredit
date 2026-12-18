@@ -387,7 +387,7 @@ pub(crate) fn view(
     })
 }
 
-fn preset_of(text: &str) -> Result<ExportPreset, CommandError> {
+pub(crate) fn preset_of(text: &str) -> Result<ExportPreset, CommandError> {
     ExportPreset::parse(text)
         .ok_or_else(|| CommandError::new(ErrorCode::InvalidValue, format!("preset \"{text}\"")))
 }

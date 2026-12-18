@@ -166,10 +166,11 @@ export const commands = {
 	editHistory: (options?: InvokeOptions) => __TAURI_INVOKE<HistoryEntryView[]>("edit_history", undefined, options),
 	sequenceView: (options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("sequence_view", undefined, options),
 	/**
-	 * The preview of the sequence: the layers of each clip, read as the export
-	 * reads them, and where the music of the sequence goes down.
+	 * The preview of the sequence with the export preset `preset`: the layers
+	 * of each clip, read as the export reads them, and where the music of the
+	 * sequence goes down.
 	 */
-	sequencePreview: (options?: InvokeOptions) => __TAURI_INVOKE<SequencePreviewView_Serialize>("sequence_preview", undefined, options),
+	sequencePreview: (preset: string, options?: InvokeOptions) => __TAURI_INVOKE<SequencePreviewView_Serialize>("sequence_preview", { preset }, options),
 	/** "Montar sequência": every video of the project, whole, in import order. */
 	assembleSequence: (options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("assemble_sequence", undefined, options),
 	/**
@@ -1016,7 +1017,7 @@ export type ClipPreviewView_Deserialize = {
 	/**  Where the clip starts in the sequence, in microseconds. */
 	atUs: number | null,
 	captions: ClipCaptionsView_Deserialize,
-	/**  The framing, the zooms and the colour of its video. */
+	/**  The framing, the zooms and the colour of its video, with the preset. */
 	frame: FrameView_Deserialize,
 	/**  The treated voice of its video, when its preview is ready. */
 	voiceUrl?: string | null,
@@ -1030,7 +1031,7 @@ export type ClipPreviewView_Serialize = {
 	/**  Where the clip starts in the sequence, in microseconds. */
 	atUs: number | null,
 	captions: ClipCaptionsView_Serialize,
-	/**  The framing, the zooms and the colour of its video. */
+	/**  The framing, the zooms and the colour of its video, with the preset. */
 	frame: FrameView_Serialize,
 	/**  The treated voice of its video, when its preview is ready. */
 	voiceUrl: string | null,

@@ -99,7 +99,7 @@ pub struct ClipPreviewView {
     /// Where the clip starts in the sequence, in microseconds.
     pub at_us: f64,
     pub captions: ClipCaptionsView,
-    /// The framing, the zooms and the colour of its video.
+    /// The framing, the zooms and the colour of its video, with the preset.
     pub frame: crate::frame::FrameView,
     /// The treated voice of its video, when its preview is ready.
     pub voice_url: Option<String>,
@@ -127,10 +127,11 @@ pub struct SequencePreviewView {
 fn preview_view(
     app: &AppHandle,
     store: &ProjectStore,
+    preset: ae_export::ExportPreset,
 ) -> Result<SequencePreviewView, CommandError> {
     let state = app.state::<AppState>();
     let sounds = crate::effects::catalog(&state.paths)?;
-    let preview = ae_batch::sequence_preview(store, &sounds, &state.paths.cache)
+    let preview = ae_batch::sequence_preview(store, &sounds, &state.paths.cache, preset)
         .map_err(crate::commands::batch_command_error)?;
     let ratio = preview.rate.as_rational();
     let rate = (
@@ -138,9 +139,8 @@ fn preview_view(
         u32::try_from(ratio.den()).unwrap_or(1),
     );
     let id = |value: i64| u32::try_from(value).unwrap_or(u32::MAX);
-    let sequence = Sequence::read(store)?;
     let mut clips = Vec::new();
-    for (placed, clip) in sequence.map.clips().iter().zip(&preview.clips) {
+    for clip in &preview.clips {
         let (width, height, _) = crate::captions::caption_plan(store, &clip.asset)?;
         let scene = clip
             .edits
@@ -176,7 +176,7 @@ fn preview_view(
             })
             .collect();
         clips.push(ClipPreviewView {
-            clip_id: id(placed.clip.id.0),
+            clip_id: id(clip.clip_id.0),
             asset_id: id(clip.asset.id.0),
             at_us: clip.start_us as f64,
             captions: ClipCaptionsView {
@@ -193,16 +193,15 @@ fn preview_view(
                     })
                     .collect(),
             },
-            frame: crate::frame::view(app, store, &clip.asset, ae_export::ExportPreset::Original)?,
+            frame: crate::frame::view(app, store, &clip.asset, preset)?,
             voice_url,
             effects,
         });
     }
-    let size = preview.format;
     Ok(SequencePreviewView {
         revision: u32::try_from(store.revision()?).unwrap_or(u32::MAX),
-        width: size.width,
-        height: size.height,
+        width: preview.size.0,
+        height: preview.size.1,
         frame_rate: rate,
         clips,
         regions: preview
@@ -214,17 +213,22 @@ fn preview_view(
     })
 }
 
-/// The preview of the sequence: the layers of each clip, read as the export
-/// reads them, and where the music of the sequence goes down.
+/// The preview of the sequence with the export preset `preset`: the layers
+/// of each clip, read as the export reads them, and where the music of the
+/// sequence goes down.
 #[tauri::command]
-pub async fn sequence_preview(app: AppHandle) -> Result<SequencePreviewView, CommandError> {
+pub async fn sequence_preview(
+    app: AppHandle,
+    preset: String,
+) -> Result<SequencePreviewView, CommandError> {
+    let preset = crate::frame::preset_of(&preset)?;
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let guard = state.project();
         let open = guard
             .as_ref()
             .ok_or_else(|| CommandError::new(ErrorCode::NoProject, "no project is open"))?;
-        preview_view(&app, &open.store)
+        preview_view(&app, &open.store, preset)
     })
     .await
     .map_err(|error| CommandError::new(ErrorCode::Internal, error.to_string()))?

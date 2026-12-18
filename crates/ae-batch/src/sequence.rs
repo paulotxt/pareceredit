@@ -15,8 +15,8 @@ use ae_core::ops::SourceRange;
 use ae_core::project::MediaAsset;
 use ae_core::time::{FrameRate, Micros, Rational};
 use ae_export::{
-    normalised_gain, validate_export, ExpectedLoudness, ExpectedOutput, ExportError, ExportReport,
-    ExportSettings, Segment, UpscaleReport,
+    normalised_gain, validate_export, ExpectedLoudness, ExpectedOutput, ExportError, ExportPreset,
+    ExportReport, ExportSettings, Segment, UpscaleReport,
 };
 use ae_media::{
     encode_h264_mp4, fit_filter, plan_frame, run_ffprobe, write_atomically, EncodeSpec, Frame,
@@ -365,6 +365,9 @@ pub fn read_sequence_edits(
 #[derive(Debug, Clone)]
 pub struct SequencePreview {
     pub format: SequenceFormat,
+    /// The size of the export with the preset asked for: what the picture
+    /// of every clip is fitted into.
+    pub size: (u32, u32),
     /// The rate of the sequence: the frames of every clip are on its grid.
     pub rate: FrameRate,
     pub clips: Vec<ClipPreview>,
@@ -382,6 +385,8 @@ pub struct SequencePreview {
 /// One clip of [`SequencePreview`].
 #[derive(Debug, Clone)]
 pub struct ClipPreview {
+    /// The operation of the clip, from the same reading as its edits.
+    pub clip_id: ae_core::ops::OpId,
     pub asset: MediaAsset,
     /// Where the clip starts, in sequence time.
     pub start_us: i64,
@@ -391,20 +396,24 @@ pub struct ClipPreview {
     pub kept_frames: Vec<ae_core::timemap::FrameSpan>,
 }
 
-/// Reads what the preview of the sequence plays; see [`SequencePreview`].
-/// Unlike the export, a video not analysed yet is no error: its clips just
-/// have no speech for the music to go down under.
+/// Reads what the preview of the sequence plays with `preset`; see
+/// [`SequencePreview`]. Unlike the export, a video not analysed yet is no
+/// error: its clips just have no speech for the music to go down under.
 pub fn sequence_preview(
     store: &ProjectStore,
     sounds: &ae_effects::Catalog,
     cache: &Path,
+    preset: ExportPreset,
 ) -> Result<SequencePreview, BatchError> {
-    let (edits, starts, not_analysed) = read_sequence(store, sounds, cache, false)?;
-    let rate = edits
-        .format
-        .rate()
-        .and_then(|rate| FrameRate::try_from(rate).ok())
-        .ok_or(ExportError::InvalidFrameRate)?;
+    let (edits, placed, not_analysed) = read_sequence(store, sounds, cache, false)?;
+    let ratio = edits.format.rate().ok_or(ExportError::InvalidFrameRate)?;
+    let rate = FrameRate::try_from(ratio).map_err(|_| ExportError::InvalidFrameRate)?;
+    let settings = ExportSettings {
+        preset,
+        ..ExportSettings::default()
+    };
+    let size = output_size(edits.format, &settings, ratio).ok_or(ExportError::InvalidFrameRate)?;
+    let starts: Vec<i64> = placed.iter().map(|(_, start)| *start).collect();
     // The speech of each clip, from where the clip starts on the timeline:
     // the preview plays the timeline, not the frames of a file.
     // Each clip keeps its speech to its own length, as in the export.
@@ -425,9 +434,10 @@ pub fn sequence_preview(
     let clips = edits
         .clips
         .into_iter()
-        .zip(starts)
-        .map(|((asset, edits), start_us)| ClipPreview {
+        .zip(placed)
+        .map(|((asset, edits), (clip_id, start_us))| ClipPreview {
             kept_frames: edits.cuts.kept_frames(rate),
+            clip_id,
             asset,
             start_us,
             edits,
@@ -435,6 +445,7 @@ pub fn sequence_preview(
         .collect();
     Ok(SequencePreview {
         format: edits.format,
+        size,
         rate,
         clips,
         music: edits.music,
@@ -444,16 +455,21 @@ pub fn sequence_preview(
     })
 }
 
+/// The edits of a sequence, the operation of each clip with where it
+/// starts in sequence time, and the videos whose speech is not analysed.
+type ReadSequence = (SequenceEdits, Vec<(ae_core::ops::OpId, i64)>, Vec<String>);
+
 /// The reading shared by the export and the preview. With `strict`, a video
 /// whose speech the music needs and is not analysed is an error; without,
-/// its name is returned and its clips have no speech. Also returns where
-/// each clip starts, in sequence time.
+/// its name is returned and its clips have no speech. Also returns the
+/// operation of each clip and where it starts, in sequence time, in the
+/// order of the clips.
 fn read_sequence(
     store: &ProjectStore,
     sounds: &ae_effects::Catalog,
     cache: &Path,
     strict: bool,
-) -> Result<(SequenceEdits, Vec<i64>, Vec<String>), BatchError> {
+) -> Result<ReadSequence, BatchError> {
     let sequence = ae_sequence::Sequence::read(store)?;
     if sequence.clips.is_empty() {
         return Err(BatchError::Sequence("the project has no sequence".into()));
@@ -481,7 +497,16 @@ fn read_sequence(
     let mut clips = Vec::new();
     let mut speech = Vec::new();
     let mut not_analysed: Vec<String> = Vec::new();
-    for clip in &sequence.clips {
+    let mut placed = Vec::new();
+    for (clip, place) in sequence.clips.iter().zip(sequence.map.clips()) {
+        // The map places the same clips, in the same order.
+        if place.clip.id != clip.id {
+            return Err(BatchError::Sequence(format!(
+                "the clip {:?} is not where the sequence places it",
+                clip.id
+            )));
+        }
+        placed.push((clip.id, place.start.0));
         let asset = asset_of(clip.asset_id)?;
         let edits = clip_edits(read_edits(store, asset, sounds, cache)?, clip.source);
         speech.push(if needs_speech {
@@ -504,12 +529,11 @@ fn read_sequence(
         });
         clips.push((asset.clone(), edits));
     }
-    let starts = sequence
-        .map
-        .clips()
-        .iter()
-        .map(|placed| placed.start.0)
-        .collect();
+    if placed.len() != sequence.clips.len() {
+        return Err(BatchError::Sequence(
+            "the sequence places fewer clips than it has".into(),
+        ));
+    }
     let edits = SequenceEdits {
         clips,
         sources: assets
@@ -523,7 +547,7 @@ fn read_sequence(
         ducking,
         speech,
     };
-    Ok((edits, starts, not_analysed))
+    Ok((edits, placed, not_analysed))
 }
 
 /// The name of the file of `path`, as messages show it.
