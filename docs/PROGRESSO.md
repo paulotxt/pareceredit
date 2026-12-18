@@ -41,7 +41,7 @@ Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
 - [x] S13-T05 (48099ae, ef70a52) — player da sequência (resultado da prova)
 - [x] S13-T06 (bd3a45a, 157707e, 0c3af76, c23833b) — formato da sequência e exportação por segmentos: emenda por cópia, loudness da sequência, vinhetas uma vez; fixture de 25 fps (S13-A2)
 - [x] S13-T07 (725d55b, 74c333b, 2a65514, ec5454c) — música da sequência com ducking pela fala de cada clipe
-- [x] S13-T08 (aa177c9, 20ff2f4, b43b1e5, e o commit desta entrada) — FCPXML, EDL e XML do Premiere com várias fontes (S13-A3)
+- [x] S13-T08 (aa177c9, 20ff2f4, b43b1e5, a97e82a) — FCPXML, EDL e XML do Premiere com várias fontes (S13-A3)
 - [ ] S13-T09 — `accept --sprint 13`, documentação do usuário, relatório, auditoria, merge e tag
 
 ## Diário
