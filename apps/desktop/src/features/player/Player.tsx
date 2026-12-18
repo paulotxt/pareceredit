@@ -65,11 +65,7 @@ export function skipTarget(skips: readonly Skip[], mediaTime: number, fps: numbe
   return null;
 }
 
-export {
-  catchUpRate,
-  VOICE_DRIFT_SECONDS,
-  VOICE_RESYNC_SECONDS,
-} from "./voiceFollower";
+export { catchUpRate, VOICE_DRIFT_SECONDS, VOICE_RESYNC_SECONDS } from "./voiceFollower";
 
 /** The treated voice played beside the picture of the proxy. */
 export interface Voice {
