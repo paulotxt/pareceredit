@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { filePosition, MusicPreview, musicRate, type MusicOut } from "./musicPreview";
+import {
+  filePosition,
+  MusicPreview,
+  musicRate,
+  SEQUENCE_MUSIC,
+  type MusicOut,
+} from "./musicPreview";
 import type { MusicClip } from "./types";
 
 vi.mock("@/lib/backend", () => ({ reportFailure: vi.fn() }));
@@ -34,6 +40,7 @@ class FakeElement extends EventTarget {
   src = "";
   crossOrigin: string | null = null;
   preload = "";
+  preservesPitch = true;
   error: { message: string } | null = null;
   play = vi.fn(() => {
     this.paused = false;
@@ -76,6 +83,9 @@ describe("music preview", () => {
     expect(musicRate(0.1)).toBeCloseTo(0.95);
     expect(musicRate(-0.02 - 0.05)).toBeCloseTo(1.05);
     expect(musicRate(1)).toBeNull();
+    // The player of the sequence leaves alone only 15 ms.
+    expect(musicRate(0.02, SEQUENCE_MUSIC.driftSeconds)).toBeCloseTo(0.96);
+    expect(musicRate(0.01, SEQUENCE_MUSIC.driftSeconds)).toBe(1);
   });
 
   it("plays a piece on the output clock, through the cuts, with the export's gain", () => {
@@ -105,6 +115,35 @@ describe("music preview", () => {
     preview.frame(6.5);
     expect(element?.paused).toBe(true);
     preview.setPlaying(false);
+  });
+
+  it("starts a piece of the sequence ahead, resampled: the values of its player", () => {
+    const elements: FakeElement[] = [];
+    const make = (follow?: typeof SEQUENCE_MUSIC) =>
+      new MusicPreview(
+        () => fakeOut().out,
+        () => {
+          const element = new FakeElement();
+          elements.push(element);
+          return element as unknown as HTMLAudioElement;
+        },
+        vi.fn(),
+        follow,
+      );
+    const sequence = make(SEQUENCE_MUSIC);
+    sequence.setMusic([clip()], [], []);
+    sequence.setPlaying(true);
+    sequence.frame(2.5);
+    // Output 2.5 s is 1.5 s into the piece, which starts 2 s into its file.
+    expect(elements[0]?.currentTime).toBeCloseTo(3.5 + SEQUENCE_MUSIC.leadSeconds, 9);
+    expect(elements[0]?.preservesPitch).toBe(false);
+    // The player of one video keeps its values: no lead, the pitch kept.
+    const single = make();
+    single.setMusic([clip()], [], []);
+    single.setPlaying(true);
+    single.frame(2.5);
+    expect(elements[1]?.currentTime).toBe(3.5);
+    expect(elements[1]?.preservesPitch).toBe(true);
   });
 
   it("names a file that cannot be played once", () => {

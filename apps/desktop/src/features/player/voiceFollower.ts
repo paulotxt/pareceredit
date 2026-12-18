@@ -28,9 +28,9 @@ const DRIFT_WINDOW = 10;
  * seconds) of the average of the last frames, or `null` when only a seek
  * will do.
  */
-export function catchUpRate(drift: number): number | null {
+export function catchUpRate(drift: number, driftSeconds = VOICE_DRIFT_SECONDS): number | null {
   if (Math.abs(drift) > VOICE_RESYNC_SECONDS) return null;
-  if (Math.abs(drift) <= VOICE_DRIFT_SECONDS) return 1;
+  if (Math.abs(drift) <= driftSeconds) return 1;
   return 1 - Math.min(MAX_RATE_CHANGE, Math.max(-MAX_RATE_CHANGE, drift * 2));
 }
 
@@ -42,19 +42,42 @@ export interface FollowOptions {
    * of the sequence: what S14-A4 measures).
    */
   aim: "currentTime" | "mediaTime";
-  /** How far ahead of the picture the voice starts, to make up for its start-up. */
+  /**
+   * How far ahead of the picture the voice starts, to make up for the time
+   * the audio element takes to start.
+   */
   leadSeconds: number;
+  /** How far ahead the voice lands when the picture seeks while it plays (a jump over a cut). */
+  seekLeadSeconds: number;
+  /** Drift left alone, in seconds. */
+  driftSeconds: number;
 }
 
 /** The values of the player of one video: those of before Sprint 14. */
-export const PLAYER_FOLLOW: FollowOptions = { aim: "currentTime", leadSeconds: 0 };
+export const PLAYER_FOLLOW: FollowOptions = {
+  aim: "currentTime",
+  leadSeconds: 0,
+  seekLeadSeconds: 0,
+  driftSeconds: VOICE_DRIFT_SECONDS,
+};
 
 /**
- * The values of the stages of the sequence, from the proof of ADR 0027,
- * item 6: 50 ms ahead and aimed at the frame shown kept every sample from
- * the 3rd frame on within a frame of the picture.
+ * The values of the stages of the sequence (ADR 0027, item 6), measured in
+ * the WebView2 of the app (S14-A4 probe), where the proof in Chromium had
+ * found a start of 34 to 47 ms:
+ * - a start costs 25 ms, so the voice starts 25 ms ahead;
+ * - a seek while playing costs 25 ms too, but the frame the picture lands
+ *   on after a jump is shown early and stays up for two frames: 25 ms ahead
+ *   left the voice 37 to 42 ms ahead on it, so the voice lands 12 ms ahead;
+ * - every change of speed cost about 20 ms of the time of the element for
+ *   a few frames, so a drift under 25 ms is left alone.
  */
-export const STAGE_FOLLOW: FollowOptions = { aim: "mediaTime", leadSeconds: 0.05 };
+export const STAGE_FOLLOW: FollowOptions = {
+  aim: "mediaTime",
+  leadSeconds: 0.025,
+  seekLeadSeconds: 0.012,
+  driftSeconds: 0.025,
+};
 
 /**
  * Makes `sound` follow `picture` until the returned function is called. A
@@ -71,7 +94,9 @@ export function followVoice(
     drifts.length = 0;
     if (!hasVoice()) return;
     sound.playbackRate = picture.playbackRate;
-    sound.currentTime = picture.currentTime;
+    // A seek while playing (a jump over a cut) lands ahead, as a start does.
+    const playing = !picture.paused && !sound.paused;
+    sound.currentTime = picture.currentTime + (playing ? options.seekLeadSeconds : 0);
   };
   const start = (): void => {
     if (!hasVoice()) return;
@@ -96,7 +121,7 @@ export function followVoice(
         drifts.push(sound.currentTime - aim);
         if (drifts.length > DRIFT_WINDOW) drifts.shift();
         const drift = drifts.reduce((sum, value) => sum + value, 0) / drifts.length;
-        const rate = drifts.length < DRIFT_WINDOW ? 1 : catchUpRate(drift);
+        const rate = drifts.length < DRIFT_WINDOW ? 1 : catchUpRate(drift, options.driftSeconds);
         if (rate === null) {
           // Put back by a seek, as `align` does, on what the voice follows.
           drifts.length = 0;

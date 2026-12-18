@@ -21,7 +21,7 @@ import {
 import { EffectsPreview } from "@/features/effects/preview";
 import { fitBox, playerFrameOf } from "@/features/frame/stage";
 import { frameFrom } from "@/features/frame/types";
-import { MusicPreview } from "@/features/tracks/musicPreview";
+import { MusicPreview, SEQUENCE_MUSIC } from "@/features/tracks/musicPreview";
 import { musicFrom, regionFrom } from "@/features/tracks/types";
 import type { Sequence } from "@/features/timeline/sequence";
 import { formatTimecode, framesPerSecond } from "@/lib/format";
@@ -144,7 +144,14 @@ export function SequencePlayer({
   const voices = [useRef<HTMLAudioElement>(null), useRef<HTMLAudioElement>(null)] as const;
   // The sounds that are not on a stage: the effects of the clip on screen
   // and the music of the sequence.
-  const sounds = useMemo(() => new SequenceSounds(new EffectsPreview(), new MusicPreview()), []);
+  const sounds = useMemo(
+    () =>
+      new SequenceSounds(
+        new EffectsPreview(),
+        new MusicPreview(undefined, undefined, undefined, SEQUENCE_MUSIC),
+      ),
+    [],
+  );
   useEffect(() => () => sounds.dispose(), [sounds]);
   useEffect(
     () =>
@@ -377,11 +384,7 @@ export function SequencePlayer({
                 data-testid={`sequence-colour-${index}`}
                 className="pointer-events-none absolute top-0 left-0 hidden origin-top-left"
               />
-              <audio
-                ref={voices[index]}
-                preload="auto"
-                data-testid={`sequence-voice-${index}`}
-              />
+              <audio ref={voices[index]} preload="auto" data-testid={`sequence-voice-${index}`} />
               <CaptionLayer ref={captionLayers[index]} fontUrls={fontUrls} stats={stats[index]} />
             </div>
           </div>
