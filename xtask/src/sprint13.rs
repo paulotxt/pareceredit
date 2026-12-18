@@ -16,6 +16,11 @@
 //!   cut inside, by the CLI: its length, the frame on each side of each
 //!   seam against the sources, its loudness and the sources untouched
 //!   (item 20).
+//! - S13-A3: the `METRIC s13a3` lines of `ae-interop --test roundtrip`:
+//!   a sequence of three sources in the three formats, read back by the
+//!   independent parser of S10-A1, at three rates, with its controls; the
+//!   same run keeps S10-A1 passing; and the real-file test of
+//!   `ae-batch --test sequence` (item 21).
 //! - S13-A4: the timeline of a sequence of 20 clips of three videos, two
 //!   hours and 3000 accepted cuts, by the report of `sequence-fps.spec.ts`,
 //!   right after the ceiling of the machine (ADR 0023, item 7).
@@ -879,6 +884,64 @@ fn export_metric(root: &Path, work: &Path) -> Result<Metric> {
     })
 }
 
+/// S13-A3 (item 21).
+fn interchange_metric(root: &Path) -> Result<Metric> {
+    let (lines, passed) = crate::sprint10::run_metric_test(root, "ae-interop", "roundtrip")?;
+    let cases: Vec<_> = lines.iter().filter(|line| line.label == "s13a3").collect();
+    let identical = cases
+        .iter()
+        .filter(|line| {
+            line.number("identical") == Some(1.0)
+                && line.number("control") == Some(1.0)
+                && line.number("sources") == Some(3.0)
+        })
+        .count();
+    let s10 = lines.iter().filter(|line| line.label == "s10a1").count();
+    // The same through the real reading of a project: timecode, rates and
+    // sizes of real files.
+    let real = Command::new(env!("CARGO"))
+        .current_dir(root)
+        .args(["test", "-p", "ae-batch", "--test", "sequence", "--"])
+        .arg("the_sequence_as_a_file_for_another_editor")
+        .output()
+        .context("failed to run the ae-batch sequence test")?;
+    fs::write(
+        root.join("logs/accept-s13-interchange-real.log"),
+        [&real.stdout[..], &real.stderr[..]].concat(),
+    )?;
+    let real_ran = String::from_utf8_lossy(&real.stdout).contains("1 passed");
+    Ok(Metric {
+        id: "S13-A3".into(),
+        description: "taxas em que FCPXML, EDL e XML do Premiere de uma sequência de três fontes, \
+                      lidos de volta pelo parser independente do S10-A1, têm a fonte e os quadros \
+                      de cada clipe iguais aos do SequenceMap"
+            .into(),
+        value: identical as f64,
+        unit: "de 3 taxas".into(),
+        target: "3 de 3, com o S10-A1 passando no mesmo teste".into(),
+        pass: passed
+            && cases.len() == 3
+            && identical == 3
+            && s10 > 0
+            && real.status.success()
+            && real_ran,
+        note: Some(format!(
+            "{} casos s13a3 (30, 25 e 30000/1001 fps; 7 clipes, um todo cortado; duas fontes de \
+             mesmo nome em pastas diferentes; uma sem som e com timecode); controle: clipe \
+             movido de 1 quadro, entrada de fonte movida de 1 quadro e evento trocado de fonte \
+             vistos nos três formatos; {s10} casos s10a1 no mesmo teste; teste com arquivos \
+             reais (`ae-batch`): {}; logs em logs/accept-s10-roundtrip.log e \
+             logs/accept-s13-interchange-real.log",
+            cases.len(),
+            if real.status.success() && real_ran {
+                "passou"
+            } else {
+                "falhou"
+            },
+        )),
+    })
+}
+
 pub fn measure(root: &Path) -> Result<Vec<Metric>> {
     let work = root.join("target/accept/sprint13");
     if work.exists() {
@@ -887,6 +950,7 @@ pub fn measure(root: &Path) -> Result<Vec<Metric>> {
     fs::create_dir_all(&work)?;
     fs::create_dir_all(root.join("logs"))?;
     let mut metrics = vec![compat_metric(root)?];
+    metrics.push(interchange_metric(root)?);
     metrics.push(export_metric(root, &work)?);
     metrics.extend(preview_metrics(root, &work)?);
     // The ceiling of the machine right before the timeline (ADR 0023, item 7).
