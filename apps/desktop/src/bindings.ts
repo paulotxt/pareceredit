@@ -1014,6 +1014,12 @@ export type ClipPreviewView = ClipPreviewView_Serialize | ClipPreviewView_Deseri
 export type ClipPreviewView_Deserialize = {
 	clipId: number,
 	assetId: number,
+	/**
+	 *  Entry and exit in the time of the video, in microseconds: a clip
+	 *  split since keeps its id, not its stretch.
+	 */
+	startUs: number | null,
+	endUs: number | null,
 	/**  Where the clip starts in the sequence, in microseconds. */
 	atUs: number | null,
 	captions: ClipCaptionsView_Deserialize,
@@ -1028,6 +1034,12 @@ export type ClipPreviewView_Deserialize = {
 export type ClipPreviewView_Serialize = {
 	clipId: number,
 	assetId: number,
+	/**
+	 *  Entry and exit in the time of the video, in microseconds: a clip
+	 *  split since keeps its id, not its stretch.
+	 */
+	startUs: number | null,
+	endUs: number | null,
 	/**  Where the clip starts in the sequence, in microseconds. */
 	atUs: number | null,
 	captions: ClipCaptionsView_Serialize,

@@ -96,6 +96,10 @@ pub struct ClipEffectView {
 pub struct ClipPreviewView {
     pub clip_id: u32,
     pub asset_id: u32,
+    /// Entry and exit in the time of the video, in microseconds: a clip
+    /// split since keeps its id, not its stretch.
+    pub start_us: f64,
+    pub end_us: f64,
     /// Where the clip starts in the sequence, in microseconds.
     pub at_us: f64,
     pub captions: ClipCaptionsView,
@@ -178,6 +182,8 @@ fn preview_view(
         clips.push(ClipPreviewView {
             clip_id: id(clip.clip_id.0),
             asset_id: id(clip.asset.id.0),
+            start_us: us(clip.source.start),
+            end_us: us(clip.source.end),
             at_us: clip.start_us as f64,
             captions: ClipCaptionsView {
                 scene,

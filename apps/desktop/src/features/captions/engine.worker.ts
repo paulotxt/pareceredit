@@ -16,7 +16,11 @@ interface EngineExports {
 
 export type EngineRequest =
   | { type: "init"; canvas: OffscreenCanvas | null; wasmUrl: string; fontUrls: string[] }
-  | { type: "scene"; json: string | null; width: number; height: number }
+  /**
+   * The scene to draw from now on. `tag` names it: the reply that confirms
+   * it, and every frame drawn with it, carry the same tag.
+   */
+  | { type: "scene"; json: string | null; width: number; height: number; tag: number }
   | { type: "frame"; atUs: number | null }
   /** One picture of `json` at `atUs`, answered as a bitmap. */
   | { type: "snapshot"; id: string; json: string; width: number; height: number; atUs: number }
@@ -26,11 +30,20 @@ export type EngineRequest =
 export type EngineReply =
   | { type: "ready" }
   | { type: "error"; message: string }
+  /** The scene `tag` is set: the frames asked for from now on use it. */
+  | { type: "scene"; tag: number }
   /**
    * A frame was handled: `changed` says whether the canvas was redrawn and
-   * `renderMs` how long that took.
+   * `renderMs` how long that took; `tag` names the scene it was drawn with.
    */
-  | { type: "frame"; atUs: number | null; changed: boolean; visible: boolean; renderMs: number }
+  | {
+      type: "frame";
+      atUs: number | null;
+      tag: number;
+      changed: boolean;
+      visible: boolean;
+      renderMs: number;
+    }
   /** RGBA of the part of the canvas that is not transparent, and the frame it shows. */
   | {
       type: "capture";
@@ -56,6 +69,8 @@ let hasScene = false;
 let visible = false;
 /** Output time of what the canvas shows. */
 let shownAtUs: number | null = null;
+/** The tag of the scene set last. */
+let sceneTag = 0;
 const queue: EngineRequest[] = [];
 let ready = false;
 /**
@@ -130,6 +145,7 @@ function handle(request: EngineRequest): void {
   }
   if (engine === null || context === null) return;
   if (request.type === "scene") {
+    sceneTag = request.tag;
     shownAtUs = null;
     size = { width: request.width, height: request.height };
     context.canvas.width = request.width;
@@ -176,6 +192,7 @@ function handle(request: EngineRequest): void {
   scope.postMessage({
     type: "frame",
     atUs: request.atUs,
+    tag: sceneTag,
     changed,
     visible,
     renderMs: performance.now() - started,
@@ -215,6 +232,9 @@ function run(request: EngineRequest): void {
   } catch (error) {
     scope.postMessage({ type: "error", message: String(error) });
   }
+  // A refused scene is confirmed too: the error says what went wrong, and
+  // nothing waiting on the scene hangs.
+  if (request.type === "scene") scope.postMessage({ type: "scene", tag: request.tag });
 }
 
 function drawPending(): void {

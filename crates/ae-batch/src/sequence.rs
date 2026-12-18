@@ -387,6 +387,8 @@ pub struct SequencePreview {
 pub struct ClipPreview {
     /// The operation of the clip, from the same reading as its edits.
     pub clip_id: ae_core::ops::OpId,
+    /// Its entry and exit in the time of its video.
+    pub source: SourceRange,
     pub asset: MediaAsset,
     /// Where the clip starts, in sequence time.
     pub start_us: i64,
@@ -413,7 +415,7 @@ pub fn sequence_preview(
         ..ExportSettings::default()
     };
     let size = output_size(edits.format, &settings, ratio).ok_or(ExportError::InvalidFrameRate)?;
-    let starts: Vec<i64> = placed.iter().map(|(_, start)| *start).collect();
+    let starts: Vec<i64> = placed.iter().map(|(_, _, start)| *start).collect();
     // The speech of each clip, from where the clip starts on the timeline:
     // the preview plays the timeline, not the frames of a file.
     // Each clip keeps its speech to its own length, as in the export.
@@ -435,13 +437,16 @@ pub fn sequence_preview(
         .clips
         .into_iter()
         .zip(placed)
-        .map(|((asset, edits), (clip_id, start_us))| ClipPreview {
-            kept_frames: edits.cuts.kept_frames(rate),
-            clip_id,
-            asset,
-            start_us,
-            edits,
-        })
+        .map(
+            |((asset, edits), (clip_id, source, start_us))| ClipPreview {
+                kept_frames: edits.cuts.kept_frames(rate),
+                clip_id,
+                source,
+                asset,
+                start_us,
+                edits,
+            },
+        )
         .collect();
     Ok(SequencePreview {
         format: edits.format,
@@ -457,7 +462,11 @@ pub fn sequence_preview(
 
 /// The edits of a sequence, the operation of each clip with where it
 /// starts in sequence time, and the videos whose speech is not analysed.
-type ReadSequence = (SequenceEdits, Vec<(ae_core::ops::OpId, i64)>, Vec<String>);
+type ReadSequence = (SequenceEdits, Vec<Placed>, Vec<String>);
+
+/// A clip as [`read_sequence`] reads it: its operation, its stretch of the
+/// video and where it starts in sequence time.
+type Placed = (ae_core::ops::OpId, SourceRange, i64);
 
 /// The reading shared by the export and the preview. With `strict`, a video
 /// whose speech the music needs and is not analysed is an error; without,
@@ -506,7 +515,7 @@ fn read_sequence(
                 clip.id
             )));
         }
-        placed.push((clip.id, place.start.0));
+        placed.push((clip.id, clip.source, place.start.0));
         let asset = asset_of(clip.asset_id)?;
         let edits = clip_edits(read_edits(store, asset, sounds, cache)?, clip.source);
         speech.push(if needs_speech {

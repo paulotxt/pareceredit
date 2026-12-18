@@ -12,7 +12,14 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 import { ColourRenderer, fetchTable } from "@/features/frame/colourGl";
-import { windowAt, type WindowKey } from "@/features/frame/types";
+import {
+  fitBox,
+  place,
+  WHOLE,
+  windowPlacement,
+  type PlayerFrame,
+} from "@/features/frame/stage";
+import { windowAt } from "@/features/frame/types";
 import { playMedia, reportMediaError } from "@/lib/backend";
 import { formatTimecode, framesPerSecond } from "@/lib/format";
 import { isTyping } from "@/lib/keys";
@@ -24,23 +31,9 @@ export interface PlayerHandle {
   seek: (seconds: number) => void;
 }
 
+export type { PlayerFrame } from "@/features/frame/stage";
+
 /** A stretch of the media that playback jumps over, in seconds. */
-/**
- * What the export does to the picture, shown the same way (ADR 0020,
- * items 14, 17 and 19): the output proportions, the window of each frame
- * and the colour table.
- */
-export interface PlayerFrame {
-  /** Output width over height. */
-  aspect: number;
-  /** The window by source time; empty shows the whole picture. */
-  windows: WindowKey[];
-  /** The colour table Rust serves, or null without colour. */
-  colour: { url: string; size: number } | null;
-}
-
-const WHOLE: WindowKey = { atUs: 0, x: 0, y: 0, width: 1, height: 1 };
-
 export interface Skip {
   start: number;
   end: number;
@@ -220,18 +213,15 @@ export function Player({
     if (element === null || current === null || element.videoWidth === 0) return;
     const canvas = colourCanvas.current;
     if (current.windows.length > 0) {
-      const box = viewport.current;
       const shown = windowAt(current.windows, mediaTime) ?? WHOLE;
-      const scale = 1 / shown.width;
-      const width = box.width;
-      const height = (box.width * element.videoHeight) / element.videoWidth;
-      const x = box.left - shown.x * width * scale;
-      const y = box.top - shown.y * height * scale;
+      const placement = windowPlacement(
+        viewport.current,
+        element.videoWidth,
+        element.videoHeight,
+        shown,
+      );
       for (const target of [element, canvas]) {
-        if (target === null) continue;
-        target.style.width = `${width}px`;
-        target.style.height = `${height}px`;
-        target.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+        if (target !== null) place(target, placement);
       }
     }
     if (canvas !== null && renderer.current?.hasTable === true) {
@@ -395,12 +385,9 @@ export function Player({
     const measure = (): void => {
       if (element.videoWidth === 0) return;
       if (aspect !== null) {
-        const width = Math.min(area.clientWidth, area.clientHeight * aspect);
-        const height = width / aspect;
-        const left = (area.clientWidth - width) / 2;
-        const top = (area.clientHeight - height) / 2;
-        viewport.current = { left, top, width, height };
-        setPictureBox({ left, top, width, height });
+        const box = fitBox(area.clientWidth, area.clientHeight, aspect);
+        viewport.current = box;
+        setPictureBox(box);
         showFrame.current(element.currentTime);
         return;
       }

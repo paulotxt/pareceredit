@@ -12,22 +12,51 @@ export interface CaptionLayerHandle {
   show: (mediaTime: number) => void;
   /** The pixels the layer shows now, for the measurements of the probes. */
   capture: () => Promise<CaptionCapture>;
+  /**
+   * Draws `captions` from now on, named by `tag`, for a layer given no
+   * `captions` prop (the stages of the sequence, ADR 0027, item 3).
+   * Resolved once the engine has the scene, or could not start.
+   */
+  load: (captions: CaptionScene | null, tag: number) => Promise<void>;
 }
+
+/** What the layer reads of the subtitles of a video or of a clip. */
+export type CaptionScene = Pick<
+  CaptionsView,
+  "scene" | "width" | "height" | "frameRate" | "keptFrames"
+>;
 
 /** The non-transparent part of the layer, and the output time it shows. */
 export type CaptionCapture = Omit<Extract<EngineReply, { type: "capture" }>, "type">;
 
-/** What the layer did, for the measurements of the probes. */
-export const captionLayerStats = {
-  ready: false,
-  frames: 0,
-  redrawn: 0,
-  visible: 0,
+/** What a layer did, for the measurements of the probes. */
+export interface CaptionLayerStats {
+  ready: boolean;
+  frames: number;
+  redrawn: number;
+  visible: number;
   /** Time the worker took for each frame it redrew, newest last. */
-  renderMs: [] as number[],
+  renderMs: number[];
   /** Output time of each frame the worker drew, newest last. */
-  drawnAtUs: [] as (number | null)[],
-};
+  drawnAtUs: (number | null)[];
+  /** The tag of the scene of the last frame drawn. */
+  drawnTag: number;
+}
+
+export function newCaptionLayerStats(): CaptionLayerStats {
+  return {
+    ready: false,
+    frames: 0,
+    redrawn: 0,
+    visible: 0,
+    renderMs: [],
+    drawnAtUs: [],
+    drawnTag: 0,
+  };
+}
+
+/** The statistics of the layers given none of their own (the player of one video). */
+export const captionLayerStats: CaptionLayerStats = newCaptionLayerStats();
 
 /** Keeps the lists of the statistics from growing without end. */
 const STATS_LIMIT = 10_000;
@@ -53,18 +82,28 @@ function supported(): boolean {
 export function CaptionLayer({
   captions,
   fontUrls,
+  stats = captionLayerStats,
   ref,
 }: {
-  captions: CaptionsView | null;
+  /** The subtitles to draw; left out, they are given by `load`. */
+  captions?: CaptionScene | null;
   /** Fonts the user imported, besides those that ship with the app. */
   fontUrls: readonly string[];
+  /** Where the layer counts what it draws. */
+  stats?: CaptionLayerStats;
   ref?: Ref<CaptionLayerHandle>;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const worker = useRef<Worker | null>(null);
-  const current = useRef(captions);
+  const current = useRef<CaptionScene | null>(captions ?? null);
   const lastTime = useRef<number | null>(null);
   const captures = useRef<((capture: CaptionCapture) => void)[]>([]);
+  /** The loads waiting for the engine to confirm their scene, by tag. */
+  const loads = useRef(new Map<number, () => void>());
+  const statsNow = useRef(stats);
+  useEffect(() => {
+    statsNow.current = stats;
+  }, [stats]);
   const fontsKey = fontUrls.join("\n");
 
   const post = (request: EngineRequest, transfer: Transferable[] = []): void => {
@@ -88,7 +127,31 @@ export function CaptionLayer({
       post({ type: "capture" });
     });
 
-  useImperativeHandle(ref, () => ({ show, capture }));
+  const setScene = (scene: CaptionScene | null, tag: number): void => {
+    current.current = scene;
+    post({
+      type: "scene",
+      json: scene?.scene ?? null,
+      width: Math.max(1, scene?.width ?? 1),
+      height: Math.max(1, scene?.height ?? 1),
+      tag,
+    });
+  };
+
+  const load = (scene: CaptionScene | null, tag: number): Promise<void> =>
+    new Promise((resolve) => {
+      // Without an engine (no OffscreenCanvas) there is nothing to wait for.
+      if (worker.current === null) {
+        current.current = scene;
+        resolve();
+        return;
+      }
+      loads.current.get(tag)?.();
+      loads.current.set(tag, resolve);
+      setScene(scene, tag);
+    });
+
+  useImperativeHandle(ref, () => ({ show, capture, load }));
 
   // One worker per set of fonts: a new font needs a new engine.
   useEffect(() => {
@@ -105,25 +168,41 @@ export function CaptionLayer({
     element.className = "pointer-events-none absolute inset-0 h-full w-full";
     parent.appendChild(element);
     const engine = new Worker(new URL("./engine.worker.ts", import.meta.url), { type: "module" });
+    let started = false;
+    // An engine that could not start confirms nothing: the loads waiting on
+    // it go on without subtitles, and the error says why.
+    const release = (): void => {
+      for (const resolve of loads.current.values()) resolve();
+      loads.current.clear();
+    };
     engine.onerror = (event: ErrorEvent) => {
       reportFailure("captionEngine", event.message || "the subtitle engine did not start");
+      release();
     };
     engine.onmessage = (event: MessageEvent<EngineReply>) => {
       const reply = event.data;
+      const counts = statsNow.current;
       if (reply.type === "ready") {
-        captionLayerStats.ready = true;
+        started = true;
+        counts.ready = true;
+      } else if (reply.type === "scene") {
+        const resolve = loads.current.get(reply.tag);
+        loads.current.delete(reply.tag);
+        resolve?.();
       } else if (reply.type === "capture") {
         captures.current.shift()?.(reply);
       } else if (reply.type === "error") {
         reportFailure("captionEngine", reply.message);
+        if (!started) release();
       } else if (reply.type === "frame") {
-        captionLayerStats.frames += 1;
+        counts.frames += 1;
+        counts.drawnTag = reply.tag;
         if (reply.changed) {
-          captionLayerStats.redrawn += 1;
-          record(captionLayerStats.renderMs, reply.renderMs);
+          counts.redrawn += 1;
+          record(counts.renderMs, reply.renderMs);
         }
-        if (reply.visible) captionLayerStats.visible += 1;
-        record(captionLayerStats.drawnAtUs, reply.atUs);
+        if (reply.visible) counts.visible += 1;
+        record(counts.drawnAtUs, reply.atUs);
       }
     };
     const offscreen = element.transferControlToOffscreen();
@@ -137,24 +216,23 @@ export function CaptionLayer({
       },
       [offscreen],
     );
+    // A new engine has no scene: the one shown so far is given to it again.
+    if (captions === undefined) setScene(current.current, statsNow.current.drawnTag);
     return () => {
       engine.terminate();
       element.remove();
       worker.current = null;
-      captionLayerStats.ready = false;
+      statsNow.current.ready = false;
+      release();
     };
     // The worker is made again only when the fonts change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fontsKey]);
 
   // A new scene (another template, an edit, a cut) is drawn at once.
   useEffect(() => {
-    current.current = captions;
-    post({
-      type: "scene",
-      json: captions?.scene ?? null,
-      width: Math.max(1, captions?.width ?? 1),
-      height: Math.max(1, captions?.height ?? 1),
-    });
+    if (captions === undefined) return;
+    setScene(captions, 0);
     if (lastTime.current !== null) show(lastTime.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [captions, fontsKey]);
