@@ -94,6 +94,18 @@ export function playlist(sequence: Sequence, proxyOf: ProxyOf): PlayClip[] {
 /** The middle of a frame, so the rounding of a timestamp cannot land on the one before. */
 export const frameSeconds = (clip: PlayClip, frame: number): number => (frame + 0.5) / clip.fps;
 
+/**
+ * The start of the frame of a video at `fps` that is on screen at
+ * `mediaTime`: the time of a presented frame (a hair under its start, at
+ * times) or of a seek, which lands in the middle of its frame. The layers
+ * are drawn for it, as the playback draws them for the frames it presents:
+ * drawn for the middle, the subtitles of a 30 fps clip showed those of the
+ * next frame after every seek and on the entry of every seam (S14-A1).
+ */
+export function frameStartSeconds(mediaTime: number, fps: number): number {
+  return Math.floor(mediaTime * fps + 0.01) / fps;
+}
+
 /** Where the element of a clip waits: the middle of its first frame. */
 export const entrySeconds = (clip: PlayClip): number => frameSeconds(clip, clip.firstFrame);
 

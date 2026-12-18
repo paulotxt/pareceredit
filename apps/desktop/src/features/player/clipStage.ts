@@ -26,7 +26,7 @@ import type { PreviewEffect } from "@/features/effects/preview";
 import { windowAt } from "@/features/frame/types";
 import { reportMediaError } from "@/lib/backend";
 
-import type { PlayClip } from "./sequencePlayback";
+import { frameStartSeconds, type PlayClip } from "./sequencePlayback";
 import { followVoice, STAGE_FOLLOW } from "./voiceFollower";
 
 /** The layers of one clip, as the preview of the sequence gives them. */
@@ -106,6 +106,8 @@ export class ClipStage {
   private layers: ClipLayers | null = null;
   /** The clip the stage is ready for, by index. */
   private clip = -1;
+  /** The rate of the video of the clip the stage holds. */
+  private fps = 30;
   private colourClip = -1;
   private voiceClip = -1;
   /** "Antes/Depois": the sound of the proxy is heard instead of the voice. */
@@ -121,6 +123,7 @@ export class ClipStage {
   private sceneTag = 0;
   /** The clip of each scene given to the subtitle layer. */
   private readonly sceneClip = new Map<number, number>();
+  private captionsFrozen = false;
   private handle = 0;
   private readonly onSeeked: () => void;
   private readonly onMetadata: () => void;
@@ -179,6 +182,19 @@ export class ClipStage {
     this.layout();
   }
 
+  /** The clip of the scene `tag`, -1 if unknown (for the probes). */
+  clipOfScene(tag: number): number {
+    return this.sceneClip.get(tag) ?? -1;
+  }
+
+  /**
+   * The subtitles stand still while it plays (the passes without the layer
+   * of the probe of S14-A5), or follow the picture again.
+   */
+  freezeCaptions(frozen: boolean): void {
+    this.captionsFrozen = frozen;
+  }
+
   tags(): StageTags {
     return {
       picture: this.clip,
@@ -200,13 +216,15 @@ export class ClipStage {
     const layers = this.layersOf(clip);
     this.layers = layers;
     this.clip = clip.index;
+    this.fps = clip.fps;
     this.mute();
     this.layout();
     this.sceneTag += 1;
     const tag = this.sceneTag;
     this.sceneClip.set(tag, clip.index);
-    // Only the scenes still in flight are kept.
-    for (const old of this.sceneClip.keys()) if (old < tag - 4) this.sceneClip.delete(old);
+    // Only the recent scenes are kept: those in flight, and those the
+    // probes still name in the frames they read.
+    for (const old of this.sceneClip.keys()) if (old < tag - 64) this.sceneClip.delete(old);
     const captions = this.parts.captions();
     await Promise.all([
       captions?.load(layers?.captions ?? null, tag) ?? Promise.resolve(),
@@ -296,9 +314,11 @@ export class ClipStage {
   }
 
   /** Draws the frame of the source at `mediaTime` with the layers of the clip. */
-  render(mediaTime: number): void {
+  render(time: number): void {
     const { video, colour } = this.parts;
     if (video.videoWidth === 0) return;
+    // The frame on screen, whether `time` is that of a presented frame or of a seek.
+    const mediaTime = frameStartSeconds(time, this.fps);
     const frame = this.layers?.frame ?? null;
     const shown = frame === null ? WHOLE : (windowAt(frame.windows, mediaTime) ?? WHOLE);
     const placement = windowPlacement(this.clipSize, video.videoWidth, video.videoHeight, shown);
@@ -314,6 +334,6 @@ export class ClipStage {
         this.parts.onColourError(error instanceof Error ? error.message : String(error));
       }
     }
-    this.parts.captions()?.show(mediaTime);
+    if (!this.captionsFrozen) this.parts.captions()?.show(mediaTime);
   }
 }

@@ -39,6 +39,8 @@ export interface CaptionLayerStats {
   renderMs: number[];
   /** Output time of each frame the worker drew, newest last. */
   drawnAtUs: (number | null)[];
+  /** The tag of the scene of each frame of `drawnAtUs`. */
+  drawnTags: number[];
   /** The tag of the scene of the last frame drawn. */
   drawnTag: number;
 }
@@ -51,6 +53,7 @@ export function newCaptionLayerStats(): CaptionLayerStats {
     visible: 0,
     renderMs: [],
     drawnAtUs: [],
+    drawnTags: [],
     drawnTag: 0,
   };
 }
@@ -203,6 +206,7 @@ export function CaptionLayer({
         }
         if (reply.visible) counts.visible += 1;
         record(counts.drawnAtUs, reply.atUs);
+        record(counts.drawnTags, reply.tag);
       }
     };
     const offscreen = element.transferControlToOffscreen();

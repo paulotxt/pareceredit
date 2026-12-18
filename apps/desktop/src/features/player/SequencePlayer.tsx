@@ -38,10 +38,16 @@ export interface SequencePlayerHandle {
   /** Moves the playhead to a sequence instant, in microseconds. */
   seek: (us: number) => void;
   play: () => void;
+  pause: () => void;
   /** The element on screen and the clips the layers of each stage have (S14-A2). */
   stages: () => { active: Element; tags: [StageTags, StageTags] };
   /** The subtitle layer of each stage, for the probes. */
   captions: () => [CaptionLayerHandle | null, CaptionLayerHandle | null];
+  /** What the subtitle layer of each stage drew, and the clip of a scene, for the probes (S14-A5). */
+  captionStats: () => [CaptionLayerStats, CaptionLayerStats];
+  clipOfScene: (element: Element, tag: number) => number;
+  /** Stops or starts the subtitles following the picture, for the probes (S14-A5). */
+  freezeCaptions: (frozen: boolean) => void;
   /** The pieces of the music of the sequence and their elements, for the probes (S14-A4). */
   music: () => ReturnType<SequenceSounds["musicProbe"]>;
 }
@@ -321,6 +327,7 @@ export function SequencePlayer({
   useImperativeHandle(ref, () => ({
     seek: (us) => void engine.current?.seek(us),
     play: () => engine.current?.play(),
+    pause: () => engine.current?.pause(),
     stages: () => {
       const [first, second] = stages.current ?? [];
       const none: StageTags = { picture: -1, captions: -1, colour: -1, voice: -1 };
@@ -330,6 +337,11 @@ export function SequencePlayer({
       };
     },
     captions: () => [captionLayers[0].current, captionLayers[1].current],
+    captionStats: () => stats,
+    clipOfScene: (element, tag) => stages.current?.[element].clipOfScene(tag) ?? -1,
+    freezeCaptions: (frozen) => {
+      for (const stage of stages.current ?? []) stage.freezeCaptions(frozen);
+    },
     music: () => sounds.musicProbe(),
   }));
 
