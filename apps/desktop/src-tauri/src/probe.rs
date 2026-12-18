@@ -95,6 +95,11 @@ pub struct SequenceProbeConfig {
     pub videos: Vec<SequenceProbeVideo>,
     pub clips: Vec<SequenceProbeClip>,
     pub standby: bool,
+    /// A project to open instead of `videos` and `clips` (ADR 0027, item
+    /// 11): its sequence, the layers of its clips and its sound, read as the
+    /// app reads them, with the proxies and the treated voices the app makes.
+    #[serde(default)]
+    pub project_path: Option<String>,
 }
 
 /// The crash probe (ADR 0016, items 7 to 9): the app opens (or creates) the

@@ -2237,6 +2237,12 @@ export type SequenceProbeConfig_Deserialize = {
 	videos: SequenceProbeVideo_Deserialize[],
 	clips: SequenceProbeClip[],
 	standby: boolean,
+	/**
+	 *  A project to open instead of `videos` and `clips` (ADR 0027, item
+	 *  11): its sequence, the layers of its clips and its sound, read as the
+	 *  app reads them, with the proxies and the treated voices the app makes.
+	 */
+	projectPath?: string | null,
 };
 
 /**
@@ -2249,6 +2255,12 @@ export type SequenceProbeConfig_Serialize = {
 	videos: SequenceProbeVideo_Serialize[],
 	clips: SequenceProbeClip[],
 	standby: boolean,
+	/**
+	 *  A project to open instead of `videos` and `clips` (ADR 0027, item
+	 *  11): its sequence, the layers of its clips and its sound, read as the
+	 *  app reads them, with the proxies and the treated voices the app makes.
+	 */
+	projectPath: string | null,
 };
 
 /**  A video of the sequence probe: a proxy and its rate. */

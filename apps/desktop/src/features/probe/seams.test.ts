@@ -49,6 +49,19 @@ describe("a passage from one video to the other", () => {
     expect(seam?.delayFrames).toBeCloseTo(3, 6);
   });
 
+  it("leaves out the frames a hidden element presented", () => {
+    // A new source on the hidden element shows its frame 0 before the seek
+    // to the entry: no one sees it, and the passage is the same.
+    const hidden = { element: 1, clip: 1, mediaTime: 0, displayTime: 900, shown: false };
+    const onTime = 1000 + 1000 / 30 + 40;
+    const [seam] = measureSeams(clips, passage(onTime, 101, [hidden]), 30);
+    expect(seam?.rightFrame).toBe(true);
+    expect(seam?.delayFrames).toBeCloseTo(0, 6);
+    // Control: the same frame counted as shown makes the wrong frame after.
+    const [counted] = measureSeams(clips, passage(onTime, 101, [{ ...hidden, shown: true }]), 30);
+    expect(counted?.rightFrame).toBe(false);
+  });
+
   it("finds a frame of the clip that ends past its last, and a frame after skipped", () => {
     const late = { element: 0, clip: 0, mediaTime: 40 / 30, displayTime: 1033 };
     const [shown] = measureSeams(clips, passage(1100, 101, [late]), 30);

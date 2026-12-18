@@ -55,8 +55,21 @@
      - **Ajuste escolhido:** a voz do palco começa 50 ms à frente da imagem, e a correção de deriva do palco mira o `mediaTime` do quadro apresentado. O resto da correção não muda: média de 10 quadros, ± 15 ms quieto, até 5 % por segundo, e uma busca acima de 250 ms.
      - O módulo comum recebe o alvo e o adiantamento como parâmetros. O player de um vídeo continua com os valores de hoje (`currentTime`, sem adiantar), como diz o item 4: o comportamento dele não muda nesta sprint.
      - **Quando a voz é gerada.** A voz tratada só existe depois de gerada, e hoje isso acontece quando a cadeia muda ou quando o usuário pede no painel. A prévia da sequência marca os clipes cujo vídeo tem cadeia e ainda não tem a voz pronta. O app pede a geração uma vez por vídeo, como tarefa cancelável com progresso. Enquanto ela não fica pronta, o palco toca o som do proxy. Quando fica pronta, a prévia é lida de novo.
+   - **Nota da sonda do app (2026-12-18, S14-T06).** A prova acima rodou no Chromium do Playwright, sem cortes. No WebView2 do app, a sonda do S14-A2 e do S14-A4, com 51 clipes e um corte em cada um, mediu valores diferentes:
+     - a partida da voz custa 25 ms, e não de 34 a 47 ms. Com 50 ms à frente, a voz ficava 25 ms adiantada depois de cada partida;
+     - o seek da voz no pulo de um corte, sem adiantar, também custa 25 ms. Porém o quadro em que a imagem pousa depois do pulo aparece cedo e fica na tela por dois quadros. Com 25 ms à frente nesse seek, a voz ficava de 37 a 42 ms adiantada nesse quadro;
+     - toda troca de velocidade da voz tirava uns 20 ms do `currentTime` por 4 quadros, e depois devolvia. Com a zona quieta de 15 ms, essas trocas faziam mais mal que bem.
+     - **Valores adotados para os palcos (`STAGE_FOLLOW`):** 25 ms à frente na partida, 12 ms à frente no seek com a imagem tocando, e 25 ms de zona quieta. Continua mirando o `mediaTime` do quadro. Com eles, 663 amostras de 663 ficaram a até 1 quadro, com o pior em 32 ms.
+     - O player de um vídeo continua com os valores de antes (`PLAYER_FOLLOW`), e um teste de unidade garante isso.
 7. **Efeitos sonoros.** O `EffectsPreview` de hoje toca os efeitos do clipe na tela, pelo tempo da fonte, e é reiniciado na emenda com os efeitos do clipe que entra.
 8. **Música da sequência.** Um `MusicPreview` conduzido pelo tempo da sequência (`sequencePlayhead`), com o ganho das regiões do item 1.
+   - **Nota da sonda do app (2026-12-18, S14-T06).** Medido no WebView2 do app:
+     - uma peça de música começa uns 33 ms atrasada;
+     - toda troca de velocidade com o tom preservado (o esticamento de tempo do Chromium) tirava de 20 a 60 ms do `currentTime` do elemento;
+     - todo pulo da imagem num corte custa uns 16 ms à música, mesmo sem tocar no elemento dela. O relógio do `AudioContext` acompanha o relógio de parede a ± 8 ms, então a saída de áudio não para. É o elemento que perde tempo.
+     - Com a zona quieta de 40 ms, as perdas se acumulavam até a correção, e a correção afundava mais o atraso.
+     - **Valores adotados para a sequência (`SEQUENCE_MUSIC`):** 33 ms à frente na partida, 15 ms de zona quieta e `preservesPitch = false`. A correção vira reamostragem, de até 5 % por um instante, o que muda o tom em menos de 1 semitom enquanto dura.
+     - O player de um vídeo continua com os valores de antes (`PLAYER_MUSIC`), e um teste de unidade garante isso.
 
 ### Controles
 
@@ -105,6 +118,7 @@
       - o da tabela de cor na tela da cor;
       - o da voz que toca.
       Passa só com 0 quadros em que um desses é diferente do clipe da imagem. Assim, uma legenda, uma cor ou uma voz do clipe anterior que fica 1 ou 2 quadros depois da emenda reprova.
+    - **Esclarecimento (medido na T06, antes de mudar o código do motor).** A sonda do projeto alterna 3 vídeos em 2 elementos. Por isso, cada carga de espera troca o `src` do elemento escondido. Ao carregar, esse elemento apresenta o quadro 0 do vídeo novo antes do seek até a entrada, e o gancho da sonda marca esse quadro com o clipe que vem. A sonda do S13 nunca trocava o `src` e não via isso. Nas emendas reprovadas da primeira rodada, o "quadro depois" foi sempre esse quadro 0 (`afterUs` 0), uns 2 quadros antes da emenda. Um quadro que ninguém vê não faz parte da passagem. A sonda grava em cada quadro se o elemento era o da tela naquele momento (`shown`), e o `measureSeams` deixa de fora os quadros com `shown: false`. Um teste de unidade garante que o mesmo quadro contado como visto reprova. O `judge_passages` e a regra do S13 não mudam, e os quadros da S13 (sem o campo) contam como vistos.
 12. **S14-A3 [M], cor e enquadramento (regra do S9-A3).** O S9-A3 compara o shader da prévia com a exportação sobre o mesmo quadro decodificado. Ele não compara o decodificador do WebView, que difere do FFmpeg até 4 % (pendência da Sprint 9). Aqui vale o mesmo, por clipe de uma sequência de 3:
     - um vídeo 9:16 enquadrado numa sequência 16:9, com barras;
     - um com zoom de ênfase;

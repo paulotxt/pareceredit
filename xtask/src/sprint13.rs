@@ -408,16 +408,16 @@ fn rate_and_length(media: &Path) -> Result<((u32, u32), u64)> {
 
 /// What the rule of item 19 counts in one run of the probe.
 #[derive(Debug)]
-struct Passages {
-    total: usize,
-    on_time: usize,
-    wrong: usize,
-    not_found: usize,
-    earliest: f64,
-    latest: f64,
+pub(crate) struct Passages {
+    pub total: usize,
+    pub on_time: usize,
+    pub wrong: usize,
+    pub not_found: usize,
+    pub earliest: f64,
+    pub latest: f64,
 }
 
-fn judge_passages(report: &Value) -> Result<Passages> {
+pub(crate) fn judge_passages(report: &Value) -> Result<Passages> {
     let seams = report
         .get("seams")
         .and_then(Value::as_array)

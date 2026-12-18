@@ -17,6 +17,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
+use serde_json::Value;
 
 use ae_core::time::Micros;
 
@@ -307,6 +308,324 @@ fn clock_metrics(project: &Path, work: &Path) -> Result<Vec<Metric>> {
     ])
 }
 
+/// The report of the probe of the sequence of the project, run with the
+/// clips waiting (`standby`) or not, its data under `data`.
+fn passage_probe(
+    root: &Path,
+    work: &Path,
+    project: &Path,
+    standby: bool,
+    data: &Path,
+) -> Result<Value> {
+    let name = if standby { "com-espera" } else { "controle" };
+    let config = work.join(format!("sonda-projeto-{name}.json"));
+    fs::write(
+        &config,
+        serde_json::to_string_pretty(&serde_json::json!({
+            "videos": [],
+            "clips": [],
+            "standby": standby,
+            "projectPath": project.to_string_lossy(),
+        }))?,
+    )?;
+    let report = work.join(format!("sonda-projeto-{name}-resultado.json"));
+    let text = crate::sprint00::run_probe_with(
+        root,
+        data,
+        &report,
+        &[("PARECEREDIT_PROBE_SEQUENCE", config.as_os_str())],
+    )?;
+    fs::copy(
+        &report,
+        root.join(format!("logs/s14-sonda-projeto-{name}.json")),
+    )?;
+    let value: Value = serde_json::from_str(&text)
+        .with_context(|| format!("the probe report is not the project one: {text:.200}"))?;
+    if value.get("ready").and_then(Value::as_bool) != Some(true) {
+        bail!(
+            "the app did not get the project ready: {}",
+            value
+                .get("reason")
+                .and_then(Value::as_str)
+                .unwrap_or("no reason")
+        );
+    }
+    Ok(value)
+}
+
+/// The jumps over the cuts inside the clips, by the rule of
+/// S2-previa-pulos: the second frame after the cut, and the delay.
+#[derive(Debug, Default)]
+struct Jumps {
+    total: usize,
+    on_time: usize,
+    wrong: usize,
+}
+
+fn judge_jumps(report: &Value) -> Result<Jumps> {
+    let jumps = report
+        .get("jumps")
+        .and_then(Value::as_array)
+        .context("the probe reported no jumps")?;
+    let mut judged = Jumps {
+        total: jumps.len(),
+        ..Jumps::default()
+    };
+    for jump in jumps {
+        let get = |key: &str| {
+            jump.get(key)
+                .and_then(Value::as_f64)
+                .with_context(|| format!("a jump without {key}"))
+        };
+        let right = (get("resumedTime")? - get("expectedTime")?).abs() < 0.5 / get("fps")?;
+        judged.wrong += usize::from(!right);
+        judged.on_time += usize::from(right && get("delayFrames")?.abs() <= 1.0);
+    }
+    Ok(judged)
+}
+
+/// Frames of the stage on screen whose subtitles, colour or voice are of
+/// another clip than its picture (item 11), out of all of them.
+fn layer_swaps(report: &Value) -> Result<(usize, usize)> {
+    let samples = report
+        .get("samples")
+        .and_then(Value::as_array)
+        .context("the probe reported no samples")?;
+    let wrong = samples
+        .iter()
+        .filter(|sample| {
+            let clip = sample.get("clip").and_then(Value::as_i64);
+            let layers = sample.get("layers").and_then(Value::as_array);
+            match (clip, layers) {
+                (Some(clip), Some(layers)) => {
+                    layers.len() != 4 || layers.iter().any(|layer| layer.as_i64() != Some(clip))
+                }
+                _ => true,
+            }
+        })
+        .count();
+    Ok((wrong, samples.len()))
+}
+
+/// Per clip, the share of the settled samples of the voice and of the music
+/// within one frame (1/30 s) of the picture, with the expected position
+/// moved by `shift` seconds (the control of item 13 uses 0.1). A sample
+/// whose sound is paused counts as off. Clips without music count only by
+/// their voice.
+fn sound_shares(report: &Value, shift: f64) -> Result<Vec<(usize, f64, Option<f64>)>> {
+    let samples = report
+        .get("samples")
+        .and_then(Value::as_array)
+        .context("the probe reported no samples")?;
+    let mut by_clip: std::collections::BTreeMap<usize, (usize, usize, usize, usize)> =
+        std::collections::BTreeMap::new();
+    let within =
+        |delta: Option<f64>| delta.is_some_and(|delta| (delta - shift).abs() <= 1.0 / 30.0);
+    for sample in samples {
+        if sample.get("settled").and_then(Value::as_bool) != Some(true) {
+            continue;
+        }
+        let clip = sample
+            .get("clip")
+            .and_then(Value::as_u64)
+            .context("a sample without its clip")? as usize;
+        let entry = by_clip.entry(clip).or_default();
+        entry.0 += 1;
+        entry.1 += usize::from(within(sample.get("voice").and_then(Value::as_f64)));
+        for music in sample
+            .get("music")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            entry.2 += 1;
+            entry.3 += usize::from(within(music.as_f64()));
+        }
+    }
+    Ok(by_clip
+        .into_iter()
+        .map(|(clip, (voices, voice_ok, musics, music_ok))| {
+            (
+                clip,
+                voice_ok as f64 / voices.max(1) as f64,
+                (musics > 0).then(|| music_ok as f64 / musics as f64),
+            )
+        })
+        .collect())
+}
+
+/// Over all the settled samples, for the note of S14-A4: of the voice and
+/// of the music, how many are within a frame, of how many, and the worst
+/// distance in ms (a paused sound counts as off and has no distance).
+fn sound_totals(report: &Value) -> Result<[(usize, usize, f64); 2]> {
+    let samples = report
+        .get("samples")
+        .and_then(Value::as_array)
+        .context("the probe reported no samples")?;
+    let mut totals = [(0, 0, 0.0_f64); 2];
+    let mut add = |kind: usize, delta: Option<f64>| {
+        let total = &mut totals[kind];
+        total.1 += 1;
+        if let Some(delta) = delta {
+            total.0 += usize::from(delta.abs() <= 1.0 / 30.0);
+            total.2 = total.2.max(delta.abs() * 1000.0);
+        }
+    };
+    for sample in samples {
+        if sample.get("settled").and_then(Value::as_bool) != Some(true) {
+            continue;
+        }
+        add(0, sample.get("voice").and_then(Value::as_f64));
+        for music in sample
+            .get("music")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            add(1, music.as_f64());
+        }
+    }
+    Ok(totals)
+}
+
+/// S14-A2 and S14-A4 (items 11 and 13): the probe of the app on the real
+/// project, with the clips waiting, and the same probe without (the
+/// control of S13-A1, recorded only).
+fn passage_metrics(root: &Path, work: &Path, project: &Path) -> Result<Vec<Metric>> {
+    crate::sprint00::build_app(root)?;
+    let data = crate::sprint00::fresh_app_data(&work.join("app"))?;
+    let report = passage_probe(root, work, project, true, &data)?;
+    // The same data: the proxies and the voices are in its cache already.
+    let control = passage_probe(root, work, project, false, &data)?;
+    let finished = report.get("finished").and_then(Value::as_bool) == Some(true);
+    let clips = report
+        .get("clips")
+        .and_then(Value::as_array)
+        .map_or(0, Vec::len);
+
+    let passages = crate::sprint13::judge_passages(&report)?;
+    let control_passages = crate::sprint13::judge_passages(&control)?;
+    let needed = (passages.total as f64 * 0.95).ceil() as usize;
+    let jumps = judge_jumps(&report)?;
+    let jumps_needed = (jumps.total as f64 * 0.95).ceil() as usize;
+    let (swaps, frames) = layer_swaps(&report)?;
+
+    let shares = sound_shares(&report, 0.0)?;
+    let shifted = sound_shares(&report, 0.1)?;
+    let passes = |shares: &[(usize, f64, Option<f64>)]| {
+        !shares.is_empty()
+            && shares
+                .iter()
+                .all(|(_, voice, music)| *voice >= 0.95 && music.is_none_or(|music| music >= 0.95))
+    };
+    let worst_voice = shares.iter().map(|share| share.1).fold(1.0, f64::min);
+    let worst_music = shares
+        .iter()
+        .filter_map(|share| share.2)
+        .fold(1.0, f64::min);
+    let with_music = shares.iter().filter(|share| share.2.is_some()).count();
+    let music_failing: Vec<String> = shares
+        .iter()
+        .filter(|share| share.2.is_some_and(|music| music < 0.95))
+        .map(|share| share.0.to_string())
+        .collect();
+    let [voice_total, music_total] = sound_totals(&report)?;
+
+    Ok(vec![
+        Metric {
+            id: "S14-A2".into(),
+            description: "passagens entre vídeos na prévia da sequência com legendas, voz e \
+                          cor ligadas, em dia (|atraso| <= 1 quadro) e no quadro certo; 51 \
+                          clipes de um projeto real que alternam 3 vídeos (30, 25 e 30 fps)"
+                .into(),
+            value: passages.on_time as f64,
+            unit: format!("de {}", passages.total),
+            target: format!(">= {needed} e 0 quadros errados"),
+            pass: finished
+                && clips == 51
+                && passages.total >= 50
+                && passages.wrong == 0
+                && passages.on_time >= needed,
+            note: Some(format!(
+                "atraso de {:.2} a {:.2} quadro; {} errados ({} sem os quadros da regra); \
+                 sonda do app (WebView2) sobre o projeto aberto como o app abre",
+                passages.earliest, passages.latest, passages.wrong, passages.not_found
+            )),
+        },
+        Metric {
+            id: "S14-A2-pulos".into(),
+            description: "pulos dos cortes dentro dos clipes, pela regra do S2-previa-pulos (o \
+                          segundo quadro depois do corte, |atraso| <= 1 quadro)"
+                .into(),
+            value: jumps.on_time as f64,
+            unit: format!("de {}", jumps.total),
+            target: format!(">= {jumps_needed} e 0 quadros errados"),
+            pass: jumps.total >= 50 && jumps.wrong == 0 && jumps.on_time >= jumps_needed,
+            note: Some(format!("{} no quadro errado", jumps.wrong)),
+        },
+        Metric {
+            id: "S14-A2-camadas".into(),
+            description: "quadros do palco na tela com a legenda, a cor ou a voz de outro clipe \
+                          que o da imagem"
+                .into(),
+            value: swaps as f64,
+            unit: format!("de {frames} quadros"),
+            target: "0".into(),
+            pass: frames > 0 && swaps == 0,
+            note: None,
+        },
+        Metric {
+            id: "S14-A2-controle".into(),
+            description: "controle: a mesma sonda sem espera; registrado, não reprova".into(),
+            value: control_passages.on_time as f64,
+            unit: format!("de {}", control_passages.total),
+            target: "registrado (ADR 0025, item 19)".into(),
+            pass: true,
+            note: Some(format!(
+                "atraso de {:.2} a {:.2} quadro; {} errados",
+                control_passages.earliest, control_passages.latest, control_passages.wrong
+            )),
+        },
+        Metric {
+            id: "S14-A4".into(),
+            description: "voz tratada e música da sequência a até 1 quadro (1/30 s) da imagem, a \
+                          partir do 3º quadro de cada clipe; a música contra o tempo da \
+                          exportação do quadro (item 9a)"
+                .into(),
+            value: (worst_voice.min(worst_music) * 1000.0).round() / 10.0,
+            unit: "% (pior clipe)".into(),
+            target: ">= 95 em todo clipe, voz e música".into(),
+            pass: shares.len() == clips && with_music > 0 && passes(&shares),
+            note: Some(format!(
+                "pior voz {:.1} %, pior música {:.1} % ({} clipes com música; abaixo de 95 %: \
+                 [{}]); amostras a até 1 quadro: voz {} de {} (pior {:.0} ms), música {} de {} \
+                 (pior {:.0} ms)",
+                worst_voice * 100.0,
+                worst_music * 100.0,
+                with_music,
+                music_failing.join(", "),
+                voice_total.0,
+                voice_total.1,
+                voice_total.2,
+                music_total.0,
+                music_total.1,
+                music_total.2,
+            )),
+        },
+        Metric {
+            id: "S14-A4-controle".into(),
+            description: "controle: a mesma conta com o esperado deslocado de 100 ms precisa \
+                          reprovar"
+                .into(),
+            value: f64::from(u8::from(passes(&shifted))),
+            unit: "passou (1) ou não (0)".into(),
+            target: "0".into(),
+            pass: !passes(&shifted),
+            note: None,
+        },
+    ])
+}
+
 pub fn measure(root: &Path) -> Result<Vec<Metric>> {
     let work = root.join("target/accept/sprint14");
     if work.exists() {
@@ -315,7 +634,9 @@ pub fn measure(root: &Path) -> Result<Vec<Metric>> {
     fs::create_dir_all(&work)?;
     fs::create_dir_all(root.join("logs"))?;
     let (project, _rates) = sequence_project(root, &work)?;
-    clock_metrics(&project, &work)
+    let mut metrics = clock_metrics(&project, &work)?;
+    metrics.extend(passage_metrics(root, &work, &project)?);
+    Ok(metrics)
 }
 
 #[cfg(test)]
