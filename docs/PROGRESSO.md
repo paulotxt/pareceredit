@@ -49,7 +49,7 @@ Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
 ### Sprint 14 — Prévia completa da sequência
 
 - [x] S14-T01 (73c6076, f58da1e e a emenda do ADR) — escopo das Sprints 14 e 15 (`DECISOES.md` item 16) e ADR 0027, com as decisões e as regras de medição antes de qualquer código. Red team: sondas do S14-A1 e do S14-A3 alimentadas por cenas feitas à mão, sem passar pelo `clip_edits` — conferido no `xtask` do S4 (a sonda recebe a cena pronta) — corrigido: o `xtask` monta um projeto real e chama a mesma função do comando (ADR 0027, item 1)
-- [ ] S14-T02 — `sequence_preview` no Rust e no app: as camadas de cada clipe pelo `clip_edits` e as regiões de ducking da música da sequência, com testes contra a exportação
+- [x] S14-T02 (99cb369) — `sequence_preview` no Rust e no app: as camadas de cada clipe pelo `clip_edits` e as regiões de ducking da música da sequência, com testes contra a exportação. A leitura é a mesma do `read_sequence_edits` (função `read_sequence`); sem análise, a prévia nomeia o vídeo em vez de recusar. Testes: as edições de cada clipe iguais às da exportação, 75 e 50 quadros a 25 fps (o vídeo de 30 fps no grid da sequência), e a região na emenda dos 4 s no teste da música (`logs/s14-t02.log`, `logs/s14-t02b.log`); `verify --quick` ok (`logs/vq-s14-t02.log`)
 - [ ] S14-T03 — palco por elemento: geometria do encaixe, enquadramento e cor num módulo comum aos dois players; legendas por palco
 - [ ] S14-T04 — som na prévia da sequência: voz tratada por palco, efeitos do clipe e música da sequência com ducking
 - [ ] S14-T05 — controles no modo sequência (Antes/Depois, área segura, quadro inteiro), textos e e2e
