@@ -5,7 +5,7 @@
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11; ampliado em 2026-12-16 com as Sprints 12 e 13 (timeline de edição e sequência de vários vídeos, `DECISOES.md` item 15)
 - **Sprint atual:** 13 (Sprint 12 CONCLUÍDA)
-- **Última verificação completa:** 2026-12-18, `verify` com exit code 0, 11 de 11 passos, sobre fe51e62 (`logs/verify13.log`), e `accept --sprint 13` com exit code 0: 7 métricas, 7 aprovadas, S13-A4 a 60,0 fps com a página vazia a 60,0 (`logs/accept-s13e.log`)
+- **Última verificação completa:** 2026-12-18, `verify` com exit code 0, 11 de 11 passos, sobre 1e707b3 (`logs/verify13b.log`), e `accept --sprint 13` com exit code 0: 7 métricas, 7 aprovadas, S13-A4 a 60,0 fps com a página vazia a 60,0 (`logs/accept-s13f.log`)
 
 ## Sprints
 
@@ -167,6 +167,15 @@ Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
   - `accept --sprint 13`: exit code 0, 7 de 7 (`logs/accept-s13e.log`). S13-A1 50 de 50 (controle 32), S13-A2 6 de 6, S13-A3 3 de 3 com o S10-A1 pela regra dele, S13-A4 60,0 fps (teto 60,0), S13-A5 6 de 6.
   - Página do usuário `docs/usuario/sequencia.md`, ligada no sumário. Relatório `docs/sprints/sprint-13.md`.
   - Próximo passo: auditoria.
+
+- 2026-12-18 — Sprint 13: 1º ciclo de auditoria REPROVADO. Motivos:
+  - a exportação da sequência não conferia a música, as vinhetas nem o gravador externo antes de gravar (invariante 1);
+  - faltava o registro do app da v2.0 (ADR 0025, item 23).
+  - Correções em bbdbf9e (guarda com testes; o controle mostra que o código antigo gravava por cima da música) e em 1e707b3:
+    - o app da 2.0.0 foi instalado em `target/`: ele abre o projeto, avisa "Algo deu errado" e não grava nada;
+    - as conferências do S10-A1 voltaram ao parser;
+    - o B15 e os hashes foram corrigidos.
+  - `verify` completo e `accept --sprint 13` com exit code 0, 7 de 7. Próximo passo: 2º ciclo.
 
 - 2026-12-16 — Sprint 12 CONCLUÍDA. 3º ciclo de auditoria (sobre 0e979c4): APROVADA, sem ressalvas. Três imprecisões menores de documentação foram corrigidas no commit de fechamento. Merge `--no-ff` em `main` (que traz junto b1e721d, a correção do PR #1), tag `sprint-12` e push. Próximo passo: Sprint 13 (sequência de vários vídeos), começando pelo S13-T01.
 - 2026-12-16 — Sprint 12: 2º ciclo de auditoria (sobre 1bfc0e6): PENDENTE DE MEDIÇÃO. As correções do 1º ciclo foram conferidas, e o código foi aprovado.

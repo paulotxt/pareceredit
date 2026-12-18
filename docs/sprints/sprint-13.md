@@ -19,6 +19,16 @@
 
 ## Resultados
 
+### Rodada depois do 1º ciclo da auditoria, sobre 1e707b3
+
+- `cargo xtask verify` (completo): exit code 0, 11 de 11 passos (`logs/verify13b.log`).
+- `cargo xtask accept --sprint 13`: exit code 0, 7 de 7 (`logs/accept-s13f.log`, `docs/sprints/sprint-13-metricas.json`):
+  - S13-A1 50 de 50, 0 errados, atraso de 0,29 a 0,81 quadro (controle 42 de 50);
+  - S13-A2 6 de 6 (575 de 575 quadros, −16,0 LUFS);
+  - S13-A3 3 de 3, com o S10-A1 pela regra dele;
+  - S13-A4 60,0 fps, 300 quadros, nenhum acima de 25 ms (teto 60,0);
+  - S13-A5 6 de 6.
+
 ### Rodada final sobre fe51e62, com o ambiente livre
 
 - `cargo xtask verify` (completo): exit code 0, 11 de 11 passos (`logs/verify13.log`). Inclui `cargo test`, Vitest, Playwright com os testes de quadros, `cargo deny` e as licenças.
