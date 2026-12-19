@@ -11,7 +11,7 @@ use serde::Serialize;
 use crate::util::repo_root;
 
 /// One measured acceptance criterion.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Metric {
     pub id: String,
     pub description: String,
@@ -87,6 +87,7 @@ fn measure(sprint: u32, root: &Path) -> Result<Vec<Metric>> {
         12 => crate::sprint12::measure(root),
         13 => crate::sprint13::measure(root),
         14 => crate::sprint14::measure(root),
+        15 => crate::sprint15::measure(root),
         _ => bail!("sprint {sprint} has no acceptance measurements registered"),
     }
 }

@@ -2121,6 +2121,16 @@ fn auxiliary_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
     ])
 }
 
+/// S14-A4 and the guard of its ressalva, measured again by a later sprint
+/// (ADR 0029, item 16): the app built, the project of the passages, the
+/// two probes.
+pub(crate) fn passage_regression(root: &Path, work: &Path) -> Result<Vec<Metric>> {
+    fs::create_dir_all(work)?;
+    crate::sprint00::build_app(root)?;
+    let (project, _rates) = sequence_project(root, work)?;
+    passage_metrics(root, work, &project)
+}
+
 /// The metrics a development run measures: all of them, unless
 /// `PARECEREDIT_ACCEPT_ONLY` names some (relogio, passagens, legendas). The
 /// acceptance of the sprint always runs without it.

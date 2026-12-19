@@ -253,6 +253,53 @@ pub(crate) fn compat_metric(root: &Path) -> Result<Metric> {
         cuts_old.ok && cuts_old.out == cuts_new && count > 0 && cuts_new != ops_by_old,
     ));
 
+    // 2b. The tracks of a video, written by the new version (ADR 0029,
+    // item 15): a piece of music and an overlay on the video that goes in
+    // the clip. The v2.0 reads them, the same text.
+    let lavfi = |source: &str, extra: &[&str], output: &Path| -> Result<()> {
+        let status = Command::new("ffmpeg")
+            .args(["-v", "error", "-y", "-f", "lavfi", "-i", source])
+            .args(extra)
+            .arg(output)
+            .status()
+            .context("failed to run ffmpeg")?;
+        if !status.success() {
+            bail!("ffmpeg could not write {}", output.display());
+        }
+        Ok(())
+    };
+    let video_song = work.join("trilha do vídeo.wav");
+    lavfi(
+        "sine=frequency=330:sample_rate=48000:duration=2",
+        &[],
+        &video_song,
+    )?;
+    let picture = work.join("logo.png");
+    lavfi("color=c=red:size=64x64", &["-frames:v", "1"], &picture)?;
+    {
+        let mut store = ae_store::ProjectStore::open(&project)?;
+        let asset = store
+            .assets()?
+            .into_iter()
+            .next()
+            .context("the project has no media")?;
+        let song = ae_tracks::probe_file(Path::new("ffprobe"), &video_song)?.file;
+        ae_tracks::music::add_music(&mut store, &asset, song, None, 2_000_000)?;
+        let logo = ae_tracks::probe_file(Path::new("ffprobe"), &picture)?.file;
+        ae_tracks::overlay::add_overlay(&mut store, &asset, logo, 1_000_000)?;
+    }
+    let tracks_new = ok(&new, &args(&["operations"]))?;
+    let tracks_old = ae(&old, &args(&["operations"]))?;
+    let tracks_count = lines(&tracks_new)?.len();
+    checks.push((
+        format!(
+            "music and overlay of a video written by the new version read by {OLD_TAG}: \
+             {tracks_count} operations, same text: {}",
+            tracks_old.out == tracks_new
+        ),
+        tracks_old.ok && tracks_old.out == tracks_new && tracks_count == count + 2,
+    ));
+
     // 3. A sequence: the v2.0 refuses the project, with a message.
     ok(&new, &args(&["sequence", "assemble"]))?;
     let clips = lines(&ok(&new, &args(&["sequence"]))?)?.len();
@@ -273,6 +320,28 @@ pub(crate) fn compat_metric(root: &Path) -> Result<Metric> {
         &new,
         &args(&["sequence", "music", "add", &song_arg, "1000"]),
     )?;
+    // Its fades and the adjustment of a region of its ducking (ADR 0029,
+    // item 15), both stored on the sequence.
+    {
+        use ae_tracks::{ducking, music, Track};
+        let mut store = ae_store::ProjectStore::open(&project)?;
+        let piece = music::clips(&ae_tracks::sequence_operations(&store)?)?
+            .first()
+            .map(|clip| clip.op)
+            .context("the sequence has no music")?;
+        music::set_music_fades(&mut store, Track::Sequence, piece, 300, 500)?;
+        let asset = store
+            .assets()?
+            .into_iter()
+            .next()
+            .context("the project has no media")?;
+        ducking::adjust_sequence_region(
+            &mut store,
+            &asset,
+            1_000_000,
+            Some(ducking::RegionChoice::Depth { depth_db: 20.0 }),
+        )?;
+    }
     let refused = ae(&old, &args(&["operations"]))?;
     checks.push((
         format!(
@@ -283,16 +352,17 @@ pub(crate) fn compat_metric(root: &Path) -> Result<Metric> {
         !refused.ok && refused.err.contains("`clip`") && clips == 1,
     ));
 
-    // 4. "Desfazer a sequência": the v2.0 reads it again, as before.
+    // 4. "Desfazer a sequência": the v2.0 reads it again, as before, the
+    // tracks of the video kept and those of the sequence gone.
     ok(&new, &args(&["sequence", "clear"]))?;
     let again = ae(&old, &args(&["operations"]))?;
     checks.push((
         format!(
             "{OLD_TAG} after \"Desfazer a sequência\": exit {}, same operations as before: {}",
             if again.ok { "0" } else { "non-zero" },
-            again.out == cuts_new
+            again.out == tracks_new
         ),
-        again.ok && again.out == cuts_new,
+        again.ok && again.out == tracks_new,
     ));
 
     // 5. The media is never touched.
