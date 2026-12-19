@@ -1,5 +1,5 @@
 import { Music } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,6 @@ import { useAppStore } from "@/store/app";
 import { sequencePlayhead } from "@/store/playhead";
 
 import { DuckingFields, MusicRow, NumberField, type MusicActions } from "./fields";
-import type { SequenceTracks } from "./types";
 
 /**
  * The music of the sequence and its ducking (ADR 0025, item 18): one track
@@ -29,28 +28,20 @@ const NONE: string[] = [];
 
 export function SequenceMusic() {
   const { t } = useTranslation();
-  // Undo, redo and every edit of the sequence move the revision.
-  const revision = useAppStore((state) => state.sequence?.revision ?? null);
+  // The same music as the lane of the timeline: the store keeps it, read
+  // again after every edit of the sequence, undo and redo included.
+  const tracks = useAppStore((state) => state.sequenceTracks);
   const lengthMs = useAppStore((state) => (state.sequence?.durationUs ?? 0) / 1000);
   // Read with the preview: under the clips of these videos the music does
   // not go down, in the preview as in the export (ADR 0027, item 2).
   const notAnalysed = useAppStore((state) => state.sequencePreview?.notAnalysed ?? NONE);
-  const [tracks, setTracks] = useState<SequenceTracks | null>(null);
-
   useEffect(() => {
-    let alive = true;
-    void loadSequenceTracks().then((loaded) => {
-      if (alive && loaded !== null) setTracks(loaded);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [revision]);
+    if (useAppStore.getState().sequenceTracks === null) void loadSequenceTracks();
+  }, []);
 
-  const show = (change: Promise<SequenceTracks | null>): void => {
-    void change.then((changed) => {
-      if (changed !== null) setTracks(changed);
-    });
+  // Each change puts its answer in the store.
+  const show = (change: Promise<unknown>): void => {
+    void change;
   };
   const actions: MusicActions = {
     remove: (id) => show(deleteSequenceMusic(id)),

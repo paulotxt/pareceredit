@@ -46,6 +46,7 @@ import {
   laneAt,
   layoutLanes,
   moveBorder,
+  musicLimits,
   pieceAt,
   reachIndex,
   visibleSpan,
@@ -892,18 +893,6 @@ function visibleOperations(scene: Scene, axis: Axis): OperationView[] {
   const startMs = toSourceMs(axis, view.startMs);
   const endMs = toSourceMs(axis, Math.min(axis.lengthMs, timeAt(view, width)), true);
   return visibleRegions(scene.operations, { startMs, msPerPixel: 1 }, endMs - startMs);
-}
-
-/** The limits of a piece of music: it never overlaps its neighbours. */
-function musicLimits(clips: MusicClip[], clip: MusicClip): SpanLimits {
-  let minStartMs = 0;
-  let maxEndMs = Number.POSITIVE_INFINITY;
-  for (const other of clips) {
-    if (other.id === clip.id) continue;
-    if (other.endMs <= clip.startMs) minStartMs = Math.max(minStartMs, other.endMs);
-    else if (other.startMs >= clip.endMs) maxEndMs = Math.min(maxEndMs, other.startMs);
-  }
-  return { fileMs: clip.fileMs, minStartMs, maxEndMs };
 }
 
 /** The edit of a subtitle block as it is, with its words line by line. */

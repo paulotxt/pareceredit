@@ -1,15 +1,15 @@
 # ParecerEdit — andamento do projeto
 
-Atualizado em 2026-12-18. A fonte da verdade continua sendo `docs/PROGRESSO.md`; este arquivo é o resumo para ler de uma vez.
+Atualizado em 2026-12-19. A fonte da verdade continua sendo `docs/PROGRESSO.md`; este arquivo é o resumo para ler de uma vez.
 
 ## O resultado, em poucas linhas
 
 - **O que é:** um editor de vídeo para Windows que corta, legenda, trata o áudio e aplica efeitos sozinho, com IA que roda no próprio computador. Nada é enviado para a internet, e o vídeo original nunca é alterado.
 - **Versão atual:** 2.1.0, com tag no GitHub. A página de release (o instalador para download) **não foi publicada**: ficou parada por decisão do Paulo.
-- **Construção:** 15 sprints concluídas (0 a 14). A Sprint 14 (prévia completa da sequência) fechou com ressalva depois de 3 ciclos de auditoria, e 4 dos seus 5 critérios passam.
+- **Construção:** as 16 sprints do escopo estão concluídas (0 a 15). A Sprint 15 (faixas da sequência) passou em todos os critérios e foi aprovada no 1º ciclo de auditoria. A Sprint 14 (prévia completa da sequência) fechou com ressalva depois de 3 ciclos de auditoria, e 4 dos seus 5 critérios passam.
   - O quinto é a sincronia do som na prévia. Pela regra original, ele reprova: em cada rodada, de 17 a 34 dos 51 clipes têm pelo menos uma amostra a mais de 1 quadro da imagem.
   - Pela guarda do ADR 0028, ele passa. A guarda julga cada clipe pela mediana, que fica a até 1 quadro, com toda amostra a até 2 quadros.
-  - A Sprint 15 (faixas da sequência) é a última do escopo.
+  - Na Sprint 15, a guarda continuou passando. Uma tentativa de corrigir a causa que resta piorou a medida e foi revertida.
 - **Instalador:** gerado neste computador a partir do código mais novo, que inclui duas correções que a 2.1.0 não tem (seção "Instalador deste computador").
 - **O que depende do Paulo:** o certificado de assinatura (sem ele o Windows avisa ao instalar), a chave do atualizador, o FFmpeg embutido no instalador, os modelos de rosto e de locutor, e a decisão de publicar a release.
 
@@ -49,7 +49,7 @@ Atualizado em 2026-12-18. A fonte da verdade continua sendo `docs/PROGRESSO.md`;
 | 12 | Timeline de edição de um vídeo | Concluída |
 | 13 | Sequência de vários vídeos | Concluída, versão 2.1.0 |
 | 14 | Prévia completa da sequência | Concluída com ressalvas (ADR 0028) |
-| 15 | Faixas da sequência | Pendente |
+| 15 | Faixas da sequência | Concluída |
 
 Cada sprint tem relatório em `docs/sprints/sprint-NN.md` e só fecha depois que um auditor independente refaz os testes e as medições. "Com ressalvas" quer dizer que um critério técnico não fechou depois de 3 ciclos de auditoria; a medição real e o critério proposto estão num ADR em `docs/adr/`.
 
@@ -72,6 +72,22 @@ A Sprint 14 também achou e corrigiu dois defeitos que estão na 2.1.0:
 1. A prévia de cor podia não desenhar no app instalado (o quadro do vídeo vinha de outra origem e o navegador embutido bloqueava a leitura).
 2. Uma sequência com cor em alguns clipes e não em outros não exportava.
 
+## A Sprint 15 em detalhe
+
+Medição de registro de 2026-12-19 (`docs/sprints/sprint-15.md`):
+
+| Critério | Resultado |
+|---|---|
+| Timeline da sequência com a faixa de música: 20 clipes, 2 h, 50 trechos e 300 regiões | 60 fps, nenhum quadro lento, 50 trechos desenhados — passa |
+| Música e sobreposição de cada vídeo no quadro certo da exportação | 6 de 6 no quadro exato — passa |
+| Música da sequência abaixando sob a fala, sem cliques | queda de 14,8 dB (mínimo 10); cliques a −69,5 dB (limite −50) — passa |
+| Gestos da faixa de música (arrastar, aparar, fades, regiões, apagar, desfazer, soltar um arquivo) | 5 de 5 testes — passa |
+| A versão 2.0 continua lendo projetos sem sequência, agora com as faixas novas | 7 de 7 — passa |
+
+O que a Sprint 15 trouxe para quem usa:
+- **Faixa de música na timeline da sequência:** arrastar, aparar, fades, a profundidade de cada abaixamento, desligar o abaixamento numa fala, apagar, desfazer, e soltar um arquivo de áudio do Windows.
+- **Faixas de cada vídeo na sequência:** a música e as sobreposições que você pôs num vídeo entram na prévia e na exportação da sequência, presas ao clipe dele.
+
 ## Instalador deste computador
 
 - **Arquivo:** `dist\ParecerEdit_2.1.0-sprint14-4634019_x64-setup.exe`, na pasta do projeto, com 41,3 MB e SHA-256 `2e016c201d4d0249725d92bc75ab7bd1e3e850447cab68a331f724219cde4051`. A pasta `dist` fica fora do Git.
@@ -84,12 +100,8 @@ A Sprint 14 também achou e corrigiu dois defeitos que estão na 2.1.0:
 
 ## Próximos passos
 
-1. **Sprint 14 fechada com ressalva** (ADR 0028), depois de 3 ciclos de auditoria. Na Sprint 15, a música deve voltar ao lugar já no primeiro quadro em que a imagem atrasar.
-2. **Sprint 15, faixas da sequência:**
-   - faixa de música na timeline da sequência, com arrastar, aparar, fades, ducking desenhado e soltar um arquivo de áudio;
-   - a música e as sobreposições de cada vídeo entrando na prévia e na exportação da sequência, presas ao clipe;
-   - os ajustes de região do ducking valendo também para a música da sequência, guardados na própria sequência;
-   - o aviso de vídeo não analisado já foi feito na Sprint 14.
+1. **Escopo concluído:** as Sprints 0 a 15 estão fechadas. A 14 tem ressalva (ADR 0028). A 15 foi aprovada no 1º ciclo de auditoria.
+2. **Ainda aberto, da Sprint 14:** a música da prévia da sequência sai mais de 1 quadro do lugar logo depois de um pulo de corte. A tentativa da Sprint 15 piorou a medida e foi revertida (ADR 0029, "Resultado do A/B").
 3. **Versão nova:** com as Sprints 14 e 15 fechadas, preparar a versão seguinte (proposta: 2.2.0) e a página de release, que só vai ao ar com o OK do Paulo.
 4. **Fora do escopo atual:** transições entre clipes e sobreposições que atravessam clipes (exigem uma segunda codificação).
 

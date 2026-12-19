@@ -17,9 +17,17 @@ test.use({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1.5 });
  * minutes (1500, 937 and 563 times 3.2 s), each with a cut of 0.8 s every
  * 3.2 s: 3000 cuts and 40 minutes removed, 120 minutes kept. Each video is split into clips (9, 6 and 5) whose order mixes the
  * videos. Each video has its own sprite of thumbnails, painted here.
+ *
+ * Criterion S15-A1 (ADR 0029, item 12) runs the same gesture with the music
+ * lane: 50 pieces of music over the two hours, with fades and a beat every
+ * half second, and 300 regions of the ducking. The pieces drawn are counted
+ * on the canvas, so the lane cannot pass by drawing nothing; with
+ * `PARECEREDIT_SEQUENCE_MUSIC_UNSIMULATED` the music is not simulated, and
+ * the test must fail (the control).
  */
 test("the timeline of a sequence of 20 clips and two hours runs at 60 fps", async ({ page }) => {
-  await page.addInitScript(() => {
+  const simulated = process.env.PARECEREDIT_SEQUENCE_MUSIC_UNSIMULATED === undefined;
+  await page.addInitScript((withMusic: boolean) => {
     const lengthsMs = [4_800_000, 2_998_400, 1_801_600];
     const pieces = [9, 6, 5];
     const CUT_EVERY = 3_200_000;
@@ -132,6 +140,46 @@ test("the timeline of a sequence of 20 clips and two hours runs at 60 fps", asyn
       caption_fonts: () => [],
       "plugin:event|listen": () => 0,
       sequence_view: () => sequence,
+      sequence_tracks_view: () => ({
+        revision: 1,
+        music: Array.from({ length: 50 }, (_, index) => {
+          const startMs = index * 144_000;
+          return {
+            id: 100 + index,
+            startMs,
+            endMs: startMs + 120_000,
+            trimMs: 0,
+            fileMs: 180_000,
+            volumeDb: 0,
+            fadeInMs: 2000,
+            fadeOutMs: 3000,
+            ducked: true,
+            name: `trilha ${index + 1}.mp3`,
+            path: `C:\\músicas\\trilha ${index + 1}.mp3`,
+            missing: false,
+            url: "",
+            beatsMs: Array.from({ length: 240 }, (_, beat) => startMs + beat * 500),
+            bpm: 120,
+          };
+        }),
+        ducking: { enabled: true, depthDb: 15, attackMs: 250, releaseMs: 500 },
+        regions: Array.from({ length: 300 }, (_, index) => {
+          const at = index * 24_000;
+          return {
+            assetId: (index % 3) + 1,
+            region: {
+              sourceAtUs: at * 1000,
+              attackStartMs: at,
+              speechStartMs: at + 250,
+              speechEndMs: at + 2250,
+              releaseEndMs: at + 2750,
+              depthDb: index % 7 === 0 ? 0 : 15,
+              adjusted: index % 7 === 0,
+            },
+          };
+        }),
+        inOnedrive: false,
+      }),
       sequence_preview: () => ({
         revision: 1,
         width: 1280,
@@ -223,6 +271,8 @@ test("the timeline of a sequence of 20 clips and two hours runs at 60 fps", asyn
         peaks: [],
       }),
     };
+    // The control: the music of the sequence is not simulated.
+    if (!withMusic) delete answers.sequence_tracks_view;
     let nextCallback = 1;
     Object.assign(window, {
       __TAURI_INTERNALS__: {
@@ -240,7 +290,7 @@ test("the timeline of a sequence of 20 clips and two hours runs at 60 fps", asyn
         },
       },
     });
-  });
+  }, simulated);
 
   await page.goto("/");
   const canvas = page.getByRole("img", { name: /^Linha do tempo da sequência/ });
@@ -271,6 +321,33 @@ test("the timeline of a sequence of 20 clips and two hours runs at 60 fps", asyn
         }
       }
       return count;
+    };
+    /**
+     * The pieces of music drawn in the lane under the clips: runs of the green
+     * of a piece on a row of pixels near the bottom of the lane, below the
+     * envelope of the regions; a run of at most 2 px of another colour (a
+     * beat) does not split a piece.
+     */
+    const musicPieces = (): number => {
+      const context = element.getContext("2d");
+      if (context === null) return 0;
+      const row = Math.floor(((box.height - 5) * element.height) / box.height);
+      const { data } = context.getImageData(0, row, element.width, 1);
+      let pieces = 0;
+      let inside = false;
+      let gap = 0;
+      for (let x = 0; x < element.width; x += 1) {
+        const [red, green, blue] = [data[x * 4] ?? 0, data[x * 4 + 1] ?? 0, data[x * 4 + 2] ?? 0];
+        const isPiece = green > red + 40 && green > blue + 40;
+        if (isPiece) {
+          if (!inside) pieces += 1;
+          inside = true;
+          gap = 0;
+        } else if (inside && ++gap > 2) {
+          inside = false;
+        }
+      }
+      return pieces;
     };
     const signature = (): string => {
       const context = element.getContext("2d");
@@ -316,7 +393,7 @@ test("the timeline of a sequence of 20 clips and two hours runs at 60 fps", asyn
 
     for (let notch = 0; notch < 40; notch += 1) wheel(100, box.width / 2, false);
     await new Promise((resolve) => setTimeout(resolve, 400));
-    const whole = { drawn: drawn(), signature: signature() };
+    const whole = { drawn: drawn(), signature: signature(), music: musicPieces() };
     for (let notch = 0; notch < 12; notch += 1) wheel(-100, box.width / 2, false);
     await new Promise((resolve) => setTimeout(resolve, 400));
     const zoomed = signature();
@@ -331,6 +408,7 @@ test("the timeline of a sequence of 20 clips and two hours runs at 60 fps", asyn
       worstMs: sorted[sorted.length - 1] ?? 0,
       slowFrames: frames.filter((value) => value > 25).length,
       drawnAtStart: whole.drawn,
+      musicPieces: whole.music,
       pictureChanged: zoomed !== whole.signature,
       canvasWidth: element.width,
       clips: size.clips,
@@ -353,6 +431,8 @@ test("the timeline of a sequence of 20 clips and two hours runs at 60 fps", asyn
   // The timeline did draw (ruler, clips, thumbnails, seams) and reacted.
   expect(result.drawnAtStart).toBeGreaterThan(result.canvasWidth * 4);
   expect(result.pictureChanged).toBe(true);
+  // The 50 pieces of music, each drawn apart in the lane.
+  expect(result.musicPieces).toBe(50);
   expect(result.fps).toBeGreaterThanOrEqual(58);
   expect(result.slowFrames).toBeLessThanOrEqual(Math.ceil(result.frames * 0.05));
 });

@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import type { PreviewEffect } from "@/features/effects/preview";
 
-import { SequenceSounds, type EffectsOut, type MusicOut } from "./sequenceSounds";
+import type { SequencePreviewView_Serialize } from "@/bindings";
+
+import { clipMusicOf, SequenceSounds, type EffectsOut, type MusicOut } from "./sequenceSounds";
 import type { PlayClip } from "./sequencePlayback";
 
 const clip = (index: number): PlayClip => ({
@@ -108,5 +110,74 @@ describe("SequenceSounds", () => {
     const sounds = new SequenceSounds(effects, music);
     sounds.frame(null, 0, 2_500_000);
     expect(calls).toEqual(["music at 2.5"]);
+  });
+
+  it("plays the music of each clip on the same clock as the music of the sequence", () => {
+    const { calls, effects, music } = fakes();
+    const own: string[] = [];
+    const clipMusic: MusicOut = {
+      setMusic: (clips, regions) => own.push(`clip music ${clips.length} ${regions.length}`),
+      setPlaying: (playing) => own.push(`clip music ${playing ? "play" : "stop"}`),
+      frame: (seconds) => own.push(`clip music at ${seconds}`),
+      dispose: () => own.push("clip music gone"),
+    };
+    const sounds = new SequenceSounds(effects, music, clipMusic);
+    sounds.setShift(() => -40_000);
+    sounds.setClipMusic([], []);
+    sounds.setPlaying(true);
+    sounds.frame(clip(1), 0.5, 3_500_000);
+    sounds.dispose();
+    expect(own).toEqual([
+      "clip music 0 0",
+      "clip music play",
+      "clip music at 3.46",
+      "clip music gone",
+    ]);
+    expect(calls).toContain("music at 3.46");
+  });
+});
+
+describe("clipMusicOf", () => {
+  it("moves the music of each clip and its regions to the time of the export", () => {
+    const piece = {
+      id: 9,
+      startMs: 500,
+      endMs: 1500,
+      trimMs: 0,
+      fileMs: 60_000,
+      volumeDb: 0,
+      fadeInMs: 0,
+      fadeOutMs: 0,
+      ducked: true,
+      name: "trilha.wav",
+      path: "C:/trilha.wav",
+      missing: false,
+      url: "x://9",
+      beatsMs: [600],
+      bpm: null,
+    };
+    const region = {
+      sourceAtUs: 2_000_000,
+      attackStartMs: 700,
+      speechStartMs: 950,
+      speechEndMs: 1200,
+      releaseEndMs: 1700,
+      depthDb: 15,
+      adjusted: false,
+    };
+    const clipOf = (exportAtUs: number) => ({ exportAtUs, music: [piece], regions: [region] });
+    const preview = {
+      clips: [clipOf(0), clipOf(3_000_000)],
+    } as unknown as SequencePreviewView_Serialize;
+    const { music, regions } = clipMusicOf(preview);
+    expect(music.map((clip) => [clip.startMs, clip.endMs, clip.beatsMs[0]])).toEqual([
+      [500, 1500, 600],
+      [3500, 4500, 3600],
+    ]);
+    expect(regions.map((found) => [found.attackStartMs, found.releaseEndMs])).toEqual([
+      [700, 1700],
+      [3700, 4700],
+    ]);
+    expect(clipMusicOf(null)).toEqual({ music: [], regions: [] });
   });
 });

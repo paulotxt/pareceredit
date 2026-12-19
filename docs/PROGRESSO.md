@@ -29,9 +29,20 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 12 | Timeline de edição de um vídeo (tempo editado) | CONCLUÍDA | 2026-12-16 | 2026-12-16 | APROVADA (3ª auditoria) | [sprint-12.md](sprints/sprint-12.md) | sprint-12 |
 | 13 | Sequência de vários vídeos | CONCLUÍDA | 2026-12-16 | 2026-12-18 | APROVADA (3ª auditoria) | [sprint-13.md](sprints/sprint-13.md) | sprint-13 |
 | 14 | Prévia completa da sequência | CONCLUÍDA COM RESSALVAS | 2026-12-18 | 2026-12-19 | 3º ciclo REPROVADA; fechada com ressalvas pela regra dos 3 ciclos (ADR 0028) | [sprint-14.md](sprints/sprint-14.md) | |
-| 15 | Faixas da sequência | PENDENTE | | | | | |
+| 15 | Faixas da sequência | CONCLUÍDA | 2026-12-18 | 2026-12-19 | APROVADA (1ª auditoria) | [sprint-15.md](sprints/sprint-15.md) | sprint-15 |
 
 ## Tarefas da sprint atual
+
+### Sprint 15 — Faixas da sequência
+
+- [x] S15-T01 — ADR 0029, com as decisões e as regras de medição antes de qualquer código. Red team: a faixa nova não caber na altura da timeline da sequência; conferido no código (a fila de clipes ocupa o que sobra), descartado.
+- [x] S15-T02 (b189b15) — a música, o ducking e as sobreposições de cada vídeo presos ao clipe na exportação (`clip_edits`, `inputs()`), com testes.
+- [x] S15-T03 (adb1457) — os ajustes de região do ducking da sequência (`Anchor::Sequence`, comando novo) e as regiões no `SequenceTracksView`, com testes.
+- [x] S15-T04 (a5495de) — a música e as sobreposições de cada vídeo na prévia da sequência.
+- [x] S15-T05 (d87cbb8) — a faixa de música na timeline da sequência: desenho, arrastar, aparar, fades, ducking, apagar, desfazer e soltar um arquivo; e2e do S15-A3.
+- [x] S15-T06 (fac56fe) — a música da sequência volta no primeiro quadro a mais de 1 quadro (ADR 0028, causa 3): medida em A/B e **revertida**. Antes, música em 525 a 530 de 546 e 0 a 1 falta fora do pulo; depois, 507 e 514 e 4 a 8 faltas fora do pulo (ADR 0029, "Resultado do A/B"). A pendência continua aberta.
+- [x] S15-T07 (46a1676) — `cargo xtask accept --sprint 15`: S15-A1 a S15-A4 e as regressões; o teste de exportação real do S15-A2 (`ae-batch --test sequence_tracks`).
+- [x] S15-T08 (0b5ead1) — guia do usuário (58f5daf), `verify` completo (exit 0), `accept --sprint 15` (18 de 18, exit 0), relatório e auditoria: APROVADA no 1º ciclo, achados não bloqueantes registrados no ADR 0029 e no relatório.
 
 (O agente lista aqui as tarefas da sprint em andamento: `- [ ]` pendente, `- [x]` feita com o hash do commit.)
 

@@ -166,6 +166,10 @@ async function openSequence(page: Page): Promise<void> {
       voiceUrl: id === 2 ? voiceUrl : null,
       voicePending: id === 1,
       effects: [],
+      music: [],
+      regions: [],
+      overlays: [],
+      removed: [],
     });
     let nextCallback = 1;
     const answers: Record<string, (args: Record<string, unknown>) => unknown> = {
@@ -207,6 +211,7 @@ async function openSequence(page: Page): Promise<void> {
         revision: 1,
         music: [],
         ducking: { enabled: true, depthDb: 15, attackMs: 250, releaseMs: 500 },
+        regions: [],
         inOnedrive: false,
       }),
       tasks_snapshot: () => [],

@@ -90,6 +90,15 @@ pub struct ClipEffectView {
     pub url: String,
 }
 
+/// A stretch of the video the clip leaves out, in milliseconds of the video:
+/// before its entry, the cuts inside it, after its exit.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RemovedView {
+    pub start: f64,
+    pub end: f64,
+}
+
 /// What the preview of the sequence plays for one clip.
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -114,6 +123,17 @@ pub struct ClipPreviewView {
     /// (ADR 0027, note of item 6): the app asks for it.
     pub voice_pending: bool,
     pub effects: Vec<ClipEffectView>,
+    /// The music of its video kept to the clip, in the output time of the
+    /// clip, and where it goes down under the speech of the video (ADR
+    /// 0029, item 8).
+    pub music: Vec<crate::tracks::MusicView>,
+    pub regions: Vec<crate::tracks::DuckRegionView>,
+    /// The overlays of its video kept to the clip, in the output time of
+    /// the clip, from the lowest layer up.
+    pub overlays: Vec<crate::tracks::OverlayView>,
+    /// What the clip leaves out of its video: from the time of the video to
+    /// the output time of the clip, where the overlays are placed.
+    pub removed: Vec<RemovedView>,
 }
 
 /// The layers of every clip and the music of the sequence for its preview
@@ -213,6 +233,34 @@ fn preview_view(
             voice_url,
             voice_pending,
             effects,
+            music: clip
+                .edits
+                .music
+                .iter()
+                .map(|piece| crate::tracks::music_view(app, piece))
+                .collect(),
+            regions: clip
+                .edits
+                .ducking
+                .iter()
+                .map(crate::tracks::region_view)
+                .collect(),
+            overlays: clip
+                .edits
+                .overlays
+                .iter()
+                .map(|overlay| crate::tracks::overlay_view(app, overlay))
+                .collect(),
+            removed: clip
+                .edits
+                .cuts
+                .cuts()
+                .iter()
+                .map(|range| RemovedView {
+                    start: range.start.0 as f64 / 1000.0,
+                    end: range.end.0 as f64 / 1000.0,
+                })
+                .collect(),
         });
     }
     Ok(SequencePreviewView {

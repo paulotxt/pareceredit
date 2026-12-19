@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
 import type { Frame } from "@/features/frame/types";
-import type { Tracks } from "@/features/tracks/types";
+import type { SequenceTracks, Tracks } from "@/features/tracks/types";
 import type {
   AssetView,
   AudioView,
@@ -61,6 +61,12 @@ interface AppState {
    * item 1); `null` until it is loaded.
    */
   sequencePreview: SequencePreviewView | null;
+  /**
+   * The music of the sequence and its ducking, read by its lane on the
+   * timeline and by its section of the panel (ADR 0029, item 2); `null`
+   * until it is loaded.
+   */
+  sequenceTracks: SequenceTracks | null;
   /** Words of the selected asset; `null` until they are loaded. */
   transcript: TranscriptView | null;
   /** The subtitles of the selection. */
@@ -92,6 +98,7 @@ interface AppState {
   setEdits: (edits: EditView | null) => void;
   setSequence: (sequence: SequenceView | null) => void;
   setSequencePreview: (preview: SequencePreviewView | null) => void;
+  setSequenceTracks: (tracks: SequenceTracks | null) => void;
   setTranscript: (transcript: TranscriptView | null) => void;
   setCaptions: (captions: CaptionsView | null) => void;
   setFonts: (fonts: FontView[]) => void;
@@ -119,6 +126,7 @@ export const useAppStore = create<AppState>((set) => ({
   edits: null,
   sequence: null,
   sequencePreview: null,
+  sequenceTracks: null,
   transcript: null,
   captions: null,
   fonts: [],
@@ -139,6 +147,7 @@ export const useAppStore = create<AppState>((set) => ({
           edits: null,
           sequence: null,
           sequencePreview: null,
+          sequenceTracks: null,
           transcript: null,
           captions: null,
           audio: null,
@@ -156,6 +165,7 @@ export const useAppStore = create<AppState>((set) => ({
         edits: null,
         sequence: null,
         sequencePreview: null,
+        sequenceTracks: null,
         transcript: null,
         captions: null,
         audio: null,
@@ -208,6 +218,7 @@ export const useAppStore = create<AppState>((set) => ({
     set((state) => (edits === null || edits.assetId === state.selectedAssetId ? { edits } : {})),
   setSequence: (sequence) => set({ sequence }),
   setSequencePreview: (sequencePreview) => set({ sequencePreview }),
+  setSequenceTracks: (sequenceTracks) => set({ sequenceTracks }),
   setTranscript: (transcript) =>
     set((state) =>
       transcript === null || transcript.assetId === state.selectedAssetId ? { transcript } : {},

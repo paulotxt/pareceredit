@@ -7,7 +7,7 @@
 //! so that they follow the speech too.
 
 use ae_core::ops::{Anchor, OpId, OpKind, OpState, Operation, Origin, SourceRange};
-use ae_core::project::MediaAsset;
+use ae_core::project::{AssetId, MediaAsset};
 use ae_core::time::Micros;
 use ae_core::timemap::TimeMap;
 use ae_effects::suggest::speech_in_output;
@@ -30,6 +30,9 @@ pub const HOLD_US: i64 = 300_000;
 
 const SETTINGS: &str = "ducking settings";
 const ADJUSTMENT: &str = "ducking adjustment";
+/// The key of the parameters of an adjustment of the sequence, which sets
+/// it apart from the settings of the sequence (ADR 0029, item 17).
+const REGION_KEY: &str = "region";
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct DuckingParams {
@@ -121,12 +124,18 @@ impl DuckRegion {
     }
 }
 
+/// Whether `op` holds the settings of the ducking of a timeline: on the
+/// timeline of a video or on the sequence, and not an adjustment of one
+/// region of the sequence (ADR 0029, item 17).
+fn is_settings(op: &Operation) -> bool {
+    op.kind == OpKind::Ducking
+        && matches!(op.anchor, Anchor::Timeline { .. } | Anchor::Sequence { .. })
+        && op.params.get(REGION_KEY).is_none()
+}
+
 /// The settings of `operations`, or the defaults when there are none.
 pub fn settings(operations: &[Operation]) -> Result<DuckingParams, TracksError> {
-    match operations.iter().find(|op| {
-        op.kind == OpKind::Ducking
-            && matches!(op.anchor, Anchor::Timeline { .. } | Anchor::Sequence { .. })
-    }) {
+    match operations.iter().find(|op| is_settings(op)) {
         Some(op) => common::params(op, SETTINGS),
         None => Ok(DuckingParams::default()),
     }
@@ -290,7 +299,7 @@ pub fn for_asset(
 fn settings_op(store: &ProjectStore, track: Track<'_>) -> Result<Option<Operation>, TracksError> {
     Ok(common::on_timeline(store, track, OpKind::Ducking)?
         .into_iter()
-        .next())
+        .find(is_settings))
 }
 
 /// Stores the settings of the ducking of `track`: one command.
@@ -373,9 +382,140 @@ pub fn adjust_region(
     Ok(store.apply("ducking.region", vec![change])?)
 }
 
+/// The adjustment of one region of the music of the sequence: held to the
+/// speech of a video at an instant of its source, it applies in every clip
+/// of that video that keeps the instant (ADR 0029, item 17).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct SequenceAdjustment {
+    pub asset: AssetId,
+    pub source_at: i64,
+    pub choice: RegionChoice,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Region {
+    region: SequenceAdjustment,
+}
+
+/// The adjustments of the regions of the music of the sequence, among the
+/// operations of the sequence.
+pub fn sequence_adjustments(
+    operations: &[Operation],
+) -> Result<Vec<SequenceAdjustment>, TracksError> {
+    operations
+        .iter()
+        .filter(|op| {
+            op.kind == OpKind::Ducking
+                && op.state == OpState::Accepted
+                && matches!(op.anchor, Anchor::Sequence { .. })
+                && op.params.get(REGION_KEY).is_some()
+        })
+        .map(|op| Ok(common::params::<Region>(op, ADJUSTMENT)?.region))
+        .collect()
+}
+
+/// Adjusts the region of the music of the sequence whose speech starts at
+/// `source_at` of `asset`, or takes its adjustment away (`None`). Stored
+/// on the sequence, so clearing the sequence takes it away too.
+pub fn adjust_sequence_region(
+    store: &mut ProjectStore,
+    asset: &MediaAsset,
+    source_at: i64,
+    choice: Option<RegionChoice>,
+) -> Result<Applied, TracksError> {
+    if let Some(RegionChoice::Depth { depth_db }) = choice {
+        if !(MIN_DEPTH_DB..=MAX_DEPTH_DB).contains(&depth_db) {
+            return Err(TracksError::Invalid("the depth is outside 6 to 30 dB"));
+        }
+    }
+    if source_at < 0 || source_at >= asset.probe.duration.0 {
+        return Err(TracksError::Invalid("the moment is outside the video"));
+    }
+    let existing = common::sequence_operations(store)?.into_iter().find(|op| {
+        op.kind == OpKind::Ducking
+            && op.params.get(REGION_KEY).is_some()
+            && common::params::<Region>(op, ADJUSTMENT).is_ok_and(|stored| {
+                stored.region.asset == asset.id && stored.region.source_at == source_at
+            })
+    });
+    let params = |choice| {
+        common::json(
+            &Region {
+                region: SequenceAdjustment {
+                    asset: asset.id,
+                    source_at,
+                    choice,
+                },
+            },
+            "ducking",
+        )
+    };
+    let change = match (existing, choice) {
+        (None, None) => return Ok(store.apply("ducking.sequence_region", Vec::new())?),
+        (Some(op), None) => Change::Delete { op },
+        (Some(before), Some(choice)) => {
+            let after = Operation {
+                params: params(choice)?,
+                ..before.clone()
+            };
+            Change::Update { before, after }
+        }
+        (None, Some(choice)) => Change::Insert {
+            op: common::manual_on_timeline(
+                Track::Sequence,
+                OpKind::Ducking,
+                source_at,
+                source_at + 1,
+                params(choice)?,
+            ),
+        },
+    };
+    Ok(store.apply("ducking.sequence_region", vec![change])?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_adjustment_of_the_sequence_is_not_read_as_its_settings() {
+        let adjustment = common::manual_on_timeline(
+            Track::Sequence,
+            OpKind::Ducking,
+            4_000_000,
+            4_000_001,
+            serde_json::json!({ "region": {
+                "asset": 3, "source_at": 4_000_000, "choice": { "type": "off" }
+            }}),
+        );
+        let settings_op = common::manual_on_timeline(
+            Track::Sequence,
+            OpKind::Ducking,
+            0,
+            1,
+            serde_json::json!({
+                "enabled": true, "depth_db": 20.0, "attack_ms": 250, "release_ms": 500
+            }),
+        );
+        // The adjustment comes first, as it may in the store.
+        let operations = [adjustment, settings_op];
+        assert_eq!(settings(&operations).unwrap().depth_db, 20.0);
+        assert_eq!(
+            sequence_adjustments(&operations).unwrap(),
+            [SequenceAdjustment {
+                asset: AssetId(3),
+                source_at: 4_000_000,
+                choice: RegionChoice::Off,
+            }]
+        );
+        // Nor as an adjustment of a video.
+        assert!(adjustments(&operations).unwrap().is_empty());
+        // Without settings, the defaults.
+        assert_eq!(
+            settings(&operations[..1]).unwrap(),
+            DuckingParams::default()
+        );
+    }
 
     fn region(depth_db: f32) -> DuckRegion {
         DuckRegion {

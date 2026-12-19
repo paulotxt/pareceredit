@@ -99,12 +99,23 @@ export function regionFrom(region: DuckRegionView): DuckRegion {
   };
 }
 
+/**
+ * A region of the ducking of the music of the sequence, on its timeline:
+ * its adjustment is held to the video whose speech starts it and to the
+ * instant of that speech in the video (ADR 0029, item 17).
+ */
+export interface SequenceRegion extends DuckRegion {
+  assetId: number;
+}
+
 /** The music of the sequence and its ducking (ADR 0025, item 18). */
 export interface SequenceTracks {
   revision: number;
   /** Sequence time. */
   music: MusicClip[];
   ducking: Tracks["ducking"];
+  /** Where the music goes down, in milliseconds of the timeline of the sequence. */
+  regions: SequenceRegion[];
   inOnedrive: boolean;
 }
 
@@ -113,7 +124,20 @@ export function sequenceTracksFrom(view: SequenceTracksView): SequenceTracks {
     revision: view.revision,
     music: view.music.map(musicFrom),
     ducking: { ...view.ducking, depthDb: view.ducking.depthDb ?? DEFAULT_DEPTH_DB },
+    regions: view.regions.map((found) => ({ ...regionFrom(found.region), assetId: found.assetId })),
     inOnedrive: view.inOnedrive,
+  };
+}
+
+/** An overlay as the interface uses it, the defaults filled in. */
+export function overlayFrom(clip: TracksView["overlays"][number]): OverlayClip {
+  return {
+    ...clip,
+    x: clip.x ?? 0.5,
+    y: clip.y ?? 0.5,
+    width: clip.width ?? 1,
+    opacity: clip.opacity ?? 1,
+    aspect: clip.aspect ?? 1,
   };
 }
 
@@ -122,14 +146,7 @@ export function tracksFrom(view: TracksView): Tracks {
     assetId: view.assetId,
     revision: view.revision,
     music: view.music.map(musicFrom),
-    overlays: view.overlays.map((clip) => ({
-      ...clip,
-      x: clip.x ?? 0.5,
-      y: clip.y ?? 0.5,
-      width: clip.width ?? 1,
-      opacity: clip.opacity ?? 1,
-      aspect: clip.aspect ?? 1,
-    })),
+    overlays: view.overlays.map(overlayFrom),
     ducking: { ...view.ducking, depthDb: view.ducking.depthDb ?? DEFAULT_DEPTH_DB },
     regions: view.regions.map(regionFrom),
     waitingForAnalysis: view.waitingForAnalysis,

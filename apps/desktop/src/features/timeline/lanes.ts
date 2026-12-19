@@ -144,6 +144,21 @@ export interface SpanLimits {
   maxEndMs: number;
 }
 
+/** The limits of a piece of music: it never overlaps its neighbours. */
+export function musicLimits(
+  clips: readonly { id: number; startMs: number; endMs: number }[],
+  clip: { id: number; startMs: number; endMs: number; fileMs: number },
+): SpanLimits {
+  let minStartMs = 0;
+  let maxEndMs = Number.POSITIVE_INFINITY;
+  for (const other of clips) {
+    if (other.id === clip.id) continue;
+    if (other.endMs <= clip.startMs) minStartMs = Math.max(minStartMs, other.endMs);
+    else if (other.startMs >= clip.endMs) maxEndMs = Math.min(maxEndMs, other.startMs);
+  }
+  return { fileMs: clip.fileMs, minStartMs, maxEndMs };
+}
+
 /**
  * Where a drag puts a piece: `move` keeps its length, `start` and `end`
  * trim it. `pointerMs` and `grabMs` (where in the piece it was grabbed)

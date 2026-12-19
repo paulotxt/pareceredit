@@ -173,6 +173,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         tracks::set_sequence_music_ducked,
         tracks::delete_sequence_music,
         tracks::set_sequence_ducking,
+        tracks::adjust_sequence_duck_region,
         frame::frame_view,
         frame::set_frame_format,
         frame::add_frame_hold,
