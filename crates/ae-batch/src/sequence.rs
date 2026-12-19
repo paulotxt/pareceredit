@@ -351,6 +351,8 @@ pub struct SequenceEdits {
     pub music: Vec<MusicClip>,
     /// The regions where it goes down follow these settings.
     pub ducking: DuckingParams,
+    /// And these adjustments of single regions (ADR 0029, item 17).
+    pub adjustments: Vec<ae_tracks::ducking::SequenceAdjustment>,
     /// The speech of each clip, in the time of the clip (its cuts closed,
     /// from its entry), aligned with `clips`; empty when no music goes
     /// down under it.
@@ -440,9 +442,26 @@ pub struct SequencePreview {
     /// Where the music goes down under the speech of the clips, in the time
     /// of the export.
     pub regions: Vec<ae_tracks::ducking::DuckRegion>,
+    /// The video each region's speech starts on, aligned with `regions`
+    /// (ADR 0029, item 9).
+    pub region_assets: Vec<Option<ae_core::project::AssetId>>,
     /// The videos whose speech is not analysed yet: under their clips the
     /// music does not go down, and the export refuses (ADR 0027, item 2).
     pub not_analysed: Vec<String>,
+}
+
+impl SequencePreview {
+    /// The instant `at` of the export on the timeline of the sequence: moved
+    /// back as the clip it falls in was moved (ADR 0029, item 9).
+    pub fn to_timeline(&self, at: i64) -> i64 {
+        let index = self
+            .clips
+            .partition_point(|clip| clip.export_at_us <= at)
+            .saturating_sub(1);
+        self.clips
+            .get(index)
+            .map_or(at, |clip| at - clip.export_at_us + clip.start_us)
+    }
 }
 
 /// One clip of [`SequencePreview`].
@@ -515,6 +534,7 @@ pub fn sequence_preview(
         music: program.music,
         ducking: edits.ducking,
         regions: program.regions,
+        region_assets: program.region_assets,
         not_analysed,
     })
 }
@@ -560,6 +580,7 @@ fn read_sequence(
     let operations = ae_tracks::sequence_operations(store)?;
     let music = ae_tracks::music::clips(&operations)?;
     let ducking = ae_tracks::ducking::settings(&operations)?;
+    let adjustments = ae_tracks::ducking::sequence_adjustments(&operations)?;
     // The speech is read only when some music goes down under it.
     let needs_speech = ducking.enabled && music.iter().any(|clip| clip.params.ducked);
     let mut clips = Vec::new();
@@ -631,6 +652,7 @@ fn read_sequence(
         brand,
         music,
         ducking,
+        adjustments,
         speech,
     };
     Ok((edits, placed, not_analysed))
@@ -992,8 +1014,12 @@ pub(crate) struct Program {
     /// frame, which the export leaves out.
     pub starts: Vec<Option<i64>>,
     /// Where the music goes down under the speech of the clips, in the time
-    /// of the program.
+    /// of the program. The `source_at` of a region is the instant of the
+    /// video where its speech starts.
     pub regions: Vec<ae_tracks::ducking::DuckRegion>,
+    /// The video of the speech each region starts on, aligned with
+    /// `regions`: with `source_at`, where its adjustment is held.
+    pub region_assets: Vec<Option<ae_core::project::AssetId>>,
     /// The music of the sequence, moved with the clip each piece falls in.
     pub music: Vec<MusicClip>,
 }
@@ -1035,7 +1061,56 @@ pub(crate) fn program(edits: &SequenceEdits, frame_rate: FrameRate) -> Program {
                 .map(|&(start, end)| (start + at.export, end.min(length) + at.export)),
         );
     }
-    let regions = ae_tracks::ducking::regions_in_output(&speech, &edits.ducking, &[], |at| at);
+    // Each clip in the program: its video, its cuts, where it starts and
+    // how long it lasts.
+    let spans: Vec<_> = edits
+        .clips
+        .iter()
+        .zip(&kept)
+        .zip(&placed)
+        .filter_map(|(((asset, clip), &(_, frames)), at)| {
+            at.map(|at| {
+                (
+                    asset.id,
+                    &clip.cuts,
+                    at.export,
+                    frames_to_micros(frames, rate).0,
+                )
+            })
+        })
+        .collect();
+    // The video and the instant of its source at `at` of the program.
+    let anchor_at = |at: i64| {
+        spans
+            .iter()
+            .find(|&&(_, _, start, length)| (start..start + length).contains(&at))
+            .and_then(|&(asset, cuts, start, _)| {
+                cuts.to_source(Micros(at - start))
+                    .map(|source| (asset, source.0))
+            })
+    };
+    // The adjustments in the time of the program: in every clip of their
+    // video that keeps their instant.
+    let anchored: Vec<(i64, ae_tracks::ducking::RegionChoice)> = edits
+        .adjustments
+        .iter()
+        .flat_map(|adjustment| {
+            spans
+                .iter()
+                .filter(move |&&(asset, ..)| asset == adjustment.asset)
+                .filter_map(move |&(_, cuts, start, length)| {
+                    let at = cuts.to_output(Micros(adjustment.source_at))?.0;
+                    (at < length).then_some((start + at, adjustment.choice))
+                })
+        })
+        .collect();
+    let regions = ae_tracks::ducking::regions_in_output(&speech, &edits.ducking, &anchored, |at| {
+        anchor_at(at).map_or(at, |(_, source)| source)
+    });
+    let region_assets = regions
+        .iter()
+        .map(|region| anchor_at(region.speech_start).map(|(asset, _)| asset))
+        .collect();
     let starts: Vec<Placement> = placed.iter().flatten().copied().collect();
     let music = edits
         .music
@@ -1053,6 +1128,7 @@ pub(crate) fn program(edits: &SequenceEdits, frame_rate: FrameRate) -> Program {
         frames: kept.iter().map(|&(_, frames)| frames).collect(),
         starts: placed.iter().map(|at| at.map(|at| at.export)).collect(),
         regions,
+        region_assets,
         music,
     }
 }

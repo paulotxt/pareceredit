@@ -332,6 +332,12 @@ export const commands = {
 	deleteSequenceMusic: (musicId: number, options?: InvokeOptions) => __TAURI_INVOKE<SequenceTracksView_Serialize>("delete_sequence_music", { musicId }, options),
 	/** The settings of the ducking of the music of the sequence. */
 	setSequenceDucking: (enabled: boolean, depthDb: number | null, attackMs: number, releaseMs: number, options?: InvokeOptions) => __TAURI_INVOKE<SequenceTracksView_Serialize>("set_sequence_ducking", { enabled, depthDb, attackMs, releaseMs }, options),
+	/**
+	 * Adjusts one region of the music of the sequence, held to the speech of
+	 * `asset_id` at `source_at_us`: `choice` is `depth` (with `depth_db`),
+	 * `off`, or `default` to take the adjustment away (ADR 0029, item 10).
+	 */
+	adjustSequenceDuckRegion: (assetId: number, sourceAtUs: number | null, choice: string, depthDb: number | null, options?: InvokeOptions) => __TAURI_INVOKE<SequenceTracksView_Serialize>("adjust_sequence_duck_region", { assetId, sourceAtUs, choice, depthDb }, options),
 	frameView: (assetId: number, preset: string, options?: InvokeOptions) => __TAURI_INVOKE<FrameView_Serialize>("frame_view", { assetId, preset }, options),
 	/** Sets the format of the video, or takes it away with `None`. */
 	setFrameFormat: (assetId: number, preset: string, format: FormatView | null, options?: InvokeOptions) => __TAURI_INVOKE<FrameView_Serialize>("set_frame_format", { assetId, preset, format }, options),
@@ -2337,6 +2343,20 @@ export type SequenceProbeVideo_Serialize = {
 	durationMs: number,
 };
 
+/**
+ *  A stretch where the music of the sequence goes down, on the timeline of
+ *  the sequence, with the speech it is held to (ADR 0029, items 9 and 17).
+ */
+export type SequenceRegionView = {
+	/**
+	 *  The video whose speech starts the region; its adjustment is held to
+	 *  it and to `region.source_at_us`.
+	 */
+	assetId: number,
+	/**  In milliseconds of the timeline of the sequence. */
+	region: DuckRegionView,
+};
+
 /**  The music of the sequence and its ducking (ADR 0025, item 18). */
 export type SequenceTracksView = SequenceTracksView_Serialize | SequenceTracksView_Deserialize;
 
@@ -2346,6 +2366,11 @@ export type SequenceTracksView_Deserialize = {
 	/**  In sequence time. */
 	music: MusicView_Deserialize[],
 	ducking: DuckingView,
+	/**
+	 *  Where the music goes down, on the timeline of the sequence: read as
+	 *  the export reads it, then moved back from the time of the export.
+	 */
+	regions: SequenceRegionView[],
 	/**  A file just added lives in a folder that OneDrive synchronises. */
 	inOnedrive: boolean,
 };
@@ -2356,6 +2381,11 @@ export type SequenceTracksView_Serialize = {
 	/**  In sequence time. */
 	music: MusicView_Serialize[],
 	ducking: DuckingView,
+	/**
+	 *  Where the music goes down, on the timeline of the sequence: read as
+	 *  the export reads it, then moved back from the time of the export.
+	 */
+	regions: SequenceRegionView[],
 	/**  A file just added lives in a folder that OneDrive synchronises. */
 	inOnedrive: boolean,
 };

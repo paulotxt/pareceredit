@@ -429,22 +429,29 @@ pub async fn adjust_duck_region(
     choice: String,
     depth_db: Option<f32>,
 ) -> Result<TracksView, CommandError> {
-    let choice = match (choice.as_str(), depth_db) {
-        ("default", _) => None,
-        ("off", _) => Some(RegionChoice::Off),
-        ("depth", Some(depth_db)) => Some(RegionChoice::Depth { depth_db }),
-        _ => {
-            return Err(CommandError::new(
-                ErrorCode::InvalidValue,
-                format!("region choice {choice}"),
-            ))
-        }
-    };
+    let choice = region_choice(&choice, depth_db)?;
     tracks_edit(app, asset_id, move |_, store, asset| {
         ducking::adjust_region(store, asset, source_at_us.round() as i64, choice)?;
         Ok(false)
     })
     .await
+}
+
+/// The choice of the interface for one region: `default` takes the
+/// adjustment away.
+fn region_choice(
+    choice: &str,
+    depth_db: Option<f32>,
+) -> Result<Option<RegionChoice>, CommandError> {
+    match (choice, depth_db) {
+        ("default", _) => Ok(None),
+        ("off", _) => Ok(Some(RegionChoice::Off)),
+        ("depth", Some(depth_db)) => Ok(Some(RegionChoice::Depth { depth_db })),
+        _ => Err(CommandError::new(
+            ErrorCode::InvalidValue,
+            format!("region choice {choice}"),
+        )),
+    }
 }
 
 /// Lays a video or a still picture over the video from `at_ms`.
@@ -530,6 +537,18 @@ pub async fn delete_overlay(
     .await
 }
 
+/// A stretch where the music of the sequence goes down, on the timeline of
+/// the sequence, with the speech it is held to (ADR 0029, items 9 and 17).
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SequenceRegionView {
+    /// The video whose speech starts the region; its adjustment is held to
+    /// it and to `region.source_at_us`.
+    pub asset_id: u32,
+    /// In milliseconds of the timeline of the sequence.
+    pub region: DuckRegionView,
+}
+
 /// The music of the sequence and its ducking (ADR 0025, item 18).
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -538,6 +557,9 @@ pub struct SequenceTracksView {
     /// In sequence time.
     pub music: Vec<MusicView>,
     pub ducking: DuckingView,
+    /// Where the music goes down, on the timeline of the sequence: read as
+    /// the export reads it, then moved back from the time of the export.
+    pub regions: Vec<SequenceRegionView>,
     /// A file just added lives in a folder that OneDrive synchronises.
     pub in_onedrive: bool,
 }
@@ -549,12 +571,11 @@ fn sequence_view(
 ) -> Result<SequenceTracksView, CommandError> {
     let operations = ae_tracks::sequence_operations(store)?;
     let settings = ducking::settings(&operations)?;
+    let clips = music::clips(&operations)?;
     Ok(SequenceTracksView {
         revision: u32::try_from(store.revision()?).unwrap_or(u32::MAX),
-        music: music::clips(&operations)?
-            .iter()
-            .map(|clip| music_view(app, clip))
-            .collect(),
+        regions: sequence_regions(app, store, &settings, &clips)?,
+        music: clips.iter().map(|clip| music_view(app, clip)).collect(),
         ducking: DuckingView {
             enabled: settings.enabled,
             depth_db: settings.depth_db,
@@ -563,6 +584,51 @@ fn sequence_view(
         },
         in_onedrive,
     })
+}
+
+/// The regions of the music of the sequence, on its timeline: none when no
+/// piece goes down or the sequence has no clip.
+fn sequence_regions(
+    app: &AppHandle,
+    store: &ProjectStore,
+    settings: &DuckingParams,
+    clips: &[MusicClip],
+) -> Result<Vec<SequenceRegionView>, CommandError> {
+    if !settings.enabled
+        || !clips.iter().any(|clip| clip.params.ducked)
+        || ae_sequence::Sequence::read(store)?.clips.is_empty()
+    {
+        return Ok(Vec::new());
+    }
+    let state = app.state::<AppState>();
+    let sounds = crate::effects::catalog(&state.paths)?;
+    let preview = ae_batch::sequence_preview(
+        store,
+        &sounds,
+        &state.paths.cache,
+        ae_export::ExportPreset::Original,
+    )
+    .map_err(crate::commands::batch_command_error)?;
+    Ok(preview
+        .regions
+        .iter()
+        .zip(&preview.region_assets)
+        .filter_map(|(region, asset)| {
+            let asset = u32::try_from(asset.as_ref()?.0).ok()?;
+            let moved = |at: i64| preview.to_timeline(at);
+            let on_timeline = ae_tracks::ducking::DuckRegion {
+                attack_start: moved(region.attack_start),
+                speech_start: moved(region.speech_start),
+                speech_end: moved(region.speech_end),
+                release_end: moved(region.release_end),
+                ..*region
+            };
+            Some(SequenceRegionView {
+                asset_id: asset,
+                region: region_view(&on_timeline),
+            })
+        })
+        .collect())
 }
 
 /// Runs `action` on the open project, on the blocking pool, and returns the
@@ -684,6 +750,26 @@ pub async fn delete_sequence_music(
 ) -> Result<SequenceTracksView, CommandError> {
     sequence_edit(app, move |_, store| {
         music::delete_music(store, Track::Sequence, OpId(i64::from(music_id)))?;
+        Ok(false)
+    })
+    .await
+}
+
+/// Adjusts one region of the music of the sequence, held to the speech of
+/// `asset_id` at `source_at_us`: `choice` is `depth` (with `depth_db`),
+/// `off`, or `default` to take the adjustment away (ADR 0029, item 10).
+#[tauri::command]
+pub async fn adjust_sequence_duck_region(
+    app: AppHandle,
+    asset_id: u32,
+    source_at_us: f64,
+    choice: String,
+    depth_db: Option<f32>,
+) -> Result<SequenceTracksView, CommandError> {
+    let choice = region_choice(&choice, depth_db)?;
+    sequence_edit(app, move |_, store| {
+        let asset = asset_of(store, asset_id)?;
+        ducking::adjust_sequence_region(store, &asset, source_at_us.round() as i64, choice)?;
         Ok(false)
     })
     .await

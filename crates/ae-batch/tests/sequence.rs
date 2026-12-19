@@ -739,6 +739,44 @@ fn the_music_of_the_sequence_goes_down_under_the_speech_of_the_next_clip() {
     assert!((12.0..=18.0).contains(&(up - down)), "{up} {down}");
     assert!(up - going > 1.0 && going > down, "{up} {going} {down}");
     assert_eq!(work_left(&dir), 0);
+
+    // The region turned off, held to the speech of the video (ADR 0029,
+    // item 17): the music stays up there, in the preview and the export.
+    let index = preview
+        .regions
+        .iter()
+        .position(|found| found == region)
+        .unwrap();
+    assert_eq!(preview.region_assets[index], Some(speaking.id));
+    ae_tracks::ducking::adjust_sequence_region(
+        &mut store,
+        &speaking,
+        region.source_at,
+        Some(ae_tracks::ducking::RegionChoice::Off),
+    )
+    .unwrap();
+    let preview = ae_batch::sequence_preview(
+        &store,
+        &sounds(&dir),
+        &dir.join("cache"),
+        ExportPreset::Original,
+    )
+    .unwrap();
+    let off = &preview.regions[index];
+    assert!(off.adjusted && off.depth_db == 0.0, "{off:?}");
+    // The settings of the sequence are still read: the other regions keep
+    // their depth.
+    assert!(preview
+        .regions
+        .iter()
+        .enumerate()
+        .all(|(other, found)| other == index || found.depth_db == 15.0));
+    let output = dir.join("sem ducking na emenda.mp4");
+    run(&dir, &store, &output, &CancelToken::new()).unwrap();
+    let up = tone_db(&output, 9000, 1.0, 3.5);
+    let kept = tone_db(&output, 9000, 4.3, 4.9);
+    eprintln!("tone with the region off: up {up:.2} dB, under the speech {kept:.2} dB");
+    assert!((up - kept).abs() < 2.0, "{up} {kept}");
 }
 
 #[test]
