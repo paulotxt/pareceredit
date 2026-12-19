@@ -10,7 +10,7 @@ Atualizado em 2026-12-19. A fonte da verdade continua sendo `docs/PROGRESSO.md`;
   - O quinto é a sincronia do som na prévia. Pela regra original, ele reprova: em cada rodada, de 17 a 34 dos 51 clipes têm pelo menos uma amostra a mais de 1 quadro da imagem.
   - Pela guarda do ADR 0028, ele passa. A guarda julga cada clipe pela mediana, que fica a até 1 quadro, com toda amostra a até 2 quadros.
   - Na Sprint 15, a guarda continuou passando. Uma tentativa de corrigir a causa que resta piorou a medida e foi revertida.
-- **Instalador:** gerado neste computador a partir do código mais novo, que inclui duas correções que a 2.1.0 não tem (seção "Instalador deste computador").
+- **Instalador:** gerado neste computador a partir do `main` com a Sprint 15, que inclui as faixas da sequência e duas correções que a 2.1.0 não tem (seção "Instalador deste computador").
 - **O que depende do Paulo:** o certificado de assinatura (sem ele o Windows avisa ao instalar), a chave do atualizador, o FFmpeg embutido no instalador, os modelos de rosto e de locutor, e a decisão de publicar a release.
 
 ## O que o programa já faz
@@ -90,10 +90,11 @@ O que a Sprint 15 trouxe para quem usa:
 
 ## Instalador deste computador
 
-- **Arquivo:** `dist\ParecerEdit_2.1.0-sprint14-4634019_x64-setup.exe`, na pasta do projeto, com 41,3 MB e SHA-256 `2e016c201d4d0249725d92bc75ab7bd1e3e850447cab68a331f724219cde4051`. A pasta `dist` fica fora do Git.
-- Gerado com `cargo xtask installer` sobre o commit 4634019 do branch da Sprint 14, ainda em auditoria, depois do `verify` completo com os 11 passos aprovados (`logs/verify-s14-c2b.log`). Ele inclui as duas correções acima.
-- Conferido com `cargo xtask installer --check`, com exit code 0 (`logs/installer-check-s14.log`): instalou numa pasta de teste, abriu o app, importou e exportou um vídeo com a CLI instalada e desinstalou.
-- O número de versão dentro dele ainda é 2.1.0: a versão só muda quando as Sprints 14 e 15 fecharem.
+- **Arquivo:** `dist\ParecerEdit_2.1.0-sprint15-f182141_x64-setup.exe`, na pasta do projeto, com 41,3 MB e SHA-256 `cd275fdde43c3817e185015e67d200c32162c17cc7d3704eaad0b2577dfbb37f`. A pasta `dist` fica fora do Git.
+- Gerado com `cargo xtask installer` sobre o commit f182141 de `main`, com as Sprints 14 e 15. O `verify` completo desse código passou com os 11 passos (`logs/verify-s15-final.log`). Ele inclui as duas correções acima e as faixas da sequência.
+- Conferido com `cargo xtask installer --check`, com exit code 0 (`logs/installer-check-s15.log`): instalou numa pasta de teste, abriu o app, importou e exportou um vídeo com a CLI instalada e desinstalou.
+- O instalador anterior, da Sprint 14 (`dist\ParecerEdit_2.1.0-sprint14-4634019_x64-setup.exe`), continua na pasta.
+- O número de versão dentro dele ainda é 2.1.0: a versão nova (proposta: 2.2.0) espera a decisão sobre a release.
 - Ele não leva o FFmpeg embutido (bloqueio B5). O app usa o FFmpeg do `PATH` ou a pasta escolhida em Configurações.
 - Ele não é assinado (bloqueio B3). O Windows mostra o aviso do SmartScreen ao abrir.
 - Instalar o ParecerEdit neste computador faz o teste automático do instalador (`installer --check`) se recusar a rodar, para não substituir a instalação de verdade. Para voltar a medir, desinstale antes da próxima medição.
