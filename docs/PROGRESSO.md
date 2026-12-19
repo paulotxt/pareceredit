@@ -38,7 +38,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 ### Sprint 17 — Sobreposições da sequência e música depois do pulo
 
 - [x] S17-T01 — ADR 0031, com as decisões e as regras de medição antes de qualquer código; as tarefas seguintes saem dele. Red team: o palco que espera já fica ocupado com o clipe seguinte, e as entradas depois de uma passagem têm faltas próprias (conferido nas sondas da Sprint 15); a primeira abordagem da música passou a ser o pulo sob um quadro parado.
-- [ ] S17-T02 — A/B da música: `scripts/s17-ab.sh`, o juiz do pulo pela posição (conferido nas sondas da Sprint 15) e as 3 rodadas antes.
+- [x] S17-T02 (c6780ec) — A/B da música: `scripts/s17-ab.sh` e `s17-ab.py`, o grupo `pulo` do `accept --sprint 17`. O juiz pela posição acha, nas 3 sondas "antes" da Sprint 15, os mesmos 42 pulos (os dos clipes com música) que a assinatura da busca, nenhuma assinatura fora deles, e as mesmas faltas do ADR 0029 (16, 18 e 20 no pulo; 0, 0 e 1 fora). Rodadas antes, sobre c6780ec: música no pulo em 23, 25 e 22 de 42; faltas fora do pulo 3, 0 e 1 (soma 4); guarda, passagens e pulos passando nas 3 (`logs/s17-ab-antes-*`).
 - [ ] S17-T03 — O pulo sob um quadro parado, e as 3 rodadas depois; reverter e emendar se reprovar.
 - [ ] S17-T04 — Modelo e comandos das sobreposições da sequência (`OverlayParams` com texto e fades, `ae-tracks`, app e bindings), com o byte a byte das de vídeo.
 - [ ] S17-T05 — Exportação: as fatias por pedaço, o texto pelo motor nativo em PAM, a conferência do `fade` do FFmpeg; o teste do S17-A1.
