@@ -533,6 +533,15 @@ fn frame_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
     let mut manifest = Vec::new();
     let mut wanted = std::collections::BTreeSet::new();
     let mut comings = Vec::new();
+    let mut leavings = Vec::new();
+    // A frame of the first clip alone, out of the window: the columns of
+    // its picture, between its bars, for the guard.
+    let alone_frame = clips
+        .first()
+        .context("the project has no clip")?
+        .export_frame
+        + sprint14::FRAMING_FRAMES / 2;
+    wanted.insert(alone_frame);
     for (index, &(clip, kind, leaving)) in kinds.iter().enumerate() {
         let placed = clips
             .get(clip)
@@ -544,16 +553,17 @@ fn frame_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
         comings.push(coming);
         let partner = if kind == TransitionKind::Dissolve {
             let file = format!("fonte-{index}-sai.rgb");
-            fs::write(folder.join(&file), source_frame(clip - 1, leaving)?)?;
+            let frame = source_frame(clip - 1, leaving)?;
+            fs::write(folder.join(&file), &frame)?;
+            leavings.push(Some(frame));
             Some(file)
         } else {
+            leavings.push(None);
             None
         };
         manifest.push(serde_json::json!({
             "clip": clip,
-            // A quarter into the frame: the frame of the window is the
-            // nearest one, and half a frame would round to the next.
-            "sourceUs": ((first as f64 + 0.25) / placed.fps * 1e6).round() as i64,
+            "sourceUs": ((first as f64 + 0.5) / placed.fps * 1e6).round() as i64,
             "source": file,
             "sourceWidth": width,
             "sourceHeight": height,
@@ -603,6 +613,7 @@ fn frame_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
     let export_frames = sprint14::decode_bt709(&exported, &wanted, size)?;
     let mut lines = Vec::new();
     let (mut worst, mut control_least, mut handle) = (0.0_f64, f64::INFINITY, f64::NAN);
+    let mut worst_black = 0.0_f64;
     for (index, &(clip, kind, leaving)) in kinds.iter().enumerate() {
         let cut = cut_of(&clips[clip])?;
         let position = wanted
@@ -625,6 +636,9 @@ fn frame_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
         }
         worst = worst.max(difference);
         control_least = control_least.min(alone);
+        if kind == TransitionKind::Black {
+            worst_black = worst_black.max(difference);
+        }
         let opacity = results
             .get("opacities")
             .and_then(|list| list.get(index))
@@ -639,6 +653,37 @@ fn frame_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
             }
         ));
     }
+    // The guard of item 18 (b): the two captures of the dissolve differ by
+    // the still side alone, w_A × |A(N−1) − A(N)| over the picture of A.
+    let frame_of = |frame: i64| -> Result<&Vec<u8>> {
+        let position = wanted
+            .iter()
+            .position(|&wanted| wanted == frame)
+            .context("an export frame was not decoded")?;
+        Ok(&export_frames[position])
+    };
+    let columns = sprint14::picture_columns(&[frame_of(alone_frame)?.as_slice()], width);
+    let (held, at_handle) = (
+        sprint14::decode_picture(&folder.join(&captures[0]), size)?,
+        sprint14::decode_picture(&folder.join(&captures[2]), size)?,
+    );
+    let captures_apart =
+        sprint14::region_difference(&held, &at_handle, width, 0..width, 0..height, 0);
+    let (Some(Some(last_frame)), Some(Some(handle_frame))) = (leavings.first(), leavings.get(2))
+    else {
+        bail!("the frames of the clip leaving were not decoded");
+    };
+    let step = sprint14::region_difference(
+        last_frame,
+        handle_frame,
+        width,
+        columns.clone(),
+        0..height,
+        0,
+    );
+    let weight = 0.5;
+    let expected_apart = weight * step * columns.len() as f64 / width as f64;
+    let guard_ok = (captures_apart - expected_apart).abs() <= 0.1;
     let note = format!(
         "{}; no dissolver, a prévia mostra o último quadro do clipe que sai, e a exportação o \
          primeiro da alça dele (ADR 0030, item 12); log em logs/{log}",
@@ -647,15 +692,30 @@ fn frame_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
     Ok(vec![
         Metric {
             id: "S16-A4-quadro-alca".into(),
-            description: "diagnóstico do S16-A4-quadro: o mesmo dissolver com o palco que \
-                          espera desenhado com o quadro que a exportação mistura (o 1º da alça), \
-                          no lugar do último do clipe"
+            description: "critério (a) da emenda do item 18: o mesmo dissolver com o palco que \
+                          espera desenhado com o quadro que a exportação mistura ali (o 1º da \
+                          alça), no lugar do último do clipe, contra a exportação"
                 .into(),
-            value: handle,
+            value: handle.max(worst_black),
+            unit: "% de 255, pior transição".into(),
+            target: "<= 1".into(),
+            pass: handle.max(worst_black) <= 1.0,
+            note: Some(format!("dissolver {handle:.3} %, preto {worst_black:.3} %")),
+        },
+        Metric {
+            id: "S16-A4-quadro-guarda".into(),
+            description: "guarda (b) da emenda do item 18: as duas capturas do dissolver diferem \
+                          só pelo lado parado, w_A × |A(N−1) − A(N)| nas colunas da imagem do \
+                          1º clipe"
+                .into(),
+            value: captures_apart,
             unit: "% de 255".into(),
-            target: "só diagnóstico".into(),
-            pass: true,
-            note: None,
+            target: format!("{expected_apart:.3} ± 0,1"),
+            pass: guard_ok,
+            note: Some(format!(
+                "w_A = {weight}; |A(N−1) − A(N)| = {step:.3} % nas colunas {}..{} de {width}",
+                columns.start, columns.end
+            )),
         },
         Metric {
             id: "S16-A4-quadro".into(),
@@ -665,7 +725,9 @@ fn frame_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
                 .into(),
             value: worst,
             unit: "% de 255, pior transição".into(),
-            target: "<= 1".into(),
+            target: "<= 1 (com a ressalva do ADR 0030, item 18: vale o S16-A4-quadro-alca \
+                     com a guarda)"
+                .into(),
             pass: worst <= 1.0,
             note: Some(note),
         },

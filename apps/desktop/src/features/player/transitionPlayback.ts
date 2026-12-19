@@ -30,11 +30,14 @@ export const windowFrames = (window: EntryWindow): number => window.before + win
 
 /**
  * The frame `k` of the window that the sequence instant `atUs` shows, for a
- * transition whose cut is at `cutUs`; null outside the window. Rounded: the
- * instants of the frames are a hair off their exact multiples.
+ * transition whose cut is at `cutUs`; null outside the window. The frame
+ * that holds the instant, as the stage picks the frame it draws
+ * (`frameStartSeconds`): an instant in the second half of a frame is still
+ * that frame (S16-A4), and one a hair before a frame starts, as the
+ * instants of the frames often are, is already that frame.
  */
 export function windowFrame(window: EntryWindow, cutUs: number, atUs: number): number | null {
-  const k = Math.round((atUs - cutUs) / window.frameUs) + window.before;
+  const k = Math.floor((atUs - cutUs) / window.frameUs + 0.01) + window.before;
   return k >= 0 && k < windowFrames(window) ? k : null;
 }
 

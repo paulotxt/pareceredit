@@ -18,6 +18,20 @@ describe("the window of a transition", () => {
     expect(windowFrame(dissolve, cut, cut + 8 * FRAME)).toBeNull();
   });
 
+  it("gives an instant inside a frame the frame that holds it", () => {
+    const cut = 10_000_000;
+    // The second half of the frame after the cut is still that frame.
+    expect(windowFrame(dissolve, cut, cut + 0.5 * FRAME)).toBe(7);
+    expect(windowFrame(dissolve, cut, cut + 0.9 * FRAME)).toBe(7);
+    expect(windowFrame(dissolve, cut, cut + 1 * FRAME)).toBe(8);
+    // A hair before the next frame starts is already that frame.
+    expect(windowFrame(dissolve, cut, cut + FRAME - 100)).toBe(8);
+    // The middle of the last frame of the window, and the middle of the
+    // frame before the window.
+    expect(windowFrame(dissolve, cut, cut + 7.5 * FRAME)).toBe(14);
+    expect(windowFrame(dissolve, cut, cut - 7.5 * FRAME)).toBeNull();
+  });
+
   it("dissolves by (k + 1/2) / D, half and half on the middle frame", () => {
     expect(pictureWeights(dissolve, 0).coming).toBeCloseTo(0.5 / 15);
     expect(pictureWeights(dissolve, 7)).toEqual({ leaving: 0.5, coming: 0.5 });

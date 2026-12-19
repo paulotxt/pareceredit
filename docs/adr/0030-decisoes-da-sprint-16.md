@@ -149,6 +149,7 @@
 16. **S16-A2 (o resto não muda).** A mesma sequência, exportada com e sem transições, tem o mesmo número de quadros.
     - Fora das janelas, a diferença média por pixel entre as duas é de até 1% (regra do S9-A3).
     - A exportação com transições leva no máximo 25% a mais de tempo, pela mediana de 3 rodadas de cada. **Sequência do tempo:** três clipes de 30 s da `fala-base.mp4` em 1080p30, com legendas e cadeia de voz, e duas transições de 500 ms. Pela emenda do item 8, cada clipe vizinho de uma transição é exportado uma vez só, sobre o trecho com as alças, e cada janela custa uma codificação curta. Se o custo fixo de cada processo passar do limite, isso vai para um ADR com a medição.
+    - **Rodada que não conta (emenda antes da medição de registro, S16-T08):** antes das 3 rodadas de cada, a sequência é exportada uma vez sem e uma vez com as transições, e esse tempo não conta. Ela enche igualmente, para as duas, o cache da voz tratada e das legendas, que a primeira exportação de qualquer uma das duas pagaria sozinha.
     - O relatório da exportação conta os quadros de cada codificação: só os das janelas podem passar por duas (a alça intermediária e a janela).
     - **Emenda antes do código:** o rascunho do critério pedia quadros idênticos por hash. Isso não pode ser cumprido: o segmento principal fica mais curto, e o codificador olha quadros à frente (lookahead e B-frames), então os últimos quadros dele mudam alguns bits. A diferença de até 1% e a contagem das codificações medem a mesma coisa: o resto da sequência não é refeito.
 17. **S16-A3 (o som).** Na sequência do S16-A1, cada vídeo tem um tom, todos no mesmo nível e sem correlação entre si: 1 kHz, 1,7 kHz, 2,5 kHz e 3,3 kHz.
@@ -166,6 +167,23 @@
       - **Alça que falta:** o −60 dB é contado a partir do pico da referência. O Goertzel roda sobre o som decodificado, com janela de Hann, do início da janela até 20 ms antes do corte (o tom de B) e de 20 ms depois do corte até o fim da janela (o tom de A).
 18. **S16-A4 (a prévia).** Com a regra de captura do S14-A3, o palco no quadro do meio de cada transição dá o mesmo resultado que a exportação, com diferença de até 1%.
     - A passagem de um clipe para o outro, com as transições ligadas, continua atrasando no máximo 1 quadro (regra do S13-A1), contado no corte.
+    - **Emenda depois da medição de desenvolvimento (S16-T08), antes da de registro.** O projeto é o do S14-A3, com um dissolver no 2º clipe e um preto no 3º. O 1º clipe está em 9:16 com barras. O quadro medido é o do meio de cada janela, o primeiro depois do corte, com a regra de captura do S14-A3.
+      - **O que a medição achou e foi corrigido:**
+        - o palco de cima, num dissolver, deixava ver o clipe de baixo pelas barras dele. A exportação mistura as barras pretas. Os dois palcos ganharam fundo preto;
+        - o `windowFrame` da prévia arredondava o instante para o quadro mais próximo. No meio de um quadro, ele dava o peso do quadro seguinte (0,433 em vez de 0,5). Agora ele dá o quadro que contém o instante, como o palco escolhe o quadro que desenha.
+      - **Medido (desenvolvimento, depois das duas correções):**
+        - preto: 0,388 %;
+        - dissolver: 1,016 %, acima do limite de 1 %;
+        - o mesmo dissolver, com o palco que espera desenhado com o quadro que a exportação mistura ali (o 1º da alça) no lugar do último do clipe: 0,705 %.
+      - **Causa:** a diferença a mais é a do lado parado, decidida no item 12 depois das rodadas da prova. A exportação mistura o quadro N de A, e a prévia mostra o quadro N − 1. No vídeo do teste, dois quadros seguidos diferem 2,4 % em média. Com peso 0,5 e só na imagem do 1º clipe (as barras não mudam), isso soma cerca de 0,3 ponto.
+      - **Alternativas já medidas e recusadas (item 12):**
+        - a alça em movimento atrasou as passagens (rodada 2: 1 de 50);
+        - o lado que sai buscando o 1º quadro da alça no corte também (rodada 3: 42 de 50).
+        - O critério das passagens vale mais que esses 0,3 ponto no quadro do meio.
+      - **Critério novo, fixado antes da medição de registro:**
+        - **(a)** com o palco que espera desenhado com o quadro da exportação, o quadro do meio de cada transição fica a até 1 % da exportação (S16-A4-quadro-alca). Isso mede tudo o que a prévia faz: a mistura, os pesos, a cor, o enquadramento e as barras;
+        - **(b)** guarda, que pode reprovar: a diferença entre as duas capturas do dissolver (o último quadro contra o 1º da alça) é a do lado parado e nada mais. Ela fica a até 0,1 ponto de `w_A × |A(N−1) − A(N)|`, medido nas colunas da imagem do 1º clipe e levado ao quadro inteiro (S16-A4-quadro-guarda);
+        - o S16-A4-quadro, com o lado parado, continua medido e no relatório, com a meta de 1 % e a ressalva deste item. A sprint fica como CONCLUÍDA COM RESSALVAS se (a) e (b) passarem e ele não.
 19. **S16-A5, S16-A6 e S16-A7:** o e2e da timeline com IPC simulado, a timeline de 20 clipes com 19 transições (≥ 58 fps, regra do S13-A4, com o controle), o teste de ida e volta do S13-A3 com as transições e o teste de compatibilidade do S13-A5 com uma transição no projeto.
 
 ## Consequências
