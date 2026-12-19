@@ -137,6 +137,15 @@
       - o da voz que toca.
       Passa só com 0 quadros em que um desses é diferente do clipe da imagem. Assim, uma legenda, uma cor ou uma voz do clipe anterior que fica 1 ou 2 quadros depois da emenda reprova.
     - **Esclarecimento (medido na T06, antes de mudar o código do motor).** A sonda do projeto alterna 3 vídeos em 2 elementos. Por isso, cada carga de espera troca o `src` do elemento escondido. Ao carregar, esse elemento apresenta o quadro 0 do vídeo novo antes do seek até a entrada, e o gancho da sonda marca esse quadro com o clipe que vem. A sonda do S13 nunca trocava o `src` e não via isso. Nas emendas reprovadas da primeira rodada, o "quadro depois" foi sempre esse quadro 0 (`afterUs` 0), uns 2 quadros antes da emenda. Um quadro que ninguém vê não faz parte da passagem. A sonda grava em cada quadro se o elemento era o da tela naquele momento (`shown`), e o `measureSeams` deixa de fora os quadros com `shown: false`. Um teste de unidade garante que o mesmo quadro contado como visto reprova. O `judge_passages` e a regra do S13 não mudam, e os quadros da S13 (sem o campo) contam como vistos.
+    - **Esclarecimento do 1º ciclo da auditoria (gravado antes da rodada que o usa).** A auditoria achou três falhas na contagem das camadas, que a tornavam mais fraca do que este item diz:
+      - uma cor ou uma voz que falhavam ao carregar marcavam o clipe mesmo assim;
+      - o palco "na tela" era o elemento que o motor chama de ativo, não o que a opacidade mostra;
+      - nenhum controle provava que a conta reprovaria.
+
+      Agora:
+      - uma camada que falha recebe a marca `FAILED_LAYER` (−2), que nunca é o clipe da imagem, e o quadro conta como errado. Isso vale para a cor, para a carga da voz, para o seek dela e para o buffer da entrada;
+      - cada amostra grava a opacidade dos dois palcos. O quadro conta como errado quando o palco dele está com opacidade 0 ou o outro não está;
+      - **controle `S14-A2-camadas-controle`:** na rodada sem espera, que já existe e é só registrada, a voz do clipe 10 recebe um endereço que não existe. Os quadros desse clipe precisam contar como errados (pelo menos 1). A rodada com espera, a que vale para o S14-A2 e o S14-A4, não muda.
 12. **S14-A3 [M], cor e enquadramento (regra do S9-A3).** O S9-A3 compara o shader da prévia com a exportação sobre o mesmo quadro decodificado. Ele não compara o decodificador do WebView, que difere do FFmpeg até 4 % (pendência da Sprint 9). Aqui vale o mesmo, por clipe de uma sequência de 3:
     - um vídeo 9:16 enquadrado numa sequência 16:9, com barras;
     - um com zoom de ênfase;
