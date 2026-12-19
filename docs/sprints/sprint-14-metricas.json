@@ -49,11 +49,11 @@
     {
       "id": "S14-A2-camadas-controle",
       "description": "controle: na sonda sem espera, a voz do clipe 10 aponta para um arquivo que não existe; os quadros desse clipe precisam contar como errados",
-      "value": 16.0,
+      "value": 15.0,
       "unit": "quadros do clipe 10 contados",
       "target": "> 0",
       "pass": true,
-      "note": "17 de 784 quadros errados na sonda sem espera"
+      "note": "18 de 782 quadros errados na sonda sem espera"
     },
     {
       "id": "S14-A2-controle",
@@ -71,7 +71,7 @@
       "unit": "% (pior clipe)",
       "target": ">= 95 em todo clipe, voz e música",
       "pass": false,
-      "note": "pior voz 100.0 %, pior música 87.5 % (42 clipes com música; abaixo de 95 %: [10, 12, 13, 17, 18, 19, 22, 25, 27, 28, 32, 34, 39, 41, 42, 43, 46, 49]); amostras a até 1 quadro: voz 663 de 663 (pior 33 ms), música 528 de 546 (pior 37 ms); com ≥ 8 amostras por clipe, 95 % é nenhuma falta no clipe; faltas: [clipe 10 (25 fps) 8.560 s música -36.8 ms no pulo; clipe 12 (30 fps) 10.900 s música -33.5 ms no pulo; clipe 13 (25 fps) 10.960 s música -36.8 ms no pulo; clipe 17 (30 fps) 13.300 s música -33.4 ms no pulo; clipe 18 (30 fps) 15.700 s música -33.5 ms no pulo; clipe 19 (25 fps) 15.760 s música -36.6 ms no pulo; clipe 22 (25 fps) 18.160 s música -36.9 ms no pulo; clipe 25 (25 fps) 20.560 s música -36.8 ms no pulo; clipe 27 (30 fps) 22.900 s música -33.7 ms no pulo; clipe 28 (25 fps) 22.960 s música -36.6 ms no pulo; clipe 32 (30 fps) 25.300 s música -33.4 ms no pulo; clipe 34 (25 fps) 27.760 s música -36.7 ms no pulo; clipe 39 (30 fps) 32.500 s música -33.5 ms no pulo; clipe 41 (30 fps) 32.500 s música -33.4 ms no pulo; clipe 42 (30 fps) 34.900 s música -33.5 ms no pulo; clipe 43 (25 fps) 34.960 s música -36.8 ms no pulo; clipe 46 (25 fps) 37.360 s música -36.8 ms no pulo; clipe 49 (25 fps) 39.760 s música -37.0 ms no pulo]"
+      "note": "pior voz 100.0 %, pior música 87.5 % (42 clipes com música; abaixo de 95 %: [11, 12, 13, 16, 20, 21, 23, 24, 25, 28, 31, 34, 37, 41, 43, 46, 49]); amostras a até 1 quadro: voz 663 de 663 (pior 33 ms), música 529 de 546 (pior 37 ms); com ≥ 8 amostras por clipe, 95 % é nenhuma falta no clipe; faltas: [clipe 11 (30 fps) 8.500 s música -33.7 ms no pulo; clipe 12 (30 fps) 10.900 s música -33.5 ms no pulo; clipe 13 (25 fps) 10.960 s música -36.7 ms no pulo; clipe 16 (25 fps) 13.360 s música -36.7 ms no pulo; clipe 20 (30 fps) 15.700 s música -33.5 ms no pulo; clipe 21 (30 fps) 18.100 s música -33.5 ms no pulo; clipe 23 (30 fps) 18.100 s música -33.3 ms no pulo; clipe 24 (30 fps) 20.500 s música -33.4 ms no pulo; clipe 25 (25 fps) 20.560 s música -36.6 ms no pulo; clipe 28 (25 fps) 22.960 s música -36.7 ms no pulo; clipe 31 (25 fps) 25.360 s música -36.8 ms no pulo; clipe 34 (25 fps) 27.760 s música -36.8 ms no pulo; clipe 37 (25 fps) 30.160 s música -36.9 ms no pulo; clipe 41 (30 fps) 32.500 s música -33.6 ms no pulo; clipe 43 (25 fps) 34.960 s música -36.8 ms no pulo; clipe 46 (25 fps) 37.360 s música -36.8 ms no pulo; clipe 49 (25 fps) 39.760 s música -36.9 ms no pulo]"
     },
     {
       "id": "S14-A4-controle",
@@ -80,6 +80,15 @@
       "unit": "passou (1) ou não (0)",
       "target": "0",
       "pass": true
+    },
+    {
+      "id": "S14-A4-pulo",
+      "description": "diagnóstico: a música no quadro do pulo de um corte, nas duas pontas do instante possível na tela (o callback e 1 refresh depois); e a proposta de critério do item 13, registrada e não aplicada",
+      "value": 0.0,
+      "unit": "de 42 quadros de pulo fora nas duas pontas",
+      "target": "registrado (não reprova)",
+      "pass": true,
+      "note": "refresh medido 16.7 ms; quadros de pulo com música fora de 1 quadro: 17 na ponta cedo (a regra de hoje), 0 na tardia, 0 nas duas; voz fora de 1 quadro: 0 em quadros com o callback atrasado (menos de 8 ms antes da tela), 0 nos outros; pela proposta (o quadro do pulo é falta só fora nas duas pontas), pior clipe 100.0 % e 0 clipes abaixo de 95 %"
     },
     {
       "id": "S14-A1",
@@ -115,7 +124,7 @@
       "unit": "%",
       "target": ">= 97, com >= 20 redesenhos",
       "pass": true,
-      "note": "passada 1 (camada): 417 de 417 (100.0 %), 159 redesenhos, 100.0 % em dia, quadros da página p95 16.8 ms; passada 2 (parada): 419 de 419 (100.0 %), 0 redesenhos, 0.0 % em dia, quadros da página p95 16.8 ms; passada 3 (camada): 418 de 418 (100.0 %), 159 redesenhos, 100.0 % em dia, quadros da página p95 16.8 ms; passada 4 (parada): 419 de 419 (100.0 %), 0 redesenhos, 0.0 % em dia, quadros da página p95 16.9 ms"
+      "note": "passada 1 (camada): 419 de 419 (100.0 %), 159 redesenhos, 100.0 % em dia, quadros da página p95 16.8 ms; passada 2 (parada): 419 de 419 (100.0 %), 0 redesenhos, 0.0 % em dia, quadros da página p95 16.8 ms; passada 3 (camada): 419 de 419 (100.0 %), 159 redesenhos, 100.0 % em dia, quadros da página p95 16.8 ms; passada 4 (parada): 418 de 418 (100.0 %), 0 redesenhos, 0.0 % em dia, quadros da página p95 16.8 ms"
     },
     {
       "id": "S14-A5-sincronia",
@@ -153,20 +162,20 @@
     {
       "id": "S14-teto-fps",
       "description": "quadros por segundo de uma página vazia no mesmo Edge (teto da máquina)",
-      "value": 59.99720943211944,
+      "value": 59.994000599939994,
       "unit": "fps",
       "target": "diagnóstico, sem limite",
       "pass": true,
-      "note": "301 quadros, 0 acima de 25 ms; janela de 1920x1080 a 150%"
+      "note": "300 quadros, 0 acima de 25 ms; janela de 1920x1080 a 150%"
     },
     {
       "id": "S14-S13-A4",
       "description": "de novo, ADR 0027, item 15: quadros por segundo da timeline de sequência: 20 clipes de 3 vídeos, 2 h, 3000 cortes aceitos fechados dentro dos clipes",
-      "value": 60.0,
+      "value": 60.00480038403072,
       "unit": "fps",
       "target": ">= 58, no máximo 5% dos quadros acima de 25 ms",
       "pass": true,
-      "note": "300 quadros; 95% em até 16.8 ms, pior 17.6 ms, 0 acima de 25 ms; miniaturas de cada vídeo, 3000 emendas, canvas de 1704 pixels do dispositivo (janela de 1920x1080 a 150%); zoom e rolagem a cada quadro; Edge com IPC simulado"
+      "note": "300 quadros; 95% em até 16.9 ms, pior 17.2 ms, 0 acima de 25 ms; miniaturas de cada vídeo, 3000 emendas, canvas de 1704 pixels do dispositivo (janela de 1920x1080 a 150%); zoom e rolagem a cada quadro; Edge com IPC simulado"
     },
     {
       "id": "S14-S13-A5",

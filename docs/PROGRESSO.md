@@ -87,6 +87,10 @@ Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
     - verify: e2e com a dica antiga e um teste sem formatação (4634019).
   - Rodadas do S14-A4 com Web Audio: f1 a f5 com música 523 / 526 / 528 de 546 (mín / mediana / máx), 17 / 20 / 20 clipes abaixo, voz 659 / 662 / 663 de 663. A base só de 30 fps dá 512 e 509, com 34 clipes. O que sobra é o quadro do pulo de um corte, cujo instante na tela o WebView2 não informa (ADR 0027, item 13, "Resultado do 2º ciclo"). Proposta de critério registrada, não aplicada.
   - `verify` completo sobre 4634019: exit code 0, 11 de 11 (`logs/verify-s14-c2b.log`). Instalador gerado e conferido (`installer --check` exit 0), cópia em `dist/`, a pedido do Paulo, com o resumo em `docs/ANDAMENTO.md`.
+  - 2º ciclo de auditoria: REPROVADA, só pelo S14-A4. 3º ciclo:
+    - esclarecimento d2c378a, depois correções defbd40 e dfa3c1f: o erro engolido do `AudioContext`, o quadro do pulo medido nas duas pontas, as causas da voz e da imagem segurada, e as contagens;
+    - rodadas c3f1 a c3f5 e o accept de registro (`logs/accept-s14-c3.log`, 20 de 21, S14-A4 reprovado; `S14-A4-pulo` 17 cedo e 0 tarde); `verify` completo exit 0 (`logs/verify-s14-c3.log`);
+    - ADR 0028 (ressalva proposta: quadro do pulo pela faixa, ≥ 99 % de todas as amostras; as 14 rodadas com Web Audio de 99,17 % a 100 %).
   - Accept de registro do 2º ciclo (`logs/accept-s14-c2.log`, sobre ee4ee45): 19 de 20 métricas; S14-A4 reprovado (música 528 de 546, 18 clipes; voz 663 de 663). Teto 60,0 fps; S13-A4 60,0 fps; S13-A5 6 de 6.
 
 ## Diário

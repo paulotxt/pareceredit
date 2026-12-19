@@ -29,6 +29,13 @@
 
 ## Resultados
 
+### Rodada de registro do 3º ciclo, sobre dfa3c1f
+
+- `cargo xtask accept --sprint 14`, sem variáveis de desenvolvimento: exit code 1. São 21 métricas, com 20 aprovadas e o S14-A4 reprovado: pior clipe 87,5 %, música 529 de 546, 17 clipes abaixo de 95 %, voz 663 de 663 (`logs/accept-s14-c3.log`, `docs/sprints/sprint-14-metricas.json`, cópia da sonda em `logs/s14-a4-accept-c3.json`). A métrica nova `S14-A4-pulo`, só de diagnóstico, mostra 17 quadros de pulo fora na ponta cedo e 0 na tardia.
+- `cargo xtask verify` (completo): exit code 0 (`logs/verify-s14-c3.log`).
+- Rodadas c3f1 a c3f5 do S14-A4: música 526 / 527 / 528 de 546 (mín / mediana / máx), 17 / 18 / 18 clipes abaixo de 95 %, voz 656 / 661 / 663 de 663. Em todas, as faltas da voz caem em quadros com o callback atrasado.
+- O ADR 0028 traz a medição real, as causas e o critério novo proposto para a ressalva. Com esse critério, as 14 rodadas com Web Audio ficam entre 99,17 % e 100 %.
+
 ### Rodada de registro do 2º ciclo, sobre ee4ee45 (o accept) e 4634019 (o verify)
 
 - `cargo xtask accept --sprint 14`, sem `PARECEREDIT_ACCEPT_ONLY` e sem `PARECEREDIT_S14_SO_30`: exit code 1. Foram 20 métricas: 19 aprovadas e o S14-A4 reprovado (`logs/accept-s14-c2.log`, `docs/sprints/sprint-14-metricas.json`, cópia da sonda em `logs/s14-a4-accept-c2.json`).
@@ -85,7 +92,7 @@ Proposta de critério do 2º ciclo, registrada e não aplicada: o quadro do pulo
 | S14-A1 [M] | Diferença da legenda entre a prévia e a exportação da sequência em 20 quadros, os dois lados de cada emenda (itens 1 e 10) | 0,346 %, controles 6 de 6 e 16 de 16 — aprovado |
 | S14-A2 [M] | Passagens e pulos com as camadas ligadas a até 1 quadro, quadro certo (item 11) | 50 de 50 e 51 de 51, 0 errados, 0 de 765 camadas — aprovado |
 | S14-A3 [M] | Cor e enquadramento da prévia contra a exportação, quadros de cada clipe, até 1 % (item 12) | 0,672 % — aprovado |
-| S14-A4 [M] | Voz e música a até 1 quadro da imagem, em cada clipe, a partir do 3º quadro (item 13) | 87,5 % no pior clipe, contra ≥ 95 % — **reprovado** |
+| S14-A4 [M] | Voz e música a até 1 quadro da imagem, em cada clipe, a partir do 3º quadro (item 13) | 87,5 % no pior clipe, contra ≥ 95 % — **reprovado**; critério novo proposto no ADR 0028 |
 | S14-A5 [M] | Legenda animada a 30 fps, ≥ 97 % dos quadros apresentados (item 14) | 100 % — aprovado |
 
 ## Problemas encontrados
