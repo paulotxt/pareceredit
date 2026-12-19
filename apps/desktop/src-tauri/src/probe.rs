@@ -104,6 +104,11 @@ pub struct SequenceProbeConfig {
     /// instead of its passages (ADR 0027, items 10 and 14).
     #[serde(default)]
     pub captions: Option<SequenceCaptionsPlan>,
+    /// With `project_path`: once the project is ready, the probe reports
+    /// what the player of the sequence reads, as the app read it, and the
+    /// file behind each address it reads (ADR 0027, item 12).
+    #[serde(default)]
+    pub dump: bool,
 }
 
 /// A frame the subtitles probe of the sequence captures: the source time
@@ -523,9 +528,34 @@ pub fn captions_probe_report(
 pub fn sequence_probe_report(
     app: AppHandle,
     target: State<'_, ProbeTarget>,
+    media: State<'_, MediaRegistry>,
     report: String,
 ) -> Result<(), String> {
-    finish(&app, &target, Ok(report))
+    finish(&app, &target, Ok(with_media(report, &media)))
+}
+
+/// `report`, and when it is a dump (`"dump": true`) the file behind each
+/// address the webview reads, so that a page outside the app can read the
+/// same files (S14-A3). Any other report is kept as it came.
+fn with_media(report: String, media: &MediaRegistry) -> String {
+    let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&report) else {
+        return report;
+    };
+    if value.get("dump").and_then(serde_json::Value::as_bool) != Some(true) {
+        return report;
+    }
+    let files: serde_json::Map<String, serde_json::Value> = media
+        .entries()
+        .into_iter()
+        .map(|(id, path)| {
+            (
+                stream::url_for(&id),
+                path.to_string_lossy().into_owned().into(),
+            )
+        })
+        .collect();
+    value["media"] = files.into();
+    serde_json::to_string(&value).unwrap_or(report)
 }
 
 /// Stores the layout texts and closes the app. Does nothing outside a probe.
@@ -570,6 +600,23 @@ pub fn flow_probe_report(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dump_names_the_file_of_each_address_and_other_reports_stay() {
+        let media = MediaRegistry::default();
+        media.register("proxy-1", PathBuf::from(r"C:\vídeos\proxy 1.mp4"));
+        let dump: serde_json::Value =
+            serde_json::from_str(&with_media(r#"{"dump":true,"x":1}"#.into(), &media))
+                .unwrap_or_default();
+        assert_eq!(dump["x"], 1);
+        assert_eq!(
+            dump["media"][stream::url_for("proxy-1")],
+            r"C:\vídeos\proxy 1.mp4"
+        );
+        for report in [r#"{"ready":true}"#, "not json"] {
+            assert_eq!(with_media(report.into(), &media), report);
+        }
+    }
 
     #[test]
     fn probe_cut_list_is_ordered_and_varied() {

@@ -2269,6 +2269,12 @@ export type SequenceProbeConfig_Deserialize = {
 	 *  instead of its passages (ADR 0027, items 10 and 14).
 	 */
 	captions?: SequenceCaptionsPlan | null,
+	/**
+	 *  With `project_path`: once the project is ready, the probe reports
+	 *  what the player of the sequence reads, as the app read it, and the
+	 *  file behind each address it reads (ADR 0027, item 12).
+	 */
+	dump?: boolean,
 };
 
 /**
@@ -2292,6 +2298,12 @@ export type SequenceProbeConfig_Serialize = {
 	 *  instead of its passages (ADR 0027, items 10 and 14).
 	 */
 	captions: SequenceCaptionsPlan | null,
+	/**
+	 *  With `project_path`: once the project is ready, the probe reports
+	 *  what the player of the sequence reads, as the app read it, and the
+	 *  file behind each address it reads (ADR 0027, item 12).
+	 */
+	dump: boolean,
 };
 
 /**  A video of the sequence probe: a proxy and its rate. */

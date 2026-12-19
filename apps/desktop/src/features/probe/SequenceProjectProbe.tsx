@@ -27,7 +27,7 @@ const SETTLED_FRAMES = 2;
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** What is not ready yet in the store, or `null` when everything is. */
-function notReady(voices: boolean): string | null {
+function notReady(voices: boolean, captions: boolean): string | null {
   const state = useAppStore.getState();
   if (state.project === undefined || state.project === null) return "no project";
   if (state.assets.length === 0) return "no videos";
@@ -40,7 +40,7 @@ function notReady(voices: boolean): string | null {
   const unvoiced = preview.clips.filter((clip) => clip.voiceUrl === null).length;
   if (voices && unvoiced > 0) return `${unvoiced} clips without their voice`;
   const scenes = preview.clips.filter((clip) => clip.captions.scene === null).length;
-  if (scenes > 0) return `${scenes} clips without subtitles`;
+  if (captions && scenes > 0) return `${scenes} clips without subtitles`;
   return null;
 }
 
@@ -195,17 +195,35 @@ export function SequenceProjectProbe({ config }: { config: SequenceProbeConfig }
       // whose arrival reads its preview and asks for the missing voices.
       await loadSequence();
       await loadFonts();
-      // The subtitles probe has videos without a voice chain.
-      const voices = config.captions === null || config.captions === undefined;
-      let reason = notReady(voices);
+      // The subtitles probe has videos without a voice chain; the project
+      // of the colour (S14-A3) has neither voices nor subtitles.
+      const dump = config.dump === true;
+      const voices = (config.captions === null || config.captions === undefined) && !dump;
+      let reason = notReady(voices, !dump);
       while (reason !== null && performance.now() - started < READY_TIMEOUT_MS) {
         await pause(500);
         if (cancelled) return;
-        reason = notReady(voices);
+        reason = notReady(voices, !dump);
       }
       if (reason !== null) {
         await commands.sequenceProbeReport(
           JSON.stringify({ project: true, ready: false, reason, finished: false }),
+        );
+        return;
+      }
+      if (dump) {
+        // What the player of the sequence reads, as the app read it: the
+        // measurement of S14-A3 gives it to the same player in a page.
+        const state = useAppStore.getState();
+        await commands.sequenceProbeReport(
+          JSON.stringify({
+            project: true,
+            ready: true,
+            dump: true,
+            sequence: state.sequence,
+            assets: state.assets,
+            preview: state.sequencePreview,
+          }),
         );
         return;
       }

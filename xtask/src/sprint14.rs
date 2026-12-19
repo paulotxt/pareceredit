@@ -15,6 +15,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 use anyhow::{bail, Context, Result};
 use serde_json::Value;
@@ -74,9 +75,23 @@ struct ProjectSpec {
     cuts: &'static [(i64, i64)],
     /// The built-in subtitle template of every video.
     template: &'static str,
+    /// The three videos, from `tests/fixtures`.
+    videos: [&'static str; 3],
+    /// What the project has besides its clips and its subtitles.
+    layers: Layers,
+}
+
+/// The layers of a project of the probes besides its clips.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Layers {
     /// A voice chain on every video, the colour of the 25 fps one and the
     /// music of the sequence (the probe of S14-A2 and S14-A4).
-    sounds_and_colour: bool,
+    SoundsAndColour,
+    /// Only the subtitles (S14-A1 and S14-A5).
+    Captions,
+    /// No subtitles; the format 9:16 on the first video, a zoom on the
+    /// second, a LUT and adjustments on the third (S14-A3).
+    Framing,
 }
 
 /// The project of S14-A2 and S14-A4 (items 11 and 13).
@@ -85,7 +100,8 @@ const PASSAGE_PROJECT: ProjectSpec = ProjectSpec {
     clips: passage_clips,
     cuts: &[(5, 9)],
     template: "minimalista",
-    sounds_and_colour: true,
+    videos: VIDEOS,
+    layers: Layers::SoundsAndColour,
 };
 
 /// The real project of the probes of S14-A2 and S14-A4; see the module
@@ -108,7 +124,7 @@ fn build_project(root: &Path, work: &Path, spec: &ProjectSpec) -> Result<(PathBu
     let mut store = ProjectStore::create(&project, "Sequência", "accept")?;
     let mut assets = Vec::new();
     let mut rates = [0.0; 3];
-    for (index, name) in VIDEOS.iter().enumerate() {
+    for (index, name) in spec.videos.iter().enumerate() {
         let source = fixtures.join(name);
         if !source.is_file() {
             bail!(
@@ -164,14 +180,22 @@ fn build_project(root: &Path, work: &Path, spec: &ProjectSpec) -> Result<(PathBu
         let template = ae_subtitles::builtin_template(spec.template)
             .with_context(|| format!("the built-in template {} is missing", spec.template))?;
         ae_captions::set_template(&mut store, &asset, template)?;
-        if spec.sounds_and_colour {
+        if spec.layers == Layers::SoundsAndColour {
             ae_audio::set_chain(&mut store, &asset, &ae_audio::VoiceChain::default())?;
         }
         assets.push(asset);
     }
-    if !spec.sounds_and_colour {
-        place_clips(&mut store, &assets, rates, spec)?;
-        return Ok((project, rates));
+    match spec.layers {
+        Layers::Captions => {
+            place_clips(&mut store, &assets, rates, spec)?;
+            return Ok((project, rates));
+        }
+        Layers::Framing => {
+            place_clips(&mut store, &assets, rates, spec)?;
+            framing_layers(&mut store, &assets, work)?;
+            return Ok((project, rates));
+        }
+        Layers::SoundsAndColour => {}
     }
     // The colour of the 25 fps video: adjustments, no LUT.
     ae_frame::colour::set_colour(
@@ -189,7 +213,7 @@ fn build_project(root: &Path, work: &Path, spec: &ProjectSpec) -> Result<(PathBu
     // The music of the sequence: a tone under `work`, from inside the 10th
     // clip, so that the export moves it with that clip (item 9a).
     let tone = work.join("música da sequência.wav");
-    let status = std::process::Command::new("ffmpeg")
+    let status = Command::new("ffmpeg")
         .args([
             "-hide_banner",
             "-v",
@@ -202,7 +226,7 @@ fn build_project(root: &Path, work: &Path, spec: &ProjectSpec) -> Result<(PathBu
         ])
         .arg("sine=frequency=330:sample_rate=48000:duration=30")
         .arg(&tone)
-        .stdin(std::process::Stdio::null())
+        .stdin(Stdio::null())
         .status()
         .context("failed to start ffmpeg")?;
     if !status.success() {
@@ -382,20 +406,21 @@ fn project_probe(
     project: &Path,
     name: &str,
     standby: bool,
-    captions: Value,
+    mode: Value,
     data: &Path,
 ) -> Result<Value> {
     let config = work.join(format!("sonda-projeto-{name}.json"));
-    fs::write(
-        &config,
-        serde_json::to_string_pretty(&serde_json::json!({
-            "videos": [],
-            "clips": [],
-            "standby": standby,
-            "projectPath": project.to_string_lossy(),
-            "captions": captions,
-        }))?,
-    )?;
+    let mut fields = serde_json::json!({
+        "videos": [],
+        "clips": [],
+        "standby": standby,
+        "projectPath": project.to_string_lossy(),
+    });
+    // The mode of the probe: `captions` (S14-A1) or `dump` (S14-A3).
+    if let (Some(fields), Value::Object(mode)) = (fields.as_object_mut(), mode) {
+        fields.extend(mode);
+    }
+    fs::write(&config, serde_json::to_string_pretty(&fields)?)?;
     let report = work.join(format!("sonda-projeto-{name}-resultado.json"));
     let text = crate::sprint00::run_probe_with(
         root,
@@ -701,7 +726,8 @@ const CAPTIONS_PROJECT: ProjectSpec = ProjectSpec {
     clips: caption_clips,
     cuts: &[(40, 46), (100, 104)],
     template: "social-media",
-    sounds_and_colour: false,
+    videos: VIDEOS,
+    layers: Layers::Captions,
 };
 
 fn caption_clips(rates: [f64; 3]) -> Vec<ProbeClip> {
@@ -943,7 +969,15 @@ fn caption_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
         "playMs": 15_000,
     });
     let data = crate::sprint00::fresh_app_data(&work.join("app-legendas"))?;
-    let report = project_probe(root, work, &project, "legendas", true, plan, &data)?;
+    let report = project_probe(
+        root,
+        work,
+        &project,
+        "legendas",
+        true,
+        serde_json::json!({ "captions": plan }),
+        &data,
+    )?;
     let captured = report
         .get("samples")
         .and_then(Value::as_array)
@@ -1237,6 +1271,445 @@ fn animation_metrics(
     ])
 }
 
+/// The project of S14-A3 (item 12): three clips of 4 s from 1 s, one of
+/// each video, all at 30 fps like the sequence, so that each frame of the
+/// export is a frame of its source; no cuts and no subtitles.
+const FRAMING_PROJECT: ProjectSpec = ProjectSpec {
+    file: "projeto da cor.autoedit",
+    clips: framing_clips,
+    cuts: &[],
+    template: "minimalista",
+    videos: [
+        "fala-base.mp4",
+        "fala-ruido-snr10.mp4",
+        "fala-duas-faixas.mp4",
+    ],
+    layers: Layers::Framing,
+};
+
+/// First frame of each clip of S14-A3, and its length in frames.
+const FRAMING_FIRST: i64 = 30;
+const FRAMING_FRAMES: i64 = 120;
+
+/// The frames of S14-A3 inside each clip, from its first: at a fifth, half
+/// and four fifths of it. The middle one of the second clip is in the zoom.
+const FRAMING_SAMPLES: [i64; 3] = [24, 60, 96];
+
+fn framing_clips(_rates: [f64; 3]) -> Vec<ProbeClip> {
+    (0..3)
+        .map(|video| (video, FRAMING_FIRST, FRAMING_FRAMES))
+        .collect()
+}
+
+/// The layers of S14-A3: the format 9:16 on the first video (a 16:9 source
+/// framed 9:16 in a 16:9 sequence, with bars), a zoom of 1.25 on the word
+/// at 2.75 s of the second, and a LUT with adjustments on the third; and
+/// no subtitles. The LUT is imported into `work/luts`, where the export
+/// reads it.
+fn framing_layers(
+    store: &mut ae_store::ProjectStore,
+    assets: &[ae_core::project::MediaAsset],
+    work: &Path,
+) -> Result<()> {
+    use ae_frame::{ZoomCentre, ZoomParams, ZoomStyle};
+    let [vertical, zoomed, graded] = assets else {
+        bail!("the project of the colour has {} videos", assets.len());
+    };
+    ae_frame::reframe::set_format(
+        store,
+        vertical,
+        Some((ae_frame::Aspect::Vertical, ae_frame::FollowMode::Center)),
+        false,
+    )?;
+    let word = store
+        .words(zoomed.id)?
+        .into_iter()
+        .find(|word| word.start.0 == 2_750_000)
+        .context("the second video has no word at 2.75 s")?
+        .id
+        .0;
+    ae_frame::zoom::add_zoom(
+        store,
+        zoomed,
+        word,
+        ZoomParams {
+            scale: 1.25,
+            style: ZoomStyle::Smooth,
+            centre: ZoomCentre::Target,
+        },
+    )?;
+    // A warm table of 2 points: red up, blue down.
+    let cube = work.join("quente ação.cube");
+    let mut text = String::from("TITLE \"Quente\"\nLUT_3D_SIZE 2\n");
+    for b in [0.0, 1.0] {
+        for g in [0.0, 1.0] {
+            for r in [0.0, 1.0] {
+                let (r, g, b): (f64, f64, f64) = (r, g, b);
+                text.push_str(&format!(
+                    "{} {} {}\n",
+                    0.08 + 0.92 * r,
+                    0.03 + 0.9 * g,
+                    0.75 * b
+                ));
+            }
+        }
+    }
+    fs::write(&cube, text)?;
+    let luts = work.join("luts");
+    fs::create_dir_all(&luts)?;
+    let lut = ae_frame::colour::import_lut(&cube, &luts)?;
+    ae_frame::colour::set_colour(
+        store,
+        graded,
+        Some(ae_frame::ColourParams {
+            lut: Some(lut),
+            intensity: 80.0,
+            exposure: 0.2,
+            contrast: 10.0,
+            saturation: 110.0,
+        }),
+    )?;
+    for asset in assets {
+        ae_captions::disable(store, asset)?;
+    }
+    Ok(())
+}
+
+/// Mean absolute difference, in % of 255, of the pixels of `a` and `b`
+/// (RGB frames `width` wide) inside `columns` × `rows`, `b` read `shift`
+/// pixels to the right (0 for the measure, 2 for the control of the
+/// geometry).
+fn region_difference(
+    a: &[u8],
+    b: &[u8],
+    width: usize,
+    columns: std::ops::Range<usize>,
+    rows: std::ops::Range<usize>,
+    shift: usize,
+) -> f64 {
+    let mut sum = 0u64;
+    let mut count = 0u64;
+    for y in rows {
+        for x in columns.clone() {
+            let from = x + shift;
+            if from >= width {
+                continue;
+            }
+            for channel in 0..3 {
+                sum += u64::from(
+                    a[(y * width + x) * 3 + channel].abs_diff(b[(y * width + from) * 3 + channel]),
+                );
+            }
+            count += 3;
+        }
+    }
+    if count == 0 {
+        0.0
+    } else {
+        sum as f64 / count as f64 / 255.0 * 100.0
+    }
+}
+
+/// The columns of the picture of the clip in a frame of the export, the
+/// rest being the black bars: those whose brightest pixel passes 40 levels
+/// in any of `frames`.
+fn picture_columns(frames: &[&[u8]], width: usize) -> std::ops::Range<usize> {
+    let lit = |x: usize| {
+        frames.iter().any(|frame| {
+            frame
+                .chunks_exact(3)
+                .skip(x)
+                .step_by(width)
+                .any(|pixel| pixel.iter().any(|&v| v > 40))
+        })
+    };
+    let first = (0..width).find(|&x| lit(x)).unwrap_or(0);
+    let end = (0..width).rev().find(|&x| lit(x)).map_or(width, |x| x + 1);
+    first..end
+}
+
+/// Decodes the frames `wanted` of `video` as RGB, reading its pixels as
+/// BT.709 at the limited range: the reading of the colour chain for a
+/// source that says nothing (`ae_media::source_colour`), so that the
+/// frames the stage draws and those of the export are read alike. FFmpeg
+/// alone reads such a source as BT.601 (item 12, clarification).
+fn decode_bt709(
+    video: &Path,
+    wanted: &std::collections::BTreeSet<i64>,
+    size: usize,
+) -> Result<Vec<Vec<u8>>> {
+    let select = wanted
+        .iter()
+        .map(|frame| format!("eq(n\\,{frame})"))
+        .collect::<Vec<_>>()
+        .join("+");
+    let output = Command::new("ffmpeg")
+        .args(["-hide_banner", "-v", "error", "-nostdin", "-i"])
+        .arg(video)
+        .args([
+            "-vf",
+            &format!(
+                "select='{select}',scale=in_color_matrix=bt709:in_range=tv:\
+                 flags=accurate_rnd+full_chroma_int,format=rgb24"
+            ),
+            "-fps_mode",
+            "passthrough",
+        ])
+        .args(["-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"])
+        .stdin(Stdio::null())
+        .output()
+        .context("failed to start ffmpeg")?;
+    if !output.status.success() {
+        bail!("ffmpeg: {}", String::from_utf8_lossy(&output.stderr));
+    }
+    let frames: Vec<Vec<u8>> = output
+        .stdout
+        .chunks_exact(size)
+        .map(<[u8]>::to_vec)
+        .collect();
+    if frames.len() != wanted.len() {
+        bail!("{} frames decoded, {} wanted", frames.len(), wanted.len());
+    }
+    Ok(frames)
+}
+
+/// Decodes a picture the browser saved (PNG) as RGB.
+fn decode_picture(file: &Path, size: usize) -> Result<Vec<u8>> {
+    let output = Command::new("ffmpeg")
+        .args(["-hide_banner", "-v", "error", "-nostdin", "-i"])
+        .arg(file)
+        .args(["-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"])
+        .stdin(Stdio::null())
+        .output()
+        .context("failed to start ffmpeg")?;
+    if !output.status.success() || output.stdout.len() != size {
+        bail!(
+            "{}: {} bytes decoded, {size} wanted; {}",
+            file.display(),
+            output.stdout.len(),
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    Ok(output.stdout)
+}
+
+/// S14-A3 (item 12): the stage of the page, fed with what the app read for
+/// a real project and with the lossless frame of each source, against the
+/// export, 3 frames of each of the 3 clips.
+fn colour_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
+    let (project, _rates) = build_project(root, work, &FRAMING_PROJECT)?;
+    let (clips, _rate) = placed_clips(&project, work)?;
+    let exported = work.join("cor.mp4");
+    export_project(&project, work, &exported, None)?;
+
+    // What the app reads for the project: the dump of the project probe.
+    let data = crate::sprint00::fresh_app_data(&work.join("app-cor"))?;
+    let app_luts = data.join("Roaming").join("ParecerEdit").join("luts");
+    fs::create_dir_all(&app_luts)?;
+    for entry in fs::read_dir(work.join("luts"))? {
+        let entry = entry?;
+        fs::copy(entry.path(), app_luts.join(entry.file_name()))?;
+    }
+    let dump = project_probe(
+        root,
+        work,
+        &project,
+        "cor",
+        true,
+        serde_json::json!({ "dump": true }),
+        &data,
+    )?;
+    let folder = work.join("cor");
+    fs::create_dir_all(&folder)?;
+    fs::write(folder.join("dump.json"), serde_json::to_vec(&dump)?)?;
+
+    // The frames: the export's, and the lossless frame of each source.
+    let info = ae_media::probe(Path::new("ffprobe"), &exported)?;
+    let video = info.video.as_ref().context("the export has no picture")?;
+    let (width, height) = (video.width as usize, video.height as usize);
+    let size = width * height * 3;
+    let store = ae_store::ProjectStore::open(&project)?;
+    let assets = store.assets()?;
+    let mut samples = Vec::new();
+    let mut wanted = std::collections::BTreeSet::new();
+    for (clip, placed) in clips.iter().enumerate() {
+        for &offset in &FRAMING_SAMPLES {
+            let source = FRAMING_FIRST + offset;
+            let output = crate::sprint04::output_frame(&placed.kept, source)
+                .with_context(|| format!("frame {source} of clip {clip} is not kept"))?;
+            let export = placed.export_frame + output;
+            wanted.insert(export);
+            samples.push((clip, source, export));
+        }
+    }
+    let export_frames = decode_bt709(&exported, &wanted, size)?;
+    let export_of = |export: i64| -> Result<&Vec<u8>> {
+        let index = wanted
+            .iter()
+            .position(|&frame| frame == export)
+            .context("an export frame was not decoded")?;
+        Ok(&export_frames[index])
+    };
+    let mut manifest = Vec::new();
+    for (index, &(clip, source, _)) in samples.iter().enumerate() {
+        let asset = assets
+            .get(clip)
+            .with_context(|| format!("no video for clip {clip}"))?;
+        let path = Path::new(&asset.original_path);
+        let frames = decode_bt709(path, &[source].into(), size)?;
+        let file = format!("fonte-{index}.rgb");
+        fs::write(folder.join(&file), &frames[0])?;
+        manifest.push(serde_json::json!({
+            "clip": clip,
+            "sourceUs": ((source as f64 + 0.5) / clips[clip].fps * 1e6).round() as i64,
+            "source": file,
+            "sourceWidth": width,
+            "sourceHeight": height,
+            // The LUT control: the second and the third clip swap tables.
+            "neighbour": match clip { 1 => Some(2), 2 => Some(1), _ => None },
+        }));
+    }
+    fs::write(
+        folder.join("manifest.json"),
+        serde_json::to_vec(&serde_json::json!({
+            "width": width,
+            "height": height,
+            "samples": manifest,
+        }))?,
+    )?;
+    let passed = crate::sprint09::playwright(
+        root,
+        "e2e/sequence-colour.spec.ts",
+        "accept-playwright-s14-cor.log",
+        &[("PARECEREDIT_STAGE_DUMP", &folder)],
+    )?;
+    let results: Value = serde_json::from_str(
+        &fs::read_to_string(folder.join("results.json"))
+            .context("the browser test wrote no results: see logs/accept-playwright-s14-cor.log")?,
+    )?;
+    if !passed {
+        bail!("the browser test failed: see logs/accept-playwright-s14-cor.log");
+    }
+    if let Some(errors) = results.get("errors").and_then(Value::as_array) {
+        if !errors.is_empty() {
+            bail!("the page failed: {errors:?}");
+        }
+    }
+    // The box of the format must be the export's, on whole pixels.
+    for box_ in results
+        .get("boxes")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let number = |key: &str| box_.get(key).and_then(Value::as_f64).unwrap_or(-1.0);
+        if number("width") != width as f64
+            || number("height") != height as f64
+            || number("left").fract() != 0.0
+            || number("top").fract() != 0.0
+        {
+            bail!(
+                "the box of the format on the page is {box_}, not {width}x{height} on whole pixels"
+            );
+        }
+    }
+    let file_list = |key: &str| -> Vec<Option<String>> {
+        results
+            .get(key)
+            .and_then(Value::as_array)
+            .map(|list| list.iter().map(|v| v.as_str().map(str::to_owned)).collect())
+            .unwrap_or_default()
+    };
+    let (captures, neighbours) = (file_list("captures"), file_list("neighbours"));
+    if captures.len() != samples.len() {
+        bail!("{} of {} frames captured", captures.len(), samples.len());
+    }
+
+    let mut lines = Vec::new();
+    let mut worst = 0.0f64;
+    let mut shift_least = f64::INFINITY;
+    let mut lut_least = f64::INFINITY;
+    for clip in 0..clips.len() {
+        let mine: Vec<usize> = (0..samples.len())
+            .filter(|&i| samples[i].0 == clip)
+            .collect();
+        let frames: Vec<&[u8]> = mine
+            .iter()
+            .map(|&i| export_of(samples[i].2).map(Vec::as_slice))
+            .collect::<Result<_>>()?;
+        let columns = picture_columns(&frames, width);
+        for (&i, export) in mine.iter().zip(&frames) {
+            let file = captures[i].as_ref().context("a frame was not captured")?;
+            let shown = decode_picture(&folder.join(file), size)?;
+            let picture = region_difference(export, &shown, width, columns.clone(), 0..height, 0);
+            let bars = if columns.len() < width {
+                let left = region_difference(export, &shown, width, 0..columns.start, 0..height, 0);
+                let right =
+                    region_difference(export, &shown, width, columns.end..width, 0..height, 0);
+                Some(left.max(right))
+            } else {
+                None
+            };
+            let shifted = region_difference(export, &shown, width, columns.clone(), 0..height, 2);
+            worst = worst.max(picture).max(bars.unwrap_or(0.0));
+            shift_least = shift_least.min(shifted);
+            let mut line = format!(
+                "clipe {clip}, quadro {} da fonte: imagem {picture:.3} %{}, deslocada 2 px {shifted:.3} %",
+                samples[i].1,
+                bars.map_or(String::new(), |bars| format!(", barras {bars:.3} %"))
+            );
+            if let Some(file) = &neighbours[i] {
+                let other = decode_picture(&folder.join(file), size)?;
+                let lut = region_difference(export, &other, width, columns.clone(), 0..height, 0);
+                lut_least = lut_least.min(lut);
+                line.push_str(&format!(", LUT do vizinho {lut:.3} %"));
+            }
+            lines.push(line);
+        }
+        lines.push(format!(
+            "clipe {clip}: imagem nas colunas {}..{} de {width}",
+            columns.start, columns.end
+        ));
+    }
+    let note = lines.join("; ");
+    Ok(vec![
+        Metric {
+            id: "S14-A3".into(),
+            description: "diferença absoluta média entre o palco da página (o player da \
+                          sequência, com o quadro sem perdas da fonte) e a exportação, pior de \
+                          9 quadros (3 de cada clipe: 9:16 com barras, zoom, LUT e ajustes), na \
+                          imagem do clipe e nas barras"
+                .into(),
+            value: worst,
+            unit: "% de 255".into(),
+            target: "<= 1 em todo quadro, imagem e barras".into(),
+            pass: worst <= 1.0,
+            note: Some(note.clone()),
+        },
+        Metric {
+            id: "S14-A3-controle-lut".into(),
+            description: "controle: o segundo e o terceiro clipe com a tabela do vizinho, menor \
+                          diferença na imagem"
+                .into(),
+            value: lut_least,
+            unit: "% de 255".into(),
+            target: "> 1 em todo quadro".into(),
+            pass: lut_least > 1.0,
+            note: None,
+        },
+        Metric {
+            id: "S14-A3-controle-geometria".into(),
+            description: "controle: a captura lida 2 px deslocada, menor diferença na imagem"
+                .into(),
+            value: shift_least,
+            unit: "% de 255".into(),
+            target: "> 1 em todo quadro".into(),
+            pass: shift_least > 1.0,
+            note: None,
+        },
+    ])
+}
+
 /// The metrics a development run measures: all of them, unless
 /// `PARECEREDIT_ACCEPT_ONLY` names some (relogio, passagens, legendas). The
 /// acceptance of the sprint always runs without it.
@@ -1254,7 +1727,7 @@ pub fn measure(root: &Path) -> Result<Vec<Metric>> {
     fs::create_dir_all(&work)?;
     fs::create_dir_all(root.join("logs"))?;
     let mut metrics = Vec::new();
-    if wanted("passagens") || wanted("legendas") {
+    if wanted("passagens") || wanted("legendas") || wanted("cor") {
         crate::sprint00::build_app(root)?;
     }
     if wanted("relogio") || wanted("passagens") {
@@ -1268,6 +1741,9 @@ pub fn measure(root: &Path) -> Result<Vec<Metric>> {
     }
     if wanted("legendas") {
         metrics.extend(caption_metrics(root, &work)?);
+    }
+    if wanted("cor") {
+        metrics.extend(colour_metrics(root, &work)?);
     }
     Ok(metrics)
 }

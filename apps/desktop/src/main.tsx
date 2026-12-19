@@ -13,6 +13,7 @@ import { runStressProbe } from "./features/probe/stressProbe";
 import { CaptionsProbe } from "./features/probe/CaptionsProbe";
 import { PreviewProbe } from "./features/probe/PreviewProbe";
 import { SequenceProbe } from "./features/probe/SequenceProbe";
+import type { StageDump } from "./features/probe/StageMeasurement";
 import { connect, reportFailure } from "./lib/backend";
 
 // What no code catches still reaches the user and the log.
@@ -44,6 +45,12 @@ if (probe.kind === "preview") {
   root.render(<CaptionsProbe config={probe} />);
 } else if (probe.kind === "sequence") {
   root.render(<SequenceProbe config={probe} />);
+} else if ("__stageDump" in window) {
+  // The S14-A3 measurement (`e2e/sequence-colour.spec.ts`) runs the web build
+  // with what the app read for a real project; the app never does.
+  const { StageMeasurement } = await import("./features/probe/StageMeasurement");
+  const dump = (window as unknown as { __stageDump: StageDump }).__stageDump;
+  root.render(<StageMeasurement dump={dump} />);
 } else if ("__colourMeasurement" in window) {
   // The S9-A3 measurement (`e2e/colour-parity.spec.ts`) runs the web build
   // and asks for the colour renderer of the preview; the app never does.

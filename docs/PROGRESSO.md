@@ -55,9 +55,28 @@ Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
 - [x] S14-T05 (74f5a0a) — controles no modo sequência (Antes/Depois, área segura, quadro inteiro), textos e e2e. A dica `player.sequence.previewOnly` sai dos três controles e do i18n. O quadro inteiro mantém a cor, como no player de um vídeo (nota no item 9 do ADR 0027). O e2e novo, em `sequence-stage.spec.ts`, aciona os três pelos painéis com a sequência na tela. Testes: Vitest 280/280; e2e da sequência, de áudio, imagem e legendas, 20/20 (`logs/s14-e2e-t05b.log`) mais o do palco, 2/2 (`logs/s14-e2e-t05.log`); `verify --quick` ok (`logs/vq-s14-t05.log`)
 - [ ] S14-T06 — sondas e `accept --sprint 14` (S14-A1 a S14-A5 e as auxiliares). Antes das sondas: medir, na lista de clipes da sonda do S14-A2, a distância entre o início de cada clipe na prévia (µs exato) e na exportação (grade de quadros); acima de 1 quadro numa emenda, decidir no ADR 0027 qual relógio vale
   - feito: relógio da exportação na música (item 9a, `e53108f`); métricas S14-relogio ok (1 µs; controle 113344 µs).
-  - feito: **bug achado pela sonda do app real** — os proxies vêm de `stream://`, outra origem, e sem `crossOrigin` a tela da cor não lia o quadro (`SecurityError` no `texImage2D`). A prévia de cor nunca desenhou no app real desde a Sprint 9 (inclui a v2.1.0); na sequência, o erro parava a reprodução na 1ª emenda. Corrigido nos dois players (`94e90e1`).
-  - S14-A2 50/50, pulos 51/51, camadas 0/765 (quadros do elemento escondido ficam de fora, esclarecimento no item 11).
-  - em andamento: S14-A4 (voz e música a até 1 quadro), depois S14-A1, A3, A5 e auxiliares.
+  - feito: **bug achado pela sonda do app real** — os proxies vêm de `stream://`, outra origem. Sem `crossOrigin`, a tela da cor não lia o quadro (`SecurityError` no `texImage2D`). Corrigido nos dois players (`94e90e1`).
+    - Medido no palco da sequência: o erro aparecia no log do app e parava a reprodução na 1ª emenda.
+    - No player de um vídeo é **inferência, não medida**: mesmo esquema, sem `crossOrigin`. Daí a prévia de cor não teria desenhado no app real desde a Sprint 9, v2.1.0 incluída. Nenhuma sonda anterior do app real usava cor (0 erros de `texImage2D` nos logs antigos).
+  - feito: voz e música seguem os valores medidos no WebView2 (`00ea39f`); sonda A2/A4 no projeto real (`7a644c9`); música da sequência pré-carregada e começada antes (`1af72b2`).
+  - feito: **bug achado pelo S14-A1** — depois de um seek, e na entrada de cada emenda, o palco desenhava as legendas do quadro seguinte num clipe de 30 fps. Agora desenha para o começo do quadro na tela (`60b28ef`).
+  - feito: S14-A1 e S14-A5 no app real (`01bdc49`). Esclarecimento do item 10 no ADR 0027, medido antes de mudar a conta: ruído das duas codificações fora das legendas.
+    - S14-A1: 0,346 % (≤ 0,5), todo `atUs` no começo do quadro; controle 3 de 3.
+    - S14-A5: 100 %, sincronia 100 %.
+  - Última rodada de A2/A4 (`logs/accept-s14-a2a4.log`, depois de `60b28ef` e `1af72b2`):
+    - S14-A2 50/50, pulos 51/51, camadas 0/765 (quadros do elemento escondido ficam de fora, esclarecimento no item 11).
+    - **S14-A4 reprova**: voz 661 de 663 a até 1 quadro (pior 38 ms); música 511 de 546 (pior 59 ms), 16 clipes abaixo de 95 %. A rodada anterior deu 533 de 546. Duas causas medidas:
+      - **classe A**, começo da peça (clipe 9): o elemento começa certo (+10 ms) e trava um quadro logo depois (−23, −46 ms). O preload e o início antecipado não resolveram;
+      - **classe B**, entradas de emenda: a música fica 25 a 60 ms adiantada, porque a imagem atrasa na troca de vídeo (0,3 a 0,8 quadro, quantização do vsync de 60 Hz) e a música segue contínua. Nos clipes curtos, a correção de 5 % não alcança.
+    - Pendência do ciclo de auditoria: as duas pedem trabalho no motor da passagem ou na regra da música, com ADR.
+  - feito: **bug achado pelo S14-A3 na exportação** (Sprint 13, v2.1.0 incluída). Uma sequência com cor em alguns clipes e não em outros não exportava: a cadeia de cor marcava o segmento como BT.709 e a emenda por cópia recusava. Agora cada segmento leva a descrição de cor da sua fonte (`00ec699`). Teste de exportação real que reprova sem a correção.
+  - feito: **imprecisão da prévia achada pelo S14-A3** — o palco encaixava o clipe 9:16 meio pixel fora da exportação. Agora encaixa com o arredondamento do `fit_filter` (`e464b19`).
+  - feito: S14-A3 no palco da página, com o que o app real leu do projeto (`logs/accept-s14-a3.log`):
+    - pior quadro 0,672 % (≤ 1), barras 0,007 %;
+    - controles: LUT do vizinho ≥ 3,603 %, deslocamento de 2 px ≥ 1,143 %.
+  - Pendência registrada no ADR 0027, item 12: fontes com descrições de cor diferentes continuam sem emenda por cópia (erro explícito, como antes).
+  - Disco cheio no meio da T06 (0 bytes livres): apagado só `target/debug/incremental` (cache de compilação), 42 GB livres. `target/debug/build` tem 70 GB.
+  - em andamento: métricas auxiliares (teto da página vazia, S13-A4 e S13-A5 de novo).
 - [ ] S14-T07 — `verify` completo, `accept --sprint 14`, documentação do usuário, relatório, auditoria, merge e tag
 
 ## Diário
