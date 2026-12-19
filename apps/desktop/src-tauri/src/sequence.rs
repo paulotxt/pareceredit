@@ -4,10 +4,11 @@
 
 use ae_core::ops::{OpId, SourceRange};
 use ae_core::project::{AssetId, MediaAsset};
+use ae_core::sequence::{Transition, TransitionKind};
 use ae_core::time::Micros;
 use ae_sequence::{Sequence, SequenceError};
 use ae_store::ProjectStore;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::{AppHandle, Manager};
 
@@ -27,6 +28,41 @@ pub struct ClipView {
     /// once the cuts of its video are closed; in microseconds.
     pub at_us: f64,
     pub duration_us: f64,
+    /// The transition from the clip before; never on the first clip.
+    pub entry: Option<TransitionView>,
+}
+
+/// A transition into a clip, as asked for (ADR 0030, item 1).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TransitionView {
+    pub kind: TransitionKindView,
+    pub duration_us: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum TransitionKindView {
+    Dissolve,
+    Black,
+}
+
+impl From<TransitionKind> for TransitionKindView {
+    fn from(kind: TransitionKind) -> Self {
+        match kind {
+            TransitionKind::Dissolve => Self::Dissolve,
+            TransitionKind::Black => Self::Black,
+        }
+    }
+}
+
+impl From<TransitionKindView> for TransitionKind {
+    fn from(kind: TransitionKindView) -> Self {
+        match kind {
+            TransitionKindView::Dissolve => Self::Dissolve,
+            TransitionKindView::Black => Self::Black,
+        }
+    }
 }
 
 /// A stretch of a video in microseconds.
@@ -317,6 +353,9 @@ impl From<SequenceError> for CommandError {
             SequenceError::InvalidRange | SequenceError::InvalidSplit => {
                 Self::new(ErrorCode::ShortClip, detail)
             }
+            SequenceError::FirstClip | SequenceError::InvalidTransition => {
+                Self::new(ErrorCode::InvalidTransition, detail)
+            }
             SequenceError::Corrupt(_) => Self::new(ErrorCode::Corrupt, detail),
         }
     }
@@ -342,13 +381,22 @@ pub(crate) fn view(store: &ProjectStore) -> Result<SequenceView, CommandError> {
             .map
             .clips()
             .iter()
-            .map(|placed| ClipView {
+            .enumerate()
+            .map(|(index, placed)| ClipView {
                 id: id(placed.clip.id.0),
                 asset_id: id(placed.clip.asset_id.0),
                 start_us: us(placed.clip.source.start),
                 end_us: us(placed.clip.source.end),
                 at_us: us(placed.start),
                 duration_us: us(placed.duration),
+                entry: placed
+                    .clip
+                    .entry
+                    .filter(|_| index > 0)
+                    .map(|entry| TransitionView {
+                        kind: entry.kind.into(),
+                        duration_us: us(entry.duration),
+                    }),
             })
             .collect(),
         duration_us: us(sequence.map.duration()),
@@ -515,6 +563,38 @@ pub async fn trim_clip(
             .ok_or_else(|| CommandError::from(SequenceError::UnknownClip(i64::from(clip_id))))?;
         let asset = asset_of(store, u32::try_from(asset_id.0).unwrap_or(u32::MAX))?;
         ae_sequence::trim(store, clip(clip_id), stretch(&asset, start_us, end_us))?;
+        Ok(())
+    })
+    .await
+}
+
+/// Sets the transition into a clip from the clip before it (ADR 0030,
+/// item 4).
+#[tauri::command]
+pub async fn set_transition(
+    app: AppHandle,
+    clip_id: u32,
+    transition: TransitionView,
+) -> Result<SequenceView, CommandError> {
+    edit(app, move |store| {
+        ae_sequence::set_transition(
+            store,
+            clip(clip_id),
+            Transition {
+                kind: transition.kind.into(),
+                duration: micros(transition.duration_us),
+            },
+        )?;
+        Ok(())
+    })
+    .await
+}
+
+/// Takes the transition into a clip away.
+#[tauri::command]
+pub async fn clear_transition(app: AppHandle, clip_id: u32) -> Result<SequenceView, CommandError> {
+    edit(app, move |store| {
+        ae_sequence::clear_transition(store, clip(clip_id))?;
         Ok(())
     })
     .await

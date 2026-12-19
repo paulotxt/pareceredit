@@ -455,6 +455,8 @@ pub enum ErrorCode {
     /// A clip of the sequence shorter than 40 ms, or a split too near its
     /// edges.
     ShortClip,
+    /// A transition into the first clip, or longer than 3 s.
+    InvalidTransition,
     Io,
     Internal,
 }

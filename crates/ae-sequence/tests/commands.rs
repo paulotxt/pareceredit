@@ -10,11 +10,12 @@ use std::path::PathBuf;
 use ae_core::media::{MediaFlags, MediaInfo};
 use ae_core::ops::{Anchor, OpId, OpKind, OpState, Operation, Origin, SourceRange};
 use ae_core::project::MediaAsset;
-use ae_core::sequence::{SequenceClip, RANK_STEP};
+use ae_core::sequence::{SequenceClip, Transition, TransitionKind, RANK_STEP};
 use ae_core::time::Micros;
 use ae_cuts::cut_range;
 use ae_sequence::{
-    assemble, clear, cut, delete, insert, move_clip, split, start, trim, Sequence, SequenceError,
+    assemble, clear, clear_transition, cut, delete, insert, move_clip, set_transition, split,
+    start, trim, Sequence, SequenceError,
 };
 use ae_store::{Change, NewAsset, ProjectStore};
 use proptest::prelude::*;
@@ -423,4 +424,66 @@ proptest! {
             }
         }
     }
+}
+
+fn dissolve(millis: i64) -> Transition {
+    Transition {
+        kind: TransitionKind::Dissolve,
+        duration: Micros::from_millis(millis),
+    }
+}
+
+/// ADR 0030, items 1 and 4: the transition is the entry of the clip coming
+/// in, one command each, kept by trim and move, left on the left part of a
+/// split.
+#[test]
+fn a_transition_is_the_entry_of_its_clip_and_follows_it() {
+    let (mut store, _assets) = project("transition", &[10.0, 5.0, 6.0]);
+    assemble(&mut store).unwrap();
+    let ids: Vec<OpId> = clips(&store).iter().map(|clip| clip.id).collect();
+
+    // The first clip has nothing to come in from; 0 ms and more than 3 s
+    // are refused.
+    assert!(matches!(
+        set_transition(&mut store, ids[0], dissolve(500)),
+        Err(SequenceError::FirstClip)
+    ));
+    assert!(matches!(
+        set_transition(&mut store, ids[1], dissolve(0)),
+        Err(SequenceError::InvalidTransition)
+    ));
+    assert!(matches!(
+        set_transition(&mut store, ids[1], dissolve(3001)),
+        Err(SequenceError::InvalidTransition)
+    ));
+
+    let applied = set_transition(&mut store, ids[1], dissolve(500)).unwrap();
+    assert_eq!(applied.changes.len(), 1, "one update");
+    assert_eq!(clips(&store)[1].entry, Some(dissolve(500)));
+    assert_eq!(
+        store.undo_state().unwrap().undo.unwrap().kind,
+        "sequence.transition"
+    );
+
+    // Trimming and moving keep it.
+    trim(&mut store, ids[1], range(1.0, 5.0)).unwrap();
+    assert_eq!(clips(&store)[1].entry, Some(dissolve(500)));
+    move_clip(&mut store, ids[1], 2).unwrap();
+    let moved = clips(&store);
+    assert_eq!(moved[2].id, ids[1]);
+    assert_eq!(moved[2].entry, Some(dissolve(500)));
+    assert_eq!(moved[1].entry, None);
+
+    // A split leaves it on the left part only.
+    split(&mut store, ids[1], s(3.0)).unwrap();
+    let split_up = clips(&store);
+    assert_eq!(split_up.len(), 4);
+    assert_eq!(split_up[2].entry, Some(dissolve(500)));
+    assert_eq!(split_up[3].entry, None);
+
+    // Taking it away is one command, and undo brings it back.
+    clear_transition(&mut store, ids[1]).unwrap();
+    assert_eq!(clips(&store)[2].entry, None);
+    store.undo().unwrap();
+    assert_eq!(clips(&store)[2].entry, Some(dissolve(500)));
 }

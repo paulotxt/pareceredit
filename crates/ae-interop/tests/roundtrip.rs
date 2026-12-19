@@ -862,6 +862,7 @@ fn a_sequence_of_three_sources() {
             asset_id: AssetId(source),
             source: millis(entry, exit),
             rank: i64::try_from(index).unwrap(),
+            entry: None,
         })
         .collect();
     let map = SequenceMap::new(&clips, |asset| maps.get(usize::try_from(asset.0).ok()?));

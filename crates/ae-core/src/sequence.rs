@@ -11,17 +11,74 @@ use serde::{Deserialize, Serialize};
 
 use crate::ops::{Anchor, OpId, OpKind, OpState, Operation, SourceRange};
 use crate::project::AssetId;
-use crate::time::Micros;
+use crate::time::{FrameRate, Micros};
 use crate::timemap::TimeMap;
 
 /// Room left between two ranks, so a clip can move between any two
 /// neighbours with one update (ADR 0025, item 2).
 pub const RANK_STEP: i64 = 1 << 20;
 
+/// The length a new transition gets (ADR 0030, item 3).
+pub const DEFAULT_TRANSITION: Micros = Micros::from_millis(500);
+/// The longest a transition may be (ADR 0030, item 3).
+pub const MAX_TRANSITION: Micros = Micros::from_millis(3000);
+/// The fewest frames a transition takes in the export (ADR 0030, item 3).
+pub const MIN_TRANSITION_FRAMES: i64 = 2;
+
+/// How one clip comes after the one before it (ADR 0030, item 2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TransitionKind {
+    /// The clip leaving fades while the clip coming in appears.
+    Dissolve,
+    /// The clip leaving goes dark up to the cut; the one coming in lights
+    /// up after it.
+    Black,
+}
+
+/// The transition into a clip from the clip before it: centred on the cut,
+/// it moves nothing in the sequence (ADR 0030, items 1 and 5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Transition {
+    pub kind: TransitionKind,
+    /// The length asked for, in the time of the sequence.
+    #[serde(rename = "duration_us")]
+    pub duration: Micros,
+}
+
 /// What a clip operation keeps in its parameters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClipParams {
     pub rank: i64,
+    /// The transition from the clip before; left out of the parameters when
+    /// there is none, so a project without transitions stores the same bytes
+    /// as before (ADR 0030, item 1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<Transition>,
+}
+
+/// The frames a transition of `duration` takes at `rate` between a clip of
+/// `frames_out` frames and the next one of `frames_in`: `(before, after)`
+/// the cut, or `None` when it does not fit (ADR 0030, items 3 and 5).
+///
+/// `D` is the duration rounded to frames, at least two. The cut splits it,
+/// `⌊D/2⌋` before and the rest after. Each clip gives a transition at most
+/// `⌊(N − 1)/2⌋` of its `N` frames, so a clip with a transition at both ends
+/// keeps at least one frame of its own; a longer transition is shortened
+/// until both sides fit.
+pub fn transition_frames(
+    duration: Micros,
+    rate: FrameRate,
+    frames_out: i64,
+    frames_in: i64,
+) -> Option<(i64, i64)> {
+    let asked = rate.round_to_frame(duration).max(MIN_TRANSITION_FRAMES);
+    let room_out = (frames_out - 1).max(0) / 2;
+    let room_in = (frames_in - 1).max(0) / 2;
+    // The longest D whose halves fit: ⌊D/2⌋ ≤ room_out and ⌈D/2⌉ ≤ room_in.
+    let longest = (2 * room_out + 1).min(2 * room_in);
+    let frames = asked.min(longest);
+    (frames >= MIN_TRANSITION_FRAMES).then(|| (frames / 2, frames - frames / 2))
 }
 
 /// One clip of the sequence, as stored.
@@ -32,6 +89,9 @@ pub struct SequenceClip {
     /// Entry and exit in the time of the video.
     pub source: SourceRange,
     pub rank: i64,
+    /// The transition from the clip before it; it does not apply to the
+    /// first clip of the sequence.
+    pub entry: Option<Transition>,
 }
 
 impl SequenceClip {
@@ -50,6 +110,7 @@ impl SequenceClip {
             asset_id,
             source: operation.range,
             rank: params.rank,
+            entry: params.entry,
         })
     }
 }
@@ -221,6 +282,7 @@ mod tests {
 
     fn clip(id: i64, asset: i64, start: i64, end: i64, rank: i64) -> SequenceClip {
         SequenceClip {
+            entry: None,
             id: OpId(id),
             asset_id: AssetId(asset),
             source: range(start, end),
@@ -542,5 +604,88 @@ mod tests {
                 map.to_sequence(index, piece.start, video)
             );
         }
+    }
+
+    #[test]
+    fn a_transition_is_split_at_the_cut_and_kept_inside_both_clips() {
+        let rate = FrameRate::new(30, 1).unwrap();
+        // 500 ms at 30 fps: 15 frames, 7 before the cut and 8 after.
+        assert_eq!(
+            transition_frames(Micros::from_millis(500), rate, 100, 100),
+            Some((7, 8))
+        );
+        // Never fewer than two frames.
+        assert_eq!(
+            transition_frames(Micros::from_millis(1), rate, 100, 100),
+            Some((1, 1))
+        );
+        // A short clip gives at most (N - 1) / 2 frames: 10 frames give 4.
+        assert_eq!(
+            transition_frames(Micros::from_millis(500), rate, 10, 100),
+            Some((4, 5))
+        );
+        assert_eq!(
+            transition_frames(Micros::from_millis(500), rate, 100, 10),
+            Some((4, 4))
+        );
+        // A clip of three frames with a transition at both ends keeps one.
+        let (_, after) = transition_frames(Micros::from_millis(500), rate, 100, 3).unwrap();
+        let (before, _) = transition_frames(Micros::from_millis(500), rate, 3, 100).unwrap();
+        assert_eq!((before, after), (1, 1));
+        assert!(3 - before - after >= 1);
+        // One frame leaves no room at all.
+        assert_eq!(
+            transition_frames(Micros::from_millis(500), rate, 1, 100),
+            None
+        );
+        assert_eq!(
+            transition_frames(Micros::from_millis(500), rate, 100, 2),
+            None
+        );
+    }
+
+    proptest! {
+        #[test]
+        fn a_transition_always_leaves_a_frame_of_each_clip(
+            duration in 1i64..4_000_000,
+            frames_out in 1i64..400,
+            frames_in in 1i64..400,
+            num in prop::sample::select(vec![(24, 1), (25, 1), (30_000, 1001), (30, 1), (60, 1)]),
+        ) {
+            let rate = FrameRate::new(num.0, num.1).unwrap();
+            if let Some((before, after)) =
+                transition_frames(Micros(duration), rate, frames_out, frames_in)
+            {
+                prop_assert!(before + after >= MIN_TRANSITION_FRAMES);
+                prop_assert!(before <= (frames_out - 1) / 2);
+                prop_assert!(after <= (frames_in - 1) / 2);
+                prop_assert!(before + after <= rate.round_to_frame(Micros(duration)).max(2));
+                prop_assert!(after - before <= 1 && after >= before);
+            }
+        }
+    }
+
+    #[test]
+    fn the_parameters_of_a_clip_without_a_transition_do_not_change() {
+        let plain = ClipParams {
+            rank: 7,
+            entry: None,
+        };
+        assert_eq!(serde_json::to_string(&plain).unwrap(), r#"{"rank":7}"#);
+        let read: ClipParams = serde_json::from_str(r#"{"rank":7}"#).unwrap();
+        assert_eq!(read, plain);
+        let with = ClipParams {
+            rank: 7,
+            entry: Some(Transition {
+                kind: TransitionKind::Black,
+                duration: Micros::from_millis(500),
+            }),
+        };
+        let text = serde_json::to_string(&with).unwrap();
+        assert_eq!(
+            text,
+            r#"{"rank":7,"entry":{"kind":"black","duration_us":500000}}"#
+        );
+        assert_eq!(serde_json::from_str::<ClipParams>(&text).unwrap(), with);
     }
 }

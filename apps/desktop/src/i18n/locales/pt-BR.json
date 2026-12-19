@@ -382,6 +382,7 @@
     "noCaptions": "Este vídeo não tem legendas. Ligue as legendas antes de exportá-las sozinhas.",
     "noVideos": "O projeto não tem vídeos para montar a sequência. Importe os vídeos antes.",
     "shortClip": "Cada clipe precisa ficar com pelo menos 40 ms na sequência. Divida mais longe das bordas ou escolha um trecho maior.",
+    "invalidTransition": "A transição fica entre dois clipes e dura até 3 segundos. O primeiro clipe da sequência não tem de onde entrar.",
     "cloudOnly": "O arquivo está só na nuvem do OneDrive. Marque-o para ficar sempre neste computador e tente de novo.",
     "invalidMedia": "O arquivo não tem o som ou a imagem de que esse uso precisa.",
     "overlap": "Duas músicas não tocam ao mesmo tempo na faixa de música. Mova uma delas.",
