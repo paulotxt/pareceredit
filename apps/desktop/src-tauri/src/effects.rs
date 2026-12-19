@@ -172,7 +172,7 @@ fn small(id: i64) -> u32 {
     u32::try_from(id).unwrap_or(u32::MAX)
 }
 
-fn sound_url(app: &AppHandle, id: &str, path: &Path) -> String {
+pub(crate) fn sound_url(app: &AppHandle, id: &str, path: &Path) -> String {
     let key = format!("sfx-{id}");
     app.state::<MediaRegistry>()
         .register(&key, path.to_path_buf());

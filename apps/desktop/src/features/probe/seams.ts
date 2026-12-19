@@ -11,6 +11,18 @@ export interface PresentedFrame {
   mediaTime: number;
   /** `expectedDisplayTime` of the frame, in milliseconds. */
   displayTime: number;
+  /** The `now` of the frame callback, in milliseconds (S14-A4, ADR 0027 item 13). */
+  callbackTime?: number | null;
+  /** `presentationTime` and `presentedFrames` of the frame (S14-A4, item 13). */
+  presentationTime?: number | null;
+  presentedFrames?: number | null;
+  /**
+   * The element was the one on screen when it presented the frame. A hidden
+   * element presents frames too (the first of a new source, before its seek
+   * to the entry): no one sees them, and they are no part of a passage.
+   * Absent means shown (S13 recorded no such field).
+   */
+  shown?: boolean;
 }
 
 /** What the rule needs of a clip: its rate and its first and last frames. */
@@ -51,6 +63,7 @@ export function measureSeams(
   sequenceFps: number,
 ): Seam[] {
   const seams: Seam[] = [];
+  frames = frames.filter((frame) => frame.shown !== false);
   for (let index = 0; index + 1 < clips.length; index += 1) {
     const out = clips[index];
     const coming = clips[index + 1];

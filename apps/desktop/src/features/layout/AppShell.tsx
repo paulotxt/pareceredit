@@ -25,6 +25,7 @@ import { ImportPrompt } from "@/features/media/ImportButtons";
 import { InfoPanel } from "@/features/media/InfoPanel";
 import { MediaList } from "@/features/media/MediaList";
 import { Player, type PlayerFrame, type PlayerHandle } from "@/features/player/Player";
+import { playerFrameOf } from "@/features/frame/stage";
 import { SequencePlayer, type SequencePlayerHandle } from "@/features/player/SequencePlayer";
 import { ProxyWaiting } from "@/features/player/ProxyWaiting";
 import { ProjectSettings } from "@/features/project/ProjectSettings";
@@ -234,22 +235,8 @@ export function AppShell() {
   // The whole source with the window drawn over it: only when it moves.
   const outlined = wholeFrame && frame !== null && frame.windows.length > 0;
   const playerFrame = useMemo<PlayerFrame | null>(
-    () =>
-      frame === null ||
-      (frame.windows.length === 0 && frame.colourTableUrl === null) ||
-      frame.outputHeight === 0
-        ? null
-        : {
-            aspect: outlined
-              ? frame.sourceWidth / frame.sourceHeight
-              : frame.outputWidth / frame.outputHeight,
-            windows: outlined ? [] : frame.windows,
-            colour:
-              frame.colourTableUrl === null
-                ? null
-                : { url: frame.colourTableUrl, size: frame.colourTableSize },
-          },
-    [frame, outlined],
+    () => playerFrameOf(frame, wholeFrame),
+    [frame, wholeFrame],
   );
   const allTracks = useAppStore((state) => state.tracks);
   const tracks = allTracks !== null && allTracks.assetId === selectedId ? allTracks : null;
@@ -405,6 +392,7 @@ export function AppShell() {
     ? (sequence?.redo ?? null)
     : (splitHistory.redo ?? edits?.redo ?? null);
   const sequencePlayer = useRef<SequencePlayerHandle>(null);
+  const sequencePreview = useAppStore((state) => state.sequencePreview);
   const mirror = useMemo(() => (sequence === null ? null : sequenceOf(sequence)), [sequence]);
   // The playhead of the sequence moved: the player of the sequence shows it,
   // or starts there when it is not on screen yet.
@@ -541,6 +529,11 @@ export function AppShell() {
           ref={sequencePlayer}
           sequence={mirror}
           assets={assets}
+          preview={sequencePreview}
+          wholeFrame={wholeFrame}
+          bypass={bypass}
+          overlay={safeArea !== null ? <SafeAreas platform={safeArea} /> : undefined}
+          fontUrls={fontUrls}
           onFrame={onSequenceFrame}
         />
       );

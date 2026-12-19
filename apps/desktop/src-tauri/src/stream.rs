@@ -31,6 +31,16 @@ impl MediaRegistry {
             .insert(id.to_owned(), path);
     }
 
+    /// Every file registered, by identifier (the dump of the probes).
+    pub fn entries(&self) -> Vec<(String, PathBuf)> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .map(|(id, path)| (id.clone(), path.clone()))
+            .collect()
+    }
+
     fn resolve(&self, id: &str) -> Option<PathBuf> {
         self.0
             .lock()

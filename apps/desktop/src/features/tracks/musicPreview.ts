@@ -20,10 +20,27 @@ const MAX_RATE_CHANGE = 0.05;
 /** How long the gain takes to reach the value of a frame: no step, no click. */
 const GAIN_GLIDE_SECONDS = 0.03;
 
+/** How a piece of music follows the picture. */
+export interface MusicFollow {
+  /** Drift left alone, in seconds. */
+  driftSeconds: number;
+  /** How far ahead the piece starts, to make up for the start of its element. */
+  leadSeconds: number;
+  /** Whether a change of speed keeps the pitch (a time stretch) or not (a resampling). */
+  preservesPitch: boolean;
+}
+
+/** The values of the player of one video: those of before Sprint 14. */
+export const PLAYER_MUSIC: MusicFollow = {
+  driftSeconds: DRIFT_SECONDS,
+  leadSeconds: 0,
+  preservesPitch: true,
+};
+
 /** Speed of a piece that brings back a `drift` (piece minus picture, in seconds). */
-export function musicRate(drift: number): number | null {
+export function musicRate(drift: number, driftSeconds = DRIFT_SECONDS): number | null {
   if (Math.abs(drift) > RESYNC_SECONDS) return null;
-  if (Math.abs(drift) <= DRIFT_SECONDS) return 1;
+  if (Math.abs(drift) <= driftSeconds) return 1;
   return 1 - Math.min(MAX_RATE_CHANGE, Math.max(-MAX_RATE_CHANGE, drift * 2));
 }
 
@@ -64,6 +81,7 @@ export class MusicPreview {
     private readonly makeElement: () => HTMLAudioElement = () => new Audio(),
     private readonly report: (detail: string) => void = (detail) =>
       reportFailure("playback", detail),
+    private readonly follow: MusicFollow = PLAYER_MUSIC,
   ) {}
 
   /** The pieces to play, the ducking regions and the cuts, all from Rust. */
@@ -101,15 +119,26 @@ export class MusicPreview {
       }
       this.setGain(voice, musicGain(clip, this.regions, outputMs));
       if (element.paused) {
-        element.currentTime = position;
+        element.currentTime = position + this.follow.leadSeconds;
         element.playbackRate = rate;
         this.start(clip, element);
         continue;
       }
-      const speed = musicRate(element.currentTime - position);
+      const speed = musicRate(element.currentTime - position, this.follow.driftSeconds);
       if (speed === null) element.currentTime = position;
       else element.playbackRate = speed * rate;
     }
+  }
+
+  /** The pieces and the element of each file, for the probes (S14-A4). */
+  probe(): {
+    clips: readonly MusicClip[];
+    elements: Map<string, HTMLAudioElement>;
+    clock: number | null;
+  } {
+    const elements = new Map<string, HTMLAudioElement>();
+    for (const [url, voice] of this.voices) elements.set(url, voice.element);
+    return { clips: this.clips, elements, clock: this.out?.currentTime ?? null };
   }
 
   dispose(): void {
@@ -135,6 +164,7 @@ export class MusicPreview {
       // would be silent once routed through the Web Audio graph.
       element.crossOrigin = "anonymous";
       element.preload = "auto";
+      element.preservesPitch = this.follow.preservesPitch;
       element.src = clip.url;
       element.addEventListener("error", () => this.fail(clip, element.error?.message ?? ""));
       let gain: GainNode | null = null;

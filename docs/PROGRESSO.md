@@ -3,9 +3,10 @@
 > Atualizado pelo agente a cada tarefa. É a fonte da verdade para retomar o trabalho depois de uma interrupção ou compactação de contexto.
 
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
-- **Escopo:** v1 + v2, Sprints 0 a 11; ampliado em 2026-12-16 com as Sprints 12 e 13 (timeline de edição e sequência de vários vídeos, `DECISOES.md` item 15)
-- **Sprint atual:** nenhuma; o escopo (Sprints 0 a 13) está concluído (Sprint 13 CONCLUÍDA em 2026-12-18)
-- **Última verificação completa:** 2026-12-18, `verify` com exit code 0, 11 de 11 passos, sobre ec94b58 (versão 2.1.0, `logs/verify-r21.log`); `installer --check` e `upgrade --from 2.0` com exit code 0
+- **Escopo:** v1 + v2, Sprints 0 a 11; ampliado em 2026-12-16 com as Sprints 12 e 13 (timeline de edição e sequência de vários vídeos, `DECISOES.md` item 15); ampliado em 2026-12-18 com as Sprints 14 e 15 (prévia completa e faixas da sequência, `DECISOES.md` item 16)
+- **Sprint atual:** 15 (Sprint 14 CONCLUÍDA COM RESSALVAS, ADR 0028; versão 2.1.0 com tag, publicação no GitHub parada por ordem do usuário)
+- **Última verificação completa:** 2026-12-19, `verify` com exit code 0, 11 de 11 passos, sobre c57c539 (fechamento da Sprint 14, `logs/verify-s14-final.log`); `installer --check` com exit code 0 sobre 4634019 (`logs/installer-check-s14.log`)
+- **Resumo do projeto:** [ANDAMENTO.md](ANDAMENTO.md)
 
 ## Sprints
 
@@ -27,6 +28,8 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 11 | Estabilidade da v2 e release 2.0 | CONCLUÍDA | 2026-12-15 | 2026-12-16 | APROVADA (2ª auditoria) | [sprint-11.md](sprints/sprint-11.md) | sprint-11, v2.0.0 |
 | 12 | Timeline de edição de um vídeo (tempo editado) | CONCLUÍDA | 2026-12-16 | 2026-12-16 | APROVADA (3ª auditoria) | [sprint-12.md](sprints/sprint-12.md) | sprint-12 |
 | 13 | Sequência de vários vídeos | CONCLUÍDA | 2026-12-16 | 2026-12-18 | APROVADA (3ª auditoria) | [sprint-13.md](sprints/sprint-13.md) | sprint-13 |
+| 14 | Prévia completa da sequência | CONCLUÍDA COM RESSALVAS | 2026-12-18 | 2026-12-19 | 3º ciclo REPROVADA; fechada com ressalvas pela regra dos 3 ciclos (ADR 0028) | [sprint-14.md](sprints/sprint-14.md) | |
+| 15 | Faixas da sequência | PENDENTE | | | | | |
 
 ## Tarefas da sprint atual
 
@@ -43,6 +46,52 @@ Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
 - [x] S13-T07 (725d55b, 74c333b, 2a65514, ec5454c) — música da sequência com ducking pela fala de cada clipe
 - [x] S13-T08 (aa177c9, 20ff2f4, b43b1e5, a97e82a) — FCPXML, EDL e XML do Premiere com várias fontes (S13-A3)
 - [x] S13-T09 (e3c4752, bbdbf9e, 1e707b3, b6d8cae, 35c396b e o commit de fechamento) — `accept --sprint 13`, documentação do usuário, relatório, auditoria, merge e tag
+
+### Sprint 14 — Prévia completa da sequência
+
+- [x] S14-T01 (73c6076, f58da1e e a emenda do ADR) — escopo das Sprints 14 e 15 (`DECISOES.md` item 16) e ADR 0027, com as decisões e as regras de medição antes de qualquer código. Red team: sondas do S14-A1 e do S14-A3 alimentadas por cenas feitas à mão, sem passar pelo `clip_edits` — conferido no `xtask` do S4 (a sonda recebe a cena pronta) — corrigido: o `xtask` monta um projeto real e chama a mesma função do comando (ADR 0027, item 1)
+- [x] S14-T02 (99cb369, 3d315c0) — `sequence_preview` no Rust e no app: as camadas de cada clipe pelo `clip_edits` e as regiões de ducking da música da sequência, com testes contra a exportação. A leitura é a mesma do `read_sequence_edits` (função `read_sequence`); sem análise, a prévia nomeia o vídeo em vez de recusar. Testes: as edições de cada clipe iguais às da exportação, 75 e 50 quadros a 25 fps (o vídeo de 30 fps no grid da sequência), e a região na emenda dos 4 s no teste da música (`logs/s14-t02.log`, `logs/s14-t02b.log`); `verify --quick` ok (`logs/vq-s14-t02.log`). Depois do advisor: o id do clipe vem da mesma leitura das edições, e o comando recebe o preset da exportação, como o `frame_view`; o Vertical dá 1080 × 1920 (`logs/s14-t02c.log`, `logs/vq-s14-t02b.log`)
+- [x] S14-T03 (1b8c4a2, 7a30318 e o teste de legendas) — palco por elemento: geometria do encaixe, enquadramento e cor num módulo comum aos dois players (`features/frame/stage.ts`); legendas por palco. O worker confirma a cena por uma marca e devolve a marca de cada quadro; cada camada tem estatísticas próprias; o motor esmaece o palco inteiro e só conta o elemento como estacionado com a cena confirmada, a tabela de cor posta e o quadro da entrada desenhado; camadas novas são redesenhadas sem pausa; a prévia é lida de novo a cada revisão e com o preset da exportação. Testes: Vitest 277/277; e2e `sequence-stage.spec.ts` (clipe 9:16 com barras numa sequência 16:9, janela na borda, cor invertida, legenda só no palco do clipe que a tem) e as specs da sequência (`logs/s14-e2e-stage.log`, `logs/s14-e2e-t03.log`); `verify --quick` ok (`logs/vq-s14-t03b.log`)
+- [x] S14-T04 (699bb96, 8ca61e4) — som na prévia da sequência: voz tratada por palco, efeitos do clipe e música da sequência com ducking. Prova da voz antes do código (`e2e/voice-sync.spec.ts`, `logs/s14-voice-spike.json`): a correção de hoje deixa 58 % das amostras a até 1 quadro; adiantar 50 ms e mirar o `mediaTime` do quadro deu 100 % nas 4 passadas (pior 18 ms). Esse é o ajuste dos palcos, anotado no item 6 do ADR 0027; o player de um vídeo fica como estava. A correção sai para `voiceFollower.ts`; os efeitos e a música passam por `SequenceSounds` (testes unitários da emenda); a música da sequência entra na prévia; a voz que falta é gerada uma vez por vídeo. Testes: Vitest 280/280; e2e da voz nos palcos e as specs de player e sequência, 20/20 (`logs/s14-e2e-t04.log`); `verify --quick` ok (`logs/vq-s14-t04.log`)
+- [x] S14-T05 (74f5a0a) — controles no modo sequência (Antes/Depois, área segura, quadro inteiro), textos e e2e. A dica `player.sequence.previewOnly` sai dos três controles e do i18n. O quadro inteiro mantém a cor, como no player de um vídeo (nota no item 9 do ADR 0027). O e2e novo, em `sequence-stage.spec.ts`, aciona os três pelos painéis com a sequência na tela. Testes: Vitest 280/280; e2e da sequência, de áudio, imagem e legendas, 20/20 (`logs/s14-e2e-t05b.log`) mais o do palco, 2/2 (`logs/s14-e2e-t05.log`); `verify --quick` ok (`logs/vq-s14-t05.log`)
+- [x] S14-T06 — sondas e `accept --sprint 14` (S14-A1 a S14-A5 e as auxiliares). Antes das sondas: medir, na lista de clipes da sonda do S14-A2, a distância entre o início de cada clipe na prévia (µs exato) e na exportação (grade de quadros); acima de 1 quadro numa emenda, decidir no ADR 0027 qual relógio vale
+  - feito: relógio da exportação na música (item 9a, `e53108f`); métricas S14-relogio ok (1 µs; controle 113344 µs).
+  - feito: **bug achado pela sonda do app real** — os proxies vêm de `stream://`, outra origem. Sem `crossOrigin`, a tela da cor não lia o quadro (`SecurityError` no `texImage2D`). Corrigido nos dois players (`94e90e1`).
+    - Medido no palco da sequência: o erro aparecia no log do app e parava a reprodução na 1ª emenda.
+    - No player de um vídeo é **inferência, não medida**: mesmo esquema, sem `crossOrigin`. Daí a prévia de cor não teria desenhado no app real desde a Sprint 9, v2.1.0 incluída. Nenhuma sonda anterior do app real usava cor (0 erros de `texImage2D` nos logs antigos).
+  - feito: voz e música seguem os valores medidos no WebView2 (`00ea39f`); sonda A2/A4 no projeto real (`7a644c9`). A música pré-carregada e começada antes (`1af72b2`) foi medida depois e revertida (`f6caec9`, ver o S14-A4 abaixo).
+  - feito: **bug achado pelo S14-A1** — depois de um seek, e na entrada de cada emenda, o palco desenhava as legendas do quadro seguinte num clipe de 30 fps. Agora desenha para o começo do quadro na tela (`60b28ef`).
+  - feito: S14-A1 e S14-A5 no app real (`01bdc49`). Esclarecimento do item 10 no ADR 0027, medido antes de mudar a conta: ruído das duas codificações fora das legendas.
+    - S14-A1: 0,346 % (≤ 0,5), todo `atUs` no começo do quadro; controle 3 de 3.
+    - S14-A5: 100 %, sincronia 100 %.
+  - Rodadas de A2/A4 da T06: os números e as causas que esta entrada trazia vinham de um script que pulava as amostras paradas. A contagem certa está no ADR 0027, item 8, e no relatório.
+  - feito: **bug achado pelo S14-A3 na exportação** (Sprint 13, v2.1.0 incluída). Uma sequência com cor em alguns clipes e não em outros não exportava: a cadeia de cor marcava o segmento como BT.709 e a emenda por cópia recusava. Agora cada segmento leva a descrição de cor da sua fonte (`00ec699`). Teste de exportação real que reprova sem a correção.
+  - feito: **imprecisão da prévia achada pelo S14-A3** — o palco encaixava o clipe 9:16 meio pixel fora da exportação. Agora encaixa com o arredondamento do `fit_filter` (`e464b19`).
+  - feito: S14-A3 no palco da página, com o que o app real leu do projeto (`logs/accept-s14-a3.log`):
+    - pior quadro 0,672 % (≤ 1), barras 0,007 %;
+    - controles: LUT do vizinho ≥ 3,603 %, deslocamento de 2 px ≥ 1,143 %.
+  - Pendência registrada no ADR 0027, item 12: fontes com descrições de cor diferentes continuam sem emenda por cópia (erro explícito, como antes).
+  - Disco cheio no meio da T06 (0 bytes livres): apagado só `target/debug/incremental` (cache de compilação), 42 GB livres. `target/debug/build` tem 70 GB.
+  - feito: métricas auxiliares do item 15, pelas funções das sprints que as fixaram (`logs/accept-s14-aux.log`): teto da página vazia 60,0 fps; S13-A4 de novo 60,0 fps; S13-A5 de novo 6 de 6.
+  - feito: guia do usuário, seção "Prévia" de `docs/usuario/sequencia.md`.
+  - S14-A4 com o elemento `<audio>`, 7 rodadas recontadas pela regra do xtask (ADR 0027, item 8): música de 494 a 536 de 546, de 6 a 16 clipes abaixo de 95 %. A pré-carga (`1af72b2`) e a média de 6 quadros (`fff2d6b`) foram revertidas (`f6caec9`, `7ef6ebc`).
+  - feito: o guia diz o que foi medido do som na prévia.
+  - e2e do palco depois das mudanças da T06 (`frameStartSeconds`, `exportFitBox`, `drawSource`): `frame-preview.spec.ts` e `sequence-stage.spec.ts`, 3/3 (`logs/s14-e2e-t06.log`).
+- [ ] S14-T07 — `verify` completo, `accept --sprint 14`, documentação do usuário, relatório, auditoria, merge e tag
+  - feito: 1ª rodada completa (`logs/verify-s14.log` exit 0 sobre 925feed; `logs/accept-s14.log`, 17 de 18, S14-A4 reprovado) e relatório (9d354c4).
+  - 1º ciclo de auditoria: REPROVADA. Correções:
+    - aviso de vídeo não analisado na seção da música da sequência (698ae1d);
+    - camadas que falham e controle das camadas (255bc4b, 45e61d9), com `clipStage.test.ts` (4 testes, que reprovam com as mutações);
+    - S14-A1 pela legenda do motor nativo, com o controle da captura vazia (c15c518, 2a90d42): 0,346 %, controles 6 de 6 e 16 de 16;
+    - música da sequência por Web Audio (esclarecimentos e3278fc, 0a822f5, 77d6971; código 84904b8; nota com cada falta b587040; recontagem do item 8 11f5bf0; ee4ee45);
+    - verify: e2e com a dica antiga e um teste sem formatação (4634019).
+  - Rodadas do S14-A4 com Web Audio: f1 a f5 com música 523 / 526 / 528 de 546 (mín / mediana / máx), 17 / 20 / 20 clipes abaixo, voz 659 / 662 / 663 de 663. A base só de 30 fps dá 512 e 509, com 34 clipes. O que sobra é o quadro do pulo de um corte, cujo instante na tela o WebView2 não informa (ADR 0027, item 13, "Resultado do 2º ciclo"). Proposta de critério registrada, não aplicada.
+  - `verify` completo sobre 4634019: exit code 0, 11 de 11 (`logs/verify-s14-c2b.log`). Instalador gerado e conferido (`installer --check` exit 0), cópia em `dist/`, a pedido do Paulo, com o resumo em `docs/ANDAMENTO.md`.
+  - 2º ciclo de auditoria: REPROVADA, só pelo S14-A4. 3º ciclo:
+    - esclarecimento d2c378a, depois correções defbd40 e dfa3c1f: o erro engolido do `AudioContext`, o quadro do pulo medido nas duas pontas, as causas da voz e da imagem segurada, e as contagens;
+    - rodadas c3f1 a c3f5 e o accept de registro (`logs/accept-s14-c3.log`, 20 de 21, S14-A4 reprovado; `S14-A4-pulo` 17 cedo e 0 tarde); `verify` completo exit 0 (`logs/verify-s14-c3.log`);
+    - ADR 0028 (ressalva proposta: quadro do pulo pela faixa, ≥ 99 % de todas as amostras; as 14 rodadas com Web Audio de 99,17 % a 100 %).
+  - Accept de registro do 2º ciclo (`logs/accept-s14-c2.log`, sobre ee4ee45): 19 de 20 métricas; S14-A4 reprovado (música 528 de 546, 18 clipes; voz 663 de 663). Teto 60,0 fps; S13-A4 60,0 fps; S13-A5 6 de 6.
 
 ## Diário
 

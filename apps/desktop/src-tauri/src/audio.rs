@@ -198,7 +198,7 @@ fn preview_id(preview: &VoicePreview) -> String {
         .unwrap_or_default()
 }
 
-fn view(
+pub(crate) fn view(
     app: &AppHandle,
     paths: &AppPaths,
     store: &ProjectStore,

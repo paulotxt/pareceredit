@@ -124,10 +124,13 @@ pub(crate) fn output_format(asset: &MediaAsset) -> Result<(u32, u32, FrameRate),
     Ok((plan.width, plan.height, rate))
 }
 
-fn view(store: &ProjectStore, asset: &MediaAsset) -> Result<CaptionsView, CommandError> {
-    let captions: Option<Captions> = ae_captions::captions(store, asset)?;
-    let (map, _) = ae_cuts::edits(store, asset)?;
-    let (width, height, rate) =
+/// The size the subtitles of `asset` are laid out at, and the rate of its
+/// export: the size of the Original preset, reframed when the video is.
+pub(crate) fn caption_plan(
+    store: &ProjectStore,
+    asset: &MediaAsset,
+) -> Result<(u32, u32, FrameRate), CommandError> {
+    Ok(
         if ae_media::plan_transcode(&asset.probe, &asset.flags, u32::MAX).is_some() {
             let (width, height, rate) = output_format(asset)?;
             // The export burns the subtitles on the reframed picture: the
@@ -152,7 +155,14 @@ fn view(store: &ProjectStore, asset: &MediaAsset) -> Result<CaptionsView, Comman
                 FrameRate::new(30, 1)
                     .map_err(|error| CommandError::new(ErrorCode::Internal, error.to_string()))?,
             )
-        };
+        },
+    )
+}
+
+fn view(store: &ProjectStore, asset: &MediaAsset) -> Result<CaptionsView, CommandError> {
+    let captions: Option<Captions> = ae_captions::captions(store, asset)?;
+    let (map, _) = ae_cuts::edits(store, asset)?;
+    let (width, height, rate) = caption_plan(store, asset)?;
     let ratio = rate.as_rational();
     let words: std::collections::HashMap<i64, String> = store
         .words(asset.id)?

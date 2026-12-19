@@ -3,7 +3,7 @@
  * bindings type every float as `number | null` (a NaN would be sent as
  * null); Rust never sends one here, and a null becomes the neutral value.
  */
-import type { MusicView, SequenceTracksView, TracksView } from "@/bindings";
+import type { DuckRegionView, MusicView, SequenceTracksView, TracksView } from "@/bindings";
 
 export interface MusicClip {
   id: number;
@@ -83,8 +83,20 @@ export interface Tracks {
 /** Default depth of the ducking, as in ADR 0019, item 8. */
 export const DEFAULT_DEPTH_DB = 15;
 
-function musicFrom(clip: MusicView): MusicClip {
+export function musicFrom(clip: MusicView): MusicClip {
   return { ...clip, volumeDb: clip.volumeDb ?? 0, bpm: clip.bpm ?? null };
+}
+
+export function regionFrom(region: DuckRegionView): DuckRegion {
+  return {
+    sourceAtUs: region.sourceAtUs ?? 0,
+    attackStartMs: region.attackStartMs ?? 0,
+    speechStartMs: region.speechStartMs ?? 0,
+    speechEndMs: region.speechEndMs ?? 0,
+    releaseEndMs: region.releaseEndMs ?? 0,
+    depthDb: region.depthDb ?? 0,
+    adjusted: region.adjusted,
+  };
 }
 
 /** The music of the sequence and its ducking (ADR 0025, item 18). */
@@ -119,15 +131,7 @@ export function tracksFrom(view: TracksView): Tracks {
       aspect: clip.aspect ?? 1,
     })),
     ducking: { ...view.ducking, depthDb: view.ducking.depthDb ?? DEFAULT_DEPTH_DB },
-    regions: view.regions.map((region) => ({
-      sourceAtUs: region.sourceAtUs ?? 0,
-      attackStartMs: region.attackStartMs ?? 0,
-      speechStartMs: region.speechStartMs ?? 0,
-      speechEndMs: region.speechEndMs ?? 0,
-      releaseEndMs: region.releaseEndMs ?? 0,
-      depthDb: region.depthDb ?? 0,
-      adjusted: region.adjusted,
-    })),
+    regions: view.regions.map(regionFrom),
     waitingForAnalysis: view.waitingForAnalysis,
     inOnedrive: view.inOnedrive,
   };

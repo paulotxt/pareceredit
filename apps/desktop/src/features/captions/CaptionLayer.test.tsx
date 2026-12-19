@@ -1,8 +1,8 @@
-import { render } from "@testing-library/react";
-import { StrictMode } from "react";
+import { act, render } from "@testing-library/react";
+import { createRef, StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CaptionLayer } from "./CaptionLayer";
+import { CaptionLayer, newCaptionLayerStats, type CaptionLayerHandle } from "./CaptionLayer";
 
 vi.mock("@/lib/backend");
 
@@ -12,10 +12,16 @@ class FakeWorker {
   terminated = false;
   onerror: ((event: ErrorEvent) => void) | null = null;
   onmessage: ((event: MessageEvent) => void) | null = null;
+  sent: { type: string; tag?: number }[] = [];
   constructor() {
     FakeWorker.made.push(this);
   }
-  postMessage(): void {}
+  postMessage(message: { type: string; tag?: number }): void {
+    this.sent.push(message);
+  }
+  reply(data: unknown): void {
+    this.onmessage?.({ data } as MessageEvent);
+  }
   terminate(): void {
     this.terminated = true;
   }
@@ -56,6 +62,51 @@ describe("CaptionLayer", () => {
     );
     expect(container.querySelectorAll("canvas")).toHaveLength(1);
     expect(FakeWorker.made.filter((worker) => !worker.terminated)).toHaveLength(1);
+  });
+
+  it("loads a scene once the engine confirms its tag, and counts on its own", async () => {
+    const layer = createRef<CaptionLayerHandle>();
+    const stats = newCaptionLayerStats();
+    render(<CaptionLayer ref={layer} fontUrls={[]} stats={stats} />);
+    const worker = FakeWorker.made.at(-1);
+    if (worker === undefined || layer.current === null) throw new Error("no layer");
+    let loaded = false;
+    const scene = {
+      scene: "{}",
+      width: 1280,
+      height: 720,
+      frameRate: [30, 1] as [number, number],
+      keptFrames: [],
+    };
+    const done = layer.current.load(scene, 7).then(() => {
+      loaded = true;
+    });
+    expect(worker.sent.at(-1)).toMatchObject({ type: "scene", tag: 7 });
+    // Another tag confirms nothing.
+    await act(async () => worker.reply({ type: "scene", tag: 6 }));
+    expect(loaded).toBe(false);
+    await act(async () => worker.reply({ type: "scene", tag: 7 }));
+    await done;
+    expect(loaded).toBe(true);
+    worker.reply({
+      type: "frame",
+      atUs: 0,
+      tag: 7,
+      changed: true,
+      visible: true,
+      renderMs: 1,
+    });
+    expect(stats).toMatchObject({ frames: 1, drawnTag: 7, visible: 1 });
+  });
+
+  it("does not leave a load waiting on an engine that could not start", async () => {
+    const layer = createRef<CaptionLayerHandle>();
+    render(<CaptionLayer ref={layer} fontUrls={[]} stats={newCaptionLayerStats()} />);
+    const worker = FakeWorker.made.at(-1);
+    if (worker === undefined || layer.current === null) throw new Error("no layer");
+    const done = layer.current.load(null, 3);
+    worker.reply({ type: "error", message: "no wasm" });
+    await expect(done).resolves.toBeUndefined();
   });
 
   it("makes a new canvas and worker when the fonts change", () => {

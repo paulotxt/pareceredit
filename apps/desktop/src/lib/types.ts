@@ -29,6 +29,7 @@ import type {
   OperationView_Serialize,
   ProjectView_Serialize,
   ReplaceOutcome_Serialize,
+  SequencePreviewView_Serialize,
   SequenceView_Serialize,
   TaskView_Serialize,
   TranscriptView_Serialize,
@@ -39,6 +40,7 @@ export type AppEvent = AppEvent_Serialize;
 export type AssetView = AssetView_Serialize;
 export type EditView = EditView_Serialize;
 export type SequenceView = SequenceView_Serialize;
+export type SequencePreviewView = SequencePreviewView_Serialize;
 export type OperationView = OperationView_Serialize;
 export type ProjectView = ProjectView_Serialize;
 export type TaskView = TaskView_Serialize;

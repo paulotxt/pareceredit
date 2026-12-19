@@ -258,6 +258,16 @@ async function open(page: Page, assembled = true): Promise<void> {
           return editView(args);
         },
         sequence_view: sequence,
+        // The layers of the clips are measured by the probes of Sprint 14.
+        sequence_preview: () => ({
+          revision,
+          width: 1280,
+          height: 720,
+          frameRate: [30, 1],
+          clips: [],
+          regions: [],
+          notAnalysed: [],
+        }),
         assemble_sequence: () =>
           sequencing(() => {
             clips = assets.map((asset) => ({
@@ -745,7 +755,7 @@ test("in the sequence, the panel of tracks edits the music of the whole sequence
   await expect(sequenceCanvas(page)).toBeVisible();
   await page.getByRole("tab", { name: /^Faixas/ }).click();
   const section = page.getByRole("region", { name: "Música da sequência" });
-  await expect(section).toContainText("A prévia da sequência toca só o som dos vídeos");
+  await expect(section).toContainText("Toca na prévia da sequência e entra na exportação dela");
   await expect(section).toContainText("Nenhuma música na sequência");
   await section.getByRole("button", { name: "Adicionar música" }).click();
   const list = section.getByRole("list", { name: "Trechos de música da sequência" });

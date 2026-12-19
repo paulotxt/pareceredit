@@ -199,7 +199,12 @@ fn judge_reframe(lines: &[ReframeLine], ran: bool) -> Vec<Metric> {
 }
 
 /// Runs one Playwright spec, its output in `log`.
-fn playwright(root: &Path, spec: &str, log: &str, env: &[(&str, &Path)]) -> Result<bool> {
+pub(crate) fn playwright(
+    root: &Path,
+    spec: &str,
+    log: &str,
+    env: &[(&str, &Path)],
+) -> Result<bool> {
     let file = fs::File::create(root.join("logs").join(log))?;
     let mut command = crate::util::shim("pnpm");
     command

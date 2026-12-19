@@ -34,6 +34,7 @@ class FakeElement extends EventTarget {
   src = "";
   crossOrigin: string | null = null;
   preload = "";
+  preservesPitch = true;
   error: { message: string } | null = null;
   play = vi.fn(() => {
     this.paused = false;
@@ -105,6 +106,25 @@ describe("music preview", () => {
     preview.frame(6.5);
     expect(element?.paused).toBe(true);
     preview.setPlaying(false);
+  });
+
+  it("plays a piece of one video from its place, with the pitch kept", () => {
+    const elements: FakeElement[] = [];
+    const single = new MusicPreview(
+      () => fakeOut().out,
+      () => {
+        const element = new FakeElement();
+        elements.push(element);
+        return element as unknown as HTMLAudioElement;
+      },
+      vi.fn(),
+    );
+    single.setMusic([clip()], [], []);
+    single.setPlaying(true);
+    single.frame(2.5);
+    // Output 2.5 s is 1.5 s into the piece, which starts 2 s into its file.
+    expect(elements[0]?.currentTime).toBe(3.5);
+    expect(elements[0]?.preservesPitch).toBe(true);
   });
 
   it("names a file that cannot be played once", () => {

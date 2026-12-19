@@ -282,9 +282,9 @@ const SAMPLE_OUTPUT_FRAMES: [i64; 20] = [
 /// Largest difference, on any channel, for two pixels to count as equal:
 /// the H.264 export is 4:2:0, so colour is shared by 2x2 pixels and the
 /// edges of the letters cannot match a full-resolution picture exactly.
-const PIXEL_TOLERANCE: u8 = 32;
+pub(crate) const PIXEL_TOLERANCE: u8 = 32;
 /// S4-A1: at most this fraction of the pixels of a frame may differ.
-const MAX_DIFFERENT: f64 = 0.005;
+pub(crate) const MAX_DIFFERENT: f64 = 0.005;
 
 /// Source frame shown at output frame `output`, if the output has it.
 fn source_frame(kept: &[FrameSpan], mut output: i64) -> Option<i64> {
@@ -299,7 +299,7 @@ fn source_frame(kept: &[FrameSpan], mut output: i64) -> Option<i64> {
 }
 
 /// Output frame of source frame `source`, if it is kept.
-fn output_frame(kept: &[FrameSpan], source: i64) -> Option<i64> {
+pub(crate) fn output_frame(kept: &[FrameSpan], source: i64) -> Option<i64> {
     let mut before = 0;
     for span in kept {
         if source < span.start {
@@ -379,7 +379,7 @@ struct ProbeReport {
     passes: Vec<ProbePlayback>,
 }
 
-fn decode_base64(text: &str) -> Result<Vec<u8>> {
+pub(crate) fn decode_base64(text: &str) -> Result<Vec<u8>> {
     let value = |c: u8| -> Result<u32> {
         Ok(match c {
             b'A'..=b'Z' => u32::from(c - b'A'),
@@ -404,7 +404,11 @@ fn decode_base64(text: &str) -> Result<Vec<u8>> {
 }
 
 /// Decodes the frames `wanted` (output indices) of `video` as RGB.
-fn decode_frames(video: &Path, wanted: &BTreeSet<i64>, size: usize) -> Result<Vec<Vec<u8>>> {
+pub(crate) fn decode_frames(
+    video: &Path,
+    wanted: &BTreeSet<i64>,
+    size: usize,
+) -> Result<Vec<Vec<u8>>> {
     let select = wanted
         .iter()
         .map(|frame| format!("eq(n\\,{frame})"))
@@ -471,7 +475,7 @@ fn different_fraction(
     different as f64 / pixels as f64
 }
 
-fn percentile(values: &[f64], fraction: f64) -> f64 {
+pub(crate) fn percentile(values: &[f64], fraction: f64) -> f64 {
     let mut sorted = values.to_vec();
     sorted.sort_by(f64::total_cmp);
     match sorted.len() {

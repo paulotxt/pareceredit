@@ -9,6 +9,10 @@
  * seeks at once made the decoder drop frames. The cuts inside a clip are
  * jumped over on its own element, as the player of one video does.
  *
+ * With stages (ADR 0027, item 3), each element is part of a stage with the
+ * layers of its clip: the whole stage fades in and out with it, and an
+ * element counts as parked only once its stage is ready too.
+ *
  * Plain DOM code, driven by the frame callbacks: nothing of it goes through
  * React.
  */
@@ -27,15 +31,38 @@ import {
 
 /** What the engine tells the page. */
 export interface EngineListener {
-  /** A frame of a clip was shown, or the playhead was moved: the sequence instant. */
-  time: (us: number, clip: PlayClip | null, mediaTime: number) => void;
+  /**
+   * A frame of a clip was shown, or the playhead was moved: the sequence
+   * instant, and, for a frame that plays, when it is expected on screen
+   * (`expectedDisplayTime`, the clock of `performance.now()`).
+   */
+  time: (us: number, clip: PlayClip | null, mediaTime: number, displayTime?: number) => void;
   playing: (playing: boolean) => void;
   /** Every frame either element presents, for the probe of S13-A1. */
-  presented?: (element: number, clip: number, mediaTime: number, displayTime: number) => void;
+  presented?: (
+    element: number,
+    clip: number,
+    mediaTime: number,
+    displayTime: number,
+    callbackTime?: number,
+    /** `presentationTime` and `presentedFrames` of the frame, for the probes. */
+    presentation?: { time: number; frames: number },
+  ) => void;
 }
 
-type Element = 0 | 1;
+export type Element = 0 | 1;
 const other = (element: Element): Element => (element === 0 ? 1 : 0);
+
+/** The stages around the two elements (ADR 0027, item 3). */
+export interface EngineStages {
+  /** What fades in and out with each element. */
+  containers: [HTMLElement, HTMLElement];
+  /**
+   * Gets the layers of the stage of `element` ready for `clip`, its picture
+   * parked at `seconds`. Resolved when they are, or when they cannot be.
+   */
+  prepare: (element: Element, clip: PlayClip, seconds: number) => Promise<void>;
+}
 
 /** Waits for one of `events` on `element`; true when it was the first. */
 function next(element: HTMLMediaElement, ...events: string[]): Promise<boolean> {
@@ -53,6 +80,7 @@ export class SequenceEngine {
   private readonly listener: EngineListener;
   /** False only for the control of the probe: nothing waits ready. */
   private readonly standby: boolean;
+  private readonly stages: EngineStages | undefined;
   private sequence: Sequence = { clips: [], durationUs: 0, videos: new Map() };
   private list: PlayClip[] = [];
   private active: Element = 0;
@@ -77,11 +105,13 @@ export class SequenceEngine {
     standby = true,
     /** Where the playhead starts, once the sequence is given. */
     startUs = 0,
+    stages?: EngineStages,
   ) {
     this.atUs = startUs;
     this.elements = elements;
     this.listener = listener;
     this.standby = standby;
+    this.stages = stages;
     for (const [number, element] of elements.entries()) {
       const onError = (): void => reportMediaError(element);
       element.addEventListener("error", onError);
@@ -89,12 +119,14 @@ export class SequenceEngine {
       if (listener.presented !== undefined) {
         // Every frame the element presents, with the clip it holds then.
         let handle = 0;
-        const onFrame = (_now: number, metadata: VideoFrameCallbackMetadata): void => {
+        const onFrame = (now: number, metadata: VideoFrameCallbackMetadata): void => {
           listener.presented?.(
             number,
             this.holds[number as Element],
             metadata.mediaTime,
             metadata.expectedDisplayTime,
+            now,
+            { time: metadata.presentationTime, frames: metadata.presentedFrames },
           );
           handle = element.requestVideoFrameCallback(onFrame);
         };
@@ -122,6 +154,24 @@ export class SequenceEngine {
     void this.seek(Math.min(this.atUs, Math.max(0, sequence.durationUs - 1)));
   }
 
+  /**
+   * The layers of the clips changed (an edit of a video, a new preview):
+   * each stage gets ready again for the clip it holds, without pausing.
+   */
+  refresh(): void {
+    if (this.stages === undefined) return;
+    for (const element of [0, 1] as const) {
+      const clip = this.list[this.holds[element]];
+      if (clip === undefined) continue;
+      void this.stages.prepare(element, clip, this.elements[element].currentTime);
+    }
+  }
+
+  /** The element on screen. */
+  activeElement(): Element {
+    return this.active;
+  }
+
   /** The clip on screen. */
   current(): PlayClip | null {
     return this.list[this.index] ?? null;
@@ -132,8 +182,9 @@ export class SequenceEngine {
   }
 
   private show(element: Element): void {
-    this.elements[element].style.opacity = "1";
-    this.elements[other(element)].style.opacity = "0";
+    const shown = this.stages?.containers ?? this.elements;
+    shown[element].style.opacity = "1";
+    shown[other(element)].style.opacity = "0";
   }
 
   private setPlaying(playing: boolean): void {
@@ -158,6 +209,10 @@ export class SequenceEngine {
     if (Math.abs(video.currentTime - seconds) > 1e-6 || video.seeking) {
       video.currentTime = seconds;
       await next(video, "seeked", "error");
+      if (load !== this.loads[element]) return false;
+    }
+    if (this.stages !== undefined) {
+      await this.stages.prepare(element, clip, seconds);
       if (load !== this.loads[element]) return false;
     }
     this.ready[element] = true;
@@ -241,14 +296,22 @@ export class SequenceEngine {
   /** Follows the frames of the active element while it plays. */
   private watch(element: Element, run: number): void {
     const video = this.elements[element];
-    const onFrame = (_now: number, metadata: VideoFrameCallbackMetadata): void => {
+    const onFrame = (now: number, metadata: VideoFrameCallbackMetadata): void => {
       if (run !== this.run || element !== this.active || !this.playing) return;
       const clip = this.list[this.index];
       if (clip === undefined) return;
       const sourceUs = Math.round(metadata.mediaTime * 1_000_000);
       const at = toSequence(this.sequence, clip.index, sourceUs);
       if (at !== null) this.atUs = at;
-      this.listener.time(this.atUs, clip, metadata.mediaTime);
+      // The frame of a jump says it was expected before its own callback,
+      // and before the frame before it: it is on screen from the callback
+      // at the earliest (ADR 0027, item 13).
+      this.listener.time(
+        this.atUs,
+        clip,
+        metadata.mediaTime,
+        Math.max(metadata.expectedDisplayTime, now),
+      );
       if (isLastFrame(clip, metadata.mediaTime)) {
         this.handover(clip, metadata.expectedDisplayTime, run);
         return;

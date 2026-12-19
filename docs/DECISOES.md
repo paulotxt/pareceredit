@@ -21,6 +21,7 @@ Entrevista: CONCLUÍDA (2026-12-09)
 | 13 | Pasta do projeto | `C:\dev\pareceredit` (cópia do kit; o kit original fica intacto em `Documents\02_PROJETOS_CLAUDE\autoedit-studio-kit`) | usuário |
 | 14 | Autor dos commits | `paulotxt` / `paulotxt@users.noreply.github.com`, configurado só neste repositório | usuário |
 | 15 | Ampliação do escopo (2026-12-16, depois do fim da v2) | Timeline de edição com vários vídeos em sequência: Sprint 12 (timeline de um vídeo no tempo editado) e Sprint 13 (sequência de vários vídeos), pelo plano aprovado na sessão | usuário |
+| 16 | Ampliação do escopo (2026-12-18, depois da versão 2.1.0) | O usuário pediu para continuar com as próximas sprints. O agente montou duas, só com as pendências já registradas da sequência (relatório da Sprint 13): Sprint 14 (prévia completa da sequência) e Sprint 15 (faixas da sequência). Ficam de fora o que a ESPECIFICACAO põe fora do escopo e o que depende de ação humana (B3, B5, B6, B8, B10). A publicação da v2.1.0 no GitHub fica parada por ordem do usuário | usuário (pedido) / agente (conteúdo) |
 
 ## Consequências das respostas
 
@@ -77,3 +78,5 @@ Cada ADR fica em `docs/adr/NNNN-titulo.md`, com as seções Contexto, Decisão, 
 | [0024](adr/0024-decisoes-da-sprint-12.md) | Decisões da Sprint 12 (timeline no tempo editado, clipes, dividir, apagar com ripple, aparar, ímã, navegação, medição) | 12 | aceito |
 | [0025](adr/0025-decisoes-da-sprint-13.md) | Decisões da Sprint 13 (clipe de sequência, mapa da sequência, gatilho e compatibilidade, gestos, player de dois vídeos, exportação por segmentos, medição) | 13 | aceito |
 | [0026](adr/0026-versao-2-1.md) | Versão 2.1.0 (número, instalador, atualização a partir da 2.0, publicação) | — | aceito |
+| [0027](adr/0027-decisoes-da-sprint-14.md) | Decisões da Sprint 14 (camadas de cada clipe pelo `clip_edits`, palco por elemento, voz, efeitos e música na prévia da sequência, controles, regras do S14-A1 a S14-A5) | 14 | aceito |
+| [0028](adr/0028-ressalva-s14-a4.md) | Ressalva do S14-A4 (medição real, causas, música por Web Audio, critério da guarda por clipe) | 14 | aceito (ressalva pela regra dos 3 ciclos) |

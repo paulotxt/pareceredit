@@ -229,6 +229,10 @@ test("the player shows the window of each frame and the colour of the export", a
   await openFramed(page);
   const video = page.locator("video");
   await expect(video).toHaveAttribute("data-framed", "true", { timeout: 15_000 });
+  // The proxies of the app come from stream://, another origin: without
+  // CORS the colour canvas could not read their frames (the blob: URLs of
+  // this test are of the same origin, and would not show it).
+  await expect(video).toHaveAttribute("crossorigin", "anonymous");
 
   // Until 1.5 s the window is on the left edge: the left of the picture is
   // at the left of the output box, and the picture fills its height.

@@ -18,7 +18,7 @@ import type {
   AudioView,
   VoicePreviewView,
 } from "@/lib/types";
-import { activeTaskOf, lastTaskOf, useAppStore, useSequenceOnScreen } from "@/store/app";
+import { activeTaskOf, lastTaskOf, useAppStore } from "@/store/app";
 import { playhead } from "@/store/playhead";
 import { useUiStore } from "@/store/ui";
 
@@ -245,8 +245,6 @@ export function AudioPanel({ asset }: { asset: AssetView }) {
   const tasks = useAppStore((state) => state.tasks);
   const bypass = useUiStore((state) => state.audioBypass);
   const setBypass = useUiStore((state) => state.setAudioBypass);
-  // The player of the sequence plays the proxies' own sound.
-  const inSequence = useSequenceOnScreen();
 
   if (audio === null) return <p className="text-sm text-muted">{t("audio.loading")}</p>;
   if (!audio.hasAudio) return <p className="text-sm text-muted">{t("audio.noAudio")}</p>;
@@ -351,8 +349,7 @@ export function AudioPanel({ asset }: { asset: AssetView }) {
                 key={String(before)}
                 type="button"
                 aria-pressed={bypass === before}
-                disabled={audio.preview === null || inSequence}
-                title={inSequence ? t("player.sequence.previewOnly") : undefined}
+                disabled={audio.preview === null}
                 onClick={() => setBypass(before)}
                 className={cn(
                   "px-2 py-1 text-xs transition-colors duration-150 disabled:opacity-50",
@@ -363,7 +360,6 @@ export function AudioPanel({ asset }: { asset: AssetView }) {
               </button>
             ))}
           </div>
-          {inSequence && <p className="text-xs text-muted">{t("player.sequence.previewOnly")}</p>}
           {audio.preview !== null ? (
             <>
               <Meter preview={audio.preview} bypass={bypass} target={audio.targetLufs} />

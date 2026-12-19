@@ -62,6 +62,200 @@ pub struct SequenceView {
     pub redo: Option<String>,
 }
 
+/// The subtitles of one clip, as the export of its segment draws them: in
+/// the output time of the clip, on the frames of the sequence (ADR 0027,
+/// item 1). The fields of [`crate::captions::CaptionsView`] the layer reads.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipCaptionsView {
+    /// The scene of the clip as JSON; null when the subtitles are off.
+    pub scene: Option<String>,
+    pub width: u32,
+    pub height: u32,
+    /// The rate of the sequence.
+    pub frame_rate: (u32, u32),
+    pub kept_frames: Vec<crate::captions::FrameSpanView>,
+}
+
+/// A sound effect of one clip, as the preview plays it: from where it starts
+/// in the time of the video, as the effects of one video are.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipEffectView {
+    pub id: u32,
+    pub source_ms: f64,
+    pub trim_start_ms: f64,
+    pub length_ms: f64,
+    pub volume_db: f32,
+    pub url: String,
+}
+
+/// What the preview of the sequence plays for one clip.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipPreviewView {
+    pub clip_id: u32,
+    pub asset_id: u32,
+    /// Entry and exit in the time of the video, in microseconds: a clip
+    /// split since keeps its id, not its stretch.
+    pub start_us: f64,
+    pub end_us: f64,
+    /// Where the clip starts in the sequence, in microseconds.
+    pub at_us: f64,
+    /// Where the export starts its segment, in microseconds: the clock of
+    /// the music of the sequence and its ducking (ADR 0027, item 9a).
+    pub export_at_us: f64,
+    pub captions: ClipCaptionsView,
+    /// The framing, the zooms and the colour of its video, with the preset.
+    pub frame: crate::frame::FrameView,
+    /// The treated voice of its video, when its preview is ready.
+    pub voice_url: Option<String>,
+    /// Its video has a voice chain whose treated voice is not rendered yet
+    /// (ADR 0027, note of item 6): the app asks for it.
+    pub voice_pending: bool,
+    pub effects: Vec<ClipEffectView>,
+}
+
+/// The layers of every clip and the music of the sequence for its preview
+/// (ADR 0027, items 1 and 2).
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SequencePreviewView {
+    pub revision: u32,
+    pub width: u32,
+    pub height: u32,
+    pub frame_rate: (u32, u32),
+    pub clips: Vec<ClipPreviewView>,
+    /// The music of the sequence, in sequence time.
+    pub music: Vec<crate::tracks::MusicView>,
+    /// Where the music of the sequence goes down, in milliseconds of the
+    /// sequence.
+    pub regions: Vec<crate::tracks::DuckRegionView>,
+    /// The videos whose speech is not analysed yet: the music does not go
+    /// down under their clips.
+    pub not_analysed: Vec<String>,
+}
+
+fn preview_view(
+    app: &AppHandle,
+    store: &ProjectStore,
+    preset: ae_export::ExportPreset,
+) -> Result<SequencePreviewView, CommandError> {
+    let state = app.state::<AppState>();
+    let sounds = crate::effects::catalog(&state.paths)?;
+    let preview = ae_batch::sequence_preview(store, &sounds, &state.paths.cache, preset)
+        .map_err(crate::commands::batch_command_error)?;
+    let ratio = preview.rate.as_rational();
+    let rate = (
+        u32::try_from(ratio.num()).unwrap_or(30),
+        u32::try_from(ratio.den()).unwrap_or(1),
+    );
+    let id = |value: i64| u32::try_from(value).unwrap_or(u32::MAX);
+    let mut clips = Vec::new();
+    for clip in &preview.clips {
+        let (width, height, _) = crate::captions::caption_plan(store, &clip.asset)?;
+        let scene = clip
+            .edits
+            .scene
+            .as_ref()
+            .map(serde_json::to_string)
+            .transpose()
+            .map_err(|error| CommandError::new(ErrorCode::Internal, error.to_string()))?;
+        let audio = crate::audio::view(app, &state.paths, store, &clip.asset)?;
+        let voice_pending = audio.chain.is_some() && audio.has_audio && audio.preview.is_none();
+        let voice_url = if audio.chain.is_some() {
+            audio.preview.map(|preview| preview.url)
+        } else {
+            None
+        };
+        let effects = ae_effects::bus::audible(&clip.edits.effects)
+            .into_iter()
+            .filter(|effect| !effect.missing)
+            .filter_map(|effect| {
+                let entry = sounds.get(&effect.sound)?;
+                let source = clip
+                    .edits
+                    .cuts
+                    .to_source(Micros(effect.start_us))
+                    .map_or(effect.start_us, |at| at.0);
+                Some(ClipEffectView {
+                    id: id(effect.op.0),
+                    source_ms: source as f64 / 1000.0,
+                    trim_start_ms: effect.trim_start_us as f64 / 1000.0,
+                    length_ms: effect.length_us as f64 / 1000.0,
+                    volume_db: effect.volume_db,
+                    url: crate::effects::sound_url(app, &effect.sound, &entry.path),
+                })
+            })
+            .collect();
+        clips.push(ClipPreviewView {
+            clip_id: id(clip.clip_id.0),
+            asset_id: id(clip.asset.id.0),
+            start_us: us(clip.source.start),
+            end_us: us(clip.source.end),
+            at_us: clip.start_us as f64,
+            export_at_us: clip.export_at_us as f64,
+            captions: ClipCaptionsView {
+                scene,
+                width,
+                height,
+                frame_rate: rate,
+                kept_frames: clip
+                    .kept_frames
+                    .iter()
+                    .map(|span| crate::captions::FrameSpanView {
+                        start: u32::try_from(span.start).unwrap_or(u32::MAX),
+                        end: u32::try_from(span.end).unwrap_or(u32::MAX),
+                    })
+                    .collect(),
+            },
+            frame: crate::frame::view(app, store, &clip.asset, preset)?,
+            voice_url,
+            voice_pending,
+            effects,
+        });
+    }
+    Ok(SequencePreviewView {
+        revision: u32::try_from(store.revision()?).unwrap_or(u32::MAX),
+        width: preview.size.0,
+        height: preview.size.1,
+        frame_rate: rate,
+        clips,
+        music: preview
+            .music
+            .iter()
+            .map(|clip| crate::tracks::music_view(app, clip))
+            .collect(),
+        regions: preview
+            .regions
+            .iter()
+            .map(crate::tracks::region_view)
+            .collect(),
+        not_analysed: preview.not_analysed,
+    })
+}
+
+/// The preview of the sequence with the export preset `preset`: the layers
+/// of each clip, read as the export reads them, and where the music of the
+/// sequence goes down.
+#[tauri::command]
+pub async fn sequence_preview(
+    app: AppHandle,
+    preset: String,
+) -> Result<SequencePreviewView, CommandError> {
+    let preset = crate::frame::preset_of(&preset)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let guard = state.project();
+        let open = guard
+            .as_ref()
+            .ok_or_else(|| CommandError::new(ErrorCode::NoProject, "no project is open"))?;
+        preview_view(&app, &open.store, preset)
+    })
+    .await
+    .map_err(|error| CommandError::new(ErrorCode::Internal, error.to_string()))?
+}
+
 impl From<SequenceError> for CommandError {
     fn from(error: SequenceError) -> Self {
         let detail = error.to_string();

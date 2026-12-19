@@ -10,6 +10,7 @@ use std::process::Command;
 
 use ae_batch::{export_sequence, set_sequence_format, Environment, SequenceFormat};
 use ae_core::project::MediaAsset;
+use ae_core::time::Micros;
 use ae_effects::Catalog;
 use ae_export::{ExportPreset, ExportSettings};
 use ae_media::{available_h264_encoders, classify, probe};
@@ -113,6 +114,160 @@ fn run(
         cancel,
         |_| {},
     )
+}
+
+/// The sound library of a test, empty.
+fn sounds(dir: &Path) -> Catalog {
+    Catalog::load(&dir.join("biblioteca"), &dir.join("importados")).unwrap()
+}
+
+#[test]
+fn the_preview_of_the_sequence_reads_each_clip_as_the_export_does() {
+    let dir = scratch("prévia da sequência");
+    let (store, _) = project(&dir);
+    let cache = dir.join("cache");
+
+    let preview =
+        ae_batch::sequence_preview(&store, &sounds(&dir), &cache, ExportPreset::Original).unwrap();
+    let export = ae_batch::read_sequence_edits(&store, &sounds(&dir), &cache).unwrap();
+    assert_eq!(preview.size, (640, 360));
+    let ids: Vec<_> = ae_sequence::Sequence::read(&store)
+        .unwrap()
+        .clips
+        .iter()
+        .map(|clip| clip.id)
+        .collect();
+    assert_eq!(
+        preview
+            .clips
+            .iter()
+            .map(|clip| clip.clip_id)
+            .collect::<Vec<_>>(),
+        ids
+    );
+    // The Vertical preset makes the sequence 9:16, as its export.
+    let vertical =
+        ae_batch::sequence_preview(&store, &sounds(&dir), &cache, ExportPreset::Vertical).unwrap();
+    assert_eq!(vertical.size, (1080, 1920));
+
+    // The format of the first clip: 640 x 360 at 25 fps, the grid of every
+    // clip.
+    assert_eq!(preview.rate, ae_core::time::FrameRate::new(25, 1).unwrap());
+    assert_eq!(preview.clips.len(), 2);
+    let starts: Vec<i64> = preview.clips.iter().map(|clip| clip.start_us).collect();
+    assert_eq!(starts, [0, 3_000_000]);
+    // On the grid: the export starts each clip there too.
+    let export_at: Vec<i64> = preview.clips.iter().map(|clip| clip.export_at_us).collect();
+    assert_eq!(export_at, [0, 3_000_000]);
+    for (clip, (asset, edits)) in preview.clips.iter().zip(&export.clips) {
+        assert_eq!(clip.asset.id, asset.id);
+        assert_eq!(format!("{:?}", clip.edits), format!("{edits:?}"));
+    }
+    // 3 s and 2 s at 25 fps, the 30 fps video included.
+    let frames: Vec<i64> = preview
+        .clips
+        .iter()
+        .map(|clip| {
+            clip.kept_frames
+                .iter()
+                .map(|span| span.end - span.start)
+                .sum()
+        })
+        .collect();
+    assert_eq!(frames, [75, 50]);
+    assert!(preview.music.is_empty() && preview.regions.is_empty());
+}
+
+#[test]
+fn the_preview_plays_music_over_a_video_not_analysed_and_names_it() {
+    let dir = scratch("prévia sem análise");
+    let (mut store, _) = project(&dir);
+    let tone = dir.join("tom.wav");
+    let status = Command::new("ffmpeg")
+        .args(["-v", "error", "-y"])
+        .args([
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:sample_rate=48000:duration=2",
+        ])
+        .arg(&tone)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let added = ae_tracks::probe_file(Path::new("ffprobe"), &tone).unwrap();
+    ae_tracks::music::add_music(&mut store, ae_tracks::Track::Sequence, added.file, None, 0)
+        .unwrap();
+
+    let preview = ae_batch::sequence_preview(
+        &store,
+        &sounds(&dir),
+        &dir.join("cache"),
+        ExportPreset::Original,
+    )
+    .unwrap();
+
+    assert_eq!(preview.music.len(), 1);
+    assert_eq!(
+        preview.not_analysed,
+        ["aula ação 16x9.mp4", "aula 9x16.mp4"]
+    );
+    assert!(preview.regions.is_empty());
+}
+
+#[test]
+fn the_preview_puts_the_music_on_the_clock_of_the_export() {
+    let dir = scratch("prévia no relógio da exportação");
+    let (mut store, _) = project(&dir);
+    // The first clip off the grid of 25 fps: 1.01 s, while the export gives
+    // it whole frames (ADR 0027, item 9a).
+    let first = ae_sequence::Sequence::read(&store).unwrap().clips[0].id;
+    ae_sequence::trim(
+        &mut store,
+        first,
+        ae_core::ops::SourceRange::new(Micros(0), Micros(1_010_000)),
+    )
+    .unwrap();
+    let tone = dir.join("tom.wav");
+    let status = Command::new("ffmpeg")
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+        .arg("sine=frequency=440:sample_rate=48000:duration=1")
+        .arg(&tone)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let added = ae_tracks::probe_file(Path::new("ffprobe"), &tone).unwrap();
+    // On the second clip, half a second after its start on the timeline.
+    ae_tracks::music::add_music(
+        &mut store,
+        ae_tracks::Track::Sequence,
+        added.file,
+        None,
+        1_510_000,
+    )
+    .unwrap();
+
+    let preview = ae_batch::sequence_preview(
+        &store,
+        &sounds(&dir),
+        &dir.join("cache"),
+        ExportPreset::Original,
+    )
+    .unwrap();
+    let kept: i64 = preview.clips[0]
+        .kept_frames
+        .iter()
+        .map(|span| span.end - span.start)
+        .sum();
+    assert_eq!(preview.clips[0].export_at_us, 0);
+    assert_eq!(preview.clips[1].start_us, 1_010_000);
+    // The second clip starts after the whole frames of the first.
+    assert_eq!(preview.clips[1].export_at_us, kept * 40_000);
+    assert_ne!(preview.clips[1].export_at_us, preview.clips[1].start_us);
+    // The music moves with the clip it falls in.
+    let shift = preview.clips[1].export_at_us - preview.clips[1].start_us;
+    assert_eq!(preview.music.len(), 1);
+    assert_eq!(preview.music[0].start_us, 1_510_000 + shift);
 }
 
 /// Frames of the video of `path`, counted by decoding.
@@ -320,6 +475,38 @@ fn the_sequence_never_overwrites_its_music_its_bumpers_or_an_external_sound() {
 }
 
 #[test]
+fn a_clip_with_colour_joins_one_without_and_keeps_the_marks_of_its_source() {
+    if !require_h264() {
+        return;
+    }
+    let dir = scratch("cor num clipe");
+    let (mut store, _) = project(&dir);
+    // The colour chain marked its pixels BT.709, and the sources say
+    // nothing: every segment must carry the same description, or the join
+    // by copy refuses them (S14-A3).
+    let tall = store.assets().unwrap().pop().unwrap();
+    ae_frame::colour::set_colour(
+        &mut store,
+        &tall,
+        Some(ae_frame::ColourParams {
+            exposure: 0.5,
+            ..Default::default()
+        }),
+    )
+    .unwrap();
+    let output = dir.join("sequência com cor.mp4");
+
+    let exported = run(&dir, &store, &output, &CancelToken::new()).unwrap();
+
+    assert_eq!(exported.segments, 2);
+    assert_eq!(frames(&output), 125);
+    let video = probe(Path::new("ffprobe"), &output).unwrap().video.unwrap();
+    assert_eq!(video.color_space, None);
+    assert_eq!(video.color_range, None);
+    assert_eq!(work_left(&dir), 0);
+}
+
+#[test]
 fn the_opener_and_the_closer_of_the_first_clip_go_in_once_each() {
     if !require_h264() {
         return;
@@ -493,6 +680,23 @@ fn the_music_of_the_sequence_goes_down_under_the_speech_of_the_next_clip() {
     ae_tracks::music::add_music(&mut store, ae_tracks::Track::Sequence, added.file, None, 0)
         .unwrap();
     let output = dir.join("com música.mp4");
+
+    // The preview plays the same ducking, in sequence time: the region
+    // starts going down before the seam at 4 s and is down under the speech.
+    let preview = ae_batch::sequence_preview(
+        &store,
+        &sounds(&dir),
+        &dir.join("cache"),
+        ExportPreset::Original,
+    )
+    .unwrap();
+    assert!(preview.not_analysed.is_empty());
+    let region = preview
+        .regions
+        .iter()
+        .find(|region| region.speech_start >= 3_900_000 && region.speech_start <= 4_100_000)
+        .unwrap_or_else(|| panic!("no region at the seam: {:?}", preview.regions));
+    assert!(region.attack_start < 4_000_000 && region.speech_end > 4_300_000);
 
     run(&dir, &store, &output, &CancelToken::new()).unwrap();
 

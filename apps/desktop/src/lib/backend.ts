@@ -142,9 +142,13 @@ export function applyEvent(event: AppEvent): void {
     // A video imported into a project with a sequence went to its end.
     if (!known && (store.sequence?.clips.length ?? 0) > 0) void loadSequence();
   } else if (event.type === "batchFile") store.addBatchFile(event.payload);
-  // The treated voice is ready: the player gets it.
+  // The treated voice is ready: the player gets it, and the preview of the
+  // sequence when the video is in it.
   else if (event.type === "audioPreview") {
+    voicesAsked.delete(event.payload);
     if (event.payload === store.selectedAssetId) void loadAudio(event.payload);
+    if (store.sequence?.clips.some((clip) => clip.assetId === event.payload) === true)
+      void loadSequencePreview();
   }
   // A transcription or a lined-up sound entered the project: what is shown
   // of it is read again.
@@ -600,6 +604,61 @@ useAppStore.subscribe((state, previous) => {
   }
 });
 
+/** Bumped by each read of the preview: an answer overtaken by a newer read is dropped. */
+let previewRead = 0;
+
+/**
+ * The videos whose treated voice was asked for by the preview of the
+ * sequence and is not ready yet: asked once each (ADR 0027, note of
+ * item 6), since asking again would start the work over.
+ */
+const voicesAsked = new Set<number>();
+
+/**
+ * What the preview of the sequence plays for each clip, with the preset of
+ * the export dialog (ADR 0027, item 1).
+ */
+export function loadSequencePreview(): Promise<void> {
+  previewRead += 1;
+  const read = previewRead;
+  return guarded(async () => {
+    const view = await commands.sequencePreview(framePreset());
+    if (read !== previewRead) return;
+    useAppStore.getState().setSequencePreview(view);
+    // A video with a voice chain and no treated voice yet: its clips play
+    // the sound of the proxy until it is rendered.
+    for (const clip of view.clips) {
+      if (!clip.voicePending || voicesAsked.has(clip.assetId)) continue;
+      voicesAsked.add(clip.assetId);
+      await commands.renderVoicePreview(clip.assetId);
+    }
+  });
+}
+
+// The preview of the sequence follows every edit: of the sequence, and of
+// any of its videos (the revision of the edits moves with each one).
+useAppStore.subscribe((state, previous) => {
+  // The ids of the videos are those of one project.
+  if (state.project !== previous.project) voicesAsked.clear();
+  const clips = state.sequence?.clips.length ?? 0;
+  const moved =
+    state.sequence !== previous.sequence ||
+    (state.edits !== null && state.edits.revision !== previous.edits?.revision);
+  if (!moved) return;
+  if (clips === 0) {
+    previewRead += 1;
+    if (state.sequencePreview !== null) state.setSequencePreview(null);
+    return;
+  }
+  void loadSequencePreview();
+});
+
+// The preset changes the frame of each clip and the size of the sequence.
+useUiStore.subscribe((state, previous) => {
+  if (state.exportOptions.preset === previous.exportOptions.preset) return;
+  if ((useAppStore.getState().sequence?.clips.length ?? 0) > 0) void loadSequencePreview();
+});
+
 export function loadTranscript(assetId: number): Promise<void> {
   return guarded(async () => {
     useAppStore.getState().setTranscript(await commands.transcriptView(assetId));
@@ -779,8 +838,13 @@ function audioChanging(assetId: number, call: () => Promise<AudioView>): Promise
     useAppStore.getState().setAudio(audio);
     // The change entered the history: undo and redo change.
     useAppStore.getState().setEdits(await commands.editView(assetId));
-    // The treated voice of the new chain, unless it is in the cache.
-    if (audio.chain !== null && audio.preview === null) await commands.renderVoicePreview(assetId);
+    // The treated voice of the new chain, unless it is in the cache. The
+    // preview of the sequence, read again after this change, does not ask
+    // for it a second time.
+    if (audio.chain !== null && audio.preview === null) {
+      voicesAsked.add(assetId);
+      await commands.renderVoicePreview(assetId);
+    }
   });
 }
 

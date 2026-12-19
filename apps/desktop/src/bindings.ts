@@ -165,6 +165,12 @@ export const commands = {
 	/** The edits made to the open project, newest first. */
 	editHistory: (options?: InvokeOptions) => __TAURI_INVOKE<HistoryEntryView[]>("edit_history", undefined, options),
 	sequenceView: (options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("sequence_view", undefined, options),
+	/**
+	 * The preview of the sequence with the export preset `preset`: the layers
+	 * of each clip, read as the export reads them, and where the music of the
+	 * sequence goes down.
+	 */
+	sequencePreview: (preset: string, options?: InvokeOptions) => __TAURI_INVOKE<SequencePreviewView_Serialize>("sequence_preview", { preset }, options),
 	/** "Montar sequência": every video of the project, whole, in import order. */
 	assembleSequence: (options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("assemble_sequence", undefined, options),
 	/**
@@ -949,6 +955,119 @@ export type CaptionsView_Serialize = {
 	/**  Frame rate of the export, as numerator and denominator. */
 	frameRate: [number, number],
 	keptFrames: FrameSpanView[],
+};
+
+/**
+ *  The subtitles of one clip, as the export of its segment draws them: in
+ *  the output time of the clip, on the frames of the sequence (ADR 0027,
+ *  item 1). The fields of [`crate::captions::CaptionsView`] the layer reads.
+ */
+export type ClipCaptionsView = ClipCaptionsView_Serialize | ClipCaptionsView_Deserialize;
+
+/**
+ *  The subtitles of one clip, as the export of its segment draws them: in
+ *  the output time of the clip, on the frames of the sequence (ADR 0027,
+ *  item 1). The fields of [`crate::captions::CaptionsView`] the layer reads.
+ */
+export type ClipCaptionsView_Deserialize = {
+	/**  The scene of the clip as JSON; null when the subtitles are off. */
+	scene?: string | null,
+	width: number,
+	height: number,
+	/**  The rate of the sequence. */
+	frameRate: [number, number],
+	keptFrames: FrameSpanView[],
+};
+
+/**
+ *  The subtitles of one clip, as the export of its segment draws them: in
+ *  the output time of the clip, on the frames of the sequence (ADR 0027,
+ *  item 1). The fields of [`crate::captions::CaptionsView`] the layer reads.
+ */
+export type ClipCaptionsView_Serialize = {
+	/**  The scene of the clip as JSON; null when the subtitles are off. */
+	scene: string | null,
+	width: number,
+	height: number,
+	/**  The rate of the sequence. */
+	frameRate: [number, number],
+	keptFrames: FrameSpanView[],
+};
+
+/**
+ *  A sound effect of one clip, as the preview plays it: from where it starts
+ *  in the time of the video, as the effects of one video are.
+ */
+export type ClipEffectView = {
+	id: number,
+	sourceMs: number | null,
+	trimStartMs: number | null,
+	lengthMs: number | null,
+	volumeDb: number | null,
+	url: string,
+};
+
+/**  What the preview of the sequence plays for one clip. */
+export type ClipPreviewView = ClipPreviewView_Serialize | ClipPreviewView_Deserialize;
+
+/**  What the preview of the sequence plays for one clip. */
+export type ClipPreviewView_Deserialize = {
+	clipId: number,
+	assetId: number,
+	/**
+	 *  Entry and exit in the time of the video, in microseconds: a clip
+	 *  split since keeps its id, not its stretch.
+	 */
+	startUs: number | null,
+	endUs: number | null,
+	/**  Where the clip starts in the sequence, in microseconds. */
+	atUs: number | null,
+	/**
+	 *  Where the export starts its segment, in microseconds: the clock of
+	 *  the music of the sequence and its ducking (ADR 0027, item 9a).
+	 */
+	exportAtUs: number | null,
+	captions: ClipCaptionsView_Deserialize,
+	/**  The framing, the zooms and the colour of its video, with the preset. */
+	frame: FrameView_Deserialize,
+	/**  The treated voice of its video, when its preview is ready. */
+	voiceUrl?: string | null,
+	/**
+	 *  Its video has a voice chain whose treated voice is not rendered yet
+	 *  (ADR 0027, note of item 6): the app asks for it.
+	 */
+	voicePending: boolean,
+	effects: ClipEffectView[],
+};
+
+/**  What the preview of the sequence plays for one clip. */
+export type ClipPreviewView_Serialize = {
+	clipId: number,
+	assetId: number,
+	/**
+	 *  Entry and exit in the time of the video, in microseconds: a clip
+	 *  split since keeps its id, not its stretch.
+	 */
+	startUs: number | null,
+	endUs: number | null,
+	/**  Where the clip starts in the sequence, in microseconds. */
+	atUs: number | null,
+	/**
+	 *  Where the export starts its segment, in microseconds: the clock of
+	 *  the music of the sequence and its ducking (ADR 0027, item 9a).
+	 */
+	exportAtUs: number | null,
+	captions: ClipCaptionsView_Serialize,
+	/**  The framing, the zooms and the colour of its video, with the preset. */
+	frame: FrameView_Serialize,
+	/**  The treated voice of its video, when its preview is ready. */
+	voiceUrl: string | null,
+	/**
+	 *  Its video has a voice chain whose treated voice is not rendered yet
+	 *  (ADR 0027, note of item 6): the app asks for it.
+	 */
+	voicePending: boolean,
+	effects: ClipEffectView[],
 };
 
 /**  One clip, in the order of the sequence. */
@@ -2029,6 +2148,27 @@ export type ReplaceOutcome_Serialize = {
 	replaced: number,
 };
 
+/**
+ *  A frame the subtitles probe of the sequence captures: the source time
+ *  of clip `clip` it is positioned on.
+ */
+export type SequenceCaptionSample = {
+	clip: number,
+	sourceUs: number,
+};
+
+/**
+ *  The subtitles probe of the sequence (ADR 0027, items 10 and 14): the
+ *  layer of the stage on screen captured at `samples`, then `play_ms` played
+ *  from `play_from_us` of the sequence four times, the layer following the
+ *  picture and still in turn.
+ */
+export type SequenceCaptionsPlan = {
+	samples: SequenceCaptionSample[],
+	playFromUs: number,
+	playMs: number,
+};
+
 /**  The format of the sequence (ADR 0025, item 11). */
 export type SequenceFormatView = {
 	width: number,
@@ -2037,6 +2177,60 @@ export type SequenceFormatView = {
 	rateDen: number,
 	/**  Chosen in the project settings; otherwise it follows the first clip. */
 	chosen: boolean,
+};
+
+/**
+ *  The layers of every clip and the music of the sequence for its preview
+ *  (ADR 0027, items 1 and 2).
+ */
+export type SequencePreviewView = SequencePreviewView_Serialize | SequencePreviewView_Deserialize;
+
+/**
+ *  The layers of every clip and the music of the sequence for its preview
+ *  (ADR 0027, items 1 and 2).
+ */
+export type SequencePreviewView_Deserialize = {
+	revision: number,
+	width: number,
+	height: number,
+	frameRate: [number, number],
+	clips: ClipPreviewView_Deserialize[],
+	/**  The music of the sequence, in sequence time. */
+	music: MusicView_Deserialize[],
+	/**
+	 *  Where the music of the sequence goes down, in milliseconds of the
+	 *  sequence.
+	 */
+	regions: DuckRegionView[],
+	/**
+	 *  The videos whose speech is not analysed yet: the music does not go
+	 *  down under their clips.
+	 */
+	notAnalysed: string[],
+};
+
+/**
+ *  The layers of every clip and the music of the sequence for its preview
+ *  (ADR 0027, items 1 and 2).
+ */
+export type SequencePreviewView_Serialize = {
+	revision: number,
+	width: number,
+	height: number,
+	frameRate: [number, number],
+	clips: ClipPreviewView_Serialize[],
+	/**  The music of the sequence, in sequence time. */
+	music: MusicView_Serialize[],
+	/**
+	 *  Where the music of the sequence goes down, in milliseconds of the
+	 *  sequence.
+	 */
+	regions: DuckRegionView[],
+	/**
+	 *  The videos whose speech is not analysed yet: the music does not go
+	 *  down under their clips.
+	 */
+	notAnalysed: string[],
 };
 
 /**  A clip of the sequence probe: `video` is an index into the videos. */
@@ -2064,6 +2258,28 @@ export type SequenceProbeConfig_Deserialize = {
 	videos: SequenceProbeVideo_Deserialize[],
 	clips: SequenceProbeClip[],
 	standby: boolean,
+	/**
+	 *  A project to open instead of `videos` and `clips` (ADR 0027, item
+	 *  11): its sequence, the layers of its clips and its sound, read as the
+	 *  app reads them, with the proxies and the treated voices the app makes.
+	 */
+	projectPath?: string | null,
+	/**
+	 *  With `project_path`: the subtitles of the sequence are measured
+	 *  instead of its passages (ADR 0027, items 10 and 14).
+	 */
+	captions?: SequenceCaptionsPlan | null,
+	/**
+	 *  With `project_path`: once the project is ready, the probe reports
+	 *  what the player of the sequence reads, as the app read it, and the
+	 *  file behind each address it reads (ADR 0027, item 12).
+	 */
+	dump?: boolean,
+	/**
+	 *  The control of S14-A2-camadas: the voice of this clip gets an
+	 *  address that does not exist, so its frames must count as wrong.
+	 */
+	breakVoice?: number | null,
 };
 
 /**
@@ -2076,6 +2292,28 @@ export type SequenceProbeConfig_Serialize = {
 	videos: SequenceProbeVideo_Serialize[],
 	clips: SequenceProbeClip[],
 	standby: boolean,
+	/**
+	 *  A project to open instead of `videos` and `clips` (ADR 0027, item
+	 *  11): its sequence, the layers of its clips and its sound, read as the
+	 *  app reads them, with the proxies and the treated voices the app makes.
+	 */
+	projectPath: string | null,
+	/**
+	 *  With `project_path`: the subtitles of the sequence are measured
+	 *  instead of its passages (ADR 0027, items 10 and 14).
+	 */
+	captions: SequenceCaptionsPlan | null,
+	/**
+	 *  With `project_path`: once the project is ready, the probe reports
+	 *  what the player of the sequence reads, as the app read it, and the
+	 *  file behind each address it reads (ADR 0027, item 12).
+	 */
+	dump: boolean,
+	/**
+	 *  The control of S14-A2-camadas: the voice of this clip gets an
+	 *  address that does not exist, so its frames must count as wrong.
+	 */
+	breakVoice: number | null,
 };
 
 /**  A video of the sequence probe: a proxy and its rate. */

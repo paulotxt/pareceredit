@@ -18,8 +18,9 @@ use ae_frame::{
     final_window, upscale, window_size, Aspect, Centre, FollowMode, Reframe, Size, Zoom, ZoomTrack,
 };
 use ae_media::{
-    encode_frames, encode_h264_mp4, fit_filter, plan_frame, write_atomically, EncodeSpec, Frame,
-    GraphArgs, H264Encoder, MediaError, OverlayInput, PictureInput, TranscodePlan,
+    encode_frames, encode_h264_mp4, fit_filter, plan_frame, segment_marks, source_colour,
+    write_atomically, EncodeSpec, Frame, GraphArgs, H264Encoder, MediaError, OverlayInput,
+    PictureInput, TranscodePlan,
 };
 use ae_subtitles::{Canvas, Engine, Scene};
 use ae_tasks::CancelToken;
@@ -442,22 +443,7 @@ pub fn filter_path(path: &Path) -> String {
 /// tone mapping of an HDR source). The table is applied in 32-bit float
 /// with the trilinear interpolation the preview repeats.
 fn colour_filter(grid: &Path, video: &ae_core::media::VideoStream, hdr: bool) -> String {
-    let (matrix, range) = if hdr {
-        ("bt709", "tv")
-    } else {
-        let matrix = match video.color_space.as_deref() {
-            Some("smpte170m" | "bt470bg") => "bt601",
-            Some("bt2020nc" | "bt2020c") => "bt2020",
-            Some("fcc") => "fcc",
-            Some("smpte240m") => "smpte240m",
-            _ => "bt709",
-        };
-        let range = match video.color_range.as_deref() {
-            Some("pc" | "jpeg") => "pc",
-            _ => "tv",
-        };
-        (matrix, range)
-    };
+    let (matrix, range) = source_colour(video, hdr);
     format!(
         "scale=in_color_matrix={matrix}:in_range={range}:flags=accurate_rnd+full_chroma_int+full_chroma_inp,format=gbrpf32le,\
          lut3d=file={}:interp=trilinear,\
@@ -1269,8 +1255,9 @@ fn export_with(
         Some(segment) => {
             let (width, height) = segment.size;
             filter.push_str(&format!(
-                ";\n[{video_label}]{}[{FITTED_LABEL}]\n",
-                fit_filter(width, height)
+                ";\n[{video_label}]{},{}[{FITTED_LABEL}]\n",
+                fit_filter(width, height),
+                segment_marks(video, request.flags.hdr.is_some())
             ));
             (width, height, FITTED_LABEL.to_owned())
         }

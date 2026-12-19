@@ -31,7 +31,20 @@ Um clique num clipe escolhe o vídeo dele nos painéis (Texto, Legendas, Áudio,
 
 O player toca a sequência sem pausa nas emendas, mesmo entre vídeos de taxas de quadros diferentes.
 
-A prévia da sequência mostra só a imagem e o som dos proxies de cada vídeo. As legendas, a voz tratada, os efeitos sonoros, o enquadramento, a cor e a música da sequência não aparecem nela, mas entram na exportação. Para ver essas camadas de um vídeo, use a prévia dele, com a sequência desfeita.
+A prévia da sequência mostra cada clipe como a exportação vai sair:
+
+- as legendas do vídeo do clipe, desenhadas pelo mesmo motor da exportação, no formato da sequência;
+- o enquadramento, o zoom de ênfase e a cor do vídeo, com o clipe encaixado no formato da sequência como na exportação, com as barras;
+- a voz tratada e os efeitos sonoros do clipe;
+- a música da sequência, com o ducking da exportação.
+
+Na emenda, as camadas trocam junto com a imagem do vídeo que entra.
+
+Os controles **Antes/Depois** da voz, **área segura** das legendas e **Mostrar o quadro inteiro** valem também no modo sequência.
+
+Ficam fora da prévia, como ficam fora da exportação da sequência: a música e as sobreposições de cada vídeo.
+
+Na prévia, a voz tratada e a música da sequência ficam quase sempre a até 1 quadro da imagem. A música toca pelo relógio de áudio do sistema, contínua. No quadro em que a imagem pula um corte, ela pode ficar um pouco mais de 1 quadro distante da imagem nesse único quadro (medimos até 38 ms), e às vezes a voz passa disso por instantes (até 42 ms). Isso só acontece na prévia. Na exportação, o som fica no lugar.
 
 ## Formato
 
@@ -50,7 +63,7 @@ Na ferramenta **Faixas**, com a sequência na tela, a seção **Música da sequ�
 - cada trecho tem **Início** (em ms), **Volume**, **Entrada** e **Saída** (fades), **Abaixar sob a fala** e o botão de apagar;
 - o **ducking da sequência** tem os mesmos ajustes do ducking de um vídeo: ligado ou desligado, profundidade, ataque e soltura.
 
-A música abaixa sob a fala de cada clipe, pela análise de voz do vídeo dele, e o abaixamento pode atravessar uma emenda. Se um vídeo da sequência ainda não foi analisado, a exportação para e diz qual é o vídeo. Aguarde a análise dele ou desligue o ducking da sequência.
+A música abaixa sob a fala de cada clipe, pela análise de voz do vídeo dele, e o abaixamento pode atravessar uma emenda. Se um vídeo da sequência ainda não foi analisado, a seção **Música da sequência** já avisa, com o nome do vídeo: a música não abaixa sob os clipes dele na prévia. A exportação para e diz qual é o vídeo. Aguarde a análise dele ou desligue o ducking da sequência.
 
 A música e as sobreposições de **cada vídeo** não entram na exportação da sequência. O painel de faixas avisa isso no modo sequência.
 

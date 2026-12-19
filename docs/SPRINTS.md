@@ -338,3 +338,46 @@ Ampliação do escopo pedida pelo usuário em 2026-12-16 (`DECISOES.md`, item 15
 - **S13-A3:** FCPXML, EDL e XML de uma sequência são lidos de volta por um parser independente com os mesmos clipes (teste); o S10-A1 continua passando.
 - **S13-A4 [M]:** a timeline de uma sequência de 20 clipes e 2 h mantém ≥ 58 quadros por segundo.
 - **S13-A5:** um projeto da v2.0 abre igual; a v2.0 recusa com mensagem só um projeto que usa a sequência (teste).
+
+---
+
+## Sprint 14 — Prévia completa da sequência
+
+Ampliação do escopo pedida pelo usuário em 2026-12-18 (`DECISOES.md`, item 16). Ela fecha a pendência do ADR 0025, item 12: a prévia da sequência mostra só a imagem e o som dos proxies, enquanto a exportação tem as camadas de cada vídeo. O ADR da sprint fixa as regras de medição antes de qualquer código.
+
+**Entregas:**
+
+1. Legendas de cada vídeo na prévia da sequência, pelo mesmo motor da exportação (invariante 5), no formato da sequência, trocadas na emenda junto com o vídeo que entra.
+2. Enquadramento, zoom de ênfase e cor de cada vídeo na prévia da sequência.
+3. Voz tratada e efeitos sonoros de cada clipe na prévia da sequência.
+4. Música da sequência na prévia, com o ducking da exportação.
+5. Os controles que hoje ficam desativados no modo sequência (Antes/Depois da voz, área segura das legendas, quadro inteiro) passam a valer nele.
+
+**Critérios de aceite:**
+
+- **S14-A1 [M]:** em 20 quadros amostrados de uma sequência de 3 vídeos com legendas, entre eles os dois lados de cada emenda, a diferença de pixels da legenda entre a prévia da sequência e a exportação da sequência é de até 0,5% (regra do S4-A1).
+- **S14-A2 [M]:** com as camadas ligadas, a passagem de um vídeo para o outro continua atrasando no máximo 1 quadro (regra do S13-A1), e os pulos de corte dentro de um clipe também (regra do S2-previa-pulos).
+- **S14-A3 [M]:** a cor e o enquadramento da prévia da sequência dão o mesmo resultado que a exportação da sequência, com diferença de até 1% em quadros amostrados de cada clipe (regra do S9-A3).
+- **S14-A4 [M]:** na prévia da sequência, a voz tratada e a música da sequência ficam no máximo 1 quadro distantes da imagem, em cada clipe e depois de cada emenda.
+- **S14-A5 [M]:** com legenda animada a 30 fps na prévia da sequência, pelo menos 97% dos quadros são apresentados (regra do S4-A4).
+
+---
+
+## Sprint 15 — Faixas da sequência
+
+Ampliação do escopo pedida pelo usuário em 2026-12-18 (`DECISOES.md`, item 16). Ela fecha as pendências de faixas do relatório da Sprint 13 e do ADR 0025, item 17. As transições entre clipes e as sobreposições que atravessam clipes continuam fora, porque exigem uma segunda codificação.
+
+**Entregas:**
+
+1. Faixa de música da sequência na timeline da sequência: desenho, arrastar, aparar, fades e o ducking desenhado, e soltar um arquivo de áudio nela.
+2. Aviso, na seção da música da sequência, de um vídeo que ainda não foi analisado, antes da exportação.
+3. A música e as sobreposições de cada vídeo entram na exportação e na prévia da sequência, presas ao clipe.
+4. Os ajustes de região do ducking também valem para a música da sequência.
+
+**Critérios de aceite:**
+
+- **S15-A1 [M]:** a timeline de uma sequência de 20 clipes e 2 h, com a faixa de música e 50 trechos, mantém ≥ 58 quadros por segundo (regra do S13-A4).
+- **S15-A2 [M]:** na exportação de uma sequência com a música e uma sobreposição de cada vídeo, cada uma começa no quadro esperado ± 1 quadro, e a música abaixa sob a fala pela regra do S8-A1.
+- **S15-A3:** arrastar, aparar, mudar os fades, apagar e desfazer na faixa de música da sequência produzem as operações esperadas (e2e com IPC simulado).
+- **S15-A4:** a v2.0 continua lendo um projeto sem sequência e recusando com mensagem só um projeto com sequência, agora também com as faixas novas (teste, como o S13-A5).
+

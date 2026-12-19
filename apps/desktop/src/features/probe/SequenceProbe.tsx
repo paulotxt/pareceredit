@@ -7,6 +7,7 @@ import { playlist } from "@/features/player/sequencePlayback";
 import { videoCuts, type Sequence } from "@/features/timeline/sequence";
 
 import { measureSeams, type PresentedFrame } from "./seams";
+import { SequenceProjectProbe } from "./SequenceProjectProbe";
 
 /** The rate of the sequence the delays are counted in (ADR 0025, item 19). */
 const SEQUENCE_FPS = 30;
@@ -48,6 +49,13 @@ function sequenceOf(config: SequenceProbeConfig): Sequence {
  * (S13-A1) to the Rust side, which stores it and closes the app.
  */
 export function SequenceProbe({ config }: { config: SequenceProbeConfig }) {
+  // A real project instead of clips of proxies (ADR 0027, item 11).
+  if (config.projectPath !== null && config.projectPath !== undefined)
+    return <SequenceProjectProbe config={config} />;
+  return <ClipsProbe config={config} />;
+}
+
+function ClipsProbe({ config }: { config: SequenceProbeConfig }) {
   const { t } = useTranslation();
   const container = useRef<HTMLDivElement>(null);
   const player = useRef<SequencePlayerHandle>(null);

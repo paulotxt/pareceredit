@@ -5,7 +5,7 @@ use std::io::Write;
 use std::path::Path;
 use std::process::ChildStdin;
 
-use ae_core::media::{MediaFlags, MediaInfo};
+use ae_core::media::{MediaFlags, MediaInfo, VideoStream};
 use ae_core::time::{Micros, Rational};
 use ae_tasks::CancelToken;
 
@@ -261,6 +261,60 @@ pub fn fit_filter(width: u32, height: u32) -> String {
     )
 }
 
+/// The colour description of a segment of a sequence: that of its source
+/// (`unknown` where the source says nothing), or BT.709 at the limited
+/// range for an HDR source, which the export maps there. The join by copy
+/// needs the same description in every segment, as the encoders write it
+/// in the SPS: the colour chain marked its pixels BT.709, and a clip with
+/// colour did not join a clip of the same unmarked source without (S14-A3).
+/// The colour chain keeps the matrix and the range of the source, so the
+/// description of the source is the one of its pixels.
+pub fn segment_marks(video: &VideoStream, hdr: bool) -> String {
+    let mark = |value: Option<&str>| -> String {
+        match value {
+            _ if hdr => "bt709".into(),
+            Some(value) if !value.is_empty() && value != "unknown" && value != "reserved" => {
+                value.into()
+            }
+            _ => "unknown".into(),
+        }
+    };
+    let range = match video.color_range.as_deref() {
+        _ if hdr => "tv",
+        Some("pc" | "jpeg") => "pc",
+        Some("tv" | "mpeg") => "tv",
+        _ => "unknown",
+    };
+    format!(
+        "setparams=range={range}:colorspace={}:color_primaries={}:color_trc={}",
+        mark(video.color_space.as_deref()),
+        mark(video.color_primaries.as_deref()),
+        mark(video.color_transfer.as_deref()),
+    )
+}
+
+/// The matrix and the range of the pixels of `video`, by the names of the
+/// `scale` filter: BT.709 at the limited range when it says nothing, as the
+/// players read a source in high definition; an HDR source is mapped to
+/// BT.709 by the export.
+pub fn source_colour(video: &VideoStream, hdr: bool) -> (&'static str, &'static str) {
+    if hdr {
+        return ("bt709", "tv");
+    }
+    let matrix = match video.color_space.as_deref() {
+        Some("smpte170m" | "bt470bg") => "bt601",
+        Some("bt2020nc" | "bt2020c") => "bt2020",
+        Some("fcc") => "fcc",
+        Some("smpte240m") => "smpte240m",
+        _ => "bt709",
+    };
+    let range = match video.color_range.as_deref() {
+        Some("pc" | "jpeg") => "pc",
+        _ => "tv",
+    };
+    (matrix, range)
+}
+
 /// A file read by the graph for its picture, with the options that go
 /// before its `-i`: where to start, how long, whether a still picture
 /// repeats.
@@ -500,7 +554,45 @@ pub fn encode_frames(
 
 #[cfg(test)]
 mod tests {
-    use ae_core::media::{Hdr, VideoStream};
+    use ae_core::media::Hdr;
+
+    #[test]
+    fn a_segment_keeps_the_colour_description_of_its_source() {
+        let mut video = VideoStream {
+            index: 0,
+            codec: "h264".into(),
+            width: 640,
+            height: 480,
+            pix_fmt: None,
+            frame_rate: None,
+            avg_frame_rate: None,
+            color_transfer: None,
+            color_primaries: None,
+            color_space: None,
+            color_range: None,
+            rotation: 0,
+            dolby_vision: false,
+            duration: None,
+        };
+        let unknown =
+            "setparams=range=unknown:colorspace=unknown:color_primaries=unknown:color_trc=unknown";
+        assert_eq!(segment_marks(&video, false), unknown);
+        let bt709 = "setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709";
+        // HDR is mapped to BT.709 by the export.
+        assert_eq!(segment_marks(&video, true), bt709);
+        video.color_space = Some("smpte170m".into());
+        video.color_primaries = Some("smpte170m".into());
+        video.color_transfer = Some("bt709".into());
+        video.color_range = Some("pc".into());
+        assert_eq!(
+            segment_marks(&video, false),
+            "setparams=range=pc:colorspace=smpte170m:color_primaries=smpte170m:color_trc=bt709"
+        );
+        // Unmarked: read as high definition by the colour chain.
+        video.color_space = None;
+        video.color_range = None;
+        assert_eq!(source_colour(&video, false), ("bt709", "tv"));
+    }
     use ae_core::time::Micros;
 
     use super::*;

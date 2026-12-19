@@ -9,6 +9,7 @@ import type {
   CaptionsView,
   EditView,
   EffectsView,
+  SequencePreviewView,
   SequenceView,
   ErrorCode,
   FontView,
@@ -55,6 +56,11 @@ interface AppState {
    * selected; `null` until it is loaded. No clips: the project has none.
    */
   sequence: SequenceView | null;
+  /**
+   * What the preview of the sequence plays for each clip (ADR 0027,
+   * item 1); `null` until it is loaded.
+   */
+  sequencePreview: SequencePreviewView | null;
   /** Words of the selected asset; `null` until they are loaded. */
   transcript: TranscriptView | null;
   /** The subtitles of the selection. */
@@ -85,6 +91,7 @@ interface AppState {
   saveEnded: () => void;
   setEdits: (edits: EditView | null) => void;
   setSequence: (sequence: SequenceView | null) => void;
+  setSequencePreview: (preview: SequencePreviewView | null) => void;
   setTranscript: (transcript: TranscriptView | null) => void;
   setCaptions: (captions: CaptionsView | null) => void;
   setFonts: (fonts: FontView[]) => void;
@@ -111,6 +118,7 @@ export const useAppStore = create<AppState>((set) => ({
   saving: 0,
   edits: null,
   sequence: null,
+  sequencePreview: null,
   transcript: null,
   captions: null,
   fonts: [],
@@ -130,6 +138,7 @@ export const useAppStore = create<AppState>((set) => ({
           tasks: {},
           edits: null,
           sequence: null,
+          sequencePreview: null,
           transcript: null,
           captions: null,
           audio: null,
@@ -146,6 +155,7 @@ export const useAppStore = create<AppState>((set) => ({
         tasks: {},
         edits: null,
         sequence: null,
+        sequencePreview: null,
         transcript: null,
         captions: null,
         audio: null,
@@ -197,6 +207,7 @@ export const useAppStore = create<AppState>((set) => ({
   setEdits: (edits) =>
     set((state) => (edits === null || edits.assetId === state.selectedAssetId ? { edits } : {})),
   setSequence: (sequence) => set({ sequence }),
+  setSequencePreview: (sequencePreview) => set({ sequencePreview }),
   setTranscript: (transcript) =>
     set((state) =>
       transcript === null || transcript.assetId === state.selectedAssetId ? { transcript } : {},

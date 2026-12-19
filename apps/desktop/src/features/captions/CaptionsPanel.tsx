@@ -12,7 +12,7 @@ import {
 } from "@/lib/backend";
 import { cn } from "@/lib/cn";
 import type { AssetView } from "@/lib/types";
-import { activeTaskOf, useAppStore, useSequenceOnScreen } from "@/store/app";
+import { activeTaskOf, useAppStore } from "@/store/app";
 import { useUiStore } from "@/store/ui";
 
 import { BlockList } from "./BlockList";
@@ -89,8 +89,6 @@ export function CaptionsPanel({
   const fonts = useAppStore((state) => state.fonts);
   const safeArea = useUiStore((state) => state.safeArea);
   const setSafeArea = useUiStore((state) => state.setSafeArea);
-  // The safe areas are drawn over the player of one video only.
-  const inSequence = useSequenceOnScreen();
   const templates = useCaptionTemplates();
 
   const storedJson = captions?.template ?? null;
@@ -222,8 +220,6 @@ export function CaptionsPanel({
             <select
               aria-label={t("captions.safeArea.title")}
               value={safeArea ?? "none"}
-              disabled={inSequence}
-              title={inSequence ? t("player.sequence.previewOnly") : undefined}
               onChange={(event) =>
                 setSafeArea(
                   event.target.value === "none" ? null : (event.target.value as SafeAreaPlatform),
@@ -238,7 +234,6 @@ export function CaptionsPanel({
                 </option>
               ))}
             </select>
-            {inSequence && <p className="text-xs text-muted">{t("player.sequence.previewOnly")}</p>}
           </Section>
           <Section title={t("captions.blocks.title")}>
             <BlockList

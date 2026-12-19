@@ -12,35 +12,24 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 import { ColourRenderer, fetchTable } from "@/features/frame/colourGl";
-import { windowAt, type WindowKey } from "@/features/frame/types";
+import { fitBox, place, WHOLE, windowPlacement, type PlayerFrame } from "@/features/frame/stage";
+import { windowAt } from "@/features/frame/types";
 import { playMedia, reportMediaError } from "@/lib/backend";
 import { formatTimecode, framesPerSecond } from "@/lib/format";
 import { isTyping } from "@/lib/keys";
 import type { AssetView } from "@/lib/types";
 import { playhead } from "@/store/playhead";
 
+import { followVoice, PLAYER_FOLLOW } from "./voiceFollower";
+
 export interface PlayerHandle {
   /** Jumps to a time in seconds. */
   seek: (seconds: number) => void;
 }
 
+export type { PlayerFrame } from "@/features/frame/stage";
+
 /** A stretch of the media that playback jumps over, in seconds. */
-/**
- * What the export does to the picture, shown the same way (ADR 0020,
- * items 14, 17 and 19): the output proportions, the window of each frame
- * and the colour table.
- */
-export interface PlayerFrame {
-  /** Output width over height. */
-  aspect: number;
-  /** The window by source time; empty shows the whole picture. */
-  windows: WindowKey[];
-  /** The colour table Rust serves, or null without colour. */
-  colour: { url: string; size: number } | null;
-}
-
-const WHOLE: WindowKey = { atUs: 0, x: 0, y: 0, width: 1, height: 1 };
-
 export interface Skip {
   start: number;
   end: number;
@@ -76,33 +65,7 @@ export function skipTarget(skips: readonly Skip[], mediaTime: number, fps: numbe
   return null;
 }
 
-/**
- * Drift of the treated voice from the picture, in seconds, under which it is
- * left alone. Above it the voice plays slightly faster or slower until it
- * is back: no seek, so nothing is heard. The voice starts about 50 ms late
- * (the start-up of the audio element) and catches up in about a second.
- */
-export const VOICE_DRIFT_SECONDS = 0.015;
-
-/** Drift beyond which the voice is put back by a seek, in seconds. */
-export const VOICE_RESYNC_SECONDS = 0.25;
-
-/** Largest change of the voice's speed while it catches up. */
-const MAX_RATE_CHANGE = 0.05;
-
-/** Frames averaged to judge the drift: one reading jitters by a frame. */
-const DRIFT_WINDOW = 10;
-
-/**
- * Speed of the voice that brings back a `drift` (voice minus picture, in
- * seconds) of the average of the last frames, or `null` when only a seek
- * will do.
- */
-export function catchUpRate(drift: number): number | null {
-  if (Math.abs(drift) > VOICE_RESYNC_SECONDS) return null;
-  if (Math.abs(drift) <= VOICE_DRIFT_SECONDS) return 1;
-  return 1 - Math.min(MAX_RATE_CHANGE, Math.max(-MAX_RATE_CHANGE, drift * 2));
-}
+export { catchUpRate, VOICE_DRIFT_SECONDS, VOICE_RESYNC_SECONDS } from "./voiceFollower";
 
 /** The treated voice played beside the picture of the proxy. */
 export interface Voice {
@@ -199,6 +162,8 @@ export function Player({
   const colourCanvas = useRef<HTMLCanvasElement>(null);
   const renderer = useRef<ColourRenderer | null>(null);
   const [colourError, setColourError] = useState<string | null>(null);
+  /** The colour could not be drawn: until the colour changes, the video shows as it is. */
+  const colourFailed = useRef(false);
   const framed = frame !== null && frame.windows.length > 0;
   const coloured = frame?.colour !== null && frame?.colour !== undefined;
   // Read on every frame, outside React.
@@ -220,22 +185,27 @@ export function Player({
     if (element === null || current === null || element.videoWidth === 0) return;
     const canvas = colourCanvas.current;
     if (current.windows.length > 0) {
-      const box = viewport.current;
       const shown = windowAt(current.windows, mediaTime) ?? WHOLE;
-      const scale = 1 / shown.width;
-      const width = box.width;
-      const height = (box.width * element.videoHeight) / element.videoWidth;
-      const x = box.left - shown.x * width * scale;
-      const y = box.top - shown.y * height * scale;
+      const placement = windowPlacement(
+        viewport.current,
+        element.videoWidth,
+        element.videoHeight,
+        shown,
+      );
       for (const target of [element, canvas]) {
-        if (target === null) continue;
-        target.style.width = `${width}px`;
-        target.style.height = `${height}px`;
-        target.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+        if (target !== null) place(target, placement);
       }
     }
-    if (canvas !== null && renderer.current?.hasTable === true) {
-      renderer.current.draw(element, element.videoWidth, element.videoHeight);
+    if (canvas !== null && renderer.current?.hasTable === true && !colourFailed.current) {
+      try {
+        renderer.current.draw(element, element.videoWidth, element.videoHeight);
+      } catch (error) {
+        // A picture the canvas may not read: the video plays on without its
+        // colour, and the user is told (invariant 9).
+        colourFailed.current = true;
+        canvas.style.visibility = "hidden";
+        setColourError(error instanceof Error ? error.message : String(error));
+      }
     }
   });
   const timecode = useRef<HTMLSpanElement>(null);
@@ -327,54 +297,7 @@ export function Player({
     const picture = video.current;
     const sound = voiceElement.current;
     if (picture === null || sound === null || voiceUrl === null) return;
-    const drifts: number[] = [];
-    const align = (): void => {
-      drifts.length = 0;
-      sound.playbackRate = picture.playbackRate;
-      sound.currentTime = picture.currentTime;
-    };
-    const start = (): void => {
-      align();
-      void sound.play().catch(() => {
-        // Refused (no gesture yet): the next play of the video retries.
-      });
-    };
-    const stop = (): void => {
-      sound.pause();
-      align();
-    };
-    let handle = 0;
-    const check = (): void => {
-      if (!picture.paused && !picture.seeking && !sound.seeking) {
-        if (sound.paused) start();
-        else {
-          // Both read now: the time of the frame lags `currentTime`.
-          drifts.push(sound.currentTime - picture.currentTime);
-          if (drifts.length > DRIFT_WINDOW) drifts.shift();
-          const drift = drifts.reduce((sum, value) => sum + value, 0) / drifts.length;
-          const rate = drifts.length < DRIFT_WINDOW ? 1 : catchUpRate(drift);
-          if (rate === null) align();
-          else sound.playbackRate = rate * picture.playbackRate;
-        }
-      }
-      handle = picture.requestVideoFrameCallback(check);
-    };
-    picture.addEventListener("play", start);
-    picture.addEventListener("pause", stop);
-    picture.addEventListener("seeking", align);
-    picture.addEventListener("ratechange", align);
-    handle = picture.requestVideoFrameCallback(check);
-    // A voice that arrives while playing joins in.
-    if (picture.paused) align();
-    else start();
-    return () => {
-      picture.cancelVideoFrameCallback(handle);
-      picture.removeEventListener("play", start);
-      picture.removeEventListener("pause", stop);
-      picture.removeEventListener("seeking", align);
-      picture.removeEventListener("ratechange", align);
-      sound.pause();
-    };
+    return followVoice(picture, sound, PLAYER_FOLLOW);
   }, [asset.proxyUrl, voiceUrl]);
 
   // Before and after: only which element is heard changes.
@@ -395,12 +318,9 @@ export function Player({
     const measure = (): void => {
       if (element.videoWidth === 0) return;
       if (aspect !== null) {
-        const width = Math.min(area.clientWidth, area.clientHeight * aspect);
-        const height = width / aspect;
-        const left = (area.clientWidth - width) / 2;
-        const top = (area.clientHeight - height) / 2;
-        viewport.current = { left, top, width, height };
-        setPictureBox({ left, top, width, height });
+        const box = fitBox(area.clientWidth, area.clientHeight, aspect);
+        viewport.current = box;
+        setPictureBox(box);
         showFrame.current(element.currentTime);
         return;
       }
@@ -442,6 +362,8 @@ export function Player({
     if (colourUrl === null || canvas === null) return;
     let cancelled = false;
     setColourError(null);
+    colourFailed.current = false;
+    canvas.style.visibility = "";
     void (async () => {
       try {
         renderer.current ??= new ColourRenderer(canvas);
@@ -590,6 +512,9 @@ export function Player({
           key={asset.proxyUrl}
           ref={video}
           src={asset.proxyUrl}
+          // The proxy comes from another origin (stream://, which allows any):
+          // without CORS the colour canvas could not read its frames.
+          crossOrigin="anonymous"
           preload="auto"
           playsInline
           className={

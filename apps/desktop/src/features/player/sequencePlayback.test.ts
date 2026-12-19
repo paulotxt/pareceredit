@@ -4,6 +4,7 @@ import { videoCuts, type Sequence, type SequenceClip } from "@/features/timeline
 
 import {
   entrySeconds,
+  frameStartSeconds,
   handoverDue,
   isLastFrame,
   keptFrom,
@@ -84,6 +85,16 @@ describe("the clips as the player plays them", () => {
     expect(seekSeconds(clip, 0)).toBeCloseTo(30.5 / 30, 9);
     expect(seekSeconds(clip, 9_000_000)).toBeCloseTo(119.5 / 30, 9);
     expect(keptFrom(clip.skips, 30, 60)).toBe(90);
+  });
+
+  it("draws the layers for the frame on screen, after a seek as while playing", () => {
+    // A seek lands in the middle of frame 45: the frame on screen is 45.
+    expect(frameStartSeconds(45.5 / 30, 30)).toBeCloseTo(45 / 30, 9);
+    // A presented frame, at its start or a hair under it.
+    expect(frameStartSeconds(45 / 30, 30)).toBeCloseTo(45 / 30, 9);
+    expect(frameStartSeconds(1.4999999, 30)).toBeCloseTo(45 / 30, 9);
+    // At 25 fps, the frame of the middle of frame 50 is 50.
+    expect(frameStartSeconds(50.5 / 25, 25)).toBeCloseTo(2, 9);
   });
 
   it("knows its last frame, and hands over one frame after it was displayed", () => {

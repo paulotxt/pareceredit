@@ -1,0 +1,208 @@
+{
+  "sprint": 14,
+  "fixtures_unchanged": true,
+  "metrics": [
+    {
+      "id": "S14-relogio",
+      "description": "início que a prévia dá à música de cada clipe, contra o início do segmento na exportação (quadros dos clipes anteriores na taxa da sequência); 51 clipes de vídeos de 30, 25 e 30 fps, com um corte dentro de cada",
+      "value": 1.0,
+      "unit": "µs (pior clipe)",
+      "target": "<= 1",
+      "pass": true,
+      "note": "51 clipes a 30/1 fps; a posição na timeline chega a 3.40 quadro da exportação (registrado: o relógio da exportação vale, item 9a)"
+    },
+    {
+      "id": "S14-relogio-controle",
+      "description": "controle: a mesma conta com a posição de cada clipe na timeline precisa reprovar",
+      "value": 113344.0,
+      "unit": "µs (pior clipe)",
+      "target": "> 1 (reprova)",
+      "pass": true,
+      "note": "3.40 quadro"
+    },
+    {
+      "id": "S14-A2",
+      "description": "passagens entre vídeos na prévia da sequência com legendas, voz e cor ligadas, em dia (|atraso| <= 1 quadro) e no quadro certo; 51 clipes de um projeto real que alternam 3 vídeos (30, 25 e 30 fps)",
+      "value": 50.0,
+      "unit": "de 50",
+      "target": ">= 48 e 0 quadros errados",
+      "pass": true,
+      "note": "atraso de 0.29 a 0.81 quadro; 0 errados (0 sem os quadros da regra); sonda do app (WebView2) sobre o projeto aberto como o app abre"
+    },
+    {
+      "id": "S14-A2-pulos",
+      "description": "pulos dos cortes dentro dos clipes, pela regra do S2-previa-pulos (o segundo quadro depois do corte, |atraso| <= 1 quadro)",
+      "value": 51.0,
+      "unit": "de 51",
+      "target": ">= 49 e 0 quadros errados",
+      "pass": true,
+      "note": "0 no quadro errado"
+    },
+    {
+      "id": "S14-A2-camadas",
+      "description": "quadros do palco na tela com a legenda, a cor ou a voz de outro clipe que o da imagem",
+      "value": 0.0,
+      "unit": "de 765 quadros",
+      "target": "0",
+      "pass": true
+    },
+    {
+      "id": "S14-A2-camadas-controle",
+      "description": "controle: na sonda sem espera, a voz do clipe 10 aponta para um arquivo que não existe; os quadros desse clipe precisam contar como errados",
+      "value": 16.0,
+      "unit": "quadros do clipe 10 contados",
+      "target": "> 0",
+      "pass": true,
+      "note": "17 de 784 quadros errados na sonda sem espera"
+    },
+    {
+      "id": "S14-A2-controle",
+      "description": "controle: a mesma sonda sem espera; registrado, não reprova",
+      "value": 28.0,
+      "unit": "de 50",
+      "target": "registrado (ADR 0025, item 19)",
+      "pass": true,
+      "note": "atraso de -0.21 a 2.80 quadro; 0 errados"
+    },
+    {
+      "id": "S14-A4",
+      "description": "voz tratada e música da sequência a até 1 quadro (1/30 s) da imagem, a partir do 3º quadro de cada clipe; a música contra o tempo da exportação do quadro (item 9a)",
+      "value": 77.8,
+      "unit": "% (pior clipe)",
+      "target": ">= 95 em todo clipe, voz e música",
+      "pass": false,
+      "note": "pior voz 100.0 %, pior música 77.8 % (42 clipes com música; abaixo de 95 %: [11, 13, 17, 19, 23, 24, 27, 28, 32, 33, 34, 37, 40, 42, 43, 47, 48, 50]); amostras a até 1 quadro: voz 663 de 663 (pior 33 ms), música 525 de 546 (pior 39 ms); com ≥ 8 amostras por clipe, 95 % é nenhuma falta no clipe; faltas: [clipe 11 (30 fps) 8.500 s música -33.4 ms no pulo; clipe 13 (25 fps) 10.960 s música -36.8 ms no pulo; clipe 17 (30 fps) 13.300 s música -33.5 ms no pulo; clipe 19 (25 fps) 15.760 s música -36.8 ms no pulo; clipe 23 (30 fps) 18.100 s música -33.4 ms no pulo; clipe 24 (30 fps) 20.500 s música -33.5 ms no pulo; clipe 27 (30 fps) 22.900 s música -33.4 ms no pulo; clipe 28 (25 fps) 22.960 s música -36.8 ms no pulo; clipe 32 (30 fps) 25.300 s música -33.4 ms no pulo; clipe 33 (30 fps) 27.700 s música -33.4 ms no pulo; clipe 34 (25 fps) 27.760 s música -36.9 ms no pulo; clipe 37 (25 fps) 30.160 s música -36.7 ms no pulo; clipe 40 (25 fps) 32.560 s música -36.6 ms no pulo; clipe 42 (30 fps) 34.900 s música -33.3 ms no pulo; clipe 43 (25 fps) 34.960 s música -37.0 ms no pulo; clipe 47 (30 fps) 37.100 s música +38.8 ms; clipe 47 (30 fps) 37.400 s música +34.1 ms; clipe 47 (30 fps) 37.433 s música +34.4 ms; clipe 47 (30 fps) 37.467 s música +34.2 ms; clipe 48 (30 fps) 39.700 s música -33.7 ms no pulo; clipe 50 (30 fps) 39.700 s música -34.1 ms no pulo]"
+    },
+    {
+      "id": "S14-A4-controle",
+      "description": "controle: a mesma conta com o esperado deslocado de 100 ms precisa reprovar",
+      "value": 0.0,
+      "unit": "passou (1) ou não (0)",
+      "target": "0",
+      "pass": true
+    },
+    {
+      "id": "S14-A4-pulo",
+      "description": "diagnóstico: a música no quadro do pulo de um corte, nas duas pontas do instante possível na tela (o callback e 1 refresh depois); e a proposta de critério do item 13, registrada e não aplicada",
+      "value": 0.0,
+      "unit": "de 42 quadros de pulo fora nas duas pontas",
+      "target": "registrado (não reprova)",
+      "pass": true,
+      "note": "refresh medido 16.7 ms; quadros de pulo com música fora de 1 quadro: 17 na ponta cedo (a regra de hoje), 0 na tardia, 0 nas duas; voz fora de 1 quadro: 0 em quadros com o callback atrasado (menos de 8 ms antes da tela), 0 nos outros"
+    },
+    {
+      "id": "S14-A4-ressalva",
+      "description": "diagnóstico: a guarda da ressalva (ADR 0028), escrita depois de todas as rodadas: em cada clipe e cada som, mediana a até 1 quadro e toda amostra a até 2 quadros",
+      "value": 1.0,
+      "unit": "passou (1) ou não (0)",
+      "target": "registrado (não reprova; o S14-A4 segue a regra do ADR 0027)",
+      "pass": true,
+      "note": "pior amostra 38.8 ms, pior mediana 19.9 ms; clipes reprovados: []"
+    },
+    {
+      "id": "S14-A4-ressalva-controle",
+      "description": "controle da guarda: o clipe com menos amostras deslocado 100 ms e 40 ms precisa reprovar nos dois",
+      "value": 1.0,
+      "unit": "reprovou nos dois (1) ou não (0)",
+      "target": "1",
+      "pass": true,
+      "note": "clipe Some(0); 100 ms reprova os clipes [0]; 40 ms reprova os clipes [0]"
+    },
+    {
+      "id": "S14-A1",
+      "description": "pixels que diferem entre a camada de legendas do palco na tela e a exportação da sequência, pior de 20 quadros (as 2 emendas, 30→25 e 25→30 fps, e 16 espalhados; 2 cortes em cada clipe)",
+      "value": 0.3462456597222222,
+      "unit": "% do quadro",
+      "target": "<= 0,5 e todo atUs no começo do quadro esperado",
+      "pass": true,
+      "note": "template social-media; captura sobre o quadro da exportação sem legendas, contra o mesmo quadro com elas; tolerância 32 por canal, fora do recorte só onde o motor nativo desenha a legenda do quadro; por quadro: 0.315, 0.000, 0.323, 0.000, 0.317, 0.068, 0.000, 0.176, 0.346, 0.313, 0.236, 0.300, 0.326, 0.309, 0.157, 0.000, 0.302, 0.100, 0.224, 0.228; recorte por quadro: 675x72, 0x0, 551x86, 0x0, 559x88, 216x67, 0x0, 575x83, 609x81, 675x72, 461x72, 537x85, 598x88, 675x72, 458x67, 0x0, 537x85, 197x76, 488x74, 455x74; todo atUs foi o começo do quadro esperado, no tempo do clipe"
+    },
+    {
+      "id": "S14-A1-controle",
+      "description": "controle: as mesmas capturas contra o quadro anterior da exportação, nos quadros cuja legenda muda dele",
+      "value": 6.0,
+      "unit": "de 6",
+      "target": "= 6 (todos reprovam)",
+      "pass": true,
+      "note": "por quadro: 3.734, 3.204, 2.510, 3.208, 2.773, 2.975"
+    },
+    {
+      "id": "S14-A1-controle-vazio",
+      "description": "controle: uma captura vazia (a prévia sem legenda) em cada quadro em que o motor nativo desenha legenda",
+      "value": 16.0,
+      "unit": "de 16",
+      "target": "= 16 (todos reprovam)",
+      "pass": true,
+      "note": "por quadro: 3.734, 3.204, 3.154, 1.160, 3.083, 3.361, 3.732, 2.570, 3.076, 3.270, 3.735, 2.428, 3.075, 1.152, 2.706, 2.503"
+    },
+    {
+      "id": "S14-A5",
+      "description": "quadros mantidos apresentados pelo palco na tela enquanto as legendas social-media animam, 15 s da sequência por passada, pior passada com a camada",
+      "value": 100.0,
+      "unit": "%",
+      "target": ">= 97, com >= 20 redesenhos",
+      "pass": true,
+      "note": "passada 1 (camada): 417 de 417 (100.0 %), 159 redesenhos, 100.0 % em dia, quadros da página p95 16.9 ms; passada 2 (parada): 418 de 418 (100.0 %), 0 redesenhos, 0.0 % em dia, quadros da página p95 16.9 ms; passada 3 (camada): 418 de 418 (100.0 %), 159 redesenhos, 100.0 % em dia, quadros da página p95 16.9 ms; passada 4 (parada): 418 de 418 (100.0 %), 0 redesenhos, 0.0 % em dia, quadros da página p95 16.9 ms"
+    },
+    {
+      "id": "S14-A5-sincronia",
+      "description": "quadros apresentados cujo quadro de legenda o worker do clipe desenhou, pior passada com a camada",
+      "value": 100.0,
+      "unit": "%",
+      "target": ">= 95",
+      "pass": true
+    },
+    {
+      "id": "S14-A3",
+      "description": "diferença absoluta média entre o palco da página (o player da sequência, com o quadro sem perdas da fonte) e a exportação, pior de 9 quadros (3 de cada clipe: 9:16 com barras, zoom, LUT e ajustes), na imagem do clipe e nas barras",
+      "value": 0.6722475595024614,
+      "unit": "% de 255",
+      "target": "<= 1 em todo quadro, imagem e barras",
+      "pass": true,
+      "note": "clipe 0, quadro 54 da fonte: imagem 0.672 %, barras 0.007 %, deslocada 2 px 1.547 %; clipe 0, quadro 90 da fonte: imagem 0.600 %, barras 0.006 %, deslocada 2 px 1.493 %; clipe 0, quadro 126 da fonte: imagem 0.582 %, barras 0.006 %, deslocada 2 px 1.421 %; clipe 0: imagem nas colunas 435..842 de 1280; clipe 1, quadro 54 da fonte: imagem 0.041 %, deslocada 2 px 1.162 %, LUT do vizinho 3.740 %; clipe 1, quadro 90 da fonte: imagem 0.184 %, deslocada 2 px 1.224 %, LUT do vizinho 3.603 %; clipe 1, quadro 126 da fonte: imagem 0.063 %, deslocada 2 px 1.143 %, LUT do vizinho 3.734 %; clipe 1: imagem nas colunas 0..1280 de 1280; clipe 2, quadro 54 da fonte: imagem 0.415 %, deslocada 2 px 1.327 %, LUT do vizinho 3.806 %; clipe 2, quadro 90 da fonte: imagem 0.424 %, deslocada 2 px 1.322 %, LUT do vizinho 3.799 %; clipe 2, quadro 126 da fonte: imagem 0.436 %, deslocada 2 px 1.317 %, LUT do vizinho 3.806 %; clipe 2: imagem nas colunas 0..1280 de 1280"
+    },
+    {
+      "id": "S14-A3-controle-lut",
+      "description": "controle: o segundo e o terceiro clipe com a tabela do vizinho, menor diferença na imagem",
+      "value": 3.6032883986928104,
+      "unit": "% de 255",
+      "target": "> 1 em todo quadro",
+      "pass": true
+    },
+    {
+      "id": "S14-A3-controle-geometria",
+      "description": "controle: a captura lida 2 px deslocada, menor diferença na imagem",
+      "value": 1.1430318171434806,
+      "unit": "% de 255",
+      "target": "> 1 em todo quadro",
+      "pass": true
+    },
+    {
+      "id": "S14-teto-fps",
+      "description": "quadros por segundo de uma página vazia no mesmo Edge (teto da máquina)",
+      "value": 59.99720943211944,
+      "unit": "fps",
+      "target": "diagnóstico, sem limite",
+      "pass": true,
+      "note": "301 quadros, 0 acima de 25 ms; janela de 1920x1080 a 150%"
+    },
+    {
+      "id": "S14-S13-A4",
+      "description": "de novo, ADR 0027, item 15: quadros por segundo da timeline de sequência: 20 clipes de 3 vídeos, 2 h, 3000 cortes aceitos fechados dentro dos clipes",
+      "value": 60.0,
+      "unit": "fps",
+      "target": ">= 58, no máximo 5% dos quadros acima de 25 ms",
+      "pass": true,
+      "note": "300 quadros; 95% em até 16.8 ms, pior 17.1 ms, 0 acima de 25 ms; miniaturas de cada vídeo, 3000 emendas, canvas de 1704 pixels do dispositivo (janela de 1920x1080 a 150%); zoom e rolagem a cada quadro; Edge com IPC simulado"
+    },
+    {
+      "id": "S14-S13-A5",
+      "description": "de novo, ADR 0027, item 15: compatibility with the v2.0.0 CLI built from its tag: open, cuts, refusal of a sequence and reading after it is taken apart",
+      "value": 6.0,
+      "unit": "checks",
+      "target": "6 of 6",
+      "pass": true,
+      "note": "[ok] control: the v2.0.0 CLI has no `sequence` command (refused); [ok] v2.0.0 project read by the new version: 1 media with the same fields, 7 operations, same text: true; [ok] cuts edited by the new version read by v2.0.0: 11 operations, changed: true, same text: true; [ok] v2.0.0 with a sequence of 1 clips: exit non-zero, message `error: stored data is not valid: unknown variant `clip`, expected one of `cut`, `caption_block`, `caption_style`, `audio_chain`, `volume`, `ducking`, `sfx`, `emphasis`, `music`, `overlay`, `zoom`, `reframe`, `lut`, `external_audio`, `brand`: unknown variant `clip`, expected one of `cut`, `caption_block`, `caption_style`, `audio_chain`, `volume`, `ducking`, `sfx`, `emphasis`, `music`, `overlay`, `zoom`, `reframe`, `lut`, `external_audio`, `brand``; [ok] v2.0.0 after \"Desfazer a sequência\": exit 0, same operations as before: true; [ok] sources unchanged (SHA-256)"
+    }
+  ]
+}
