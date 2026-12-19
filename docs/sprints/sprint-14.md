@@ -33,8 +33,8 @@
 
 - `cargo xtask accept --sprint 14`, sem variáveis de desenvolvimento: exit code 1. São 21 métricas, com 20 aprovadas e o S14-A4 reprovado: pior clipe 87,5 %, música 529 de 546, 17 clipes abaixo de 95 %, voz 663 de 663 (`logs/accept-s14-c3.log`, `docs/sprints/sprint-14-metricas.json`, cópia da sonda em `logs/s14-a4-accept-c3.json`). A métrica nova `S14-A4-pulo`, só de diagnóstico, mostra 17 quadros de pulo fora na ponta cedo e 0 na tardia.
 - `cargo xtask verify` (completo): exit code 0 (`logs/verify-s14-c3.log`).
-- Rodadas c3f1 a c3f5 do S14-A4: música 526 / 527 / 528 de 546 (mín / mediana / máx), 17 / 18 / 18 clipes abaixo de 95 %, voz 656 / 661 / 663 de 663. Em todas, as faltas da voz caem em quadros com o callback atrasado.
-- O ADR 0028 traz a medição real, as causas e o critério novo proposto para a ressalva. Com esse critério, as 14 rodadas com Web Audio ficam entre 99,17 % e 100 %.
+- Rodadas c3f1 a c3f5 do S14-A4: música 526 / 527 / 528 de 546 (mín / mediana / máx), 17 / 18 / 20 clipes abaixo de 95 % na voz ou na música, voz 656 / 661 / 663 de 663. Em todas, as faltas da voz caem em quadros com o callback atrasado.
+- O ADR 0028 traz a medição real, as três causas e o critério da ressalva. A guarda é feita por clipe e por som: a mediana fica a até 1 quadro e toda amostra a até 2 quadros. Ela foi escrita depois de todas as rodadas e entra como diagnóstico (`S14-A4-ressalva`), com controle. Nas 15 rodadas com Web Audio, ela passa, e os controles de 100 ms e 40 ms reprovam.
 
 ### Rodada de registro do 2º ciclo, sobre ee4ee45 (o accept) e 4634019 (o verify)
 
@@ -61,9 +61,9 @@ A contagem é a do xtask (`sound_shares`): toda amostra a partir do 3º quadro c
 - **Com o elemento `<audio>`** (1º ciclo, contagem refeita): música de 494 a 536 de 546 em 7 rodadas, de 6 a 16 clipes abaixo. A média de 6 quadros ficou dentro do ruído e foi revertida. A tabela está no ADR 0027, item 8. Os números do 1º relatório (denominador 545, "quase tudo em 25 fps", "a partida passou na r3") vinham de um script que pulava as amostras paradas, e estavam errados.
 - **Com a música por Web Audio** (84904b8): cada trecho é o arquivo decodificado, agendado no relógio do `AudioContext`. A música é medida pelo relógio de saída do contexto, no instante em que o quadro aparece (item 13).
 
-| Rodadas (2º ciclo) | Música a até 1 quadro (mín / mediana / máx) | Clipes abaixo de 95 % | Voz a até 1 quadro |
+| Rodadas (2º ciclo) | Música a até 1 quadro (mín / mediana / máx) | Clipes abaixo de 95 % (voz ou música) | Voz a até 1 quadro |
 |---|---|---|---|
-| f1 a f5 | 523 / 526 / 528 de 546 | 17 / 20 / 20 | 659 / 662 / 663 de 663 |
+| f1 a f5 | 523 / 526 / 528 de 546 | 17 / 20 / 21 | 659 / 662 / 663 de 663 |
 | registro | 528 de 546 | 18 | 663 de 663 |
 | b30-1 e b30-2, só 30 fps | 512 e 509 de 546 | 34 e 34 | 663 e 661 de 663 |
 
@@ -115,7 +115,9 @@ Proposta de critério do 2º ciclo, registrada e não aplicada: o quadro do pulo
 
 ## Pendências
 
-- **S14-A4 reprovado no 2º ciclo.** O que sobra é o quadro do pulo de um corte, cujo instante na tela o WebView2 não informa, mais poucas amostras isoladas. A proposta de critério está no ADR 0027, item 13, e não foi aplicada.
+- **S14-A4 reprovado nos 3 ciclos; ressalva no ADR 0028.** Ele continua reprovado no accept, pela regra do ADR 0027. A guarda da ressalva é só diagnóstico.
+- **A música fica à frente depois que a imagem atrasa** (ADR 0028, causa 3). São de +33 a +43 ms por até 3 quadros. A correção vai para a Sprint 15: pôr a música de volta no primeiro quadro que estiver 1 quadro inteiro fora.
+- **A voz dos clipes de 25 fps** tem a mediana em até 23,7 ms. Falta estudar se ela deve mirar mais cedo.
 - **`__stageDump` no pacote de produção.** A função global da medida do S14-A3 fica no bundle, como a `__colourMeasurement` da Sprint 9. Ela só lê o palco: não muda nada e não é chamada pela interface.
 - **Fontes com descrições de cor diferentes.** Um celular marcado BT.709 e uma gravação de tela sem marca continuam sem emenda por cópia, com o erro explícito de antes (ADR 0027, item 12). Resolver exige converter tudo para um espaço de cor só, legendas incluídas.
 - **Player de um vídeo no app real.** Nenhuma sonda o mede no WebView2. A falha de `crossOrigin` dele é inferida.
@@ -123,13 +125,13 @@ Proposta de critério do 2º ciclo, registrada e não aplicada: o quadro do pulo
 
 ## Arquivos criados e alterados
 
-Contagem de `git diff --name-status main...HEAD`: 24 arquivos criados (este relatório, as métricas e `docs/ANDAMENTO.md` incluídos) e 55 alterados.
+Contagem de `git diff --name-status main...HEAD`: 25 arquivos criados (este relatório, as métricas, `docs/ANDAMENTO.md` e o ADR 0028 incluídos) e 55 alterados.
 
 **Criados:**
 
 - App: `features/frame/stage.ts` e o teste; `features/player/clipStage.ts`, `sequenceSounds.ts`, `voiceFollower.ts` e os testes; `features/tracks/bufferMusic.ts` e o teste; `SequenceMusic.test.tsx`; `features/probe/SequenceProjectProbe.tsx`, `StageMeasurement.tsx`, `projectProbe.ts` e o teste.
 - e2e: `sequence-stage.spec.ts`, `sequence-colour.spec.ts`, `voice-sync.spec.ts`.
-- Medição e documentos: `xtask/src/sprint14.rs`, `scripts/s14-a4-analise.py`, `docs/adr/0027-decisoes-da-sprint-14.md`.
+- Medição e documentos: `xtask/src/sprint14.rs`, `scripts/s14-a4-analise.py`, `docs/adr/0027-decisoes-da-sprint-14.md`, `docs/adr/0028-ressalva-s14-a4.md`.
 
 **Alterados (principais):**
 
@@ -159,4 +161,9 @@ Contagem de `git diff --name-status main...HEAD`: 24 arquivos criados (este rela
   5. "Só 2 das 7" estava errado: eram 3 das 8.
   6. A lista de arquivos não tinha o `ANDAMENTO.md`: corrigida.
   7. Higiene de processo: o commit 84904b8 levou métricas parciais, e as rodadas w1 a w3 rodaram sobre código não commitado. Isso fica registrado aqui, e a rodada d1 do 3º ciclo é só diagnóstico.
-- **3º ciclo:** em andamento.
+- **3º ciclo: REPROVADA.** A medição real e as causas do ADR 0028 se sustentaram, recontadas pelo auditor. Os outros critérios e C1 a C5 passaram, e o `verify` dele saiu com exit 0. Os pontos:
+  1. O critério da primeira versão do ADR 0028 (≥ 99 % de todas as amostras) deixava passar um clipe inteiro fora de sincronia, e o limite de 99 % não tinha justificativa própria. Ele foi trocado pela guarda por clipe e por som, com controle por clipe (8863aef e este commit).
+  2. "4 das 8" no ADR 0027: são 3 das 8, porque o `jump_bound` somava voz e música. O código foi alinhado, e o ADR 0028 registra que a proposta pré-registrada reprovou nas c3f1 a c3f5.
+  3. A coluna dos clipes abaixo de 95 % contava só a música. Ela foi recontada pela voz ou pela música.
+  4. a 7. A contagem de arquivos, a pendência, a última verificação em `PROGRESSO.md`, o próximo passo em `ANDAMENTO.md` e a frase dos "48 dos 51" foram corrigidos.
+- **Fechamento:** pela regra dos 3 ciclos do `CLAUDE.md`, a sprint fecha como CONCLUÍDA COM RESSALVAS, com o ADR 0028. As correções feitas depois do 3º veredito não foram auditadas, e a auditoria da Sprint 15 deve conferi-las.

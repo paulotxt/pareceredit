@@ -81,7 +81,7 @@ A Sprint 14 também achou e corrigiu dois defeitos que estão na 2.1.0:
 
 ## Próximos passos
 
-1. **Fechar a Sprint 14:** 2º ciclo de auditoria; se o critério do som não fechar, 3º ciclo e, se preciso, conclusão com ressalvas por ADR. Depois, merge em `main` e tag `sprint-14`.
+1. **Sprint 14 fechada com ressalva** (ADR 0028), depois de 3 ciclos de auditoria. Na Sprint 15, a música deve voltar ao lugar já no primeiro quadro em que a imagem atrasar.
 2. **Sprint 15, faixas da sequência:**
    - faixa de música na timeline da sequência, com arrastar, aparar, fades, ducking desenhado e soltar um arquivo de áudio;
    - a música e as sobreposições de cada vídeo entrando na prévia e na exportação da sequência, presas ao clipe;
