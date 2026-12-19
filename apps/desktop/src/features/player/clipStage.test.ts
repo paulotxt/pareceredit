@@ -174,37 +174,6 @@ describe("ClipStage", () => {
     stage.destroy();
   });
 
-  it("covers the jump of a cut with a still while the video plays under it, then shows the frame it got to", async () => {
-    const stage = new ClipStage(parts);
-    stage.setLayers(() => layers());
-    stage.setBox({ left: 0, top: 0, width: 1280, height: 720 }, { width: 1280, height: 720 });
-    await stage.prepare(clip(30), 0);
-    parts.video.style.width = "1080px";
-    shown.length = 0;
-    expect(stage.cover(true)).toBe(true);
-    expect(parts.still.style.display).toBe("block");
-    // The video is not hidden: it plays on under the still (ADR 0031, item 19).
-    expect(parts.video.style.visibility).toBe("");
-    expect(stage.cover(true)).toBe(false);
-    // The frame after the cut arrives under the still: its layers wait.
-    parts.video.currentTime = 1.3;
-    parts.video.dispatchEvent(new Event("seeked"));
-    expect(shown).toHaveLength(0);
-    expect(stage.cover(false)).toBe(true);
-    expect(parts.still.style.display).toBe("none");
-    expect(shown.at(-1)).toBeCloseTo(39 / 30, 9);
-    expect(stage.cover(false)).toBe(false);
-    stage.destroy();
-  });
-
-  it("does not cover a stage that is still for a transition", () => {
-    const stage = new ClipStage(parts);
-    stage.setStill(true);
-    expect(stage.cover(true)).toBe(false);
-    stage.setStill(false);
-    stage.destroy();
-  });
-
   it("marks a voice that cannot load as failed, never as the clip", async () => {
     const stage = new ClipStage(parts);
     stage.setLayers(() => layers({ voiceUrl: "http://stream.localhost/sem-arquivo" }));

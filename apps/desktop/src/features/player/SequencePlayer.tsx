@@ -146,7 +146,6 @@ export function SequencePlayer({
   onFrame,
   onPlayingChange,
   onPresented,
-  onRevealed,
   standby = true,
   ref,
 }: {
@@ -177,8 +176,6 @@ export function SequencePlayer({
     /** `presentationTime` and `presentedFrames` of the frame. */
     presentation?: { time: number; frames: number },
   ) => void;
-  /** The still over the jump of a cut went away (ADR 0031, item 19), for the probes. */
-  onRevealed?: (element: number, clip: number, mediaTime: number, time: number) => void;
   /** Off only for the control of the probe: nothing waits on the next clip. */
   standby?: boolean;
   ref?: Ref<SequencePlayerHandle>;
@@ -229,10 +226,10 @@ export function SequencePlayer({
   const [waiting, setWaiting] = useState(false);
   // The error of a colour table stays until other layers are given.
   const [colourError, setColourError] = useState<{ layers: LayersOf; detail: string } | null>(null);
-  const listeners = useRef({ onFrame, onPresented, onRevealed, onPlayingChange });
+  const listeners = useRef({ onFrame, onPresented, onPlayingChange });
   useEffect(() => {
-    listeners.current = { onFrame, onPresented, onRevealed, onPlayingChange };
-  }, [onFrame, onPresented, onRevealed, onPlayingChange]);
+    listeners.current = { onFrame, onPresented, onPlayingChange };
+  }, [onFrame, onPresented, onPlayingChange]);
 
   const entries = useMemo(() => entriesOf(preview), [preview]);
   const list = useMemo(() => {
@@ -329,8 +326,6 @@ export function SequencePlayer({
                   callbackTime,
                   presentation,
                 ),
-              revealed: (element: number, clip: number, mediaTime: number, time: number) =>
-                listeners.current.onRevealed?.(element, clip, mediaTime, time),
             }
           : {}),
       },
@@ -340,7 +335,6 @@ export function SequencePlayer({
         containers: [a.container, b.container],
         prepare: (element, clip, seconds) => made[element].prepare(clip, seconds),
         still: (element, still) => made[element].setStill(still),
-        cover: (element, cover) => made[element].cover(cover),
       },
     );
     engine.current = created;

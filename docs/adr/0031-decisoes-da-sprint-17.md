@@ -174,6 +174,31 @@
     - Depois do `sequence clear`, a v2.0 lê o mesmo de antes.
 26. **Regressões, na mesma rodada:** S16-A2, S16-A4 (passagens, pulos, camadas e voz), S15-A1, S14-A2 e a guarda do ADR 0028, como no accept da Sprint 16. A ressalva do S16-A4-quadro é medida de novo e relatada.
 
+## Resultado da 1ª abordagem do item 19 (S17-T03) e emenda antes da 2ª
+
+A 1ª abordagem, o pulo sob um quadro parado, foi medida pela regra do item 20 e **foi revertida**.
+
+- **Antes,** sobre c6780ec: música no pulo em 23, 25 e 22 de 42; faltas fora do pulo 3, 0 e 1 (soma 4); guarda, passagens e pulos passando nas 3.
+- **Depois,** sobre 2919cc4:
+  - música no pulo em 41, 42 e 42 de 42: o S17-A4 passou nas 3;
+  - faltas fora do pulo 5, 2 e 1, soma 8, acima de 4;
+  - guarda, passagens e pulos passando nas 3.
+  - Os arquivos estão em `logs/s17-ab-depois1-*`.
+- **Onde caem as faltas novas:**
+  - As do 3º quadro de cada clipe, logo depois de uma passagem, são as mesmas dos dois lados: 3, 0 e 1 antes, 2, 0 e 1 depois.
+  - As novas são 5 quadros, nos quadros 8 a 11 do clipe 47 da rodada 1 e do clipe 27 da rodada 2. Neles, a música fica 33 a 34 ms à frente.
+- **A causa, lida nas sondas:**
+  - O quadro do pulo é apresentado, debaixo do quadro parado, 1 refresh antes do lugar dele na cadência. O vídeo segue na cadência que esse quadro começa, então os quadros seguintes ficam uns 16 ms antes da música.
+  - Isso fica no limite de 16 ms da música, que é posta de volta. Nos dois clipes, isso coincidiu com um quadro que ficou 67 ms na tela, e a música passou a +34 ms por 2 a 3 quadros.
+  - **Logo:** o quadro parado acerta o instante do quadro do pulo, mas não a cadência dos quadros depois dele.
+- **Emenda do item 19, antes do código: a 2ª abordagem é o pulo sob o quadro parado com a busca adiada.**
+  - O quadro parado cobre o vídeo no callback do último quadro antes do corte, como na 1ª abordagem.
+  - A busca não é feita no callback. Ela é feita no primeiro `requestAnimationFrame` a partir do instante na tela daquele último quadro (`expectedDisplayTime`). Com a demora de uns 2 refreshes da busca, medida acima, o quadro do pulo é apresentado no lugar dele na cadência, e os quadros seguintes também.
+  - **Os quadros apresentados debaixo do quadro parado antes da busca** são quadros cortados, que ninguém vê. O motor não os trata como quadros da sequência: não move a agulha e não pula de novo por eles. A sonda os grava como cobertos, fora dos quadros na tela e fora das amostras, porque eles não aparecem.
+  - O quadro parado sai como na 1ª abordagem: quando o último quadro completou a sua duração e o quadro do pulo foi apresentado.
+  - A regra de medida do item 20 não muda.
+- **A troca de palco** passa a ser a 3ª abordagem.
+
 ## Alternativas consideradas
 
 - **Sobreposição da sequência por cima do arquivo já emendado, numa segunda passada.** Descartada: é uma segunda codificação do programa inteiro, que a entrega 2 proíbe.

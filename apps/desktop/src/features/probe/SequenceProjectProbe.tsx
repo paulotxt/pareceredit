@@ -121,8 +121,6 @@ interface Sample {
   /** `expectedDisplayTime` and the `now` of the callback of the frame, in ms. */
   displayTime: number;
   callbackTime: number | null;
-  /** When the still over the jump of a cut that covered this frame went away, in ms. */
-  revealTime?: number;
 }
 
 /**
@@ -577,18 +575,6 @@ export function SequenceProjectProbe({ config }: { config: SequenceProbeConfig }
     });
   };
 
-  // The frame a still covered can be seen from when the still went away
-  // (ADR 0031, item 20): its sample keeps that instant.
-  const onRevealed = (element: number, clip: number, mediaTime: number, time: number): void => {
-    const sample = samples.current.findLast(
-      (found) =>
-        found.element === element &&
-        found.clip === clip &&
-        Math.abs(found.mediaTime - mediaTime) < 1e-4,
-    );
-    if (sample !== undefined) sample.revealTime = time;
-  };
-
   return (
     <div ref={container} className="flex h-full flex-col gap-4 p-8">
       <p className="text-sm text-muted">{t("probe.running")}</p>
@@ -601,7 +587,6 @@ export function SequenceProjectProbe({ config }: { config: SequenceProbeConfig }
           fontUrls={fontUrls}
           standby={config.standby}
           onPresented={onPresented}
-          onRevealed={onRevealed}
           onPlayingChange={(playing) => {
             note(`playing ${playing}`);
             if (!playing) ended.current?.();
