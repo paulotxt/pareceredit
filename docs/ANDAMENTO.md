@@ -6,7 +6,7 @@ Atualizado em 2026-12-18. A fonte da verdade continua sendo `docs/PROGRESSO.md`;
 
 - **O que é:** um editor de vídeo para Windows que corta, legenda, trata o áudio e aplica efeitos sozinho, com IA que roda no próprio computador. Nada é enviado para a internet, e o vídeo original nunca é alterado.
 - **Versão atual:** 2.1.0, com tag no GitHub. A página de release (o instalador para download) **não foi publicada**: ficou parada por decisão do Paulo.
-- **Construção:** 14 sprints concluídas (0 a 13). A Sprint 14 (prévia completa da sequência) está em auditoria: 4 dos 5 critérios passam, e um, a sincronia do som na prévia, fica 1 quadro fora num caso só. A Sprint 15 (faixas da sequência) é a última do escopo.
+- **Construção:** 14 sprints concluídas (0 a 13). A Sprint 14 (prévia completa da sequência) está em auditoria: 4 dos 5 critérios passam. O quinto, a sincronia do som na prévia, reprova: em cada rodada, de 17 a 34 dos 51 clipes têm pelo menos uma amostra a mais de 1 quadro da imagem. A Sprint 15 (faixas da sequência) é a última do escopo.
 - **Instalador:** gerado neste computador a partir do código mais novo, que inclui duas correções que a 2.1.0 não tem (seção "Instalador deste computador").
 - **O que depende do Paulo:** o certificado de assinatura (sem ele o Windows avisa ao instalar), a chave do atualizador, o FFmpeg embutido no instalador, os modelos de rosto e de locutor, e a decisão de publicar a release.
 
@@ -62,7 +62,7 @@ Medição de registro de 2026-12-18 (`docs/sprints/sprint-14.md`, branch `sprint
 | Voz e música a até 1 quadro da imagem | Voz 663 de 663; música 528 de 546 — **não passa** |
 | Legenda animada a 30 quadros por segundo | 100 % — passa |
 
-O que reprova a música é o quadro logo depois do pulo de um corte. Nele, o WebView2 (o navegador embutido do Windows) não informa quando a imagem aparece, e a medida a coloca 1 quadro adiantada. A música em si não sai de sincronia. Uma proposta de critério novo está no ADR 0027, item 13, e não foi aplicada: decide a auditoria.
+O que reprova é, quase sempre, o quadro logo depois do pulo de um corte. Nele, o WebView2 (o navegador embutido do Windows) só diz que o quadro apareceu entre o callback e 1 refresh (16,7 ms) depois. No começo dessa faixa a música fica a mais de 1 quadro da imagem; no fim, a menos. A medida não decide qual vale. Além disso, há poucas faltas reais: a voz fica de 34 a 42 ms adiantada em alguns quadros, quase sempre no clipe 22, e a música fica 1 quadro à frente por uns 3 quadros depois de a imagem segurar um quadro. Uma proposta de critério novo está no ADR 0027, item 13, e não foi aplicada: decide a auditoria do 3º ciclo.
 
 A Sprint 14 também achou e corrigiu dois defeitos que estão na 2.1.0:
 

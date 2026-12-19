@@ -28,7 +28,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 11 | Estabilidade da v2 e release 2.0 | CONCLUÍDA | 2026-12-15 | 2026-12-16 | APROVADA (2ª auditoria) | [sprint-11.md](sprints/sprint-11.md) | sprint-11, v2.0.0 |
 | 12 | Timeline de edição de um vídeo (tempo editado) | CONCLUÍDA | 2026-12-16 | 2026-12-16 | APROVADA (3ª auditoria) | [sprint-12.md](sprints/sprint-12.md) | sprint-12 |
 | 13 | Sequência de vários vídeos | CONCLUÍDA | 2026-12-16 | 2026-12-18 | APROVADA (3ª auditoria) | [sprint-13.md](sprints/sprint-13.md) | sprint-13 |
-| 14 | Prévia completa da sequência | EM AUDITORIA | 2026-12-18 | | 1º ciclo REPROVADA; 2º ciclo em andamento | [sprint-14.md](sprints/sprint-14.md) | |
+| 14 | Prévia completa da sequência | EM AUDITORIA | 2026-12-18 | | 1º e 2º ciclos REPROVADA; 3º ciclo em andamento | [sprint-14.md](sprints/sprint-14.md) | |
 | 15 | Faixas da sequência | PENDENTE | | | | | |
 
 ## Tarefas da sprint atual
@@ -87,7 +87,7 @@ Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
     - verify: e2e com a dica antiga e um teste sem formatação (4634019).
   - Rodadas do S14-A4 com Web Audio: f1 a f5 com música 523 / 526 / 528 de 546 (mín / mediana / máx), 17 / 20 / 20 clipes abaixo, voz 659 / 662 / 663 de 663. A base só de 30 fps dá 512 e 509, com 34 clipes. O que sobra é o quadro do pulo de um corte, cujo instante na tela o WebView2 não informa (ADR 0027, item 13, "Resultado do 2º ciclo"). Proposta de critério registrada, não aplicada.
   - `verify` completo sobre 4634019: exit code 0, 11 de 11 (`logs/verify-s14-c2b.log`). Instalador gerado e conferido (`installer --check` exit 0), cópia em `dist/`, a pedido do Paulo, com o resumo em `docs/ANDAMENTO.md`.
-  - Accept de registro do 2º ciclo (`logs/accept-s14-c2.log`, sobre ee4ee45): 21 de 22; S14-A4 reprovado (música 528 de 546, 18 clipes; voz 663 de 663). Teto 60,0 fps; S13-A4 60,0 fps; S13-A5 6 de 6.
+  - Accept de registro do 2º ciclo (`logs/accept-s14-c2.log`, sobre ee4ee45): 19 de 20 métricas; S14-A4 reprovado (música 528 de 546, 18 clipes; voz 663 de 663). Teto 60,0 fps; S13-A4 60,0 fps; S13-A5 6 de 6.
 
 ## Diário
 

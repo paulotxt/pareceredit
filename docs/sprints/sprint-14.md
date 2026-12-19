@@ -31,7 +31,7 @@
 
 ### Rodada de registro do 2º ciclo, sobre ee4ee45 (o accept) e 4634019 (o verify)
 
-- `cargo xtask accept --sprint 14`, sem `PARECEREDIT_ACCEPT_ONLY` e sem `PARECEREDIT_S14_SO_30`: exit code 1. Foram 22 métricas: 21 aprovadas e o S14-A4 reprovado (`logs/accept-s14-c2.log`, `docs/sprints/sprint-14-metricas.json`, cópia da sonda em `logs/s14-a4-accept-c2.json`).
+- `cargo xtask accept --sprint 14`, sem `PARECEREDIT_ACCEPT_ONLY` e sem `PARECEREDIT_S14_SO_30`: exit code 1. Foram 20 métricas: 19 aprovadas e o S14-A4 reprovado (`logs/accept-s14-c2.log`, `docs/sprints/sprint-14-metricas.json`, cópia da sonda em `logs/s14-a4-accept-c2.json`).
 - `cargo xtask verify` (completo): a primeira rodada (`logs/verify-s14-c2.log`) parou no Prettier, num teste formatado depois da edição, e num e2e que ainda esperava a dica antiga da música da sequência, trocada em 698ae1d. Os dois foram corrigidos em 4634019, e o spec passou 13 de 13 (`logs/s14-e2e-c2.log`). A segunda rodada, sobre 4634019, fechou com exit code 0, 11 de 11 passos (`logs/verify-s14-c2b.log`).
 
 | Métrica | Resultado |
@@ -67,7 +67,7 @@ As causas, separadas (ADR 0027, item 13, "Resultado do 2º ciclo"):
 - **D, o quadro do pulo de um corte:** de 17 a 34 faltas por rodada. O WebView2 não informa quando esse quadro aparece: o `expectedDisplayTime` vem antes do callback, e o callback cai no instante do quadro anterior. A medida o põe 1 quadro do clipe adiantado, de −33,3 a −37,6 ms.
 - **Fora disso:** de 0 a 3 amostras de música por rodada (+33 a +43 ms, depois de um quadro segurado), e de 0 a 4 de voz (+34 a +42 ms, quase sempre no clipe 22).
 
-Proposta de critério, registrada e não aplicada: o quadro do pulo sai da conta e é relatado à parte. Mesmo assim, só 2 das 7 rodadas passariam.
+Proposta de critério do 2º ciclo, registrada e não aplicada: o quadro do pulo sai da conta e é relatado à parte. Contando a rodada de registro, passariam 3 das 8 (a primeira versão deste relatório dizia "2 das 7"). A auditoria do 2º ciclo a reprovou; o 3º ciclo mediu o quadro do pulo (ADR 0027, item 13).
 
 ### Outras provas
 
@@ -116,7 +116,7 @@ Proposta de critério, registrada e não aplicada: o quadro do pulo sai da conta
 
 ## Arquivos criados e alterados
 
-Contagem de `git diff --name-status main...HEAD`: 23 arquivos criados (este relatório e as métricas incluídos) e 55 alterados.
+Contagem de `git diff --name-status main...HEAD`: 24 arquivos criados (este relatório, as métricas e `docs/ANDAMENTO.md` incluídos) e 55 alterados.
 
 **Criados:**
 
@@ -144,4 +144,12 @@ Contagem de `git diff --name-status main...HEAD`: 23 arquivos criados (este rela
   7. Sem testes dos pontos de chamada: `clipStage.test.ts` tem 4 testes, e os 4 reprovam com as mutações (`logs/s14-stage-mutation.log`).
   8. `PROGRESSO.md` desatualizado: atualizado.
   9. `__stageDump` e o nome da variável da sonda: anotado nas pendências e no item 10 do ADR.
-- **2º ciclo:** em andamento.
+- **2º ciclo: REPROVADA**, só pelo S14-A4. A auditoria confirmou as contagens e a ordem dos esclarecimentos (`logs/audit14c2-accept.log`, `logs/audit14c2-verify.log`). Os pontos levantados e o que foi feito:
+  1. A proposta não se sustentava: o quadro do pulo não tinha sido medido, o item 6 contradizia o item 13, as faltas da voz e as "outras" da música não tinham causa, e a medida da música dependia do próprio código. Agora o quadro do pulo foi medido pelo `presentationTime` e pelo `presentedFrames`; o item 6 foi conciliado; as duas causas estão nomeadas; e a frase "mais estrita" foi corrigida (ADR 0027, item 13, esclarecimento do 3º ciclo, d2c378a).
+  2. Erro engolido ao criar o `AudioContext` e ao retomar a saída: agora vai para o log e para o usuário, com 2 testes.
+  3. A contagem "22 métricas: 21 aprovadas" estava errada: são 20, com 19 aprovadas.
+  4. O `ANDAMENTO.md` exagerava o resultado do S14-A4: corrigido com os números.
+  5. "Só 2 das 7" estava errado: eram 3 das 8.
+  6. A lista de arquivos não tinha o `ANDAMENTO.md`: corrigida.
+  7. Higiene de processo: o commit 84904b8 levou métricas parciais, e as rodadas w1 a w3 rodaram sobre código não commitado. Isso fica registrado aqui, e a rodada d1 do 3º ciclo é só diagnóstico.
+- **3º ciclo:** em andamento.
