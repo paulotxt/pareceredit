@@ -158,7 +158,9 @@
     - **Controle:** um corte seco entre os mesmos tons, com o som cortado sem rampa, dá um resíduo acima de −50 dB.
     - **Emenda antes da medição (S16-T08):**
       - **Por que muda:** o passa-altas do S15-A2, de 4ª ordem em 2 kHz, tirava um tom de 220 Hz. Os tons do S16-A3 vão de 1 kHz a 3,3 kHz. Os de 2,5 e 3,3 kHz passariam pelo filtro quase inteiros, e o resíduo seria o próprio tom.
-      - **O filtro novo:** o mesmo Butterworth de 4ª ordem, em 8 kHz. Ele fica acima de todos os tons: o de 3,3 kHz cai cerca de 60 dB.
+      - **O filtro novo:** dois Butterworth de 4ª ordem em série, em 10 kHz (8ª ordem). O de 3,3 kHz cai cerca de 77 dB.
+        - Um só Butterworth de 4ª ordem em 8 kHz foi a primeira escolha, mas ele só tira cerca de 31 dB em 3,3 kHz. Medido no desenvolvimento, antes da medição de registro: o tom deixava um resíduo estável de −34 dB, fora de qualquer clique.
+        - Com os dois em série, o resíduo medido no desenvolvimento ficou entre −76 e −75 dB nas três janelas e também longe delas. O corte seco do controle deu −10,7 dB.
       - **Medição:** o resíduo é medido no som decodificado do arquivo exportado (AAC). A referência é o pico do som num trecho estável antes da primeira janela.
       - **Controle:** o corte seco entre os mesmos tons passa pelo mesmo AAC da exportação e precisa ficar acima de −50 dB. Assim, o ruído do codificador não esconde um clique.
       - **Alça que falta:** o −60 dB é contado a partir do pico da referência. O Goertzel roda sobre o som decodificado, com janela de Hann, do início da janela até 20 ms antes do corte (o tom de B) e de 20 ms depois do corte até o fim da janela (o tom de A).

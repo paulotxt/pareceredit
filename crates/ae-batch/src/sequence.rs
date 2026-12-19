@@ -278,6 +278,8 @@ pub struct SequenceExported {
     /// without loss and once in the window (ADR 0030, item 16).
     pub windows: usize,
     pub window_frames: i64,
+    /// The frames of the clips out of the windows, each encoded once.
+    pub main_frames: i64,
 }
 
 /// A folder of the cache removed when dropped: on success, on error and on
@@ -843,7 +845,7 @@ pub fn export_sequence_edits(
         .map_or(0, |intro| frames_in(Micros(intro.duration_us), rate));
     // The handle of the clip before, for the window into the next one.
     let mut leaving: Option<Handle> = None;
-    let (mut window_count, mut window_frames) = (0usize, 0i64);
+    let (mut window_count, mut window_frames, mut main_frames) = (0usize, 0i64, 0i64);
     for (position, &(index, asset, clip, frames)) in clips.iter().enumerate() {
         check(cancel)?;
         let entry = windows.get(index).copied().flatten();
@@ -976,6 +978,7 @@ pub fn export_sequence_edits(
             sound_at: handles.is_some().then_some((first_sample, into.1)),
         });
         at += main;
+        main_frames += main;
         if exit.is_some() {
             leaving = Some(Handle {
                 video: tail_file,
@@ -1251,6 +1254,7 @@ pub fn export_sequence_edits(
         segments: pieces.len(),
         windows: window_count,
         window_frames,
+        main_frames,
     })
 }
 
