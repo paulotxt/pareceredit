@@ -1124,16 +1124,49 @@ pub fn slice_alpha(
     format!("clip({expression},0,1)")
 }
 
+/// The colour of the picture of a piece under the overlays of the sequence
+/// (ADR 0031, item 23, amended): the matrix and the range its colour chain
+/// read the source with ([`source_colour`], by the names of `scale`), and
+/// the marks of its segment ([`segment_marks`]).
+#[derive(Debug, Clone, Copy)]
+pub struct SliceColour<'a> {
+    pub matrix: &'a str,
+    pub range: &'a str,
+    pub marks: &'a str,
+}
+
+/// The name `setparams` gives the matrix `scale` calls `matrix`.
+fn colorspace_mark(matrix: &str) -> &'static str {
+    match matrix {
+        "bt601" => "smpte170m",
+        "bt2020" => "bt2020nc",
+        "fcc" => "fcc",
+        "smpte240m" => "smpte240m",
+        _ => "bt709",
+    }
+}
+
 /// Lays `slices` over the picture `base` of a piece of `piece_frames`
 /// frames at `rate`, in order; the pictures are inputs from `first_input`
 /// on. The commands of each slice go to a file next to `prefix`. Returns
 /// the inputs, the graph and its last label: `base` when there is no slice.
+///
+/// Three rules make the picture the one the preview shows (ADR 0031, item
+/// 23, amended). The base is marked with the matrix and the range of its
+/// pixels before the overlays: `overlay` converts an RGBA picture by the
+/// marks of the base, and an unmarked base is read as BT.601. The marks of
+/// the segment come back after them, so that every segment says the same
+/// for the join by copy. The corner of a picture is the even pixel at or
+/// below its place, where `overlay` puts it on a 4:2:0 frame anyway, made
+/// explicit for the preview to repeat. A picture is scaled bilinear with
+/// its alpha premultiplied, as the browser scales it.
 pub fn sequence_slice_graph<'a>(
     slices: &'a [SequenceSlice<'a>],
     base: &str,
     first_input: usize,
     (frame_width, piece_frames, rate): (u32, i64, Rational),
     prefix: &Path,
+    colour: SliceColour<'_>,
 ) -> std::io::Result<(Vec<PictureInput<'a>>, String, String)> {
     let mut inputs = Vec::new();
     let mut graph = String::new();
@@ -1142,6 +1175,14 @@ pub fn sequence_slice_graph<'a>(
         let (first, end) = slice.frames;
         if end <= first {
             continue;
+        }
+        if inputs.is_empty() {
+            graph.push_str(&format!(
+                ";\n[{label}]setparams=colorspace={}:range={}[sovbase]\n",
+                colorspace_mark(colour.matrix),
+                colour.range
+            ));
+            label = "sovbase".to_owned();
         }
         // One frame more than the piece: the last frame never repeats a
         // stale opacity.
@@ -1179,13 +1220,15 @@ pub fn sequence_slice_graph<'a>(
         let scale = slice.width.map_or(String::new(), |width| {
             let pixels =
                 (((width.clamp(0.0, 1.0) * frame_width as f32) / 2.0).round() as u32 * 2).max(2);
-            format!("scale={pixels}:-2,")
+            format!(
+                "premultiply=inplace=1,scale={pixels}:-2:flags=bilinear,unpremultiply=inplace=1,"
+            )
         });
         let next = format!("{name}out");
         graph.push_str(&format!(
             ";\n[{input}:v]format=rgba,{scale}sendcmd=f={commands},\
              colorchannelmixer@{name}=aa=0[{name}in];\n\
-             [{label}][{name}in]overlay=x=W*{x:.6}-w/2:y=H*{y:.6}-h/2:\
+             [{label}][{name}in]overlay=x=2*floor((W*{x:.6}-w/2)/2):y=2*floor((H*{y:.6}-h/2)/2):\
              enable='between(n,{first},{last})':eof_action=pass:format=auto[{next}]\n",
             input = first_input + inputs.len() - 1,
             commands = filter_path(&commands),
@@ -1197,7 +1240,8 @@ pub fn sequence_slice_graph<'a>(
     }
     if !inputs.is_empty() {
         graph.push_str(&format!(
-            ";\n[{label}]format=yuv420p[{SEQUENCE_OVERLAID_LABEL}]\n"
+            ";\n[{label}]format=yuv420p,{}[{SEQUENCE_OVERLAID_LABEL}]\n",
+            colour.marks
         ));
         label = SEQUENCE_OVERLAID_LABEL.to_owned();
     }
@@ -1527,12 +1571,20 @@ fn export_with(
     // item 11).
     let video_label = match segment {
         Some(segment) if !segment.overlays.is_empty() => {
+            let hdr = request.flags.hdr.is_some();
+            let (matrix, range) = source_colour(video, hdr);
+            let marks = segment_marks(video, hdr);
             let (inputs, slices, label) = sequence_slice_graph(
                 segment.overlays,
                 &video_label,
                 voice_input + audio_count + picture_inputs.len(),
                 (width, piece_frames, plan.frame_rate),
                 request.output,
+                SliceColour {
+                    matrix,
+                    range,
+                    marks: &marks,
+                },
             )?;
             filter.push_str(&slices);
             picture_inputs.extend(inputs);

@@ -57,8 +57,19 @@ fn piece(dir: &Path, picture: &Path, alpha: String, name: &str) -> Vec<f64> {
         frames: (0, FRAMES),
     }];
     let prefix = dir.join(name);
-    let (inputs, graph, label) =
-        sequence_slice_graph(&slices, "base", 1, (WIDTH, FRAMES, rate), &prefix).unwrap();
+    let (inputs, graph, label) = sequence_slice_graph(
+        &slices,
+        "base",
+        1,
+        (WIDTH, FRAMES, rate),
+        &prefix,
+        ae_export::SliceColour {
+            matrix: "bt709",
+            range: "tv",
+            marks: "null",
+        },
+    )
+    .unwrap();
     let graph_file = dir.join(format!("{name}.txt"));
     std::fs::write(&graph_file, format!("[0:v]format=yuv420p[base]{graph}")).unwrap();
     let mut args: Vec<std::ffi::OsString> = ["-v", "error", "-f", "lavfi", "-i"]

@@ -11,6 +11,12 @@
  * same page: on the first frame after the cut of a dissolve, the stage of
  * the clip that left waits on its last frame, under the clip coming in;
  * `showPartner` waits for it and `draw` with `partner` gives it its frame.
+ *
+ * The S17-A2 measurement of the overlays of the sequence (ADR 0031, item
+ * 23, amended) uses it too: the picture of the page has the layer of the
+ * sequence over the stage, as the browser shows it. `overlays` says what the
+ * layer shows; `flattenOverlays` gives every element its opacity without the
+ * fades (the control), and `hideOverlays` takes the layer away (the guard).
  */
 import { useEffect, useMemo, useRef } from "react";
 
@@ -27,6 +33,17 @@ export interface StageDump {
   sequence: SequenceView;
   assets: AssetView[];
   preview: SequencePreviewView;
+}
+
+/** What the layer of the sequence shows (S17-A2). */
+export interface OverlayState {
+  frame: number | null;
+  elements: {
+    id: number;
+    shown: boolean;
+    opacity: string;
+    box: { left: number; top: number; width: number; height: number };
+  }[];
 }
 
 /** What the test of S14-A3 calls on the page. */
@@ -57,6 +74,12 @@ export interface StageProbe {
    * weights of the window; the opacity of each stage, active first.
    */
   showPartner: (clip: number) => Promise<[string, string]>;
+  /** The frame of the program the layer of the sequence shows, and each of its elements. */
+  overlays: () => OverlayState;
+  /** Every element shown at its opacity without the fades. */
+  flattenOverlays: () => Promise<void>;
+  /** The layer hidden, or shown again. */
+  hideOverlays: (hidden: boolean) => Promise<void>;
 }
 
 const SETTLE_MS = 10_000;
@@ -137,6 +160,41 @@ export function StageMeasurement({ dump }: { dump: StageDump }) {
           return stage === null ? "" : getComputedStyle(stage).opacity;
         };
         return [opacity(active), opacity(1 - active)];
+      },
+      overlays: () => {
+        const host = document.querySelector<HTMLElement>('[data-testid="sequence-layer"]');
+        const frame = host?.dataset.frame;
+        const elements = [...(host?.querySelectorAll<HTMLElement>("[data-overlay-id]") ?? [])];
+        const origin = host?.getBoundingClientRect();
+        return {
+          frame: frame === undefined ? null : Number(frame),
+          elements: elements.map((element) => {
+            const box = element.getBoundingClientRect();
+            return {
+              id: Number(element.dataset.overlayId),
+              shown: getComputedStyle(element).display !== "none",
+              opacity: getComputedStyle(element).opacity,
+              box: {
+                left: box.left - (origin?.left ?? 0),
+                top: box.top - (origin?.top ?? 0),
+                width: box.width,
+                height: box.height,
+              },
+            };
+          }),
+        };
+      },
+      flattenOverlays: async () => {
+        for (const element of document.querySelectorAll<HTMLElement>("[data-overlay-id]")) {
+          if (element.style.display !== "none")
+            element.style.opacity = element.dataset.opacity ?? "1";
+        }
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      },
+      hideOverlays: async (hidden) => {
+        const host = document.querySelector<HTMLElement>('[data-testid="sequence-layer"]');
+        if (host !== null) host.style.visibility = hidden ? "hidden" : "visible";
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       },
       draw: async (url, width, height, tableOf, partner = false) => {
         const response = await fetch(url);

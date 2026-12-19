@@ -1024,6 +1024,7 @@ pub fn export_sequence_edits_with(
                 frame: -window.before,
                 black: black_level(asset),
                 marks: segment_marks_of(asset),
+                colour: colour_of(asset),
             };
             let name = format!("win-{position:03}");
             let window_slices = slices_of(at - intro, window.before + window.after);
@@ -1063,6 +1064,7 @@ pub fn export_sequence_edits_with(
                 frame: frames - out_of.0,
                 black: black_level(asset),
                 marks: segment_marks_of(asset),
+                colour: colour_of(asset),
             });
         }
     }
@@ -1754,6 +1756,8 @@ struct Handle {
     black: i64,
     /// The colour description of its segment.
     marks: String,
+    /// The matrix and the range its colour chain read its pixels with.
+    colour: (&'static str, &'static str),
 }
 
 /// How a clip next to a transition is exported with its handles (ADR 0030,
@@ -1839,6 +1843,14 @@ fn black_level(asset: &MediaAsset) -> i64 {
         Some("pc" | "jpeg") if asset.flags.hdr.is_none() => 0,
         _ => 16,
     }
+}
+
+/// The matrix and the range the colour chain reads the pixels of `asset`
+/// with (`source_colour`).
+fn colour_of(asset: &MediaAsset) -> (&'static str, &'static str) {
+    asset.probe.video.as_ref().map_or(("bt709", "tv"), |video| {
+        ae_media::source_colour(video, asset.flags.hdr.is_some())
+    })
 }
 
 /// The colour description the segments of `asset` carry.
@@ -1959,6 +1971,11 @@ fn window_piece(
         coming_input + 1,
         (width, frames, rate),
         &work.join(name),
+        ae_export::SliceColour {
+            matrix: leaving.colour.0,
+            range: leaving.colour.1,
+            marks: &leaving.marks,
+        },
     )?;
     graph.push_str(&slices);
     std::fs::write(&graph_file, graph)?;

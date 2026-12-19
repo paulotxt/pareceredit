@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { type PreviewOverlay, SequenceOverlayLayer } from "./sequenceOverlayLayer";
+import { pictureBox, type PreviewOverlay, SequenceOverlayLayer } from "./sequenceOverlayLayer";
 
 function overlay(id: number, extra: Partial<PreviewOverlay>): PreviewOverlay {
   return {
@@ -29,6 +29,25 @@ const picture = {
 };
 
 describe("the layer of the overlays of the sequence", () => {
+  it("puts a picture on the pixels of the export", () => {
+    // A picture of 128 × 72 at a quarter of a frame of 640 × 360, centred:
+    // 160 × 90, the corner on the even row under 135.
+    expect(pictureBox({ x: 0.5, y: 0.5, width: 0.25 }, 72 / 128, 640, 360)).toEqual({
+      left: 240,
+      top: 134,
+      width: 160,
+      height: 90,
+    });
+    // The default corner of a new picture: 0.88 and 0.12 of a frame of
+    // 1920 × 1080, a width of 0.18 (346 px) of a square picture.
+    expect(pictureBox({ x: 0.88, y: 0.12, width: 0.18 }, 1, 1920, 1080)).toEqual({
+      left: 1516,
+      top: -44,
+      width: 346,
+      height: 346,
+    });
+  });
+
   it("sets the opacity of each frame on the clock of the export", () => {
     const host = document.createElement("div");
     const layer = new SequenceOverlayLayer(host, vi.fn(), vi.fn());

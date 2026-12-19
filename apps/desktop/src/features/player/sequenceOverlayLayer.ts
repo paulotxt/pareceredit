@@ -44,6 +44,31 @@ export function previewOverlayFrom(view: PreviewOverlayView_Serialize): PreviewO
   };
 }
 
+/** A value as the graph of the export writes it: six decimals. */
+const asWritten = (value: number): number => Math.round(value * 1e6) / 1e6;
+
+/**
+ * Where the export puts a picture on a frame of `frameWidth` ×
+ * `frameHeight` pixels (ADR 0031, item 23, amended): an even width from
+ * the fraction of the frame, the height of `scale=w:-2` for the
+ * proportions `aspect` (height over width), and the corner at the even
+ * pixel at or below the place of the centre, as `overlay` puts it on a
+ * 4:2:0 frame.
+ */
+export function pictureBox(
+  overlay: Pick<PreviewOverlay, "x" | "y" | "width">,
+  aspect: number,
+  frameWidth: number,
+  frameHeight: number,
+): { left: number; top: number; width: number; height: number } {
+  const fraction = Math.min(1, Math.max(0, overlay.width));
+  const width = Math.max(2, Math.round((fraction * frameWidth) / 2) * 2);
+  const height = Math.max(2, Math.round((width * aspect) / 2) * 2);
+  const left = 2 * Math.floor((frameWidth * asWritten(overlay.x) - width / 2) / 2);
+  const top = 2 * Math.floor((frameHeight * asWritten(overlay.y) - height / 2) / 2);
+  return { left, top, width, height };
+}
+
 /** Draws the scene `json` at `width` × `height`, as the worker of the subtitles does. */
 export type DrawScene = (json: string, width: number, height: number) => Promise<ImageBitmap>;
 
@@ -80,6 +105,8 @@ export class SequenceOverlayLayer {
       const element = this.element(overlay, width, height, generation);
       element.dataset.testid = `sequence-overlay-${overlay.id}`;
       element.dataset.overlayId = String(overlay.id);
+      // The opacity without the fades: the control of the probe of S17-A2.
+      element.dataset.opacity = String(overlay.opacity);
       element.style.position = "absolute";
       element.style.zIndex = String(overlay.layer);
       element.style.opacity = "0";
@@ -101,13 +128,14 @@ export class SequenceOverlayLayer {
       picture.src = overlay.image.url;
       picture.alt = "";
       picture.draggable = false;
-      // The centre and the width as fractions of the frame of the sequence;
-      // the height follows the proportions of the picture.
-      const boxHeight = height > 0 ? (overlay.width * width * overlay.image.aspect) / height : 0;
-      picture.style.left = `${(overlay.x - overlay.width / 2) * 100}%`;
-      picture.style.top = `${(overlay.y - boxHeight / 2) * 100}%`;
-      picture.style.width = `${overlay.width * 100}%`;
-      picture.style.height = `${boxHeight * 100}%`;
+      // The pixels of the export (ADR 0031, item 23, amended), as fractions
+      // of the frame, so the box is the same on a screen of another size.
+      const box = pictureBox(overlay, overlay.image.aspect, width, height);
+      const [frameWidth, frameHeight] = [Math.max(1, width), Math.max(1, height)];
+      picture.style.left = `${(box.left / frameWidth) * 100}%`;
+      picture.style.top = `${(box.top / frameHeight) * 100}%`;
+      picture.style.width = `${(box.width / frameWidth) * 100}%`;
+      picture.style.height = `${(box.height / frameHeight) * 100}%`;
       return picture;
     }
     // A text: drawn once at the size of the frame, laid over all of it.
@@ -139,6 +167,8 @@ export class SequenceOverlayLayer {
   }
 
   private paint(frame: number): void {
+    // The frame shown, for the probe of S17-A2.
+    this.host.dataset.frame = String(frame);
     for (const { overlay, element } of this.shown) {
       const alpha = overlayAlpha(
         frame,
