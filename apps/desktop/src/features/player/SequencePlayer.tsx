@@ -21,7 +21,7 @@ import {
 import { EffectsPreview } from "@/features/effects/preview";
 import { fitBox, playerFrameOf } from "@/features/frame/stage";
 import { frameFrom } from "@/features/frame/types";
-import { MusicPreview, SEQUENCE_MUSIC } from "@/features/tracks/musicPreview";
+import { BufferMusic } from "@/features/tracks/bufferMusic";
 import { musicFrom, regionFrom } from "@/features/tracks/types";
 import type { Sequence } from "@/features/timeline/sequence";
 import { formatTimecode, framesPerSecond } from "@/lib/format";
@@ -50,6 +50,8 @@ export interface SequencePlayerHandle {
   freezeCaptions: (frozen: boolean) => void;
   /** The pieces of the music of the sequence and their elements, for the probes (S14-A4). */
   music: () => ReturnType<SequenceSounds["musicProbe"]>;
+  /** Silences the music of the sequence, for the probes. */
+  silenceMusic: () => void;
   /**
    * Draws a picture in place of the frame of the stage on screen, through
    * the colour of its clip or `table` (the measurement of S14-A3).
@@ -145,7 +147,14 @@ export function SequencePlayer({
   /** Told when playback starts and stops. */
   onPlayingChange?: (playing: boolean) => void;
   /** Every frame each element presents (the probe of S13-A1). */
-  onPresented?: (element: number, clip: number, mediaTime: number, displayTime: number) => void;
+  onPresented?: (
+    element: number,
+    clip: number,
+    mediaTime: number,
+    displayTime: number,
+    /** The `now` of the frame callback. */
+    callbackTime?: number,
+  ) => void;
   /** Off only for the control of the probe: nothing waits on the next clip. */
   standby?: boolean;
   ref?: Ref<SequencePlayerHandle>;
@@ -160,14 +169,7 @@ export function SequencePlayer({
   const voices = [useRef<HTMLAudioElement>(null), useRef<HTMLAudioElement>(null)] as const;
   // The sounds that are not on a stage: the effects of the clip on screen
   // and the music of the sequence.
-  const sounds = useMemo(
-    () =>
-      new SequenceSounds(
-        new EffectsPreview(),
-        new MusicPreview(undefined, undefined, undefined, SEQUENCE_MUSIC),
-      ),
-    [],
-  );
+  const sounds = useMemo(() => new SequenceSounds(new EffectsPreview(), new BufferMusic()), []);
   useEffect(() => () => sounds.dispose(), [sounds]);
   useEffect(
     () =>
@@ -249,7 +251,7 @@ export function SequencePlayer({
     const created = new SequenceEngine(
       [a.video, b.video],
       {
-        time: (us: number, clip: PlayClip | null, mediaTime: number) => {
+        time: (us: number, clip: PlayClip | null, mediaTime: number, displayTime?: number) => {
           sequencePlayhead.us = us;
           setWaiting(clip !== null && clip.url === null);
           if (timecode.current !== null) {
@@ -259,7 +261,7 @@ export function SequencePlayer({
             position.current.value = String(us / 1_000_000);
           }
           if (clip !== null) listeners.current.onFrame?.(clip.assetId, mediaTime);
-          sounds.frame(clip, mediaTime, us);
+          sounds.frame(clip, mediaTime, us, displayTime);
         },
         playing: (now: boolean) => {
           sounds.setPlaying(now);
@@ -268,8 +270,20 @@ export function SequencePlayer({
         },
         ...(probing
           ? {
-              presented: (element: number, clip: number, mediaTime: number, displayTime: number) =>
-                listeners.current.onPresented?.(element, clip, mediaTime, displayTime),
+              presented: (
+                element: number,
+                clip: number,
+                mediaTime: number,
+                displayTime: number,
+                callbackTime?: number,
+              ) =>
+                listeners.current.onPresented?.(
+                  element,
+                  clip,
+                  mediaTime,
+                  displayTime,
+                  callbackTime,
+                ),
             }
           : {}),
       },
@@ -359,6 +373,7 @@ export function SequencePlayer({
       for (const stage of stages.current ?? []) stage.freezeCaptions(frozen);
     },
     music: () => sounds.musicProbe(),
+    silenceMusic: () => sounds.silenceMusic(),
     drawSource: async (rgb, width, height, table) => {
       const stage = stages.current?.[engine.current?.activeElement() ?? 0];
       if (stage === undefined) throw new Error("the player has no stage");

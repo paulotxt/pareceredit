@@ -124,7 +124,16 @@ fn build_project(root: &Path, work: &Path, spec: &ProjectSpec) -> Result<(PathBu
     let mut store = ProjectStore::create(&project, "Sequência", "accept")?;
     let mut assets = Vec::new();
     let mut rates = [0.0; 3];
+    // The baseline of S14-A4 (ADR 0027, item 13): the same sequence with the
+    // 25 fps video swapped for another 30 fps one. For development only, as
+    // `PARECEREDIT_ACCEPT_ONLY`; the accept of record never sets it.
+    let only_30 = std::env::var_os("PARECEREDIT_S14_SO_30").is_some();
     for (index, name) in spec.videos.iter().enumerate() {
+        let name = if only_30 && *name == "fala-25.mp4" {
+            &"fala-duas-faixas.mp4"
+        } else {
+            name
+        };
         let source = fixtures.join(name);
         if !source.is_file() {
             bail!(

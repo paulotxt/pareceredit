@@ -5,6 +5,7 @@ import { commands, type SequenceProbeConfig } from "@/bindings";
 import { SequencePlayer, type SequencePlayerHandle } from "@/features/player/SequencePlayer";
 import { playlist, type PlayClip } from "@/features/player/sequencePlayback";
 import { sequenceOf, toSequence } from "@/features/timeline/sequence";
+import { contextAt, heardAt } from "@/features/tracks/bufferMusic";
 import { filePosition } from "@/features/tracks/musicPreview";
 import { musicFrom } from "@/features/tracks/types";
 import { connect, loadFonts, loadSequence, openProject } from "@/lib/backend";
@@ -260,7 +261,7 @@ export function SequenceProjectProbe({ config }: { config: SequenceProbeConfig }
       // that is what "Antes/Depois" changes and the stages read.
       for (const element of container.current?.querySelectorAll("video, audio") ?? [])
         (element as HTMLMediaElement).volume = 0;
-      for (const element of player.current?.music()?.elements.values() ?? []) element.volume = 0;
+      player.current?.silenceMusic();
     };
     const run = async (): Promise<void> => {
       silence();
@@ -478,10 +479,18 @@ export function SequenceProjectProbe({ config }: { config: SequenceProbeConfig }
     clip: number,
     mediaTime: number,
     displayTime: number,
+    callbackTime?: number,
   ): void => {
     const handle = player.current;
     const active = handle?.stages().active;
-    frames.current.push({ element, clip, mediaTime, displayTime, shown: element === active });
+    frames.current.push({
+      element,
+      clip,
+      mediaTime,
+      displayTime,
+      callbackTime: callbackTime ?? null,
+      shown: element === active,
+    });
     if (handle === null) return;
     const { tags } = handle.stages();
     if (element !== active) return;
@@ -506,20 +515,32 @@ export function SequenceProjectProbe({ config }: { config: SequenceProbeConfig }
         ? null
         : (view.exportAtUs ?? 0) / 1_000_000 + outputSeconds(playClip, mediaTime);
     const probe = handle.music();
-    // Made as they start: silenced on the frame they appear.
-    for (const [url, out] of probe?.elements ?? []) {
-      out.volume = 0;
-      if (!musicSeen.current.has(url)) {
-        musicSeen.current.add(url);
-        note(`music element ${out.readyState} at clip ${clip} ${mediaTime.toFixed(3)}`);
+    // The time of the context at which this frame is on screen, read by the
+    // probe itself from the output of the context (ADR 0027, item 13).
+    const out = probe?.out ?? null;
+    // The frame of a jump is expected before its own callback: it is on
+    // screen from the callback at the earliest (item 13).
+    const onScreen = Math.max(displayTime, callbackTime ?? displayTime);
+    const heardTime = out === null ? null : contextAt(out, onScreen);
+    for (const piece of probe?.scheduled ?? []) {
+      if (!musicSeen.current.has(piece.url)) {
+        musicSeen.current.add(piece.url);
+        note(`music scheduled at clip ${clip} ${mediaTime.toFixed(3)}`);
       }
     }
     const music = musicNow.current
       .map((piece) => {
         const position = exportSeconds === null ? null : filePosition(piece, exportSeconds * 1000);
         if (position === null) return undefined;
-        const playing = probe?.elements.get(piece.url);
-        return playing === undefined || playing.paused ? null : playing.currentTime - position;
+        if (heardTime === null) return null;
+        // The last piece scheduled that is heard by then: one put back plays
+        // on until the new one starts.
+        const scheduled = (probe?.scheduled ?? [])
+          .filter((playing) => playing.id === piece.id && playing.when <= heardTime)
+          .at(-1);
+        if (scheduled === undefined) return null;
+        const heard = heardAt(scheduled, heardTime);
+        return heard === null ? null : heard - position;
       })
       .filter((delta): delta is number | null => delta !== undefined);
     samples.current.push({
@@ -536,9 +557,9 @@ export function SequenceProjectProbe({ config }: { config: SequenceProbeConfig }
       mediaTime,
       voiceRate: voice?.playbackRate ?? null,
       voiceSeeking: voice?.seeking ?? null,
-      musicRate: [...(probe?.elements.values() ?? [])].map((out) => out.playbackRate),
+      musicRate: (probe?.scheduled ?? []).map((piece) => piece.rate),
       now: performance.now(),
-      musicClock: probe?.clock ?? null,
+      musicClock: heardTime,
     });
   };
 

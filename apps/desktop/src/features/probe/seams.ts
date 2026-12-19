@@ -11,6 +11,8 @@ export interface PresentedFrame {
   mediaTime: number;
   /** `expectedDisplayTime` of the frame, in milliseconds. */
   displayTime: number;
+  /** The `now` of the frame callback, in milliseconds (S14-A4, ADR 0027 item 13). */
+  callbackTime?: number | null;
   /**
    * The element was the one on screen when it presented the frame. A hidden
    * element presents frames too (the first of a new source, before its seek

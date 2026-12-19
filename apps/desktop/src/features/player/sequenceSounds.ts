@@ -6,7 +6,7 @@
  */
 
 import type { PreviewEffect } from "@/features/effects/preview";
-import type { MusicPreview } from "@/features/tracks/musicPreview";
+import type { BufferMusic } from "@/features/tracks/bufferMusic";
 import type { DuckRegion, MusicClip } from "@/features/tracks/types";
 
 import type { PlayClip } from "./sequencePlayback";
@@ -19,13 +19,15 @@ export interface EffectsOut {
   dispose: () => void;
 }
 
-/** What is used of `MusicPreview`. */
+/** What is used of `BufferMusic`. */
 export interface MusicOut {
-  setMusic: (clips: MusicClip[], regions: DuckRegion[], removed: []) => void;
+  setMusic: (clips: MusicClip[], regions: DuckRegion[]) => void;
   setPlaying: (playing: boolean) => void;
-  frame: (seconds: number, rate?: number) => void;
+  /** A frame at `seconds` of the export, expected on screen at `displayTime`. */
+  frame: (seconds: number, rate?: number, displayTime?: number) => void;
   dispose: () => void;
-  probe?: MusicPreview["probe"];
+  probe?: BufferMusic["probe"];
+  silence?: () => void;
 }
 
 /** The effects of each clip, when they were read for it as it is now. */
@@ -58,7 +60,7 @@ export class SequenceSounds {
 
   /** The music of the sequence and where it goes down, in the time of the export. */
   setMusic(clips: MusicClip[], regions: DuckRegion[]): void {
-    this.music.setMusic(clips, regions, []);
+    this.music.setMusic(clips, regions);
   }
 
   setPlaying(playing: boolean): void {
@@ -74,7 +76,7 @@ export class SequenceSounds {
    * is at the export time of the frame: where the export starts the clip,
    * plus the time inside it.
    */
-  frame(clip: PlayClip | null, mediaTime: number, us: number): void {
+  frame(clip: PlayClip | null, mediaTime: number, us: number, displayTime?: number): void {
     if (clip !== null) {
       const given = this.given;
       if (given?.clip !== clip.index || given.effectsOf !== this.effectsOf) {
@@ -85,12 +87,17 @@ export class SequenceSounds {
       }
       this.effects.frame(mediaTime);
     }
-    this.music.frame((us + (clip === null ? 0 : this.shiftOf(clip))) / 1_000_000);
+    this.music.frame((us + (clip === null ? 0 : this.shiftOf(clip))) / 1_000_000, 1, displayTime);
   }
 
   /** The pieces of the music and their elements, for the probes (S14-A4). */
-  musicProbe(): ReturnType<MusicPreview["probe"]> | null {
+  musicProbe(): ReturnType<BufferMusic["probe"]> | null {
     return this.music.probe?.() ?? null;
+  }
+
+  /** Silences the music (the probes run unattended). */
+  silenceMusic(): void {
+    this.music.silence?.();
   }
 
   dispose(): void {
