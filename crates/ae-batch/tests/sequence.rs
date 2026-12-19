@@ -475,6 +475,38 @@ fn the_sequence_never_overwrites_its_music_its_bumpers_or_an_external_sound() {
 }
 
 #[test]
+fn a_clip_with_colour_joins_one_without_and_keeps_the_marks_of_its_source() {
+    if !require_h264() {
+        return;
+    }
+    let dir = scratch("cor num clipe");
+    let (mut store, _) = project(&dir);
+    // The colour chain marked its pixels BT.709, and the sources say
+    // nothing: every segment must carry the same description, or the join
+    // by copy refuses them (S14-A3).
+    let tall = store.assets().unwrap().pop().unwrap();
+    ae_frame::colour::set_colour(
+        &mut store,
+        &tall,
+        Some(ae_frame::ColourParams {
+            exposure: 0.5,
+            ..Default::default()
+        }),
+    )
+    .unwrap();
+    let output = dir.join("sequência com cor.mp4");
+
+    let exported = run(&dir, &store, &output, &CancelToken::new()).unwrap();
+
+    assert_eq!(exported.segments, 2);
+    assert_eq!(frames(&output), 125);
+    let video = probe(Path::new("ffprobe"), &output).unwrap().video.unwrap();
+    assert_eq!(video.color_space, None);
+    assert_eq!(video.color_range, None);
+    assert_eq!(work_left(&dir), 0);
+}
+
+#[test]
 fn the_opener_and_the_closer_of_the_first_clip_go_in_once_each() {
     if !require_h264() {
         return;
