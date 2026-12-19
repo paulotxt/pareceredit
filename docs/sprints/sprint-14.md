@@ -2,7 +2,7 @@
 
 - **Branch:** `sprint/14-sequence-preview`, a partir de `main` com a versão 2.1.0
 - **Período:** 2026-12-18
-- **Decisões:** [ADR 0027](../adr/0027-decisoes-da-sprint-14.md), com as regras de medição fixadas antes de qualquer código e cada esclarecimento gravado antes da mudança que ele cobre
+- **Decisões:** [ADR 0027](../adr/0027-decisoes-da-sprint-14.md), com as regras de medição fixadas antes de qualquer código. No 1º ciclo, os esclarecimentos dos itens 10, 11 e 12 foram gravados depois das rodadas que eles explicam, e a auditoria apontou isso. A partir do 2º ciclo, cada esclarecimento tem commit próprio, antes da rodada que o usa
 - **Pedido:** `DECISOES.md`, item 16 (Sprints 14 e 15, a partir das pendências da Sprint 13)
 - **Documentação do usuário:** [Sequência de vários vídeos](../usuario/sequencia.md), seção "Prévia"
 
@@ -25,44 +25,49 @@
    - S14-A3: cor e enquadramento. O palco da página recebe o que o app leu do projeto, e o Playwright compara cada quadro com a exportação.
 
    A medição achou bugs e imprecisões, descritos em "Problemas encontrados".
+7. **1º ciclo de auditoria.** O aviso de vídeo não analisado na seção da música da sequência; as camadas que falham; os testes do palco; a legenda do S14-A1 achada pelo motor nativo; e a música da sequência por Web Audio, que substitui o elemento `<audio>` só na sequência (o player de um vídeo continua com o `MusicPreview`).
 
 ## Resultados
 
-### Rodada final sobre fff2d6b (o accept) e 925feed (o verify)
+### Rodada de registro do 2º ciclo, sobre ee4ee45 (o accept) e 4634019 (o verify)
 
-- `cargo xtask verify` (completo): exit code 0, todos os passos (`logs/verify-s14.log`). Inclui `cargo test`, Vitest, Playwright, `cargo deny` e as licenças.
-  - A primeira rodada parou no Prettier, por formatação de `e2e/voice-sync.spec.ts`. Corrigida em 925feed, só formatação.
-- `cargo xtask accept --sprint 14`: exit code 1. Foram 18 métricas: 17 aprovadas e o S14-A4 reprovado (`logs/accept-s14.log`, `docs/sprints/sprint-14-metricas.json`).
+- `cargo xtask accept --sprint 14`, sem `PARECEREDIT_ACCEPT_ONLY` e sem `PARECEREDIT_S14_SO_30`: exit code 1. Foram 22 métricas: 21 aprovadas e o S14-A4 reprovado (`logs/accept-s14-c2.log`, `docs/sprints/sprint-14-metricas.json`, cópia da sonda em `logs/s14-a4-accept-c2.json`).
+- `cargo xtask verify` (completo): a primeira rodada (`logs/verify-s14-c2.log`) parou no Prettier, num teste formatado depois da edição, e num e2e que ainda esperava a dica antiga da música da sequência, trocada em 698ae1d. Os dois foram corrigidos em 4634019, e o spec passou 13 de 13 (`logs/s14-e2e-c2.log`). A segunda rodada, sobre 4634019, fechou com exit code 0, 11 de 11 passos (`logs/verify-s14-c2b.log`).
 
 | Métrica | Resultado |
 |---|---|
 | S14-relogio | 1 µs entre o início que a prévia dá à música e o da exportação; controle 113 344 µs |
-| S14-A1 | 0,346 % do quadro (≤ 0,5), todo `atUs` no começo do quadro; controle 3 de 3 reprovados |
+| S14-A1 | 0,346 % do quadro (≤ 0,5), todo `atUs` no começo do quadro. Controles: quadro anterior 6 de 6 e captura vazia 16 de 16 reprovados, como devem |
 | S14-A2 | 50 de 50 passagens em dia, 0 quadros errados |
 | S14-A2-pulos | 51 de 51 |
-| S14-A2-camadas | 0 de 765 quadros com camada de outro clipe |
-| S14-A2-controle | 27 de 50, só registrado |
-| S14-A3 | pior quadro 0,672 % (≤ 1); barras 0,007 % |
-| S14-A3, controles | LUT do vizinho ≥ 3,603 %; 2 px de deslocamento ≥ 1,143 % |
-| S14-A4 | **reprovado.** Pior clipe 25 %: música 528 de 545 amostras a até 1 quadro, 6 clipes abaixo de 95 %; voz 662 de 663, 1 clipe abaixo. Controle (esperado deslocado 100 ms) reprovado, como deve |
+| S14-A2-camadas | 0 de 765 quadros com camada de outro clipe; controle (voz do clipe 10 quebrada) 16 quadros contados |
+| S14-A2-controle | 28 de 50, só registrado |
+| S14-A3 | pior quadro 0,672 % (≤ 1); controles LUT do vizinho 3,603 % e 2 px de deslocamento 1,143 % |
+| S14-A4 | **reprovado.** Pior clipe 87,5 %: música 528 de 546 amostras a até 1 quadro, 18 clipes abaixo de 95 %; voz 663 de 663. Controle (esperado deslocado 100 ms) reprovado, como deve |
 | S14-A5 | 100 % dos quadros apresentados (≥ 97); sincronia 100 % |
-| Auxiliares (ADR 0027, item 15) | teto da página vazia 59,8 fps; S13-A4 de novo 60,0 fps; S13-A5 de novo 6 de 6 |
+| Auxiliares (ADR 0027, item 15) | teto da página vazia 60,0 fps; S13-A4 de novo 60,0 fps; S13-A5 de novo 6 de 6 |
 
-### S14-A4 em várias rodadas
+### S14-A4: o que mudou no 2º ciclo e o que sobra
 
-A mesma versão do código varia de uma rodada para outra. Por isso, o S14-A4 foi medido em várias rodadas (tabela no ADR 0027, item 8):
+A contagem é a do xtask (`sound_shares`): toda amostra a partir do 3º quadro conta, e o som parado conta como fora. Com 8 a 18 amostras por clipe, "pelo menos 95 % em todo clipe" quer dizer nenhuma falta no clipe.
 
-| Rodada | Versão | Música a até 1 quadro | Clipes abaixo de 95 % | Voz a até 1 quadro |
-|---|---|---|---|---|
-| anterior, r1 | pré-carga da música (`1af72b2`) | 511 de 546, 502 de 546 | 16, 16 | 661, 661 de 663 |
-| r2 | sem pré-carga | 530 de 545 | 8 | 657 de 663 |
-| r3, r5, final | média de 6 quadros e correção até 3 ms (`fff2d6b`) | 533, 536, 528 de 545 | 5, 6, 6 | 663, 661, 662 de 663 |
-| r4 | correção mais forte (rejeitada) | 494 de 545 | 14 | 662 de 663 |
+- **Com o elemento `<audio>`** (1º ciclo, contagem refeita): música de 494 a 536 de 546 em 7 rodadas, de 6 a 16 clipes abaixo. A média de 6 quadros ficou dentro do ruído e foi revertida. A tabela está no ADR 0027, item 8. Os números do 1º relatório (denominador 545, "quase tudo em 25 fps", "a partida passou na r3") vinham de um script que pulava as amostras paradas, e estavam errados.
+- **Com a música por Web Audio** (84904b8): cada trecho é o arquivo decodificado, agendado no relógio do `AudioContext`. A música é medida pelo relógio de saída do contexto, no instante em que o quadro aparece (item 13).
 
-- Com o seguidor da voz intocado, a voz passou em 1 rodada de 7 (r3). Na medição que fixou os valores dela (ADR 0027, item 6), deu 663 de 663.
-- A análise está em `scripts/s14-a4-analise.py`. Quase todas as amostras fora de 1 quadro estão em clipes de 25 fps. Num monitor de 60 Hz, cada quadro fica 2 ou 3 atualizações na tela, e a imagem anda a 0,96–0,98 do relógio.
-- Medianas nos clipes de 25 fps: voz de +4 a +9 ms, música de +10 a +16 ms. Nos clipes de 30 fps, ficam perto de 0.
-- A partida da peça de música (clipe 9) passou na r3 e falhou na r4 e na final.
+| Rodadas (2º ciclo) | Música a até 1 quadro (mín / mediana / máx) | Clipes abaixo de 95 % | Voz a até 1 quadro |
+|---|---|---|---|
+| f1 a f5 | 523 / 526 / 528 de 546 | 17 / 20 / 20 | 659 / 662 / 663 de 663 |
+| registro | 528 de 546 | 18 | 663 de 663 |
+| b30-1 e b30-2, só 30 fps | 512 e 509 de 546 | 34 e 34 | 663 e 661 de 663 |
+
+As causas, separadas (ADR 0027, item 13, "Resultado do 2º ciclo"):
+- **A, partida do trecho:** resolvida, com 0 amostras paradas em todas as rodadas.
+- **B, acúmulo depois das emendas:** resolvido. Depois de um pulo, a música fica de −18 a +14 ms.
+- **C, 25 fps num monitor de 60 Hz:** não é o que reprova, porque a sequência só de 30 fps reprova mais clipes.
+- **D, o quadro do pulo de um corte:** de 17 a 34 faltas por rodada. O WebView2 não informa quando esse quadro aparece: o `expectedDisplayTime` vem antes do callback, e o callback cai no instante do quadro anterior. A medida o põe 1 quadro do clipe adiantado, de −33,3 a −37,6 ms.
+- **Fora disso:** de 0 a 3 amostras de música por rodada (+33 a +43 ms, depois de um quadro segurado), e de 0 a 4 de voz (+34 a +42 ms, quase sempre no clipe 22).
+
+Proposta de critério, registrada e não aplicada: o quadro do pulo sai da conta e é relatado à parte. Mesmo assim, só 2 das 7 rodadas passariam.
 
 ### Outras provas
 
@@ -77,10 +82,10 @@ A mesma versão do código varia de uma rodada para outra. Por isso, o S14-A4 fo
 
 | Critério | Medição | Resultado |
 |---|---|---|
-| S14-A1 [M] | Diferença da legenda entre a prévia e a exportação da sequência em 20 quadros, os dois lados de cada emenda (itens 1 e 10) | 0,346 % — aprovado |
-| S14-A2 [M] | Passagens e pulos com as camadas ligadas a até 1 quadro, quadro certo (item 11) | 50 de 50 e 51 de 51, 0 errados — aprovado |
+| S14-A1 [M] | Diferença da legenda entre a prévia e a exportação da sequência em 20 quadros, os dois lados de cada emenda (itens 1 e 10) | 0,346 %, controles 6 de 6 e 16 de 16 — aprovado |
+| S14-A2 [M] | Passagens e pulos com as camadas ligadas a até 1 quadro, quadro certo (item 11) | 50 de 50 e 51 de 51, 0 errados, 0 de 765 camadas — aprovado |
 | S14-A3 [M] | Cor e enquadramento da prévia contra a exportação, quadros de cada clipe, até 1 % (item 12) | 0,672 % — aprovado |
-| S14-A4 [M] | Voz e música a até 1 quadro da imagem, em cada clipe, a partir do 3º quadro (item 13) | 25 % no pior clipe, contra ≥ 95 % — **reprovado** |
+| S14-A4 [M] | Voz e música a até 1 quadro da imagem, em cada clipe, a partir do 3º quadro (item 13) | 87,5 % no pior clipe, contra ≥ 95 % — **reprovado** |
 | S14-A5 [M] | Legenda animada a 30 fps, ≥ 97 % dos quadros apresentados (item 14) | 100 % — aprovado |
 
 ## Problemas encontrados
@@ -95,28 +100,27 @@ A mesma versão do código varia de uma rodada para outra. Por isso, o S14-A4 fo
    - Correção adotada (00ec699): cada segmento leva a descrição de cor da sua fonte.
 4. **Meio pixel no encaixe 9:16.** O palco encaixava o clipe pelo aspecto exato: 405 px a partir de 437,5. A exportação tem 406 px a partir de 436, porque o `pad` arredonda o deslocamento para par. Esse meio pixel dava 2,7 % de diferença. Agora o palco usa o arredondamento do `fit_filter` (`exportFitBox`, e464b19).
 5. **Leitura dos quadros na medida do S14-A3.** O FFmpeg lê uma fonte sem marca como BT.601, e a cadeia de cor do app a lê como BT.709. A medida lê a fonte e a exportação como BT.709, a leitura da cadeia (ADR 0027, item 12).
-6. **Ruído das duas codificações no S14-A1.** Fora das legendas, as duas exportações diferem 1,08 % pelo codificador. A conta passou a valer dentro do recorte da legenda, com os pixels de fora contados acima do nível 127 (esclarecimento do item 10, medido antes da mudança). Isso fechou a passagem vazia nos recortes sem legenda.
+6. **Ruído das duas codificações no S14-A1.** Fora das legendas, as duas exportações diferem 1,08 % pelo codificador. No 1º ciclo, a conta passou a valer dentro do recorte da legenda, com os pixels de fora contados acima do nível 127. A auditoria mostrou que isso deixava passar uma prévia vazia nos quadros de entrada da animação: 23 de 459 quadros. No 2º ciclo, fora do recorte, conta o pixel onde o motor nativo de legendas desenha (2a90d42), com o controle novo da captura vazia.
 7. **A pré-carga da música piorou o S14-A4.** O commit `1af72b2` foi medido só depois de entrar. Sem a pré-carga, a música deu 530 contra 502–511 com ela. Revertido em f6caec9.
-8. **Disco cheio.** No meio da T06, o disco chegou a 0 bytes livres. Foi apagado só o cache de compilação incremental em `target/debug/incremental`, dentro do projeto, e o disco voltou a 42 GB livres.
+8. **Camadas que falham.** O S14-A2-camadas não via uma camada que falhou ao carregar, e nem o palco escondido. Agora uma camada que falha nunca conta como do clipe (`FAILED_LAYER`, 45e61d9), e o controle quebra a voz do clipe 10.
+9. **Música por elemento.** A pré-carga e a média de 6 quadros foram medidas e revertidas. O elemento perdia tempo na partida, em cada troca de velocidade e em cada pulo, e a música passou para o Web Audio (84904b8).
+10. **Disco cheio.** No meio da T06, o disco chegou a 0 bytes livres. Foi apagado só o cache de compilação incremental em `target/debug/incremental`, dentro do projeto, e o disco voltou a 42 GB livres.
 
 ## Pendências
 
-- **S14-A4 reprovado.** O que sobra está nos clipes de 25 fps num monitor de 60 Hz (ADR 0027, item 8). Ficaram de fora:
-  - mirar o som mais cedo nesses clipes: o número depende da taxa da tela e da máquina da medida;
-  - mexer na regra.
-
-  O critério segue para a auditoria com os números de todas as rodadas.
+- **S14-A4 reprovado no 2º ciclo.** O que sobra é o quadro do pulo de um corte, cujo instante na tela o WebView2 não informa, mais poucas amostras isoladas. A proposta de critério está no ADR 0027, item 13, e não foi aplicada.
+- **`__stageDump` no pacote de produção.** A função global da medida do S14-A3 fica no bundle, como a `__colourMeasurement` da Sprint 9. Ela só lê o palco: não muda nada e não é chamada pela interface.
 - **Fontes com descrições de cor diferentes.** Um celular marcado BT.709 e uma gravação de tela sem marca continuam sem emenda por cópia, com o erro explícito de antes (ADR 0027, item 12). Resolver exige converter tudo para um espaço de cor só, legendas incluídas.
 - **Player de um vídeo no app real.** Nenhuma sonda o mede no WebView2. A falha de `crossOrigin` dele é inferida.
 - **Música e sobreposições de cada vídeo** na prévia e na exportação da sequência: Sprint 15.
 
 ## Arquivos criados e alterados
 
-Contagem de `git diff --name-status main...HEAD`: 17 arquivos criados e 54 alterados, mais este relatório e as métricas.
+Contagem de `git diff --name-status main...HEAD`: 23 arquivos criados (este relatório e as métricas incluídos) e 55 alterados.
 
 **Criados:**
 
-- App: `features/frame/stage.ts` e o teste; `features/player/clipStage.ts`, `sequenceSounds.ts`, `voiceFollower.ts` e os testes; `features/probe/SequenceProjectProbe.tsx`, `StageMeasurement.tsx`, `projectProbe.ts` e o teste.
+- App: `features/frame/stage.ts` e o teste; `features/player/clipStage.ts`, `sequenceSounds.ts`, `voiceFollower.ts` e os testes; `features/tracks/bufferMusic.ts` e o teste; `SequenceMusic.test.tsx`; `features/probe/SequenceProjectProbe.tsx`, `StageMeasurement.tsx`, `projectProbe.ts` e o teste.
 - e2e: `sequence-stage.spec.ts`, `sequence-colour.spec.ts`, `voice-sync.spec.ts`.
 - Medição e documentos: `xtask/src/sprint14.rs`, `scripts/s14-a4-analise.py`, `docs/adr/0027-decisoes-da-sprint-14.md`.
 
@@ -129,3 +133,15 @@ Contagem de `git diff --name-status main...HEAD`: 17 arquivos criados e 54 alter
 - Documentos: `docs/DECISOES.md`, `docs/SPRINTS.md`, `docs/PROGRESSO.md`, `docs/usuario/sequencia.md`.
 
 ## Auditoria
+
+- **1º ciclo: REPROVADA.** Os pontos levantados e o que foi feito em cada um:
+  1. S14-A4 reprovado sem ADR: o item 13 do ADR 0027 tem agora o resultado, as causas separadas e uma proposta de critério.
+  2. Números do S14-A4 errados: recontados pela regra do xtask, no item 8 do ADR, neste relatório e no guia.
+  3. O aviso do item 2 não estava na prévia: feito em 698ae1d.
+  4. O esclarecimento do S14-A1 afrouxava a regra: a conta usa a legenda do motor nativo, com o controle da captura vazia (c15c518, 2a90d42).
+  5. Esclarecimentos gravados depois das rodadas: registrado no topo deste relatório. No 2º ciclo, cada esclarecimento tem commit antes da rodada.
+  6. O S14-A2-camadas não via camadas que falham: corrigido em 45e61d9.
+  7. Sem testes dos pontos de chamada: `clipStage.test.ts` tem 4 testes, e os 4 reprovam com as mutações (`logs/s14-stage-mutation.log`).
+  8. `PROGRESSO.md` desatualizado: atualizado.
+  9. `__stageDump` e o nome da variável da sonda: anotado nas pendências e no item 10 do ADR.
+- **2º ciclo:** em andamento.

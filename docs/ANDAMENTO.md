@@ -1,0 +1,103 @@
+# ParecerEdit — andamento do projeto
+
+Atualizado em 2026-12-18. A fonte da verdade continua sendo `docs/PROGRESSO.md`; este arquivo é o resumo para ler de uma vez.
+
+## O resultado, em poucas linhas
+
+- **O que é:** um editor de vídeo para Windows que corta, legenda, trata o áudio e aplica efeitos sozinho, com IA que roda no próprio computador. Nada é enviado para a internet, e o vídeo original nunca é alterado.
+- **Versão atual:** 2.1.0, com tag no GitHub. A página de release (o instalador para download) **não foi publicada**: ficou parada por decisão do Paulo.
+- **Construção:** 14 sprints concluídas (0 a 13). A Sprint 14 (prévia completa da sequência) está em auditoria: 4 dos 5 critérios passam, e um, a sincronia do som na prévia, fica 1 quadro fora num caso só. A Sprint 15 (faixas da sequência) é a última do escopo.
+- **Instalador:** gerado neste computador a partir do código mais novo, que inclui duas correções que a 2.1.0 não tem (seção "Instalador deste computador").
+- **O que depende do Paulo:** o certificado de assinatura (sem ele o Windows avisa ao instalar), a chave do atualizador, o FFmpeg embutido no instalador, os modelos de rosto e de locutor, e a decisão de publicar a release.
+
+## O que o programa já faz
+
+| Área | O que faz |
+|---|---|
+| Importar | Vídeos com acento e espaço no caminho, aviso de arquivo do OneDrive que só existe na nuvem, proxies para editar leve |
+| Cortes | Acha silêncios e trechos sem fala e sugere cortes. O que você ajusta à mão nunca é desfeito ao reprocessar |
+| Transcrição | Transcreve em português no próprio computador (whisper.cpp), palavra por palavra. Apagar uma palavra no texto corta o vídeo |
+| Legendas | Templates, animação, área segura. A prévia e a exportação usam o mesmo motor, então o que se vê é o que sai |
+| Áudio | Redução de ruído da voz (DeepFilterNet), volume padronizado (loudness), receitas prontas, processamento em lote |
+| Efeitos e música | Sound effects, música com ducking (abaixa sob a fala), timeline com várias faixas |
+| Imagem | Reenquadramento para vertical e quadrado, zoom, cor por LUT |
+| Marca | Kit de marca com vinhetas de abertura e fechamento |
+| Integração | Exporta FCPXML, EDL e XML do Premiere apontando para os vídeos originais; linha de comando `ae` |
+| Timeline | Edição no tempo já editado, com ímã, aparar e dividir |
+| Sequência | Vários vídeos numa sequência só, de taxas de quadros diferentes, com música da sequência e exportação por segmentos |
+| Prévia da sequência (Sprint 14, em auditoria) | Legendas, cor, enquadramento, voz tratada, efeitos e música da sequência tocando na prévia, clipe a clipe |
+
+## Andamento por sprint
+
+| Sprint | Nome | Situação |
+|---|---|---|
+| 0 | Fundação e provas técnicas | Concluída |
+| 1 | Esqueleto ponta a ponta | Concluída |
+| 2 | Análise, cortes e timeline básica | Concluída com ressalvas |
+| 3 | Transcrição e edição pelo texto | Concluída |
+| 4 | Legendas | Concluída |
+| 5 | Áudio essencial, receitas e lote | Concluída com ressalvas |
+| 6 | Estabilidade e distribuição da v1 | Concluída, versão 1.0.0 |
+| 7 | Sound effects | Concluída com ressalvas |
+| 8 | Música, ducking e timeline multipista | Concluída |
+| 9 | Reenquadramento, zoom e cor | Concluída com ressalvas |
+| 10 | Kit de marca e interoperabilidade | Concluída |
+| 11 | Estabilidade da v2 | Concluída, versão 2.0.0 |
+| 12 | Timeline de edição de um vídeo | Concluída |
+| 13 | Sequência de vários vídeos | Concluída, versão 2.1.0 |
+| 14 | Prévia completa da sequência | Em auditoria (2º ciclo) |
+| 15 | Faixas da sequência | Pendente |
+
+Cada sprint tem relatório em `docs/sprints/sprint-NN.md` e só fecha depois que um auditor independente refaz os testes e as medições. "Com ressalvas" quer dizer que um critério técnico não fechou depois de 3 ciclos de auditoria; a medição real e o critério proposto estão num ADR em `docs/adr/`.
+
+## A Sprint 14 em detalhe
+
+Medição de registro de 2026-12-18 (`docs/sprints/sprint-14.md`, branch `sprint/14-sequence-preview`):
+
+| Critério | Resultado |
+|---|---|
+| Legendas da prévia iguais às da exportação | 0,346 % de diferença, limite 0,5 % — passa |
+| Passagens entre vídeos e pulos de corte no quadro certo | 50 de 50 e 51 de 51 — passa |
+| Cor e enquadramento da prévia iguais aos da exportação | 0,672 %, limite 1 % — passa |
+| Voz e música a até 1 quadro da imagem | Voz 663 de 663; música 528 de 546 — **não passa** |
+| Legenda animada a 30 quadros por segundo | 100 % — passa |
+
+O que reprova a música é o quadro logo depois do pulo de um corte. Nele, o WebView2 (o navegador embutido do Windows) não informa quando a imagem aparece, e a medida a coloca 1 quadro adiantada. A música em si não sai de sincronia. Uma proposta de critério novo está no ADR 0027, item 13, e não foi aplicada: decide a auditoria.
+
+A Sprint 14 também achou e corrigiu dois defeitos que estão na 2.1.0:
+
+1. A prévia de cor podia não desenhar no app instalado (o quadro do vídeo vinha de outra origem e o navegador embutido bloqueava a leitura).
+2. Uma sequência com cor em alguns clipes e não em outros não exportava.
+
+## Instalador deste computador
+
+- **Arquivo:** `dist\ParecerEdit_2.1.0-sprint14-4634019_x64-setup.exe`, na pasta do projeto, com 41,3 MB e SHA-256 `2e016c201d4d0249725d92bc75ab7bd1e3e850447cab68a331f724219cde4051`. A pasta `dist` fica fora do Git.
+- Gerado com `cargo xtask installer` sobre o commit 4634019 do branch da Sprint 14, ainda em auditoria, depois do `verify` completo com os 11 passos aprovados (`logs/verify-s14-c2b.log`). Ele inclui as duas correções acima.
+- Conferido com `cargo xtask installer --check`, com exit code 0 (`logs/installer-check-s14.log`): instalou numa pasta de teste, abriu o app, importou e exportou um vídeo com a CLI instalada e desinstalou.
+- O número de versão dentro dele ainda é 2.1.0: a versão só muda quando as Sprints 14 e 15 fecharem.
+- Ele não leva o FFmpeg embutido (bloqueio B5). O app usa o FFmpeg do `PATH` ou a pasta escolhida em Configurações.
+- Ele não é assinado (bloqueio B3). O Windows mostra o aviso do SmartScreen ao abrir.
+- Instalar o ParecerEdit neste computador faz o teste automático do instalador (`installer --check`) se recusar a rodar, para não substituir a instalação de verdade. Para voltar a medir, desinstale antes da próxima medição.
+
+## Próximos passos
+
+1. **Fechar a Sprint 14:** 2º ciclo de auditoria; se o critério do som não fechar, 3º ciclo e, se preciso, conclusão com ressalvas por ADR. Depois, merge em `main` e tag `sprint-14`.
+2. **Sprint 15, faixas da sequência:**
+   - faixa de música na timeline da sequência, com arrastar, aparar, fades, ducking desenhado e soltar um arquivo de áudio;
+   - a música e as sobreposições de cada vídeo entrando na prévia e na exportação da sequência, presas ao clipe;
+   - os ajustes de região do ducking valendo também para a música da sequência, guardados na própria sequência;
+   - o aviso de vídeo não analisado já foi feito na Sprint 14.
+3. **Versão nova:** com as Sprints 14 e 15 fechadas, preparar a versão seguinte (proposta: 2.2.0) e a página de release, que só vai ao ar com o OK do Paulo.
+4. **Fora do escopo atual:** transições entre clipes e sobreposições que atravessam clipes (exigem uma segunda codificação).
+
+## O que depende do Paulo
+
+| Bloqueio | O que fazer | Impacto sem isso |
+|---|---|---|
+| B3 | Comprar um certificado de assinatura de código | O Windows mostra um aviso ao instalar |
+| B6 | Gerar a chave do atualizador (comando em `docs/distribuicao.md`) | Cada versão nova é baixada e instalada à mão |
+| B5 | Autorizar o download do FFmpeg LGPL (BtbN) para o instalador | O instalador depende do FFmpeg já instalado no computador |
+| B8 | Autorizar o modelo de rosto YuNet | O reenquadramento não acha rostos sozinho |
+| B10 | Autorizar uma fonte para os modelos de diarização | Sem uma cor por locutor nas legendas |
+| B1, B2 | Exportar o arquivo do Figma e conferir a licença do SnowUI | A interface usa só o SnowUI; risco jurídico na venda |
+| Release | Decidir se a versão vai para a página de releases do GitHub | O instalador não fica disponível para download |
