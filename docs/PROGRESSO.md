@@ -5,7 +5,7 @@
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11; ampliado em 2026-12-16 com as Sprints 12 e 13 (timeline de edição e sequência de vários vídeos, `DECISOES.md` item 15); ampliado em 2026-12-18 com as Sprints 14 e 15 (prévia completa e faixas da sequência, `DECISOES.md` item 16); ampliado em 2026-12-19 com as Sprints 16 e 17 (transições e sobreposições da sequência, `DECISOES.md` item 18)
 - **Sprint atual:** 17, sobreposições da sequência e música depois do pulo (Sprint 16 CONCLUÍDA COM RESSALVAS; sem release pública por decisão do usuário, `DECISOES.md` item 17)
-- **Última verificação completa:** 2026-12-19, `verify` com exit code 0, 11 de 11 passos, sobre o fechamento da Sprint 16 (`logs/verify-s16.log` e a rodada do auditor em `logs/auditoria-16.log`)
+- **Última verificação completa:** 2026-12-19, `verify` com exit code 0, 11 de 11 passos, sobre o fechamento da Sprint 17 (873b95f, `logs/verify-s17.log`; a rodada do auditor sobre a620b51 em `logs/auditoria-17-verify.log`)
 - **Resumo do projeto:** [ANDAMENTO.md](ANDAMENTO.md)
 
 ## Sprints
@@ -31,7 +31,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 14 | Prévia completa da sequência | CONCLUÍDA COM RESSALVAS | 2026-12-18 | 2026-12-19 | 3º ciclo REPROVADA; fechada com ressalvas pela regra dos 3 ciclos (ADR 0028) | [sprint-14.md](sprints/sprint-14.md) | |
 | 15 | Faixas da sequência | CONCLUÍDA | 2026-12-18 | 2026-12-19 | APROVADA (1ª auditoria) | [sprint-15.md](sprints/sprint-15.md) | sprint-15 |
 | 16 | Transições entre clipes | CONCLUÍDA COM RESSALVAS | 2026-12-19 | 2026-12-19 | APROVADA COM RESSALVAS (1ª auditoria) | [sprint-16.md](sprints/sprint-16.md) | sprint-16 |
-| 17 | Sobreposições da sequência e música depois do pulo | EM ANDAMENTO | 2026-12-19 | | | | |
+| 17 | Sobreposições da sequência e música depois do pulo | EM AUDITORIA | 2026-12-19 | | 1º ciclo REPROVADA (só documentação; corrigida) | [sprint-17.md](sprints/sprint-17.md) | |
 
 ## Tarefas da sprint atual
 
@@ -45,7 +45,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 - [x] S17-T05 — Exportação das sobreposições da sequência: o `fade` reprovou no teste do FFmpeg (arredonda `st` e `d` para quadros; emenda do item 12), e a opacidade vai por `sendcmd [expr]` num `colorchannelmixer` com nome de instância; fatia no segmento principal (depois do encaixe e do `keep`) e na janela (depois da mistura); texto desenhado pelo `ae-subtitles` num PAM. `ae-export --test sequence_slice`: pior 0,0059 contra 2/255, controle de 1 quadro 0,069. S17-A1 (`ae-batch --test sequence_overlays`): primeiro quadro 31 (item 10: 30), último 149 (149), emendas a até 0,53 pontos e degrau a até 0,39; os dois controles reprovam; mesmas 4 peças e 1 janela.
 - [x] S17-T06 — Prévia: a camada da sequência (imagem e texto pelo worker), a opacidade por quadro, e a captura do S17-A2 na sonda. A primeira rodada reprovou a imagem (3,45 %) e mostrou três defeitos do grafo da fatia (a base sem marca lida como BT.601, o canto par do `overlay` em 4:2:0, a escala bicúbica com alfa direto); a exportação foi corrigida e a prévia põe a imagem nos pixels da exportação (ADR 0031, emenda dos itens 12, 14 e 23). Rodada nova: S17-A2 0,816 % (piso 4:2:0 0,573 %), controle 5,11 %, guarda 0,000 %, caixa 240,134 160×90 exata. O mesmo defeito de matriz afeta as legendas e as sobreposições de um vídeo numa fonte sem marca (amarelo 253,254,0 sai 255,238,0): fica registrado no relatório como pendência fora do escopo.
 - [x] S17-T07 — Timeline: a faixa de sobreposições (uma linha de 16 px por camada usada, entre os clipes e a música), os gestos (mover, aparar, fades, Delete, menu, Ctrl+Z), a escolha comum ao painel, e o painel "Sobreposições da sequência" (adicionar imagem e texto no cursor, formulário de tempo, fades, posição, largura, opacidade, camada, texto, modelo e tamanho). S17-A3: `sequence-overlay-lane.spec.ts` 4/4, cada gesto com a operação esperada no IPC; fluidez 60,0 fps, 0 quadros lentos, blocos contados [25, 25]; o controle sem as sobreposições reprova (blocos [0]) e o das transições também (0 de 19).
-- [ ] S17-T08 — `compat` do S17-A5, `accept --sprint 17`, guia do usuário, `verify` completo, relatório e auditoria.
+- [x] S17-T08 (873b95f, 2f328f1, e65dcd5) — `compat` do S17-A5 (7 de 7), os grupos restantes do `accept --sprint 17` e as regressões do item 26, o guia do usuário (seção "Sobreposições da sequência"). `verify` completo sobre 873b95f: exit 0, 11 de 11 passos. `accept --sprint 17` sobre 873b95f: exit 0, fixtures inalteradas. Relatório em `docs/sprints/sprint-17.md`. Emenda do item 26 (como o S16-A4-quadro conta), escrita no fechamento, depois do código. 1ª auditoria: REPROVADA por documentação (PROGRESSO e a lista das emendas do relatório), corrigida; o texto que não desenha nada passou a ser erro na exportação (recomendação do auditor).
 
 ### Sprint 16 — Transições entre clipes
 

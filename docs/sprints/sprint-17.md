@@ -2,12 +2,16 @@
 
 - **Branch:** `sprint/17-sequence-overlays`, a partir de `main` com a Sprint 16
 - **Período:** 2026-12-19
-- **Decisões:** [ADR 0031](../adr/0031-decisoes-da-sprint-17.md). As regras de medição foram fixadas antes de qualquer código. Cada emenda entrou antes do código ou da medição que ela rege, com a medição que a motivou:
-  - item 19: o resultado da 1ª abordagem do pulo e a 2ª abordagem, antes do código dela;
-  - item 2: os parâmetros próprios da sobreposição da sequência, antes do modelo;
-  - item 12: o `fade` medido no FFmpeg, antes da exportação;
-  - item 23: a captura pela imagem da página, antes do código da sonda;
-  - itens 12, 14 e 23: a primeira rodada do S17-A2, a exportação corrigida e a imagem da sonda, antes da rodada que conta.
+- **Decisões:** [ADR 0031](../adr/0031-decisoes-da-sprint-17.md). As regras de medição foram fixadas antes de qualquer código. As emendas, cada uma com a medição que a motivou:
+  - **antes do código ou da medição que elas regem:**
+    - item 19: o resultado da 1ª abordagem do pulo e a 2ª abordagem, antes do código dela;
+    - item 2: os parâmetros próprios da sobreposição da sequência, antes do modelo;
+    - item 12: o `fade` medido no FFmpeg, antes da exportação;
+    - item 23: a captura pela imagem da página, antes do código da sonda;
+    - itens 12, 14 e 23: a primeira rodada do S17-A2, a exportação corrigida e a imagem da sonda, antes da rodada que conta.
+  - **duas que não vieram antes do código:**
+    - a tolerância do teste `ae-export --test sequence_slice` passou de 1/255 para 2/255 no mesmo commit do código da exportação (1993733), que também escreveu essa emenda no item 12 do ADR, com a medição (1,5/255 na primeira rodada, branco sobre preto, sem quadro deslocado). A medição real dá cerca de 1,24/255 (pior 0,0049, na rodada do auditor), e o controle de 1 quadro dá 0,07, longe da tolerância. O S17-A1 não usa essa tolerância: ele tem a regra própria, de 2 pontos de opacidade;
+    - item 26: a regra de como o S16-A4-quadro conta entrou no accept em 873b95f, antes da rodada de registro, e o texto veio no fechamento (e65dcd5).
 - **Pedido:** `DECISOES.md`, item 18 (Sprints 16 e 17)
 - **Documentação do usuário:** [Sequência de vários vídeos](../usuario/sequencia.md), seção "Sobreposições da sequência", e os trechos novos de "Exportar"
 
@@ -148,6 +152,8 @@ Rodado sobre 873b95f, com 11 de 11 passos (`logs/verify-s17.log`):
 7. **A 1ª abordagem do pulo** acertou o instante do quadro do pulo, mas não a cadência dos quadros seguintes. Ela foi revertida pela regra do A/B (item 19).
 
 ## Pendências
+
+- **A regra do item 26 não tem teto:** ela aceita o S16-A4-quadro com qualquer valor enquanto a alça e a guarda passarem. O auditor sugeriu um teto perto do valor da Sprint 16. Ele não foi posto agora, para não mudar a regra depois da rodada de registro. O valor não se moveu: 1,016 % na Sprint 16, no registro e na rodada do auditor.
 
 - **Fora do escopo, achado nesta sprint:** o defeito de matriz do item 2 dos problemas também vale para as legendas e as sobreposições de um vídeo, numa fonte sem marca de cor. Elas passam pelo `overlay format=auto` sem a marca da base. Medido no `fala-base.mp4`: o amarelo (253, 254, 0) sai (255, 238, 0). A correção é a mesma das fatias, marcar a base antes do `overlay`, e fica para uma tarefa própria.
 - **ADR 0028, causa 3: continua aberta.** As 3 faltas seguidas do clipe 32 na rodada 3 do A/B são desse padrão.

@@ -1357,7 +1357,15 @@ fn overlay_pictures(
                     ae_subtitles::Engine::new(ae_subtitles::builtin_fonts())
                 });
                 let mut canvas = ae_subtitles::Canvas::new(width, height);
-                engine.render_scene(&scene, 0, &mut canvas);
+                // `None` is a text that draws nothing: a blank picture would
+                // be exported without a word, so it is an error.
+                if engine.render_scene(&scene, 0, &mut canvas).is_none() {
+                    return Err(BatchError::Sequence(format!(
+                        "the text of the overlay {} of the sequence draws nothing: \
+                         check its content and its template",
+                        overlay.op.0
+                    )));
+                }
                 let path = work.join(format!("texto-{}.pam", overlay.op.0));
                 write_pam(&path, &canvas)?;
                 path
