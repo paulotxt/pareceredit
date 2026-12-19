@@ -61,26 +61,24 @@ pub(crate) fn cut_ends(clips: &[PlacedClip]) -> Vec<Vec<f64>> {
         .collect()
 }
 
-/// The instant a sample can be seen, in ms, at its early end (item 20): its
-/// `displayTime` (already the latest of the expected time and the
-/// callback), or later the `revealTime` of a still that covered it.
-fn seen_at(sample: &Value) -> Option<f64> {
+/// The instant the probe measured the music of `sample` at, in ms: the
+/// latest of its `displayTime` and its callback (`onScreen` of the probe).
+fn measured_at(sample: &Value) -> Option<f64> {
     let display = sample.get("displayTime").and_then(Value::as_f64)?;
-    Some(
-        sample
-            .get("revealTime")
-            .and_then(Value::as_f64)
-            .map_or(display, |reveal| reveal.max(display)),
-    )
+    let callback = sample.get("callbackTime").and_then(Value::as_f64);
+    Some(callback.map_or(display, |callback| callback.max(display)))
 }
 
-/// The music of `sample` at the instant it can be seen: the probe measured
-/// it at `displayTime`, and the music runs at its rate while the picture
+/// The music of `sample` at the instant it can be seen (item 20): the early
+/// end of the instant the probe measured, or later the `revealTime` of a
+/// still that covered it. The music runs at its rate while the picture
 /// holds its frame.
 fn music_seen(sample: &Value) -> Vec<Option<f64>> {
-    let display = sample.get("displayTime").and_then(Value::as_f64);
-    let late = match (display, seen_at(sample)) {
-        (Some(display), Some(seen)) => (seen - display) / 1000.0,
+    let late = match (
+        measured_at(sample),
+        sample.get("revealTime").and_then(Value::as_f64),
+    ) {
+        (Some(measured), Some(reveal)) => (reveal - measured).max(0.0) / 1000.0,
         _ => 0.0,
     };
     sample
@@ -320,8 +318,9 @@ mod tests {
         assert_eq!(judged.inside, 0, "-35 ms is out at the early end");
         assert_eq!((judged.outside, judged.outside_misses), (3, 0));
 
-        // A still lifted 20 ms later shows it then: -15 ms, inside.
-        jump["revealTime"] = json!(116.5);
+        // Measured at its callback (99.9); a still lifted 20 ms later shows
+        // it then: -15 ms, inside.
+        jump["revealTime"] = json!(119.9);
         let report = json!({ "clips": [{ "fps": 30.0 }], "samples": [jump] });
         let judged = jump_music(&report, &ends).unwrap();
         assert_eq!(judged.inside, 1);

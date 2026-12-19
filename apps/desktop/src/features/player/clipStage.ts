@@ -135,6 +135,14 @@ export class ClipStage {
   private colourClip = -1;
   /** The picture is shown as a still image instead of the video. */
   private stilled = false;
+  /**
+   * The still covers the video, which plays on under it, over the jump of a
+   * cut (ADR 0031, item 19): the layers of the frames under it wait for the
+   * still to go, so the whole stage changes at once.
+   */
+  private covered = false;
+  /** The frame the layers wait to show while the still covers the video. */
+  private coveredTime: number | null = null;
   private voiceClip = -1;
   /** "Antes/Depois": the sound of the proxy is heard instead of the voice. */
   private bypass = false;
@@ -162,11 +170,11 @@ export class ClipStage {
     this.overlays = new StageOverlays(parts.overlayHost);
     const { video } = parts;
     const onFrame = (_now: number, metadata: VideoFrameCallbackMetadata): void => {
-      this.render(metadata.mediaTime);
+      this.renderOrWait(metadata.mediaTime);
       this.handle = video.requestVideoFrameCallback(onFrame);
     };
     this.handle = video.requestVideoFrameCallback(onFrame);
-    this.onSeeked = () => this.render(video.currentTime);
+    this.onSeeked = () => this.renderOrWait(video.currentTime);
     this.onMetadata = () => this.layout();
     video.addEventListener("seeked", this.onSeeked);
     video.addEventListener("loadedmetadata", this.onMetadata);
@@ -197,6 +205,9 @@ export class ClipStage {
     if (still === this.stilled) return;
     const { video, still: canvas } = this.parts;
     this.stilled = still;
+    // A still of a transition takes the place of the cover of a jump.
+    this.covered = false;
+    this.coveredTime = null;
     if (still && video.videoWidth > 0) {
       canvas.width = video.videoWidth;
       canvas.height = video.videoHeight;
@@ -210,6 +221,41 @@ export class ClipStage {
     }
     canvas.style.display = "none";
     video.style.visibility = "";
+  }
+
+  /**
+   * Covers the video with a still image of the frame it is on, while the
+   * video stays in the composition and plays on under it (ADR 0031, item
+   * 19), or takes the still away and shows the layers of the frame the
+   * video got to. Returns whether it covered or uncovered: a stage still for
+   * a transition, or with no picture yet, is not covered.
+   */
+  cover(cover: boolean): boolean {
+    const { video, still: canvas } = this.parts;
+    if (cover) {
+      if (this.stilled || this.covered || video.videoWidth === 0) return false;
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext("2d")?.drawImage(video, 0, 0);
+      canvas.style.width = video.style.width;
+      canvas.style.height = video.style.height;
+      canvas.style.transform = video.style.transform;
+      canvas.style.display = "block";
+      this.covered = true;
+      return true;
+    }
+    if (!this.covered) return false;
+    this.covered = false;
+    canvas.style.display = "none";
+    const waiting = this.coveredTime;
+    this.coveredTime = null;
+    if (waiting !== null) this.render(waiting);
+    return true;
+  }
+
+  private renderOrWait(time: number): void {
+    if (this.covered) this.coveredTime = time;
+    else this.render(time);
   }
 
   /** "Antes/Depois": only which of the two sounds is heard changes. */
