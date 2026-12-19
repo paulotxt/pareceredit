@@ -33,5 +33,5 @@ pub use tools::{check_tool_folder, locate_tools, ToolFolderError, ToolOrigin, To
 pub use transcode::{
     encode_frames, encode_h264_mp4, fit_filter, plan_frame, plan_transcode, segment_marks,
     source_colour, EncodeSpec, Frame, GraphArgs, OverlayInput, PictureInput, TranscodePlan,
-    WriteFrames,
+    VideoTap, WriteFrames,
 };
