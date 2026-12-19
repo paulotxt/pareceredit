@@ -195,6 +195,11 @@
         - quando a música é posta de volta, o trecho velho continua tocando até o novo começar. A sonda passa a ler o último trecho agendado que já começou no instante ouvido, e não só o mais novo;
         - a música só é posta de volta com o desvio em 2 quadros seguidos. Um desvio de 1 quadro só, como o do pulo, não move mais nada.
       
+      - **Esclarecimento depois da 3ª rodada (`logs/s14-a4-w3.json`, gravado antes da 4ª).** A 2ª rodada não mediu a regra acima: o `SequencePlayer` não repassava o tempo do callback para a sonda. A 3ª mediu, e cada quadro passou a gravar `callbackTime`. Nela, 16 das 19 faltas da música são o quadro do pulo de um corte, com −33 a −37 ms. Outra falta é o 1º quadro de um trecho, que veio antes do início agendado e contou como som parado. Duas mudanças valem a partir da 4ª rodada:
+        - **No código:** um trecho começa 8 ms antes do seu 1º quadro. A regra do pulo não muda: o quadro do pulo continua medido pelo callback, e as faltas dele ficam como estão.
+        - **Linha de base (só para desenvolvimento, como `PARECEREDIT_ACCEPT_ONLY`):** com `PARECEREDIT_S14_SO_30`, a mesma sequência troca o vídeo de 25 fps por `fala-duas-faixas.mp4`, de 30 fps e com o mesmo tamanho e a mesma duração. Ela separa o que é da cadência de 25 fps numa tela de 60 Hz. A medida é a mesma, e o accept de registro nunca liga essa troca.
+        - A rodada do player de um vídeo só a 25 fps fica **não medida**: a sonda dele não mede a música.
+      
       Isso é mais estrito que a medida do elemento: o `getOutputTimestamp()` dá o tempo da amostra que está saindo da placa, então a latência de saída entra na conta. A voz continua medida pelo elemento, como antes.
 14. **S14-A5 [M], legenda animada (regra do S4-A4).** A sonda do item 10, com um template animado, toca 15 s da sequência 4 vezes, alternando a camada ligada e desligada.
     - Passa quando a pior passada com a camada ligada apresenta pelo menos 97 % dos quadros mantidos esperados, com pelo menos 20 redesenhos.
