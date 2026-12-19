@@ -22,6 +22,7 @@ import { useAppStore, useSequenceOnScreen } from "@/store/app";
 import { playhead } from "@/store/playhead";
 
 import { DuckingFields, FIELD, MusicRow, NumberField, times, type MusicActions } from "./fields";
+import { SequenceOverlays } from "./SequenceOverlays";
 import { SequenceMusic } from "./SequenceMusic";
 import { removedStretches, toOutput } from "./timemap";
 import type { OverlayClip, Tracks } from "./types";
@@ -211,6 +212,7 @@ export function TracksPanel({ asset }: { asset: AssetView }) {
       </div>
       <p className="text-xs text-muted">{t("tracks.hint")}</p>
       {inSequence && <SequenceMusic />}
+      {inSequence && <SequenceOverlays />}
       {inSequence && <p className="text-xs text-muted">{t("tracks.inSequence")}</p>}
       {tracks?.inOnedrive === true && (
         <p role="status" className="text-xs text-warning">

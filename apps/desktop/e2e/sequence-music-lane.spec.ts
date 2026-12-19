@@ -114,6 +114,7 @@ async function open(page: Page): Promise<void> {
     const tracks = () => ({
       revision,
       music: state.music,
+      overlays: [],
       ducking: { enabled: true, depthDb: 15, attackMs: 250, releaseMs: 500 },
       regions: state.regions,
       inOnedrive: false,

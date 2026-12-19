@@ -115,6 +115,7 @@ async function open(page: Page, assembled = true): Promise<void> {
         revision,
         music: seqMusic,
         ducking: seqDucking,
+        overlays: [],
         regions: [],
         inOnedrive: false,
       });
@@ -483,8 +484,9 @@ const clipColour = (page: Page, point: { x: number; y: number }): Promise<number
     const box = canvas.getBoundingClientRect();
     const ratio = canvas.width / box.width;
     const x = Math.round((at.x - box.left) * ratio);
-    // Over the music lane (32 px) at the bottom.
-    const y = Math.round((box.height - 46) * ratio);
+    // Over the music lane (32 px) at the bottom and the empty lane of the
+    // overlays over it (one row of 16 px and 2).
+    const y = Math.round((box.height - 46 - 18) * ratio);
     return Array.from(context.getImageData(x, y, 1, 1).data);
   }, point);
 
@@ -669,8 +671,12 @@ test("on a seam, a transition is put, changed, lengthened, deleted and the delet
   if (box === null) throw new Error("the sequence timeline has no box");
   const { at, view } = await lane(page, 88_000);
   // The band of the transitions: the 14 px at the foot of the row of clips,
-  // over the music lane (32 px) and its gap of 2 px.
-  const band = (ms: number, dx = 0) => ({ x: at(ms).x + dx, y: box.y + box.height - 34 - 2 - 7 });
+  // over the music lane (32 px), the empty lane of the overlays (18 px) and
+  // the gap of 2 px.
+  const band = (ms: number, dx = 0) => ({
+    x: at(ms).x + dx,
+    y: box.y + box.height - 34 - 18 - 2 - 7,
+  });
   // The seam of A and B is at 58 s: its button puts a dissolve of 0.5 s.
   const seam = band(58_000);
   await page.mouse.move(seam.x, seam.y);

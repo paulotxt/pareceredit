@@ -108,11 +108,68 @@ export interface SequenceRegion extends DuckRegion {
   assetId: number;
 }
 
-/** The music of the sequence and its ducking (ADR 0025, item 18). */
+/**
+ * An overlay of the sequence (ADR 0031): a picture or a text, in
+ * milliseconds of the sequence, placed by fractions of its frame.
+ */
+export interface SequenceOverlayClip {
+  id: number;
+  startMs: number;
+  endMs: number;
+  /** As the export makes them: shared out when they do not fit. */
+  fadeInMs: number;
+  fadeOutMs: number;
+  x: number;
+  y: number;
+  width: number;
+  opacity: number;
+  layer: number;
+  image: { name: string; path: string; missing: boolean; url: string; aspect: number } | null;
+  text: { content: string; template: string; size: number } | null;
+}
+
+export function sequenceOverlayFrom(
+  view: SequenceTracksView["overlays"][number],
+): SequenceOverlayClip {
+  return {
+    id: view.id,
+    startMs: view.startMs,
+    endMs: view.endMs,
+    fadeInMs: view.fadeInMs,
+    fadeOutMs: view.fadeOutMs,
+    x: view.x ?? 0.5,
+    y: view.y ?? 0.5,
+    width: view.width ?? 1,
+    opacity: view.opacity ?? 1,
+    layer: view.layer,
+    image:
+      view.image === null || view.image === undefined
+        ? null
+        : {
+            name: view.image.name ?? "",
+            path: view.image.path ?? "",
+            missing: view.image.missing ?? false,
+            url: view.image.url ?? "",
+            aspect: view.image.aspect ?? 1,
+          },
+    text:
+      view.text === null || view.text === undefined
+        ? null
+        : {
+            content: view.text.content ?? "",
+            template: view.text.template ?? "",
+            size: view.text.size ?? 0.06,
+          },
+  };
+}
+
+/** The music of the sequence and its ducking (ADR 0025, item 18), and its overlays (ADR 0031). */
 export interface SequenceTracks {
   revision: number;
   /** Sequence time. */
   music: MusicClip[];
+  /** Sequence time, from the lowest layer up. */
+  overlays: SequenceOverlayClip[];
   ducking: Tracks["ducking"];
   /** Where the music goes down, in milliseconds of the timeline of the sequence. */
   regions: SequenceRegion[];
@@ -123,6 +180,7 @@ export function sequenceTracksFrom(view: SequenceTracksView): SequenceTracks {
   return {
     revision: view.revision,
     music: view.music.map(musicFrom),
+    overlays: view.overlays.map(sequenceOverlayFrom),
     ducking: { ...view.ducking, depthDb: view.ducking.depthDb ?? DEFAULT_DEPTH_DB },
     regions: view.regions.map((found) => ({ ...regionFrom(found.region), assetId: found.assetId })),
     inOnedrive: view.inOnedrive,

@@ -13,11 +13,14 @@ import {
   cutSequence,
   deleteClips,
   deleteSequenceMusic,
+  deleteSequenceOverlay,
   insertClip,
   loadSequenceTracks,
   moveClip,
   setSequenceMusicFades,
   setSequenceMusicSpan,
+  setSequenceOverlayFades,
+  setSequenceOverlaySpan,
   setTransition,
   splitClip,
   trimClip,
@@ -29,7 +32,7 @@ import { useAppStore } from "@/store/app";
 import { sequencePlayhead } from "@/store/playhead";
 
 import { readColors, type Colors } from "./colors";
-import { dragSpan, MUSIC_HEIGHT, musicLimits, type Grip, type Span } from "./lanes";
+import { dragSpan, MUSIC_HEIGHT, musicLimits, OVERLAY_HEIGHT, type Grip, type Span } from "./lanes";
 import { clipIndexAt, seamsOf, sequenceOf, sourceAt, toSource, type Sequence } from "./sequence";
 import { landingIndex, rippled, snapped, trimmedClip } from "./sequenceEdit";
 import {
@@ -45,6 +48,17 @@ import {
   type MusicLane,
   type MusicRow,
 } from "./sequenceMusicLane";
+import {
+  dragOverlayFades,
+  dragOverlaySpan,
+  drawOverlayLane,
+  overlayHit,
+  overlayLaneSpace,
+  overlayRowsOf,
+  type OverlayDraw,
+  type OverlayLane,
+  type OverlayRows,
+} from "./sequenceOverlayLane";
 import {
   clampView,
   EDGE_GRAB_PIXELS,
@@ -106,6 +120,17 @@ type Drag =
     }
   | { kind: "fade"; id: number; fade: "in" | "out"; fadeInMs: number; fadeOutMs: number }
   | { kind: "depth"; region: SequenceRegion; startY: number; depthDb: number }
+  // On the lane of the overlays of the sequence (ADR 0031, item 16).
+  | {
+      kind: "overlay";
+      id: number;
+      grip: Grip;
+      grabMs: number;
+      startX: number;
+      moved: boolean;
+      span: Span;
+    }
+  | { kind: "overlayFade"; id: number; fade: "in" | "out"; fadeInMs: number; fadeOutMs: number }
   // A transition (ADR 0030, item 13): its edge drags its length, the same
   // on both sides; a click on its body opens its kind and length.
   | {
@@ -145,26 +170,75 @@ interface Scene {
   regionSelected: { assetId: number; sourceAtUs: number } | null;
   /** Pieces of music drawn in the last frame. */
   musicDrawn: number;
+  /** The overlays of the sequence, a row per layer, and the one chosen. */
+  overlays: OverlayRows;
+  overlaySelected: number | null;
+  /** Overlays drawn in the last frame. */
+  overlaysDrawn: number;
   /** The transitions of the sequence, the one chosen (by the clip it enters) and the seam whose button is under the pointer. */
   blocks: TransitionBlock[];
   transitionSelected: number | null;
   hoverAdd: number | null;
 }
 
-/** The height of the row of clips: what the music lane leaves (ADR 0029, item 1). */
+/**
+ * The height of the row of clips: what the lane of the overlays and the
+ * music lane leave (ADR 0029, item 1; ADR 0031, item 16).
+ */
 const clipsHeight = (scene: Scene): number =>
-  Math.max(14, scene.height - LANE_TOP - 2 - MUSIC_LANE_SPACE);
+  Math.max(14, scene.height - LANE_TOP - 2 - overlayLaneSpace(scene.overlays) - MUSIC_LANE_SPACE);
 
 /** The band of the transitions, at the foot of the row of clips. */
 const bandTop = (scene: Scene): number => LANE_TOP + clipsHeight(scene) - TRANSITION_BAND;
 const inBand = (scene: Scene, y: number): boolean =>
   y >= bandTop(scene) && y < LANE_TOP + clipsHeight(scene);
 
-/** The music lane, under the clips. */
-const musicLaneOf = (scene: Scene): MusicLane => ({
+/** The lane of the overlays of the sequence, under the clips. */
+const overlayLaneOf = (scene: Scene): OverlayLane => ({
   top: LANE_TOP + clipsHeight(scene) + 2,
+});
+
+/** The music lane, under the overlays. */
+const musicLaneOf = (scene: Scene): MusicLane => ({
+  top: overlayLaneOf(scene).top + overlayLaneSpace(scene.overlays),
   height: MUSIC_HEIGHT,
 });
+
+/** Where the magnet pulls an overlay: the clips, the playhead and the other overlays. */
+function snapOverlay(
+  scene: Scene,
+  drag: Extract<Drag, { kind: "overlay" }>,
+  pointerMs: number,
+  free: boolean,
+): number {
+  if (!scene.magnet || free) return pointerMs;
+  const points = snapPoints(scene).map((us) => us / 1000);
+  for (const overlay of scene.overlays.byId.values()) {
+    if (overlay.id !== drag.id) points.push(overlay.startMs, overlay.endMs);
+  }
+  points.sort((a, b) => a - b);
+  const reach = SNAP_PIXELS * scene.view.msPerPixel;
+  if (drag.grip !== "move") return snapped(points, pointerMs, reach);
+  const length = drag.span.endMs - drag.span.startMs;
+  const start = pointerMs - drag.grabMs;
+  const onStart = snapped(points, start, reach);
+  if (onStart !== start) return onStart + drag.grabMs;
+  const onEnd = snapped(points, start + length, reach);
+  return onEnd - length + drag.grabMs;
+}
+
+/** What the lane of the overlays shows of the gesture in progress. */
+function overlayDrawOf(scene: Scene): OverlayDraw {
+  const { drag } = scene;
+  return {
+    span: drag?.kind === "overlay" && drag.moved ? { id: drag.id, span: drag.span } : null,
+    fades:
+      drag?.kind === "overlayFade"
+        ? { id: drag.id, fadeInMs: drag.fadeInMs, fadeOutMs: drag.fadeOutMs }
+        : null,
+    selected: scene.overlaySelected,
+  };
+}
 
 /** Where the magnet pulls a piece of music: the clips, the playhead and the other pieces. */
 function musicSnapPoints(scene: Scene, skipId: number): number[] {
@@ -454,6 +528,15 @@ function draw(context: CanvasRenderingContext2D, scene: Scene, colors: Colors): 
   drawClips(context, scene, colors);
   drawSeams(context, scene, colors);
   drawTransitions(context, scene, colors);
+  scene.overlaysDrawn = drawOverlayLane(
+    context,
+    view,
+    width,
+    overlayLaneOf(scene),
+    scene.overlays,
+    overlayDrawOf(scene),
+    colors,
+  );
   scene.musicDrawn = drawMusicLane(
     context,
     view,
@@ -588,6 +671,8 @@ export function SequenceTimeline({
   // The music of the sequence, the same the panel shows (ADR 0029, item 2).
   const tracks = useAppStore((state) => state.sequenceTracks);
   const music = useMemo(() => musicRowOf(tracks?.music ?? [], tracks?.regions ?? []), [tracks]);
+  const overlays = useMemo(() => overlayRowsOf(tracks?.overlays ?? []), [tracks]);
+  const overlayChosen = useAppStore((state) => state.sequenceOverlaySelected);
   useEffect(() => {
     if (useAppStore.getState().sequenceTracks === null) void loadSequenceTracks();
   }, []);
@@ -633,6 +718,21 @@ export function SequenceTimeline({
     }
     state.dirty = true;
   }, [music]);
+  const latestOverlays = useRef(overlays);
+  useEffect(() => {
+    latestOverlays.current = overlays;
+    const state = scene.current;
+    if (state === null) return;
+    state.overlays = overlays;
+    state.dirty = true;
+  }, [overlays]);
+  // The overlay chosen in the panel is the one chosen on the lane.
+  useEffect(() => {
+    const state = scene.current;
+    if (state === null || state.overlaySelected === overlayChosen) return;
+    state.overlaySelected = overlayChosen;
+    state.dirty = true;
+  }, [overlayChosen]);
   const latestAssets = useRef(assets);
   useEffect(() => {
     latestAssets.current = assets;
@@ -675,6 +775,9 @@ export function SequenceTimeline({
       musicSelected: null,
       regionSelected: null,
       musicDrawn: 0,
+      overlays: latestOverlays.current,
+      overlaySelected: useAppStore.getState().sequenceOverlaySelected,
+      overlaysDrawn: 0,
       blocks: blocksOf(sequence.clips),
       transitionSelected: null,
       hoverAdd: null,
@@ -750,7 +853,22 @@ export function SequenceTimeline({
       state.dirty = true;
       void deleteSequenceMusic(id);
     };
+    const choose = (id: number | null): void => {
+      state.overlaySelected = id;
+      useAppStore.getState().selectSequenceOverlay(id);
+    };
+    const deleteOverlay = (): void => {
+      const id = state.overlaySelected;
+      if (id === null) return;
+      choose(null);
+      state.dirty = true;
+      void deleteSequenceOverlay(id);
+    };
     const deleteChosen = (): void => {
+      if (state.overlaySelected !== null) {
+        deleteOverlay();
+        return;
+      }
       if (state.transitionSelected !== null) {
         const clipId = state.transitionSelected;
         state.transitionSelected = null;
@@ -784,6 +902,7 @@ export function SequenceTimeline({
       delete: deleteChosen,
       clear: () => void clearSequence(),
       deleteMusic,
+      deleteOverlay,
       regionOff: () => regionChoice("off"),
       regionDefault: () => regionChoice("default"),
     };
@@ -908,6 +1027,47 @@ export function SequenceTimeline({
       };
     };
     const musicClip = (id: number) => state.music.music.find((clip) => clip.id === id);
+    const inOverlayLane = (y: number): boolean =>
+      y >= overlayLaneOf(state).top && y < musicLaneOf(state).top;
+    /** A press on the lane of the overlays: a fade handle, a block or nothing. */
+    const pressOverlay = (x: number, y: number): void => {
+      const under = overlayHit(
+        state.overlays,
+        state.view,
+        overlayLaneOf(state),
+        x,
+        y,
+        EDGE_GRAB_PIXELS,
+      );
+      state.selected = new Set();
+      state.range = null;
+      state.musicSelected = null;
+      state.regionSelected = null;
+      state.transitionSelected = null;
+      state.dirty = true;
+      const overlay = under === null ? undefined : state.overlays.byId.get(under.id);
+      choose(overlay?.id ?? null);
+      if (under === null || overlay === undefined) return;
+      if (under.kind === "fade") {
+        state.drag = {
+          kind: "overlayFade",
+          id: overlay.id,
+          fade: under.fade,
+          fadeInMs: overlay.fadeInMs,
+          fadeOutMs: overlay.fadeOutMs,
+        };
+        return;
+      }
+      state.drag = {
+        kind: "overlay",
+        id: overlay.id,
+        grip: under.grip,
+        grabMs: timeAt(state.view, x) - overlay.startMs,
+        startX: x,
+        moved: false,
+        span: { startMs: overlay.startMs, endMs: overlay.endMs, trimMs: 0 },
+      };
+    };
 
     const onWheel = (event: WheelEvent): void => {
       event.preventDefault();
@@ -937,10 +1097,16 @@ export function SequenceTimeline({
         moveHead(usAt(state, x));
         return;
       }
+      if (inOverlayLane(y)) {
+        pressOverlay(x, y);
+        return;
+      }
       if (y >= musicLaneOf(state).top) {
+        choose(null);
         pressMusic(x, y);
         return;
       }
+      choose(null);
       state.musicSelected = null;
       state.regionSelected = null;
       if (!event.shiftKey && inBand(state, y) && pressTransition(x)) return;
@@ -992,6 +1158,21 @@ export function SequenceTimeline({
       const drag = state.drag;
       const { x, y } = position(event);
       if (drag === null) {
+        if (inOverlayLane(y)) {
+          const under = overlayHit(
+            state.overlays,
+            state.view,
+            overlayLaneOf(state),
+            x,
+            y,
+            EDGE_GRAB_PIXELS,
+          );
+          element.style.cursor =
+            under?.kind === "fade" || (under?.kind === "piece" && under.grip !== "move")
+              ? "ew-resize"
+              : "default";
+          return;
+        }
         if (y >= musicLaneOf(state).top) {
           const under = musicHit(
             state.music,
@@ -1025,7 +1206,21 @@ export function SequenceTimeline({
         element.style.cursor = under?.edge != null ? "ew-resize" : "default";
         return;
       }
-      if (drag.kind === "music") {
+      if (drag.kind === "overlay") {
+        const overlay = state.overlays.byId.get(drag.id);
+        if (overlay !== undefined && (drag.moved || Math.abs(x - drag.startX) >= MOVE_PIXELS)) {
+          drag.moved = true;
+          const pointer = snapOverlay(state, drag, timeAt(state.view, x), event.altKey);
+          drag.span = dragOverlaySpan(overlay, drag.grip, pointer, drag.grabMs, lengthMs(state));
+        }
+      } else if (drag.kind === "overlayFade") {
+        const overlay = state.overlays.byId.get(drag.id);
+        if (overlay !== undefined) {
+          const fades = dragOverlayFades(overlay, drag.fade, timeAt(state.view, x));
+          drag.fadeInMs = fades.fadeInMs;
+          drag.fadeOutMs = fades.fadeOutMs;
+        }
+      } else if (drag.kind === "music") {
         const clip = musicClip(drag.id);
         if (clip !== undefined && (drag.moved || Math.abs(x - drag.startX) >= MOVE_PIXELS)) {
           drag.moved = true;
@@ -1073,6 +1268,28 @@ export function SequenceTimeline({
       if (element.hasPointerCapture(event.pointerId))
         element.releasePointerCapture(event.pointerId);
       if (drag === null || event.type === "pointercancel") return;
+      if (drag.kind === "overlay") {
+        const overlay = state.overlays.byId.get(drag.id);
+        const { span } = drag;
+        if (
+          overlay !== undefined &&
+          drag.moved &&
+          (span.startMs !== overlay.startMs || span.endMs !== overlay.endMs)
+        ) {
+          void setSequenceOverlaySpan(overlay.id, span);
+        }
+        return;
+      }
+      if (drag.kind === "overlayFade") {
+        const overlay = state.overlays.byId.get(drag.id);
+        if (
+          overlay !== undefined &&
+          (drag.fadeInMs !== overlay.fadeInMs || drag.fadeOutMs !== overlay.fadeOutMs)
+        ) {
+          void setSequenceOverlayFades(overlay.id, drag.fadeInMs, drag.fadeOutMs);
+        }
+        return;
+      }
       if (drag.kind === "music") {
         const clip = musicClip(drag.id);
         const { span } = drag;
@@ -1148,6 +1365,7 @@ export function SequenceTimeline({
         state.range = null;
         state.musicSelected = null;
         state.regionSelected = null;
+        choose(null);
         state.dirty = true;
         return;
       }
@@ -1161,6 +1379,36 @@ export function SequenceTimeline({
       event.preventDefault();
       element.focus();
       const point = position(event);
+      if (inOverlayLane(point.y)) {
+        const under = overlayHit(
+          state.overlays,
+          state.view,
+          overlayLaneOf(state),
+          point.x,
+          point.y,
+          EDGE_GRAB_PIXELS,
+        );
+        state.selected = new Set();
+        state.range = null;
+        state.musicSelected = null;
+        state.regionSelected = null;
+        state.dirty = true;
+        choose(under?.id ?? null);
+        if (under === null) return;
+        setMenu({
+          x: event.clientX,
+          y: event.clientY,
+          items: [
+            {
+              id: "deleteOverlay",
+              label: t("timeline.sequence.menu.deleteOverlay"),
+              keys: t("shortcuts.keys.deleteItem"),
+            },
+          ],
+        });
+        return;
+      }
+      choose(null);
       if (point.y >= musicLaneOf(state).top) {
         const under = musicHit(
           state.music,
@@ -1361,6 +1609,12 @@ export function SequenceTimeline({
         className="flex w-20 shrink-0 select-none flex-col border-t border-border px-1 text-[10px] text-muted"
       >
         <span className="flex flex-1 items-center">{t("timeline.sequence.lane")}</span>
+        <span
+          className="flex shrink-0 items-center"
+          style={{ height: overlays.rows.length * OVERLAY_HEIGHT + 2 }}
+        >
+          {t("timeline.sequence.overlayLane")}
+        </span>
         <span className="flex h-[30px] shrink-0 items-center">
           {t("timeline.sequence.musicLane")}
         </span>
@@ -1376,6 +1630,7 @@ export function SequenceTimeline({
           seams: t("timeline.sequence.seams", { count: seams.length }),
           length: formatDuration(sequence.durationUs),
           music: t("timeline.sequence.music", { count: music.music.length }),
+          overlays: t("timeline.sequence.overlays", { count: overlays.byId.size }),
           transitions: t("timeline.sequence.transitions", { count: transitions }),
         })}
         title={t("timeline.sequence.help")}
