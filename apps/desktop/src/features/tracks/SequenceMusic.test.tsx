@@ -32,8 +32,17 @@ const tracks: SequenceTracks = {
     },
   ],
   ducking: { enabled: true, depthDb: 15, attackMs: 250, releaseMs: 500 },
+  regions: [],
   inOnedrive: false,
 };
+
+/** The backend puts what it reads in the store, as the real one does. */
+function reads(answer: SequenceTracks): void {
+  vi.mocked(loadSequenceTracks).mockImplementation(() => {
+    useAppStore.getState().setSequenceTracks(answer);
+    return Promise.resolve(answer);
+  });
+}
 
 function preview(notAnalysed: string[]): SequencePreviewView {
   return {
@@ -52,7 +61,7 @@ describe("SequenceMusic", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useAppStore.setState(useAppStore.getInitialState(), true);
-    vi.mocked(loadSequenceTracks).mockResolvedValue(tracks);
+    reads(tracks);
   });
 
   it("names the videos whose speech is not analysed, under whose clips the music does not go down", async () => {
@@ -69,7 +78,8 @@ describe("SequenceMusic", () => {
     expect(await screen.findByText("trilha ação.mp3")).toBeInTheDocument();
     expect(screen.queryByRole("status")).toBeNull();
     unmount();
-    vi.mocked(loadSequenceTracks).mockResolvedValue({ ...tracks, music: [] });
+    useAppStore.getState().setSequenceTracks(null);
+    reads({ ...tracks, music: [] });
     useAppStore.getState().setSequencePreview(preview(["fala ação.mp4"]));
     render(<SequenceMusic />);
     expect(await screen.findByText(/Nenhuma música na sequência/)).toBeInTheDocument();

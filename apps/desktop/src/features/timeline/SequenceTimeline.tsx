@@ -3,23 +3,46 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
+import type { SequenceRegion } from "@/features/tracks/types";
 import {
+  addFileDropTarget,
+  addSequenceMusicFiles,
+  adjustSequenceDuckRegion,
   clearSequence,
   cutSequence,
   deleteClips,
+  deleteSequenceMusic,
   insertClip,
+  loadSequenceTracks,
   moveClip,
+  setSequenceMusicFades,
+  setSequenceMusicSpan,
   splitClip,
   trimClip,
 } from "@/lib/backend";
 import { formatDuration } from "@/lib/format";
 import { isTyping } from "@/lib/keys";
 import type { AssetView, SequenceView } from "@/lib/types";
+import { useAppStore } from "@/store/app";
 import { sequencePlayhead } from "@/store/playhead";
 
 import { readColors, type Colors } from "./colors";
+import { dragSpan, MUSIC_HEIGHT, musicLimits, type Grip, type Span } from "./lanes";
 import { clipIndexAt, seamsOf, sequenceOf, sourceAt, toSource, type Sequence } from "./sequence";
 import { landingIndex, rippled, snapped, trimmedClip } from "./sequenceEdit";
+import {
+  dragDepth,
+  dragFades,
+  drawMusicLane,
+  MIN_DEPTH_DB,
+  MUSIC_LANE_SPACE,
+  musicHit,
+  musicRowOf,
+  sameRegion,
+  type MusicDraw,
+  type MusicLane,
+  type MusicRow,
+} from "./sequenceMusicLane";
 import {
   clampView,
   EDGE_GRAB_PIXELS,
@@ -56,7 +79,19 @@ type Drag =
   | { kind: "scrub" }
   | { kind: "trim"; index: number; edge: "start" | "end"; edgeUs: number }
   | { kind: "move"; index: number; startX: number; pointerUs: number; moved: boolean }
-  | { kind: "range"; anchorUs: number; startUs: number; endUs: number };
+  | { kind: "range"; anchorUs: number; startUs: number; endUs: number }
+  // On the music lane (ADR 0029, items 3 to 5): times in milliseconds.
+  | {
+      kind: "music";
+      id: number;
+      grip: Grip;
+      grabMs: number;
+      startX: number;
+      moved: boolean;
+      span: Span;
+    }
+  | { kind: "fade"; id: number; fade: "in" | "out"; fadeInMs: number; fadeOutMs: number }
+  | { kind: "depth"; region: SequenceRegion; startY: number; depthDb: number };
 
 interface Scene {
   sequence: Sequence;
@@ -80,6 +115,66 @@ interface Scene {
   magnet: boolean;
   dirty: boolean;
   lastPlayheadUs: number;
+  /** The music of the sequence and where it goes down. */
+  music: MusicRow;
+  musicSelected: number | null;
+  regionSelected: { assetId: number; sourceAtUs: number } | null;
+  /** Pieces of music drawn in the last frame. */
+  musicDrawn: number;
+}
+
+/** The height of the row of clips: what the music lane leaves (ADR 0029, item 1). */
+const clipsHeight = (scene: Scene): number =>
+  Math.max(14, scene.height - LANE_TOP - 2 - MUSIC_LANE_SPACE);
+
+/** The music lane, under the clips. */
+const musicLaneOf = (scene: Scene): MusicLane => ({
+  top: LANE_TOP + clipsHeight(scene) + 2,
+  height: MUSIC_HEIGHT,
+});
+
+/** Where the magnet pulls a piece of music: the clips, the playhead and the other pieces. */
+function musicSnapPoints(scene: Scene, skipId: number): number[] {
+  const points = snapPoints(scene).map((us) => us / 1000);
+  for (const clip of scene.music.music) {
+    if (clip.id === skipId) continue;
+    points.push(clip.startMs, clip.endMs);
+  }
+  return points.sort((a, b) => a - b);
+}
+
+/** A pointer at `pointerMs` dragging a piece, pulled by the magnet onto an edge. */
+function snapMusic(
+  scene: Scene,
+  drag: Extract<Drag, { kind: "music" }>,
+  pointerMs: number,
+  free: boolean,
+): number {
+  if (!scene.magnet || free) return pointerMs;
+  const points = musicSnapPoints(scene, drag.id);
+  const reach = SNAP_PIXELS * scene.view.msPerPixel;
+  if (drag.grip !== "move") return snapped(points, pointerMs, reach);
+  const length = drag.span.endMs - drag.span.startMs;
+  const start = pointerMs - drag.grabMs;
+  const onStart = snapped(points, start, reach);
+  if (onStart !== start) return onStart + drag.grabMs;
+  const onEnd = snapped(points, start + length, reach);
+  return onEnd - length + drag.grabMs;
+}
+
+/** What the music lane shows of the gesture in progress. */
+function musicDrawOf(scene: Scene): MusicDraw {
+  const { drag } = scene;
+  return {
+    span: drag?.kind === "music" && drag.moved ? { id: drag.id, span: drag.span } : null,
+    fades:
+      drag?.kind === "fade"
+        ? { id: drag.id, fadeInMs: drag.fadeInMs, fadeOutMs: drag.fadeOutMs }
+        : null,
+    depth: drag?.kind === "depth" ? { region: drag.region, depthDb: drag.depthDb } : null,
+    selectedMusic: scene.musicSelected,
+    selectedRegion: scene.regionSelected,
+  };
 }
 
 const lengthMs = (scene: Scene): number => scene.sequence.durationUs / 1000;
@@ -116,9 +211,9 @@ function placedClips(scene: Scene): { atUs: number; durationUs: number }[] {
 }
 
 function drawClips(context: CanvasRenderingContext2D, scene: Scene, colors: Colors): void {
-  const { view, width, height, sequence, drag } = scene;
+  const { view, width, sequence, drag } = scene;
   const placed = placedClips(scene);
-  const laneHeight = height - LANE_TOP - 2;
+  const laneHeight = clipsHeight(scene);
   const thumbnails = Math.min(40, laneHeight - 14);
   const viewEndUs = usAt(scene, width);
   for (let index = 0; index < sequence.clips.length; index += 1) {
@@ -217,7 +312,7 @@ function drawSeams(context: CanvasRenderingContext2D, scene: Scene, colors: Colo
     if ((seams[middle] ?? 0) < startUs) low = middle + 1;
     else high = middle;
   }
-  const laneHeight = scene.height - LANE_TOP - 2;
+  const laneHeight = clipsHeight(scene);
   context.fillStyle = colors.danger;
   context.globalAlpha = 0.85;
   let previousX = -Infinity;
@@ -260,8 +355,17 @@ function draw(context: CanvasRenderingContext2D, scene: Scene, colors: Colors): 
 
   drawClips(context, scene, colors);
   drawSeams(context, scene, colors);
+  scene.musicDrawn = drawMusicLane(
+    context,
+    view,
+    width,
+    musicLaneOf(scene),
+    scene.music,
+    musicDrawOf(scene),
+    colors,
+  );
 
-  const laneHeight = height - LANE_TOP - 2;
+  const laneHeight = clipsHeight(scene);
   // The stretch marked for a cut.
   const range = drag?.kind === "range" ? drag : scene.range;
   if (range !== null && range.endUs > range.startUs) {
@@ -382,6 +486,12 @@ export function SequenceTimeline({
   const actions = useRef<Record<string, () => void>>({});
 
   const sequence = useMemo(() => sequenceOf(view), [view]);
+  // The music of the sequence, the same the panel shows (ADR 0029, item 2).
+  const tracks = useAppStore((state) => state.sequenceTracks);
+  const music = useMemo(() => musicRowOf(tracks?.music ?? [], tracks?.regions ?? []), [tracks]);
+  useEffect(() => {
+    if (useAppStore.getState().sequenceTracks === null) void loadSequenceTracks();
+  }, []);
   const seams = useMemo(() => seamsOf(sequence), [sequence]);
   const videos = useMemo(
     () => new Set(sequence.clips.map((clip) => clip.assetId)).size,
@@ -405,6 +515,19 @@ export function SequenceTimeline({
     state.selected = new Set([...state.selected].filter((id) => ids.has(id)));
     state.dirty = true;
   }, [sequence, seams]);
+  const latestMusic = useRef(music);
+  useEffect(() => {
+    latestMusic.current = music;
+    const state = scene.current;
+    if (state === null) return;
+    state.music = music;
+    if (!music.music.some((clip) => clip.id === state.musicSelected)) state.musicSelected = null;
+    const chosen = state.regionSelected;
+    if (chosen !== null && !music.regions.some((region) => sameRegion(region, chosen))) {
+      state.regionSelected = null;
+    }
+    state.dirty = true;
+  }, [music]);
   const latestAssets = useRef(assets);
   useEffect(() => {
     latestAssets.current = assets;
@@ -443,6 +566,10 @@ export function SequenceTimeline({
       magnet: sessionMagnet,
       dirty: true,
       lastPlayheadUs: -1,
+      music: latestMusic.current,
+      musicSelected: null,
+      regionSelected: null,
+      musicDrawn: 0,
     };
     scene.current = state;
     placeAssets(state, latestAssets.current);
@@ -501,7 +628,29 @@ export function SequenceTimeline({
       if (point === null || clip === undefined) return;
       void splitClip(clip.id, point.sourceUs);
     };
+    const regionChoice = (choice: "off" | "default"): void => {
+      const region = state.music.regions.find(
+        (each) => state.regionSelected !== null && sameRegion(each, state.regionSelected),
+      );
+      if (region !== undefined)
+        void adjustSequenceDuckRegion(region.assetId, region.sourceAtUs, choice);
+    };
+    const deleteMusic = (): void => {
+      const id = state.musicSelected;
+      if (id === null) return;
+      state.musicSelected = null;
+      state.dirty = true;
+      void deleteSequenceMusic(id);
+    };
     const deleteChosen = (): void => {
+      if (state.musicSelected !== null) {
+        deleteMusic();
+        return;
+      }
+      if (state.regionSelected !== null) {
+        regionChoice("off");
+        return;
+      }
       if (state.range !== null) {
         const { startUs, endUs } = state.range;
         state.range = null;
@@ -519,7 +668,55 @@ export function SequenceTimeline({
       split: splitAtPlayhead,
       delete: deleteChosen,
       clear: () => void clearSequence(),
+      deleteMusic,
+      regionOff: () => regionChoice("off"),
+      regionDefault: () => regionChoice("default"),
     };
+
+    /** A press on the music lane: a region, a fade handle, a piece or nothing. */
+    const pressMusic = (x: number, y: number): void => {
+      const under = musicHit(state.music, state.view, musicLaneOf(state), x, y, EDGE_GRAB_PIXELS);
+      state.selected = new Set();
+      state.range = null;
+      state.musicSelected = null;
+      state.regionSelected = null;
+      state.dirty = true;
+      if (under === null) return;
+      if (under.kind === "region") {
+        const { region } = under;
+        state.regionSelected = { assetId: region.assetId, sourceAtUs: region.sourceAtUs };
+        state.drag = {
+          kind: "depth",
+          region,
+          startY: y,
+          depthDb: region.depthDb > 0 ? region.depthDb : MIN_DEPTH_DB,
+        };
+        return;
+      }
+      const clip = state.music.music[under.index];
+      if (clip === undefined) return;
+      state.musicSelected = clip.id;
+      if (under.kind === "fade") {
+        state.drag = {
+          kind: "fade",
+          id: clip.id,
+          fade: under.fade,
+          fadeInMs: clip.fadeInMs,
+          fadeOutMs: clip.fadeOutMs,
+        };
+        return;
+      }
+      state.drag = {
+        kind: "music",
+        id: clip.id,
+        grip: under.grip,
+        grabMs: timeAt(state.view, x) - clip.startMs,
+        startX: x,
+        moved: false,
+        span: { startMs: clip.startMs, endMs: clip.endMs, trimMs: clip.trimMs },
+      };
+    };
+    const musicClip = (id: number) => state.music.music.find((clip) => clip.id === id);
 
     const onWheel = (event: WheelEvent): void => {
       event.preventDefault();
@@ -549,6 +746,12 @@ export function SequenceTimeline({
         moveHead(usAt(state, x));
         return;
       }
+      if (y >= musicLaneOf(state).top) {
+        pressMusic(x, y);
+        return;
+      }
+      state.musicSelected = null;
+      state.regionSelected = null;
       if (event.shiftKey) {
         const at = snap(state, usAt(state, x), event.altKey);
         state.selected = new Set();
@@ -594,13 +797,53 @@ export function SequenceTimeline({
 
     const onPointerMove = (event: PointerEvent): void => {
       const drag = state.drag;
-      const { x } = position(event);
+      const { x, y } = position(event);
       if (drag === null) {
+        if (y >= musicLaneOf(state).top) {
+          const under = musicHit(
+            state.music,
+            state.view,
+            musicLaneOf(state),
+            x,
+            y,
+            EDGE_GRAB_PIXELS,
+          );
+          element.style.cursor =
+            under?.kind === "region"
+              ? "ns-resize"
+              : under?.kind === "fade" || (under?.kind === "piece" && under.grip !== "move")
+                ? "ew-resize"
+                : "default";
+          return;
+        }
         const under = hit(state, x);
         element.style.cursor = under?.edge != null ? "ew-resize" : "default";
         return;
       }
-      if (drag.kind === "scrub") moveHead(usAt(state, x));
+      if (drag.kind === "music") {
+        const clip = musicClip(drag.id);
+        if (clip !== undefined && (drag.moved || Math.abs(x - drag.startX) >= MOVE_PIXELS)) {
+          drag.moved = true;
+          const pointer = snapMusic(state, drag, timeAt(state.view, x), event.altKey);
+          drag.span = dragSpan(
+            { startMs: clip.startMs, endMs: clip.endMs, trimMs: clip.trimMs },
+            drag.grip,
+            pointer,
+            drag.grabMs,
+            musicLimits(state.music.music, clip),
+          );
+        }
+      } else if (drag.kind === "fade") {
+        const clip = musicClip(drag.id);
+        if (clip !== undefined) {
+          const fades = dragFades(clip, drag.fade, timeAt(state.view, x));
+          drag.fadeInMs = fades.fadeInMs;
+          drag.fadeOutMs = fades.fadeOutMs;
+        }
+      } else if (drag.kind === "depth") {
+        const from = drag.region.depthDb > 0 ? drag.region.depthDb : MIN_DEPTH_DB;
+        drag.depthDb = dragDepth(from, y - drag.startY);
+      } else if (drag.kind === "scrub") moveHead(usAt(state, x));
       else if (drag.kind === "trim") drag.edgeUs = snap(state, usAt(state, x), event.altKey);
       else if (drag.kind === "range") {
         const at = snap(state, usAt(state, x), event.altKey);
@@ -620,6 +863,41 @@ export function SequenceTimeline({
       if (element.hasPointerCapture(event.pointerId))
         element.releasePointerCapture(event.pointerId);
       if (drag === null || event.type === "pointercancel") return;
+      if (drag.kind === "music") {
+        const clip = musicClip(drag.id);
+        const { span } = drag;
+        if (
+          clip !== undefined &&
+          drag.moved &&
+          (span.startMs !== clip.startMs ||
+            span.endMs !== clip.endMs ||
+            span.trimMs !== clip.trimMs)
+        ) {
+          void setSequenceMusicSpan(clip.id, span);
+        }
+        return;
+      }
+      if (drag.kind === "fade") {
+        const clip = musicClip(drag.id);
+        if (
+          clip !== undefined &&
+          (drag.fadeInMs !== clip.fadeInMs || drag.fadeOutMs !== clip.fadeOutMs)
+        ) {
+          void setSequenceMusicFades(clip.id, drag.fadeInMs, drag.fadeOutMs);
+        }
+        return;
+      }
+      if (drag.kind === "depth") {
+        if (drag.depthDb !== drag.region.depthDb) {
+          void adjustSequenceDuckRegion(
+            drag.region.assetId,
+            drag.region.sourceAtUs,
+            "depth",
+            drag.depthDb,
+          );
+        }
+        return;
+      }
       if (drag.kind === "trim") {
         const clip = state.sequence.clips[drag.index];
         const video = clip === undefined ? undefined : state.sequence.videos.get(clip.assetId);
@@ -642,6 +920,8 @@ export function SequenceTimeline({
       if (event.key === "Escape") {
         state.selected = new Set();
         state.range = null;
+        state.musicSelected = null;
+        state.regionSelected = null;
         state.dirty = true;
         return;
       }
@@ -654,7 +934,54 @@ export function SequenceTimeline({
     const onContextMenu = (event: MouseEvent): void => {
       event.preventDefault();
       element.focus();
-      const under = hit(state, position(event).x);
+      const point = position(event);
+      if (point.y >= musicLaneOf(state).top) {
+        const under = musicHit(
+          state.music,
+          state.view,
+          musicLaneOf(state),
+          point.x,
+          point.y,
+          EDGE_GRAB_PIXELS,
+        );
+        state.selected = new Set();
+        state.range = null;
+        state.musicSelected = null;
+        state.regionSelected = null;
+        state.dirty = true;
+        if (under === null) return;
+        if (under.kind === "region") {
+          state.regionSelected = {
+            assetId: under.region.assetId,
+            sourceAtUs: under.region.sourceAtUs,
+          };
+          setMenu({
+            x: event.clientX,
+            y: event.clientY,
+            items: [
+              { id: "regionOff", label: t("timeline.sequence.menu.regionOff") },
+              { id: "regionDefault", label: t("timeline.sequence.menu.regionDefault") },
+            ],
+          });
+          return;
+        }
+        const clip = state.music.music[under.index];
+        if (clip === undefined) return;
+        state.musicSelected = clip.id;
+        setMenu({
+          x: event.clientX,
+          y: event.clientY,
+          items: [
+            {
+              id: "deleteMusic",
+              label: t("timeline.sequence.menu.deleteMusic"),
+              keys: t("shortcuts.keys.deleteItem"),
+            },
+          ],
+        });
+        return;
+      }
+      const under = hit(state, point.x);
       const clip = under === null ? undefined : state.sequence.clips[under.index];
       if (clip !== undefined && !state.selected.has(clip.id) && state.range === null) {
         state.selected = new Set([clip.id]);
@@ -700,6 +1027,26 @@ export function SequenceTimeline({
       },
     });
 
+    // A sound file dropped from Windows on the music lane goes there, at
+    // the instant under the pointer (ADR 0029, item 7).
+    const removeFileTarget = addFileDropTarget({
+      contains: (x, y) => {
+        const box = element.getBoundingClientRect();
+        const lane = musicLaneOf(state);
+        return (
+          x >= box.left &&
+          x < box.right &&
+          y >= box.top + lane.top &&
+          y < box.top + lane.top + lane.height
+        );
+      },
+      drop: (paths, x) =>
+        addSequenceMusicFiles(
+          paths,
+          Math.max(0, timeAt(state.view, x - element.getBoundingClientRect().left)),
+        ),
+    });
+
     element.addEventListener("wheel", onWheel, { passive: false });
     element.addEventListener("pointerdown", onPointerDown);
     element.addEventListener("pointermove", onPointerMove);
@@ -711,6 +1058,7 @@ export function SequenceTimeline({
       cancelAnimationFrame(frame);
       observer?.disconnect();
       removeTarget();
+      removeFileTarget();
       element.removeEventListener("wheel", onWheel);
       element.removeEventListener("pointerdown", onPointerDown);
       element.removeEventListener("pointermove", onPointerMove);
@@ -772,9 +1120,13 @@ export function SequenceTimeline({
     <div className="flex size-full items-stretch gap-2">
       <div
         aria-hidden
-        className="flex w-20 shrink-0 select-none items-center border-t border-border px-1 text-[10px] text-muted"
+        className="flex w-20 shrink-0 select-none flex-col border-t border-border px-1 text-[10px] text-muted"
       >
-        {t("timeline.sequence.lane")}
+        <span className="flex flex-1 items-center">{t("timeline.sequence.lane")}</span>
+        <span className="flex h-[30px] shrink-0 items-center">
+          {t("timeline.sequence.musicLane")}
+        </span>
+        <span className="h-0.5 shrink-0" />
       </div>
       <canvas
         ref={canvas}
@@ -785,6 +1137,7 @@ export function SequenceTimeline({
           videos: t("timeline.sequence.videos", { count: videos }),
           seams: t("timeline.sequence.seams", { count: seams.length }),
           length: formatDuration(sequence.durationUs),
+          music: t("timeline.sequence.music", { count: music.music.length }),
         })}
         title={t("timeline.sequence.help")}
         className="min-w-0 flex-1 rounded-sm focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent"

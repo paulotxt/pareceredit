@@ -132,6 +132,13 @@ test("the timeline of a sequence of 20 clips and two hours runs at 60 fps", asyn
       caption_fonts: () => [],
       "plugin:event|listen": () => 0,
       sequence_view: () => sequence,
+      sequence_tracks_view: () => ({
+        revision: 1,
+        music: [],
+        ducking: { enabled: true, depthDb: 15, attackMs: 250, releaseMs: 500 },
+        regions: [],
+        inOnedrive: false,
+      }),
       sequence_preview: () => ({
         revision: 1,
         width: 1280,

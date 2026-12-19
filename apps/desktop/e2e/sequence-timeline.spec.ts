@@ -102,6 +102,7 @@ async function open(page: Page, assembled = true): Promise<void> {
         revision,
         music: seqMusic,
         ducking: seqDucking,
+        regions: [],
         inOnedrive: false,
       });
       const piece = (id: number) => seqMusic.find((music) => music.id === id);
@@ -447,7 +448,8 @@ const clipColour = (page: Page, point: { x: number; y: number }): Promise<number
     const box = canvas.getBoundingClientRect();
     const ratio = canvas.width / box.width;
     const x = Math.round((at.x - box.left) * ratio);
-    const y = Math.round((box.height - 12) * ratio);
+    // Over the music lane (32 px) at the bottom.
+    const y = Math.round((box.height - 46) * ratio);
     return Array.from(context.getImageData(x, y, 1, 1).data);
   }, point);
 
@@ -777,6 +779,6 @@ test("in the sequence, the panel of tracks edits the music of the whole sequence
   await expect
     .poll(() => calls(page, "set_sequence_ducking"))
     .toEqual([{ enabled: false, depthDb: 15, attackMs: 250, releaseMs: 500 }]);
-  // The music of each video stays out of the sequence, and the panel says so.
-  await expect(page.getByText("A exportação da sequência deixa as duas de fora.")).toBeVisible();
+  // The music of each video is kept to its clip, and the panel says so.
+  await expect(page.getByText(/ficam presas ao clipe dele/)).toBeVisible();
 });

@@ -211,11 +211,7 @@ export function TracksPanel({ asset }: { asset: AssetView }) {
       </div>
       <p className="text-xs text-muted">{t("tracks.hint")}</p>
       {inSequence && <SequenceMusic />}
-      {inSequence && (
-        <p role="status" className="text-xs text-warning">
-          {t("tracks.outOfSequence")}
-        </p>
-      )}
+      {inSequence && <p className="text-xs text-muted">{t("tracks.inSequence")}</p>}
       {tracks?.inOnedrive === true && (
         <p role="status" className="text-xs text-warning">
           {t("tracks.onedrive")}

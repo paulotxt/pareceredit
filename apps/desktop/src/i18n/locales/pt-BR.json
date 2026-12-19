@@ -453,14 +453,17 @@
     "assembleHint": "Põe todos os vídeos do projeto, inteiros e na ordem de importação, numa sequência. Também dá para arrastar um vídeo da lista até aqui.",
     "dropHere": "Solte para pôr o vídeo na sequência",
     "sequence": {
-      "canvas": "Linha do tempo da sequência: {{clips}} de {{videos}}, {{seams}}, {{length}} no total",
+      "canvas": "Linha do tempo da sequência: {{clips}} de {{videos}}, {{seams}}, {{length}} no total; música: {{music}}",
       "clips_one": "{{count}} clipe",
       "clips_other": "{{count}} clipes",
       "videos_one": "{{count}} vídeo",
       "videos_other": "{{count}} vídeos",
       "seams_one": "{{count}} corte fechado",
       "seams_other": "{{count}} cortes fechados",
-      "help": "Sequência: cada clipe é um trecho de um vídeo, e os cortes do vídeo fecham dentro dele. Clique num clipe para escolher o vídeo dele nos painéis (Ctrl + clique escolhe mais de um). Arraste o clipe para mudar a ordem; o resto encosta. Arraste a borda para aparar. S ou Ctrl+B divide no playhead; Delete apaga os clipes escolhidos. Shift + arrastar marca um trecho; Delete corta o trecho. Arraste o ruler para percorrer. Com o ímã (N), as bordas param nas bordas dos clipes e no playhead (Alt solta). A roda desloca; Ctrl + roda aproxima. Arraste um vídeo da lista para pôr na sequência.",
+      "music_zero": "nenhum trecho",
+      "music_one": "{{count}} trecho",
+      "music_other": "{{count}} trechos",
+      "help": "Sequência: cada clipe é um trecho de um vídeo, e os cortes do vídeo fecham dentro dele. Clique num clipe para escolher o vídeo dele nos painéis (Ctrl + clique escolhe mais de um). Arraste o clipe para mudar a ordem; o resto encosta. Arraste a borda para aparar. S ou Ctrl+B divide no playhead; Delete apaga os clipes escolhidos. Shift + arrastar marca um trecho; Delete corta o trecho. Arraste o ruler para percorrer. Com o ímã (N), as bordas param nas bordas dos clipes e no playhead (Alt solta). A roda desloca; Ctrl + roda aproxima. Arraste um vídeo da lista para pôr na sequência. Na faixa de música, embaixo: arraste um trecho para mover, a borda para aparar e as alças de cima para os fades; arraste a região do ducking para cima ou para baixo para mudar a profundidade, e o botão direito a desliga ou a volta ao padrão. Solte um arquivo de áudio do Windows na faixa para pôr a música ali.",
       "clear": "Desfazer a sequência",
       "clearHint": "Volta à linha do tempo de um vídeo só. Os cortes de cada vídeo ficam; Ctrl+Z traz a sequência de volta.",
       "lane": "Sequência",
@@ -469,8 +472,12 @@
         "delete_one": "Apagar o clipe",
         "delete_other": "Apagar os {{count}} clipes",
         "cut": "Cortar o trecho marcado",
-        "clear": "Desfazer a sequência"
-      }
+        "clear": "Desfazer a sequência",
+        "deleteMusic": "Apagar o trecho de música",
+        "regionOff": "Desligar nesta região",
+        "regionDefault": "Voltar ao padrão"
+      },
+      "musicLane": "Música"
     }
   },
   "history": {
@@ -1181,7 +1188,7 @@
     "title": "Música e sobreposições",
     "loading": "Carregando…",
     "count": "{{music}} músicas, {{overlays}} sobreposições",
-    "outOfSequence": "A música e as sobreposições deste vídeo entram só na exportação dele sozinho. A exportação da sequência deixa as duas de fora.",
+    "inSequence": "Na sequência, a música e as sobreposições deste vídeo ficam presas ao clipe dele: o que cai fora do clipe fica de fora, na prévia e na exportação.",
     "sequence": {
       "title": "Música da sequência",
       "hint": "Vale para a sequência inteira. Toca na prévia da sequência e entra na exportação dela.",

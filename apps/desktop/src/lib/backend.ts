@@ -190,7 +190,8 @@ export async function connect(): Promise<void> {
     store.setTasks(await commands.tasksSnapshot());
     await refreshRecents();
     await getCurrentWebview().onDragDropEvent((event) => {
-      if (event.payload.type === "drop") void importPaths(event.payload.paths);
+      if (event.payload.type === "drop")
+        void dropFiles(event.payload.paths, event.payload.position);
     });
   } catch (error) {
     // In the app this is a real failure; in the web build there is simply no
@@ -248,6 +249,64 @@ export function closeProject(): Promise<void> {
     await commands.closeProject();
     useAppStore.getState().setProject(null);
   });
+}
+
+/** The extensions of the sound files the music takes. */
+export const MUSIC_EXTENSIONS = [
+  "mp3",
+  "wav",
+  "flac",
+  "ogg",
+  "m4a",
+  "aac",
+  "aif",
+  "aiff",
+  "opus",
+  "wma",
+] as const;
+
+function isMusicFile(path: string): boolean {
+  const dot = path.lastIndexOf(".");
+  const extension = dot < 0 ? "" : path.slice(dot + 1).toLowerCase();
+  return (MUSIC_EXTENSIONS as readonly string[]).includes(extension);
+}
+
+/**
+ * A place of the window that takes sound files dropped from Windows (ADR
+ * 0029, item 7); points in CSS pixels of the window.
+ */
+export interface FileDropTarget {
+  contains: (x: number, y: number) => boolean;
+  drop: (paths: string[], x: number, y: number) => Promise<void>;
+}
+
+const fileDropTargets = new Set<FileDropTarget>();
+
+/** Registers `target` until the function returned is called. */
+export function addFileDropTarget(target: FileDropTarget): () => void {
+  fileDropTargets.add(target);
+  return () => {
+    fileDropTargets.delete(target);
+  };
+}
+
+/**
+ * Files dropped from Windows at `position`, in physical pixels of the
+ * window: the sound files that fall on a target go to it, everything else
+ * to the import, as always.
+ */
+export async function dropFiles(
+  paths: string[],
+  position: { x: number; y: number },
+): Promise<void> {
+  const scale = window.devicePixelRatio || 1;
+  const x = position.x / scale;
+  const y = position.y / scale;
+  const target = [...fileDropTargets].find((each) => each.contains(x, y));
+  const sounds = target === undefined ? [] : paths.filter(isMusicFile);
+  const rest = paths.filter((path) => !sounds.includes(path));
+  if (target !== undefined && sounds.length > 0) await target.drop(sounds, x, y);
+  if (rest.length > 0) await importPaths(rest);
 }
 
 export function importPaths(paths: string[]): Promise<void> {
@@ -1192,6 +1251,8 @@ async function sequenceTracking(
 ): Promise<SequenceTracks | null> {
   try {
     const tracks = sequenceTracksFrom(await writing(call));
+    tracksRead += 1;
+    useAppStore.getState().setSequenceTracks(tracks);
     // The change entered the history: undo and redo change.
     useAppStore.getState().setSequence(await commands.sequenceView());
     return tracks;
@@ -1201,19 +1262,90 @@ async function sequenceTracking(
   }
 }
 
-/** The music of the sequence and its ducking; null when it cannot be read (reported). */
+// Reads of the music of the sequence: an answer older than the last read
+// or change is dropped.
+let tracksRead = 0;
+
+/**
+ * The music of the sequence and its ducking, into the store too; null when
+ * it cannot be read (reported).
+ */
 export async function loadSequenceTracks(): Promise<SequenceTracks | null> {
+  tracksRead += 1;
+  const read = tracksRead;
   try {
-    return sequenceTracksFrom(await commands.sequenceTracksView());
+    const tracks = sequenceTracksFrom(await commands.sequenceTracksView());
+    if (read === tracksRead) useAppStore.getState().setSequenceTracks(tracks);
+    return tracks;
   } catch (error) {
     reportError(error);
     return null;
   }
 }
 
+// The music of the sequence follows the sequence, undo and redo included,
+// and its regions follow the preview, which follows every edit of the
+// videos too (ADR 0029, item 2).
+useAppStore.subscribe((state, previous) => {
+  // Opening another project empties it (the store does); without clips
+  // there is no sequence on screen to read it for.
+  if (state.sequence === null || state.sequence.clips.length === 0) return;
+  const moved =
+    state.sequence.revision !== previous.sequence?.revision ||
+    (state.sequencePreview !== null && state.sequencePreview !== previous.sequencePreview);
+  if (moved) void loadSequenceTracks();
+});
+
 /** Puts the whole of a sound file on the music of the sequence at `atMs` of it. */
 export function addSequenceMusic(path: string, atMs: number): Promise<SequenceTracks | null> {
   return sequenceTracking(() => commands.addSequenceMusic(path, Math.max(0, Math.round(atMs))));
+}
+
+/**
+ * Puts sound files on the music of the sequence one after the other, the
+ * first at `atMs`; one refused stops the rest (reported).
+ */
+export async function addSequenceMusicFiles(paths: string[], atMs: number): Promise<void> {
+  let at = atMs;
+  for (const path of paths) {
+    const before = new Set(
+      (useAppStore.getState().sequenceTracks?.music ?? []).map((clip) => clip.id),
+    );
+    const tracks = await addSequenceMusic(path, at);
+    if (tracks === null) return;
+    const added = tracks.music.find((clip) => !before.has(clip.id));
+    if (added !== undefined) at = added.endMs;
+  }
+}
+
+/** Moves or trims a piece of the music of the sequence (ADR 0029, item 3). */
+export function setSequenceMusicSpan(
+  musicId: number,
+  span: { startMs: number; endMs: number; trimMs: number },
+): Promise<SequenceTracks | null> {
+  return sequenceTracking(() =>
+    commands.setSequenceMusicSpan(
+      musicId,
+      Math.max(0, Math.round(span.startMs)),
+      Math.round(span.endMs),
+      Math.max(0, Math.round(span.trimMs)),
+    ),
+  );
+}
+
+/**
+ * Adjusts one region of the ducking of the music of the sequence: its own
+ * depth, off, or back to the setting (ADR 0029, item 10).
+ */
+export function adjustSequenceDuckRegion(
+  assetId: number,
+  sourceAtUs: number,
+  choice: "depth" | "off" | "default",
+  depthDb: number | null = null,
+): Promise<SequenceTracks | null> {
+  return sequenceTracking(() =>
+    commands.adjustSequenceDuckRegion(assetId, sourceAtUs, choice, depthDb),
+  );
 }
 
 /** Moves a piece of the music of the sequence so it starts at `startMs`. */
@@ -1279,7 +1411,7 @@ export async function pickMusicFile(): Promise<string | null> {
       filters: [
         {
           name: i18n.t("dialogs.music"),
-          extensions: ["mp3", "wav", "flac", "ogg", "m4a", "aac", "aif", "aiff", "opus", "wma"],
+          extensions: [...MUSIC_EXTENSIONS],
         },
       ],
     });

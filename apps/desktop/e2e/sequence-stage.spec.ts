@@ -211,6 +211,7 @@ async function openSequence(page: Page): Promise<void> {
         revision: 1,
         music: [],
         ducking: { enabled: true, depthDb: 15, attackMs: 250, releaseMs: 500 },
+        regions: [],
         inOnedrive: false,
       }),
       tasks_snapshot: () => [],
