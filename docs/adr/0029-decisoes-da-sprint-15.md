@@ -172,3 +172,24 @@ Estes esclarecimentos foram escritos depois de uma revisão do plano e antes de 
     - O IPC simulado do e2e guarda o callback que `plugin:event|listen` registra para esse evento e o chama com `{ type: "drop", paths, position }`.
     - A posição está em pixels físicos, e o teste a calcula pela escala da página.
 
+
+## Resultado do A/B do item 11 (S15-T06)
+
+A regra foi medida pela regra do item 20 e **foi revertida**. O tocador continua com a regra de antes: a música volta só depois de 2 quadros seguidos a mais de 16 ms.
+
+- **A mudança medida:**
+  - mais de 1 quadro (1/30 s) fora põe a música de volta no mesmo quadro;
+  - o quadro do pulo (o instante na tela mais de 2 ms antes do callback) não põe de volta nem conta para a espera.
+- **Antes,** 3 rodadas do grupo `passagens`:
+  - música dentro de 1 quadro em 530, 528 e 525 de 546 amostras;
+  - faltas no quadro do pulo: 16, 18 e 20;
+  - faltas fora do pulo: 0, 0 e 1;
+  - a guarda do ADR 0028 passou nas 3.
+- **Depois,** 2 rodadas válidas:
+  - música em 514 e 507 de 546;
+  - faltas no pulo: 28 e 31;
+  - faltas fora do pulo: 4 e 8;
+  - a guarda passou nas 2.
+- **A terceira rodada depois** não chegou a medir. A compilação do app falhou por um erro de tipo num teste que estava sendo escrito ao mesmo tempo. Ela não mudaria a decisão: mesmo com 0 faltas nela, a média fora do pulo seria 4 por rodada, contra 0,33 antes.
+- **Por que piorou:** pôr a música de volta a cada quadro a mais de 1/30 s cruza a música com ela mesma depois de cada corte. Enquanto o som que já está na fila (uns 40 ms, item 20) sai, cada volta gera novas faltas nos quadros seguintes. É o mesmo mecanismo da rodada w1 do ADR 0028, só que mais fraco.
+- **A pendência:** a causa 3 do ADR 0028 continua aberta. A ressalva da Sprint 14 (ADR 0028) continua valendo. Os números e o script de análise estão em `scripts/s15-reancoragem.py`, e as saídas em `logs/s15-ab-*`, fora do repositório.
