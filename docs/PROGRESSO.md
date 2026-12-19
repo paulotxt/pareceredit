@@ -76,7 +76,9 @@ Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
     - controles: LUT do vizinho ≥ 3,603 %, deslocamento de 2 px ≥ 1,143 %.
   - Pendência registrada no ADR 0027, item 12: fontes com descrições de cor diferentes continuam sem emenda por cópia (erro explícito, como antes).
   - Disco cheio no meio da T06 (0 bytes livres): apagado só `target/debug/incremental` (cache de compilação), 42 GB livres. `target/debug/build` tem 70 GB.
-  - em andamento: métricas auxiliares (teto da página vazia, S13-A4 e S13-A5 de novo).
+  - feito: métricas auxiliares do item 15, pelas funções das sprints que as fixaram (`logs/accept-s14-aux.log`): teto da página vazia 60,0 fps; S13-A4 de novo 60,0 fps; S13-A5 de novo 6 de 6.
+  - feito: guia do usuário, seção "Prévia" de `docs/usuario/sequencia.md`.
+  - Falta na T06: o S14-A4 (classes A e B da música, acima).
 - [ ] S14-T07 — `verify` completo, `accept --sprint 14`, documentação do usuário, relatório, auditoria, merge e tag
 
 ## Diário

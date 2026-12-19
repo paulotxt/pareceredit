@@ -1710,6 +1710,26 @@ fn colour_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
     ])
 }
 
+/// The auxiliary metrics of item 15, by the functions of the sprints that
+/// fixed them: the ceiling of the empty page right before the timeline of
+/// the sequence at 58 fps or more (S13-A4, the player changed), and the
+/// compatibility of S13-A5 (no new operation is written in this sprint).
+fn auxiliary_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
+    let again = |mut metric: Metric, id: &str| {
+        metric.description = format!("de novo, ADR 0027, item 15: {}", metric.description);
+        metric.id = id.into();
+        metric
+    };
+    let ceiling = crate::sprint11::ceiling(root, "S14-teto-fps")?;
+    let timeline = crate::sprint13::fps_metric(root, work)?;
+    let compat = crate::sprint13::compat_metric(root)?;
+    Ok(vec![
+        ceiling,
+        again(timeline, "S14-S13-A4"),
+        again(compat, "S14-S13-A5"),
+    ])
+}
+
 /// The metrics a development run measures: all of them, unless
 /// `PARECEREDIT_ACCEPT_ONLY` names some (relogio, passagens, legendas). The
 /// acceptance of the sprint always runs without it.
@@ -1744,6 +1764,9 @@ pub fn measure(root: &Path) -> Result<Vec<Metric>> {
     }
     if wanted("cor") {
         metrics.extend(colour_metrics(root, &work)?);
+    }
+    if wanted("auxiliares") {
+        metrics.extend(auxiliary_metrics(root, &work)?);
     }
     Ok(metrics)
 }

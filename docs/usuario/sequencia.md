@@ -31,7 +31,20 @@ Um clique num clipe escolhe o vídeo dele nos painéis (Texto, Legendas, Áudio,
 
 O player toca a sequência sem pausa nas emendas, mesmo entre vídeos de taxas de quadros diferentes.
 
-A prévia da sequência mostra só a imagem e o som dos proxies de cada vídeo. As legendas, a voz tratada, os efeitos sonoros, o enquadramento, a cor e a música da sequência não aparecem nela, mas entram na exportação. Para ver essas camadas de um vídeo, use a prévia dele, com a sequência desfeita.
+A prévia da sequência mostra cada clipe como a exportação vai sair:
+
+- as legendas do vídeo do clipe, desenhadas pelo mesmo motor da exportação, no formato da sequência;
+- o enquadramento, o zoom de ênfase e a cor do vídeo, com o clipe encaixado no formato da sequência como na exportação, com as barras;
+- a voz tratada e os efeitos sonoros do clipe;
+- a música da sequência, com o ducking da exportação.
+
+Na emenda, as camadas trocam junto com a imagem do vídeo que entra.
+
+Os controles **Antes/Depois** da voz, **área segura** das legendas e **Mostrar o quadro inteiro** valem também no modo sequência.
+
+Ficam fora da prévia, como ficam fora da exportação da sequência: a música e as sobreposições de cada vídeo.
+
+Na prévia, a música da sequência pode ficar até cerca de 60 ms adiantada logo depois de uma emenda, e voltar ao lugar em menos de um segundo. Isso só acontece na prévia. A exportação não tem esse desvio.
 
 ## Formato
 

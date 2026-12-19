@@ -321,7 +321,7 @@ pub(crate) fn compat_metric(root: &Path) -> Result<Metric> {
 
 /// The measurements of Sprint 13 that exist so far.
 /// S13-A4: `sequence-fps.spec.ts`, by its own report.
-fn fps_metric(root: &Path, work: &Path) -> Result<Metric> {
+pub(crate) fn fps_metric(root: &Path, work: &Path) -> Result<Metric> {
     let report = work.join("sequence-timeline-fps.json");
     let log = fs::File::create(root.join("logs/accept-s13-timeline-fps.log"))?;
     let status = crate::util::shim("pnpm")
