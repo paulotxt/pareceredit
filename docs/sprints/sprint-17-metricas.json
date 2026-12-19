@@ -1,0 +1,269 @@
+{
+  "sprint": 17,
+  "fixtures_unchanged": true,
+  "metrics": [
+    {
+      "id": "S17-A1",
+      "description": "a imagem da sequência com fades atravessa um corte seco (no fade de entrada) e um dissolver (no patamar) sem salto de opacidade, na exportação real",
+      "value": 0.8596837944664149,
+      "unit": "pontos de opacidade",
+      "target": "começo e fim a ± 1 quadro da regra do item 10; <= 2 de cada lado de cada emenda e na diferença entre os lados; os dois controles reprovam",
+      "pass": true,
+      "note": "primeiro quadro 31, último 149; pior lado 0.86, pior degrau 0.11; controle sem a sobreposição reprova: true; controle com o fade recomeçado em cada fatia reprova as emendas: true; 4 pedaços, 1 janelas, as mesmas codificações sem a sobreposição: true; log em logs/accept-s17-exportacao.log"
+    },
+    {
+      "id": "S17-A4",
+      "description": "na prévia da sequência, a música a até 1 quadro da imagem no quadro de cada pulo de corte, achado pela posição (ADR 0031, item 20)",
+      "value": 42.0,
+      "unit": "de 42 pulos",
+      "target": ">= 40 (95 %)",
+      "pass": true,
+      "note": "achados 42, com a assinatura da busca 42, assinatura fora dos pulos 0; pior música no pulo 24.8 ms"
+    },
+    {
+      "id": "S17-A4-fora",
+      "description": "faltas de música fora dos quadros dos pulos (o A/B compara a soma de 3 rodadas, item 20)",
+      "value": 0.0,
+      "unit": "de 504 amostras",
+      "target": "diagnóstico por rodada",
+      "pass": true
+    },
+    {
+      "id": "S17-A4-guarda",
+      "description": "a guarda do ADR 0028 na mesma rodada",
+      "value": 1.0,
+      "unit": "passa",
+      "target": "1",
+      "pass": true,
+      "note": "clipes fora [], pior amostra 37.4 ms, pior mediana 21.9 ms"
+    },
+    {
+      "id": "S17-A4-passagens",
+      "description": "as passagens do S14-A2 na mesma rodada",
+      "value": 50.0,
+      "unit": "de 50",
+      "target": "todas, 0 erradas",
+      "pass": true,
+      "note": "atraso de 0.29 a 0.81 quadro"
+    },
+    {
+      "id": "S17-A4-pulos",
+      "description": "os pulos do S14-A2 na mesma rodada",
+      "value": 51.0,
+      "unit": "de 51",
+      "target": "todos, 0 errados",
+      "pass": true
+    },
+    {
+      "id": "S17-A2",
+      "description": "diferença média por pixel entre a prévia (a imagem da página, com a camada da sequência por cima do palco) e a exportação, na caixa de cada sobreposição, pior de 6 quadros: a imagem e o texto no meio do fade de entrada, no patamar e no meio do fade de saída",
+      "value": 0.8160288563845335,
+      "unit": "% de 255",
+      "target": "<= 1, a camada no quadro da amostra e a caixa da imagem nos pixels da exportação",
+      "pass": true,
+      "note": "quadro 54 (imagem): 0.530 %, piso 4:2:0 0.392 %, guarda 0.000 %, sem fades 16.692 %, camada no quadro 54, caixa 240.00,134.00 160.00x90.00; quadro 90 (imagem): 0.816 %, piso 4:2:0 0.573 %, guarda 0.000 %, sem fades 0.816 % (patamar), camada no quadro 90, caixa 240.00,134.00 160.00x90.00; quadro 144 (imagem): 0.446 %, piso 4:2:0 0.265 %, guarda 0.000 %, sem fades 13.876 %, camada no quadro 144, caixa 240.00,134.00 160.00x90.00; quadro 18 (texto): 0.556 %, piso 4:2:0 0.457 %, guarda 0.000 %, sem fades 5.238 %, camada no quadro 18; quadro 75 (texto): 0.593 %, piso 4:2:0 0.541 %, guarda 0.000 %, sem fades 0.593 % (patamar), camada no quadro 75; quadro 161 (texto): 0.416 %, piso 4:2:0 0.303 %, guarda 0.000 %, sem fades 5.108 %, camada no quadro 161; caixa da exportação 240,134 160x90; piso 4:2:0 da captura, pior 0.573 %"
+    },
+    {
+      "id": "S17-A2-controle",
+      "description": "a mesma captura com a opacidade sem os fades, nos 4 quadros do meio de um fade: a menor diferença",
+      "value": 5.107845138463632,
+      "unit": "% de 255",
+      "target": "> 1 (o controle reprova)",
+      "pass": true
+    },
+    {
+      "id": "S17-A2-guarda",
+      "description": "a mesma região sem as sobreposições dos dois lados (a camada escondida e a exportação sem elas): a pior diferença",
+      "value": 0.0,
+      "unit": "% de 255",
+      "target": "<= 1",
+      "pass": true
+    },
+    {
+      "id": "S17-teto-fps",
+      "description": "quadros por segundo de uma página vazia no mesmo Edge (teto da máquina)",
+      "value": 59.99760009599616,
+      "unit": "fps",
+      "target": "diagnóstico, sem limite",
+      "pass": true,
+      "note": "300 quadros, 0 acima de 25 ms; janela de 1920x1080 a 150%"
+    },
+    {
+      "id": "S17-A3-fps",
+      "description": "quadros por segundo da timeline de sequência com 50 sobreposições: 20 clipes, 2 h, 3000 cortes, a música e 19 transições (regra do S13-A4)",
+      "value": 60.00240009600384,
+      "unit": "fps",
+      "target": ">= 58, no máximo 5% dos quadros acima de 25 ms, 50 sobreposições desenhadas (25 em cada linha)",
+      "pass": true,
+      "note": "sobreposições desenhadas por linha: [25, 25]; 300 quadros; 95% em até 16.9 ms, pior 17.1 ms, 0 acima de 25 ms; miniaturas de cada vídeo, 3000 emendas, canvas de 1704 pixels do dispositivo (janela de 1920x1080 a 150%); zoom e rolagem a cada quadro; Edge com IPC simulado"
+    },
+    {
+      "id": "S17-A3-fps-controle",
+      "description": "controle: o mesmo teste com as sobreposições sem simulação precisa reprovar",
+      "value": 0.0,
+      "unit": "passou (1) ou não (0)",
+      "target": "0",
+      "pass": true,
+      "note": "log em logs/accept-s17-timeline-controle.log"
+    },
+    {
+      "id": "S17-S15-A1",
+      "description": "de novo, ADR 0031: a timeline da sequência com os 50 trechos da música (S15-A1)",
+      "value": 60.00240009600384,
+      "unit": "fps",
+      "target": ">= 58, no máximo 5% dos quadros acima de 25 ms",
+      "pass": true,
+      "note": "50 trechos desenhados"
+    },
+    {
+      "id": "S17-S16-A5",
+      "description": "de novo, ADR 0031: a timeline da sequência com as 19 transições (S16-A5)",
+      "value": 60.00240009600384,
+      "unit": "fps",
+      "target": ">= 58, no máximo 5% dos quadros acima de 25 ms",
+      "pass": true,
+      "note": "19 transições desenhadas"
+    },
+    {
+      "id": "S17-A3-gestos",
+      "description": "arrastar, aparar, mudar os fades, apagar e desfazer na faixa de sobreposições da sequência, e o painel, contra as chamadas que cada gesto faz (e2e com IPC simulado)",
+      "value": 4.0,
+      "unit": "testes",
+      "target": "4 de 4",
+      "pass": true,
+      "note": "e2e/sequence-overlay-lane.spec.ts; log em logs/accept-s17-a3-gestos.log"
+    },
+    {
+      "id": "S17-A5",
+      "description": "compatibility with the v2.0.0 CLI built from its tag: open, cuts, refusal of a sequence with a transition and a picture and a text over it and reading after it is taken apart",
+      "value": 7.0,
+      "unit": "checks",
+      "target": "7 of 7",
+      "pass": true,
+      "note": "[ok] control: the v2.0.0 CLI has no `sequence` command (refused); [ok] v2.0.0 project read by the new version: 1 media with the same fields, 7 operations, same text: true; [ok] cuts edited by the new version read by v2.0.0: 11 operations, changed: true, same text: true; [ok] music and overlay of a video written by the new version read by v2.0.0: 13 operations, same text: true; [ok] v2.0.0 with a sequence of 2 clips, 1 transitions and 2 overlays: exit non-zero, message `error: stored data is not valid: unknown variant `clip`, expected one of `cut`, `caption_block`, `caption_style`, `audio_chain`, `volume`, `ducking`, `sfx`, `emphasis`, `music`, `overlay`, `zoom`, `reframe`, `lut`, `external_audio`, `brand`: unknown variant `clip`, expected one of `cut`, `caption_block`, `caption_style`, `audio_chain`, `volume`, `ducking`, `sfx`, `emphasis`, `music`, `overlay`, `zoom`, `reframe`, `lut`, `external_audio`, `brand``; [ok] v2.0.0 after \"Desfazer a sequência\": exit 0, same operations as before: true; [ok] sources unchanged (SHA-256)"
+    },
+    {
+      "id": "S17-S16-A2",
+      "description": "de novo, ADR 0031: fora das janelas, diferença média por pixel da exportação com transições contra a mesma sem elas (regra do S9-A3), pior quadro",
+      "value": 0.0,
+      "unit": "% de 255",
+      "target": "<= 1, com o mesmo número de quadros",
+      "pass": true,
+      "note": "240 quadros com transições, 240 sem; 195 quadros comparados; média 0.0000%"
+    },
+    {
+      "id": "S17-S16-A2-codificacoes",
+      "description": "de novo, ADR 0031: quadros codificados uma vez (os clipes) e duas (as janelas), pela contagem da exportação",
+      "value": 45.0,
+      "unit": "quadros codificados duas vezes",
+      "target": "45 (3 janelas de 15), e clipes + janelas = todos os quadros",
+      "pass": true,
+      "note": "com transições: 3 janelas, 45 quadros nelas, 195 nos clipes, 240 no arquivo; sem: 0 janelas, 240 quadros"
+    },
+    {
+      "id": "S17-S16-A4-quadro-alca",
+      "description": "de novo, ADR 0031: critério (a) da emenda do item 18: o mesmo dissolver com o palco que espera desenhado com o quadro que a exportação mistura ali (o 1º da alça), no lugar do último do clipe, contra a exportação",
+      "value": 0.7054853451797386,
+      "unit": "% de 255, pior transição",
+      "target": "<= 1",
+      "pass": true,
+      "note": "dissolver 0.705 %, preto 0.388 %"
+    },
+    {
+      "id": "S17-S16-A4-quadro-guarda",
+      "description": "de novo, ADR 0031: guarda (b) da emenda do item 18: as duas capturas do dissolver diferem só pelo lado parado, w_A × |A(N−1) − A(N)| nas colunas da imagem do 1º clipe",
+      "value": 0.34824048543028324,
+      "unit": "% de 255",
+      "target": "0.353 ± 0,1",
+      "pass": true,
+      "note": "w_A = 0.5; |A(N−1) − A(N)| = 2.222 % nas colunas 435..842 de 1280"
+    },
+    {
+      "id": "S17-S16-A4-quadro",
+      "description": "de novo, ADR 0031: diferença absoluta média entre o palco da página (regra de captura do S14-A3) e a exportação no quadro do meio de cada transição (o primeiro depois do corte): um dissolver e um preto no projeto do S14-A3",
+      "value": 1.0159132171387073,
+      "unit": "% de 255, pior transição",
+      "target": "relatado: <= 1 (com a ressalva do ADR 0030, item 18: vale o S16-A4-quadro-alca com a guarda) (a ressalva do ADR 0030, item 18, vale: passam o S16-A4-quadro-alca e a guarda; ADR 0031, item 26)",
+      "pass": true,
+      "note": "dissolver no clipe 1, quadro 120 da exportação: 1.016 %; o clipe que entra sozinho: 17.175 %; opacidades [\"1\",\"0.5\"]; preto no clipe 2, quadro 240 da exportação: 0.388 %; o clipe que entra sozinho: 46.610 %; opacidades null; diagnóstico, o palco que espera com o 1º quadro da alça, como a exportação: 0.705 %; no dissolver, a prévia mostra o último quadro do clipe que sai, e a exportação o primeiro da alça dele (ADR 0030, item 12); log em logs/accept-playwright-s16-quadro.log"
+    },
+    {
+      "id": "S17-S16-A4-quadro-controle",
+      "description": "de novo, ADR 0031: controle: a captura contra o quadro do clipe que entra sozinho, sem a mistura, menor diferença",
+      "value": 17.175393036265433,
+      "unit": "% de 255",
+      "target": "> 1",
+      "pass": true
+    },
+    {
+      "id": "S17-S16-A4-passagens-dissolver",
+      "description": "de novo, ADR 0031: passagens na prévia da sequência com uma transição (dissolver, 500 ms) em cada clipe menos o primeiro, em dia (|atraso| <= 1 quadro, regra do S13-A1) e no quadro certo, contadas no corte; 51 clipes do projeto do S14-A2",
+      "value": 50.0,
+      "unit": "de 50",
+      "target": ">= 48 e 0 quadros errados",
+      "pass": true,
+      "note": "atraso de 0.29 a 0.80 quadro; 0 errados (0 sem os quadros da regra); 50 janelas; sonda do app (WebView2); relatório em logs/accept-s16-passagens-dissolver.json"
+    },
+    {
+      "id": "S17-S16-A4-pulos-dissolver",
+      "description": "de novo, ADR 0031: pulos dos cortes dentro dos clipes, pela regra do S14-A2",
+      "value": 50.0,
+      "unit": "de 51",
+      "target": ">= 49 e 0 quadros errados",
+      "pass": true,
+      "note": "0 no quadro errado"
+    },
+    {
+      "id": "S17-S16-A4-camadas-dissolver",
+      "description": "de novo, ADR 0031: amostras do palco com as camadas de outro clipe que o da imagem, ou fora da tela, pela regra do S16-A4 (item 12): nas janelas, os dois palcos podem estar na tela",
+      "value": 0.0,
+      "unit": "de 765 amostras (621 nas janelas)",
+      "target": "0",
+      "pass": true
+    },
+    {
+      "id": "S17-S16-A4-voz-dissolver",
+      "description": "de novo, ADR 0031: voz pela guarda do ADR 0028 (mediana de cada clipe a até 1/30 s e toda amostra a até 2/30 s)",
+      "value": 1.0,
+      "unit": "passou (1) ou não (0)",
+      "target": "1",
+      "pass": true,
+      "note": "clipes reprovados: []; pior clipe pela regra do S14-A4: 69.2 %"
+    },
+    {
+      "id": "S17-S16-A4-passagens-preto",
+      "description": "de novo, ADR 0031: passagens na prévia da sequência com uma transição (preto, 500 ms) em cada clipe menos o primeiro, em dia (|atraso| <= 1 quadro, regra do S13-A1) e no quadro certo, contadas no corte; 51 clipes do projeto do S14-A2",
+      "value": 50.0,
+      "unit": "de 50",
+      "target": ">= 48 e 0 quadros errados",
+      "pass": true,
+      "note": "atraso de 0.29 a 0.81 quadro; 0 errados (0 sem os quadros da regra); 50 janelas; sonda do app (WebView2); relatório em logs/accept-s16-passagens-preto.json"
+    },
+    {
+      "id": "S17-S16-A4-pulos-preto",
+      "description": "de novo, ADR 0031: pulos dos cortes dentro dos clipes, pela regra do S14-A2",
+      "value": 51.0,
+      "unit": "de 51",
+      "target": ">= 49 e 0 quadros errados",
+      "pass": true,
+      "note": "0 no quadro errado"
+    },
+    {
+      "id": "S17-S16-A4-camadas-preto",
+      "description": "de novo, ADR 0031: amostras do palco com as camadas de outro clipe que o da imagem, ou fora da tela, pela regra do S16-A4 (item 12): nas janelas, os dois palcos podem estar na tela",
+      "value": 0.0,
+      "unit": "de 765 amostras (621 nas janelas)",
+      "target": "0",
+      "pass": true
+    },
+    {
+      "id": "S17-S16-A4-voz-preto",
+      "description": "de novo, ADR 0031: voz pela guarda do ADR 0028 (mediana de cada clipe a até 1/30 s e toda amostra a até 2/30 s)",
+      "value": 1.0,
+      "unit": "passou (1) ou não (0)",
+      "target": "1",
+      "pass": true,
+      "note": "clipes reprovados: []; pior clipe pela regra do S14-A4: 92.3 %"
+    }
+  ]
+}
