@@ -1,11 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  filePosition,
-  MusicPreview,
-  musicRate,
-  type MusicOut,
-} from "./musicPreview";
+import { filePosition, MusicPreview, musicRate, type MusicOut } from "./musicPreview";
 import type { MusicClip } from "./types";
 
 vi.mock("@/lib/backend", () => ({ reportFailure: vi.fn() }));
