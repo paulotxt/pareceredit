@@ -1,0 +1,163 @@
+{
+  "sprint": 15,
+  "fixtures_unchanged": true,
+  "metrics": [
+    {
+      "id": "S15-A2-começos",
+      "description": "música e sobreposição de cada vídeo de 3 clipes exportados: começo no quadro esperado, pela soma dos clipes antes",
+      "value": 6.0,
+      "unit": "começos",
+      "target": "6 de 6, a até 1 quadro",
+      "pass": true,
+      "note": "música do vídeo 1: esperado 30, medido 30; sobreposição do vídeo 1: esperado 45, medido 45; música do vídeo 2: esperado 150, medido 150; sobreposição do vídeo 2: esperado 120, medido 120; música do vídeo 3: esperado 225, medido 225; sobreposição do vídeo 3: esperado 270, medido 270 (quadros da sequência a 30 fps)"
+    },
+    {
+      "id": "S15-A2-controle-começos",
+      "description": "controle: o começo esperado deslocado 3 quadros precisa reprovar",
+      "value": 0.0,
+      "unit": "passou (1) ou não (0)",
+      "target": "0",
+      "pass": true
+    },
+    {
+      "id": "S15-A2-queda",
+      "description": "música da sequência (9 kHz) sob a fala de um clipe: a pior janela de 50 ms contra o nível sem fala, no arquivo exportado",
+      "value": 14.807040175614684,
+      "unit": "dB",
+      "target": ">= 10",
+      "pass": true,
+      "note": "49 janelas de fala, 1 região(ões); sem fala -25.1 dB, pior janela -39.9 dB"
+    },
+    {
+      "id": "S15-A2-controle-queda",
+      "description": "controle: a mesma sequência com o ducking desligado não cai 10 dB",
+      "value": -0.023392359432051535,
+      "unit": "dB",
+      "target": "< 10",
+      "pass": true
+    },
+    {
+      "id": "S15-A2-cliques",
+      "description": "barramento da música da sequência (220 Hz, MusicBed com as regiões da sequência, por FLAC): resíduo acima de 2 kHz contra o pico do tom",
+      "value": -69.5217280441165,
+      "unit": "dB",
+      "target": "<= -50",
+      "pass": true
+    },
+    {
+      "id": "S15-A2-controle-cliques",
+      "description": "controle: o mesmo tom com o envelope em degraus precisa passar de -50 dB",
+      "value": -33.08830374923454,
+      "unit": "dB",
+      "target": "> -50",
+      "pass": true
+    },
+    {
+      "id": "S15-A3",
+      "description": "gestos da faixa de música da sequência contra a chamada que cada um faz: corpo e bordas, fades, região, apagar, desfazer, refazer e soltar",
+      "value": 5.0,
+      "unit": "testes",
+      "target": "5 de 5",
+      "pass": true,
+      "note": "e2e/sequence-music-lane.spec.ts; log em logs/accept-s15-a3.log"
+    },
+    {
+      "id": "S15-teto-fps",
+      "description": "quadros por segundo de uma página vazia no mesmo Edge (teto da máquina)",
+      "value": 60.00079735278874,
+      "unit": "fps",
+      "target": "diagnóstico, sem limite",
+      "pass": true,
+      "note": "301 quadros, 0 acima de 25 ms; janela de 1920x1080 a 150%"
+    },
+    {
+      "id": "S15-A1",
+      "description": "quadros por segundo da timeline de sequência com a faixa de música: 20 clipes, 2 h, 3000 cortes, 50 trechos e 300 regiões",
+      "value": 60.0,
+      "unit": "fps",
+      "target": ">= 58, no máximo 5% dos quadros acima de 25 ms, 50 trechos desenhados",
+      "pass": true,
+      "note": "50 trechos desenhados na rolagem completa; 300 quadros; 95% em até 16.8 ms, pior 17.1 ms, 0 acima de 25 ms; miniaturas de cada vídeo, 3000 emendas, canvas de 1704 pixels do dispositivo (janela de 1920x1080 a 150%); zoom e rolagem a cada quadro; Edge com IPC simulado"
+    },
+    {
+      "id": "S15-A1-controle",
+      "description": "controle: o mesmo teste com a música da sequência sem simulação precisa reprovar",
+      "value": 0.0,
+      "unit": "passou (1) ou não (0)",
+      "target": "0",
+      "pass": true,
+      "note": "log em logs/accept-s15-timeline-controle.log"
+    },
+    {
+      "id": "S15-S13-A4",
+      "description": "de novo, ADR 0029, item 16: quadros por segundo da timeline de sequência: 20 clipes de 3 vídeos, 2 h, 3000 cortes aceitos fechados dentro dos clipes",
+      "value": 60.0,
+      "unit": "fps",
+      "target": ">= 58, no máximo 5% dos quadros acima de 25 ms",
+      "pass": true,
+      "note": "300 quadros; 95% em até 16.8 ms, pior 17.1 ms, 0 acima de 25 ms; miniaturas de cada vídeo, 3000 emendas, canvas de 1704 pixels do dispositivo (janela de 1920x1080 a 150%); zoom e rolagem a cada quadro; Edge com IPC simulado"
+    },
+    {
+      "id": "S15-A4",
+      "description": "compatibility with the v2.0.0 CLI built from its tag: open, cuts, refusal of a sequence and reading after it is taken apart, com as faixas novas (ADR 0029, item 15): música da sequência com fades, ajuste de região e música e sobreposição de um vídeo num clipe",
+      "value": 7.0,
+      "unit": "checks",
+      "target": "7 of 7",
+      "pass": true,
+      "note": "[ok] control: the v2.0.0 CLI has no `sequence` command (refused); [ok] v2.0.0 project read by the new version: 1 media with the same fields, 7 operations, same text: true; [ok] cuts edited by the new version read by v2.0.0: 11 operations, changed: true, same text: true; [ok] music and overlay of a video written by the new version read by v2.0.0: 13 operations, same text: true; [ok] v2.0.0 with a sequence of 1 clips: exit non-zero, message `error: stored data is not valid: unknown variant `clip`, expected one of `cut`, `caption_block`, `caption_style`, `audio_chain`, `volume`, `ducking`, `sfx`, `emphasis`, `music`, `overlay`, `zoom`, `reframe`, `lut`, `external_audio`, `brand`: unknown variant `clip`, expected one of `cut`, `caption_block`, `caption_style`, `audio_chain`, `volume`, `ducking`, `sfx`, `emphasis`, `music`, `overlay`, `zoom`, `reframe`, `lut`, `external_audio`, `brand``; [ok] v2.0.0 after \"Desfazer a sequência\": exit 0, same operations as before: true; [ok] sources unchanged (SHA-256)"
+    },
+    {
+      "id": "S15-S13-A5",
+      "description": "de novo, ADR 0029, item 16: compatibility with the v2.0.0 CLI built from its tag: open, cuts, refusal of a sequence and reading after it is taken apart",
+      "value": 7.0,
+      "unit": "checks",
+      "target": "7 of 7",
+      "pass": true,
+      "note": "[ok] control: the v2.0.0 CLI has no `sequence` command (refused); [ok] v2.0.0 project read by the new version: 1 media with the same fields, 7 operations, same text: true; [ok] cuts edited by the new version read by v2.0.0: 11 operations, changed: true, same text: true; [ok] music and overlay of a video written by the new version read by v2.0.0: 13 operations, same text: true; [ok] v2.0.0 with a sequence of 1 clips: exit non-zero, message `error: stored data is not valid: unknown variant `clip`, expected one of `cut`, `caption_block`, `caption_style`, `audio_chain`, `volume`, `ducking`, `sfx`, `emphasis`, `music`, `overlay`, `zoom`, `reframe`, `lut`, `external_audio`, `brand`: unknown variant `clip`, expected one of `cut`, `caption_block`, `caption_style`, `audio_chain`, `volume`, `ducking`, `sfx`, `emphasis`, `music`, `overlay`, `zoom`, `reframe`, `lut`, `external_audio`, `brand``; [ok] v2.0.0 after \"Desfazer a sequência\": exit 0, same operations as before: true; [ok] sources unchanged (SHA-256)"
+    },
+    {
+      "id": "S15-S14-A4",
+      "description": "de novo, ADR 0029, item 16: voz tratada e música da sequência a até 1 quadro (1/30 s) da imagem, a partir do 3º quadro de cada clipe; a música contra o tempo da exportação do quadro (item 9a)",
+      "value": 69.2,
+      "unit": "% (pior clipe)",
+      "target": ">= 95 em todo clipe, voz e música (só diagnóstico: a ressalva do ADR 0028 vale; não reprova a Sprint 15)",
+      "pass": true,
+      "note": "pior voz 92.3 %, pior música 69.2 % (42 clipes com música; abaixo de 95 %: [11, 12, 13, 16, 19, 22, 25, 28, 31, 34, 37, 40, 42, 44, 45, 46, 48, 49]); amostras a até 1 quadro: voz 661 de 663 (pior 35 ms), música 524 de 546 (pior 43 ms); com ≥ 8 amostras por clipe, 95 % é nenhuma falta no clipe; faltas: [clipe 6 (30 fps) 6.233 s voz +34.4 ms; clipe 11 (30 fps) 8.500 s música -33.5 ms no pulo; clipe 12 (30 fps) 10.900 s música -33.4 ms no pulo; clipe 12 (30 fps) 10.967 s voz +34.6 ms; clipe 12 (30 fps) 10.967 s música +33.5 ms; clipe 12 (30 fps) 11.000 s música +33.3 ms; clipe 12 (30 fps) 11.033 s música +33.5 ms; clipe 13 (25 fps) 10.960 s música -36.7 ms no pulo; clipe 16 (25 fps) 13.360 s música -36.7 ms no pulo; clipe 19 (25 fps) 15.760 s música -36.9 ms no pulo; clipe 22 (25 fps) 18.160 s música -37.0 ms no pulo; clipe 25 (25 fps) 20.560 s música -36.8 ms no pulo; clipe 28 (25 fps) 22.960 s música -36.7 ms no pulo; clipe 31 (25 fps) 25.360 s música -36.7 ms no pulo; clipe 34 (25 fps) 27.760 s música -36.7 ms no pulo; clipe 37 (25 fps) 30.160 s música -36.6 ms no pulo; clipe 40 (25 fps) 32.320 s música +43.5 ms; clipe 40 (25 fps) 32.560 s música -36.9 ms no pulo; clipe 42 (30 fps) 34.900 s música -33.5 ms no pulo; clipe 44 (30 fps) 34.900 s música -33.6 ms no pulo; clipe 45 (30 fps) 37.300 s música -33.4 ms no pulo; clipe 46 (25 fps) 37.360 s música -36.8 ms no pulo; clipe 48 (30 fps) 39.700 s música -33.5 ms no pulo; clipe 49 (25 fps) 39.760 s música -38.6 ms no pulo]"
+    },
+    {
+      "id": "S15-S14-A4-controle",
+      "description": "de novo, ADR 0029, item 16: controle: a mesma conta com o esperado deslocado de 100 ms precisa reprovar",
+      "value": 0.0,
+      "unit": "passou (1) ou não (0)",
+      "target": "0",
+      "pass": true
+    },
+    {
+      "id": "S15-S14-A4-pulo",
+      "description": "de novo, ADR 0029, item 16: diagnóstico: a música no quadro do pulo de um corte, nas duas pontas do instante possível na tela (o callback e 1 refresh depois); e a proposta de critério do item 13, registrada e não aplicada",
+      "value": 0.0,
+      "unit": "de 42 quadros de pulo fora nas duas pontas",
+      "target": "registrado (não reprova)",
+      "pass": true,
+      "note": "refresh medido 16.7 ms; quadros de pulo com música fora de 1 quadro: 18 na ponta cedo (a regra de hoje), 0 na tardia, 0 nas duas; voz fora de 1 quadro: 2 em quadros com o callback atrasado (menos de 8 ms antes da tela), 0 nos outros"
+    },
+    {
+      "id": "S15-S14-A4-ressalva",
+      "description": "de novo, ADR 0029, item 16: diagnóstico: a guarda da ressalva (ADR 0028), escrita depois de todas as rodadas: em cada clipe e cada som, mediana a até 1 quadro e toda amostra a até 2 quadros",
+      "value": 1.0,
+      "unit": "passou (1) ou não (0)",
+      "target": "1 (a guarda do ADR 0028 passa)",
+      "pass": true,
+      "note": "pior amostra 43.5 ms, pior mediana 19.8 ms; clipes reprovados: []"
+    },
+    {
+      "id": "S15-S14-A4-ressalva-controle",
+      "description": "de novo, ADR 0029, item 16: controle da guarda: o clipe com menos amostras deslocado 100 ms e 40 ms precisa reprovar nos dois",
+      "value": 1.0,
+      "unit": "reprovou nos dois (1) ou não (0)",
+      "target": "1",
+      "pass": true,
+      "note": "clipe Some(0); 100 ms reprova os clipes [0]; 40 ms reprova os clipes [0]"
+    }
+  ]
+}
