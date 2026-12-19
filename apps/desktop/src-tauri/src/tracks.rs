@@ -11,6 +11,7 @@ use ae_tracks::beats;
 use ae_tracks::ducking::{self, DuckingParams, RegionChoice};
 use ae_tracks::music::{self, MusicClip};
 use ae_tracks::overlay::{self, OverlayClip, Placement};
+use ae_tracks::sequence_overlay::{self, sequence_overlays};
 use ae_tracks::{probe_file, Track, TracksError};
 use serde::Serialize;
 use specta::Type;
@@ -549,13 +550,98 @@ pub struct SequenceRegionView {
     pub region: DuckRegionView,
 }
 
-/// The music of the sequence and its ducking (ADR 0025, item 18).
+/// The picture of an overlay of the sequence.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SequenceImageView {
+    /// Height over width of the picture of the file.
+    pub aspect: f32,
+    pub name: String,
+    pub path: String,
+    pub missing: bool,
+    pub url: String,
+}
+
+/// The text of an overlay of the sequence (ADR 0031, item 4).
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SequenceTextView {
+    pub content: String,
+    pub template: String,
+    /// Size of the font, as a fraction of the frame height.
+    pub size: f32,
+}
+
+/// An overlay of the sequence (ADR 0031): a picture or a text, in the time
+/// of the sequence, placed by fractions of the frame of the sequence.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SequenceOverlayView {
+    pub id: u32,
+    pub start_ms: u32,
+    pub end_ms: u32,
+    /// The fades as the export makes them: shared out when they do not fit.
+    pub fade_in_ms: u32,
+    pub fade_out_ms: u32,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub opacity: f32,
+    pub layer: u8,
+    pub image: Option<SequenceImageView>,
+    pub text: Option<SequenceTextView>,
+}
+
+fn sequence_overlay_view(
+    app: &AppHandle,
+    overlay: &ae_tracks::sequence_overlay::SequenceOverlay,
+) -> SequenceOverlayView {
+    let params = &overlay.params;
+    let (fade_in_us, fade_out_us) = overlay.fades_us();
+    SequenceOverlayView {
+        id: small(overlay.op.0),
+        start_ms: ms(overlay.start_us),
+        end_ms: ms(overlay.end_us),
+        fade_in_ms: ms(fade_in_us),
+        fade_out_ms: ms(fade_out_us),
+        x: params.x,
+        y: params.y,
+        width: params.width,
+        opacity: params.opacity,
+        layer: params.layer,
+        image: params.file.as_ref().map(|file| SequenceImageView {
+            aspect: if file.width > 0 {
+                file.height as f32 / file.width as f32
+            } else {
+                1.0
+            },
+            name: file.name(),
+            path: file.path.clone(),
+            missing: !Path::new(&file.path).is_file(),
+            url: file_url(
+                app,
+                format!("sequence-overlay-{}", overlay.op.0),
+                &file.path,
+            ),
+        }),
+        text: params.text.as_ref().map(|text| SequenceTextView {
+            content: text.content.clone(),
+            template: text.template.clone(),
+            size: text.size,
+        }),
+    }
+}
+
+/// The music of the sequence and its ducking (ADR 0025, item 18), and its
+/// overlays (ADR 0031).
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SequenceTracksView {
     pub revision: u32,
     /// In sequence time.
     pub music: Vec<MusicView>,
+    /// In sequence time, from the lowest layer up.
+    pub overlays: Vec<SequenceOverlayView>,
     pub ducking: DuckingView,
     /// Where the music goes down, on the timeline of the sequence: read as
     /// the export reads it, then moved back from the time of the export.
@@ -576,6 +662,10 @@ fn sequence_view(
         revision: u32::try_from(store.revision()?).unwrap_or(u32::MAX),
         regions: sequence_regions(app, store, &settings, &clips)?,
         music: clips.iter().map(|clip| music_view(app, clip)).collect(),
+        overlays: sequence_overlays(&operations)?
+            .iter()
+            .map(|overlay| sequence_overlay_view(app, overlay))
+            .collect(),
         ducking: DuckingView {
             enabled: settings.enabled,
             depth_db: settings.depth_db,
@@ -750,6 +840,152 @@ pub async fn delete_sequence_music(
 ) -> Result<SequenceTracksView, CommandError> {
     sequence_edit(app, move |_, store| {
         music::delete_music(store, Track::Sequence, OpId(i64::from(music_id)))?;
+        Ok(false)
+    })
+    .await
+}
+
+/// The end of the sequence, which a new overlay does not pass.
+fn sequence_end_us(store: &ProjectStore) -> Result<i64, CommandError> {
+    Ok(ae_sequence::Sequence::read(store)?.map.duration().0)
+}
+
+/// Lays a still picture over the sequence from `at_ms` (ADR 0031, item 7).
+#[tauri::command]
+pub async fn add_sequence_image(
+    app: AppHandle,
+    path: String,
+    at_ms: u32,
+) -> Result<SequenceTracksView, CommandError> {
+    sequence_edit(app, move |app, store| {
+        let ffprobe = app.state::<AppState>().tools.ffprobe.clone();
+        let added = probe_file(&ffprobe, Path::new(&path))?;
+        if !added.file.image {
+            return Err(CommandError::new(
+                ErrorCode::InvalidValue,
+                "an overlay of the sequence is a still picture or a text",
+            ));
+        }
+        let end = sequence_end_us(store)?;
+        sequence_overlay::add_sequence_image(store, added.file, us(at_ms), end)?;
+        Ok(added.in_onedrive)
+    })
+    .await
+}
+
+/// Lays a text over the sequence from `at_ms` (ADR 0031, item 7).
+#[tauri::command]
+pub async fn add_sequence_text(
+    app: AppHandle,
+    content: String,
+    at_ms: u32,
+) -> Result<SequenceTracksView, CommandError> {
+    sequence_edit(app, move |_, store| {
+        let end = sequence_end_us(store)?;
+        sequence_overlay::add_sequence_text(store, &content, us(at_ms), end)?;
+        Ok(false)
+    })
+    .await
+}
+
+/// Moves or trims an overlay of the sequence.
+#[tauri::command]
+pub async fn set_sequence_overlay_span(
+    app: AppHandle,
+    overlay_id: u32,
+    start_ms: u32,
+    end_ms: u32,
+) -> Result<SequenceTracksView, CommandError> {
+    sequence_edit(app, move |_, store| {
+        sequence_overlay::set_sequence_overlay_span(
+            store,
+            OpId(i64::from(overlay_id)),
+            us(start_ms),
+            us(end_ms),
+        )?;
+        Ok(false)
+    })
+    .await
+}
+
+/// Places an overlay of the sequence on the frame and on a layer.
+#[tauri::command]
+pub async fn set_sequence_overlay_placement(
+    app: AppHandle,
+    overlay_id: u32,
+    x: f32,
+    y: f32,
+    width: f32,
+    opacity: f32,
+    layer: u8,
+) -> Result<SequenceTracksView, CommandError> {
+    sequence_edit(app, move |_, store| {
+        sequence_overlay::set_sequence_overlay_placement(
+            store,
+            OpId(i64::from(overlay_id)),
+            Placement {
+                x,
+                y,
+                width,
+                opacity,
+                layer,
+            },
+        )?;
+        Ok(false)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn set_sequence_overlay_fades(
+    app: AppHandle,
+    overlay_id: u32,
+    fade_in_ms: u32,
+    fade_out_ms: u32,
+) -> Result<SequenceTracksView, CommandError> {
+    sequence_edit(app, move |_, store| {
+        sequence_overlay::set_sequence_overlay_fades(
+            store,
+            OpId(i64::from(overlay_id)),
+            fade_in_ms,
+            fade_out_ms,
+        )?;
+        Ok(false)
+    })
+    .await
+}
+
+/// Changes the text of an overlay of the sequence, its template and its size.
+#[tauri::command]
+pub async fn set_sequence_overlay_text(
+    app: AppHandle,
+    overlay_id: u32,
+    content: String,
+    template: String,
+    size: f32,
+) -> Result<SequenceTracksView, CommandError> {
+    sequence_edit(app, move |_, store| {
+        sequence_overlay::set_sequence_overlay_text(
+            store,
+            OpId(i64::from(overlay_id)),
+            sequence_overlay::TextParams {
+                content,
+                template,
+                size,
+            },
+        )?;
+        Ok(false)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn delete_sequence_overlay(
+    app: AppHandle,
+    overlay_id: u32,
+) -> Result<SequenceTracksView, CommandError> {
+    sequence_edit(app, move |_, store| {
+        sequence_overlay::delete_sequence_overlay(store, OpId(i64::from(overlay_id)))?;
         Ok(false)
     })
     .await

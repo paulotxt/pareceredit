@@ -32,14 +32,14 @@
    - **Todo leitor de `OpKind::Overlay` e de `OverlayParams.file` foi conferido,** como o ADR 0029, item 17, fez com o ducking:
      - `ae_tracks::overlay::overlays`, chamado pela exportação de um vídeo (`ae-batch/src/pipeline.rs`, sobre `store.operations(Some(asset))`) e pela vista das faixas (`src-tauri/src/tracks.rs`, idem). Os dois leem só as operações do vídeo, e uma sobreposição da sequência não tem `asset_id`: ela nunca chega aí.
      - `ae-brand/src/apply.rs`, `in_kit`: ele lê o `file.path` para saber se a sobreposição veio do kit de marca. Com o arquivo opcional, uma sobreposição sem arquivo não é do kit.
-     - `ae-batch/src/sequence.rs`, `clip_edits`: ele leva as sobreposições de cada vídeo para o clipe. As da sequência vêm por um leitor próprio, `ae_tracks::overlay::sequence_overlays`, sobre `sequence_operations`.
+     - `ae-batch/src/sequence.rs`, `clip_edits`: ele leva as sobreposições de cada vídeo para o clipe. As da sequência vêm por um leitor próprio, `ae_tracks::sequence_overlay::sequence_overlays`, sobre `sequence_operations`.
      - O `compat` do S13-A5 escreve uma sobreposição de vídeo pela API; o byte a byte dela é o teste da compatibilidade.
      - O compilador confere o resto: todo uso de `params.file` deixa de compilar com o `Option`.
    - **Emenda antes do código do modelo (S17-T04): os parâmetros da sequência são um tipo próprio.**
      - Em vez de mudar `OverlayParams`, a sobreposição da sequência guarda `SequenceOverlayParams`: `file` (opcional, uma imagem), `text` (opcional), `x`, `y`, `width`, `opacity`, `layer`, `fade_in_ms` e `fade_out_ms`.
      - **Por quê:** os leitores de `OverlayParams` (a exportação de um vídeo, a vista das faixas, o kit de marca) leem só as operações de um vídeo, e uma sobreposição da sequência nunca chega a eles (lista acima). Com um tipo próprio, `OverlayParams` não muda: o byte a byte das sobreposições de vídeo vale por construção, e nenhum leitor de vídeo precisa tratar um arquivo ausente.
      - O `kind` continua `OpKind::Overlay`, e a âncora é a da sequência, como no item 1.
-     - O leitor das sobreposições da sequência é `ae_tracks::overlay::sequence_overlays`, só sobre `sequence_operations`.
+     - O leitor das sobreposições da sequência é `ae_tracks::sequence_overlay::sequence_overlays`, só sobre `sequence_operations`.
 3. **Imagem e texto, e não vídeo.** A entrega pede imagem e texto. Um vídeo (B-roll) por cima de vários clipes fica fora: ele exigiria um corte da fonte por fatia, e isso não está no pedido.
 4. **O texto.** `TextParams { content, template, size }`:
    - `content`: o texto, de 1 a 500 caracteres, com as quebras de linha que a pessoa digitar;

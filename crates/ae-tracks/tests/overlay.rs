@@ -168,3 +168,100 @@ fn a_video_stays_inside_its_file_and_a_picture_lasts_as_long_as_wanted() {
         2
     );
 }
+
+/// The overlays of the sequence (ADR 0031, items 1 to 7): on the anchor of
+/// the sequence, never read as the overlays of a video, each command one
+/// step of the undo.
+#[test]
+fn an_overlay_of_the_sequence_is_a_picture_or_a_text_on_its_timeline() {
+    use ae_core::ops::Anchor;
+    use ae_tracks::sequence_operations;
+    use ae_tracks::sequence_overlay::{
+        add_sequence_image, add_sequence_text, delete_sequence_overlay, sequence_overlays,
+        set_sequence_overlay_fades, set_sequence_overlay_placement, set_sequence_overlay_span,
+        set_sequence_overlay_text, TextParams,
+    };
+
+    let (mut store, asset) = project("sequência");
+    // A video is not a picture for the sequence.
+    assert!(add_sequence_image(&mut store, file(false, 5), 0, 30_000_000).is_err());
+    add_sequence_image(&mut store, file(true, 0), 1_000_000, 30_000_000).unwrap();
+    // A new text near the end lasts up to the end of the sequence.
+    add_sequence_text(&mut store, "Título da sequência", 28_000_000, 30_000_000).unwrap();
+    let read = sequence_overlays(&sequence_operations(&store).unwrap()).unwrap();
+    assert_eq!(read.len(), 2);
+    let (picture, text) = (&read[0], &read[1]);
+    assert_eq!((picture.start_us, picture.end_us), (1_000_000, 6_000_000));
+    assert_eq!((text.start_us, text.end_us), (28_000_000, 30_000_000));
+    assert!(text.params.file.is_none());
+    for op in sequence_operations(&store).unwrap() {
+        assert!(matches!(op.anchor, Anchor::Sequence { .. }));
+    }
+    // A video reads none of them.
+    assert!(overlays(&store.operations(Some(asset.id)).unwrap())
+        .unwrap()
+        .is_empty());
+    assert!(matches!(
+        delete_overlay(&mut store, &asset, picture.op),
+        Err(TracksError::NotThisKind(_))
+    ));
+
+    set_sequence_overlay_span(&mut store, picture.op, 2_000_000, 12_000_000).unwrap();
+    set_sequence_overlay_fades(&mut store, picture.op, 400, 20_000).unwrap();
+    set_sequence_overlay_placement(
+        &mut store,
+        picture.op,
+        Placement {
+            x: 0.5,
+            y: 0.5,
+            width: 0.3,
+            opacity: 0.8,
+            layer: 3,
+        },
+    )
+    .unwrap();
+    let text_params = TextParams {
+        content: "Outro título".into(),
+        template: "social-media".into(),
+        size: 0.08,
+    };
+    set_sequence_overlay_text(&mut store, text.op, text_params.clone()).unwrap();
+    // A picture has no text.
+    assert!(set_sequence_overlay_text(&mut store, picture.op, text_params.clone()).is_err());
+    let read = sequence_overlays(&sequence_operations(&store).unwrap()).unwrap();
+    let picture = read
+        .iter()
+        .find(|overlay| overlay.op == picture.op)
+        .unwrap();
+    assert_eq!((picture.start_us, picture.end_us), (2_000_000, 12_000_000));
+    assert_eq!(
+        (picture.params.fade_in_ms, picture.params.fade_out_ms),
+        (400, 10_000)
+    );
+    assert_eq!((picture.params.opacity, picture.params.layer), (0.8, 3));
+    let text = read.iter().find(|overlay| overlay.op == text.op).unwrap();
+    assert_eq!(text.params.text.as_ref(), Some(&text_params));
+
+    // Each command is one step of the undo.
+    store.undo().unwrap();
+    let read = sequence_overlays(&sequence_operations(&store).unwrap()).unwrap();
+    let text = read.iter().find(|overlay| overlay.op == text.op).unwrap();
+    assert_eq!(
+        text.params.text.as_ref().unwrap().content,
+        "Título da sequência"
+    );
+    delete_sequence_overlay(&mut store, text.op).unwrap();
+    assert_eq!(
+        sequence_overlays(&sequence_operations(&store).unwrap())
+            .unwrap()
+            .len(),
+        1
+    );
+    store.undo().unwrap();
+    assert_eq!(
+        sequence_overlays(&sequence_operations(&store).unwrap())
+            .unwrap()
+            .len(),
+        2
+    );
+}
