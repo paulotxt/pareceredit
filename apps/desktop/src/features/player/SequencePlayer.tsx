@@ -154,6 +154,8 @@ export function SequencePlayer({
     displayTime: number,
     /** The `now` of the frame callback. */
     callbackTime?: number,
+    /** `presentationTime` and `presentedFrames` of the frame. */
+    presentation?: { time: number; frames: number },
   ) => void;
   /** Off only for the control of the probe: nothing waits on the next clip. */
   standby?: boolean;
@@ -276,6 +278,7 @@ export function SequencePlayer({
                 mediaTime: number,
                 displayTime: number,
                 callbackTime?: number,
+                presentation?: { time: number; frames: number },
               ) =>
                 listeners.current.onPresented?.(
                   element,
@@ -283,6 +286,7 @@ export function SequencePlayer({
                   mediaTime,
                   displayTime,
                   callbackTime,
+                  presentation,
                 ),
             }
           : {}),

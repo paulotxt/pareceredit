@@ -40,6 +40,9 @@ export interface BufferOut {
   readonly currentTime: number;
   readonly state: string;
   readonly destination: AudioNode;
+  /** Latencies of the output, in seconds, where the browser gives them (the probes note them). */
+  readonly baseLatency?: number;
+  readonly outputLatency?: number;
   getOutputTimestamp(): AudioTimestamp;
   createBufferSource(): AudioBufferSourceNode;
   createGain(): GainNode;
@@ -88,6 +91,10 @@ export function heardAt(piece: Scheduled, at: number): number | null {
   return piece.offset + (at - piece.when) * piece.rate;
 }
 
+function describe(error: unknown): string {
+  return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+}
+
 export class BufferMusic {
   private clips: MusicClip[] = [];
   private regions: DuckRegion[] = [];
@@ -98,15 +105,12 @@ export class BufferMusic {
   private readonly loading = new Set<string>();
   private readonly pieces = new Map<number, Playing>();
   private readonly reported = new Set<string>();
+  /** The context could not be made: said once, not tried again on every frame. */
+  private unavailable = false;
 
   constructor(
-    private readonly makeOut: () => BufferOut | null = () => {
-      try {
-        return new AudioContext({ latencyHint: "interactive" });
-      } catch {
-        return null;
-      }
-    },
+    private readonly makeOut: () => BufferOut = () =>
+      new AudioContext({ latencyHint: "interactive" }),
     private readonly load: (url: string) => Promise<ArrayBuffer> = async (url) => {
       const response = await fetch(url);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -130,7 +134,10 @@ export class BufferMusic {
   setPlaying(playing: boolean): void {
     this.playing = playing;
     if (!playing) for (const id of [...this.pieces.keys()]) this.stop(id, null);
-    else void this.output()?.resume();
+    else
+      this.output()
+        ?.resume()
+        .catch((error: unknown) => this.report(`music of the sequence: ${describe(error)}`));
   }
 
   /** Silences every piece (the probes run unattended); the timing is unchanged. */
@@ -205,11 +212,17 @@ export class BufferMusic {
   }
 
   private output(): BufferOut | null {
-    if (this.out === null) {
-      this.out = this.makeOut();
-      if (this.out !== null) {
-        this.master = this.out.createGain();
-        this.master.connect(this.out.destination);
+    if (this.out === null && !this.unavailable) {
+      try {
+        const out = this.makeOut();
+        this.master = out.createGain();
+        this.master.connect(out.destination);
+        this.out = out;
+      } catch (error) {
+        // Without Web Audio the music of the sequence cannot play (invariant 9).
+        this.unavailable = true;
+        this.master = null;
+        this.report(`music of the sequence: no audio output: ${describe(error)}`);
       }
     }
     return this.out;
@@ -320,7 +333,6 @@ export class BufferMusic {
   private fail(clip: MusicClip, error: unknown): void {
     if (this.reported.has(clip.path)) return;
     this.reported.add(clip.path);
-    const reason = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-    this.report(`music ${clip.name} (${clip.path}): ${reason}`);
+    this.report(`music ${clip.name} (${clip.path}): ${describe(error)}`);
   }
 }

@@ -171,4 +171,40 @@ describe("BufferMusic", () => {
     expect(report[0]).toContain("trilha ação.mp3");
     expect(report[0]).toContain("não é áudio");
   });
+
+  it("says once when there is no audio output, and does not try again on every frame", async () => {
+    const report: string[] = [];
+    let made = 0;
+    const music = new BufferMusic(
+      () => {
+        made += 1;
+        throw new Error("NotSupportedError");
+      },
+      () => Promise.resolve(new ArrayBuffer(8)),
+      (detail) => report.push(detail),
+    );
+    music.setMusic([piece()], []);
+    music.setPlaying(true);
+    music.frame(3);
+    music.frame(3.04);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(made).toBe(1);
+    expect(report).toHaveLength(1);
+    expect(report[0]).toContain("no audio output");
+    expect(report[0]).toContain("NotSupportedError");
+  });
+
+  it("says when the output does not resume", async () => {
+    const fake = fakeOut();
+    fake.out.resume = () => Promise.reject(new Error("blocked"));
+    const report: string[] = [];
+    const music = new BufferMusic(
+      () => fake.out,
+      () => Promise.resolve(new ArrayBuffer(8)),
+      (detail) => report.push(detail),
+    );
+    music.setPlaying(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(report[0]).toContain("blocked");
+  });
 });

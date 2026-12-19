@@ -45,6 +45,8 @@ export interface EngineListener {
     mediaTime: number,
     displayTime: number,
     callbackTime?: number,
+    /** `presentationTime` and `presentedFrames` of the frame, for the probes. */
+    presentation?: { time: number; frames: number },
   ) => void;
 }
 
@@ -124,6 +126,7 @@ export class SequenceEngine {
             metadata.mediaTime,
             metadata.expectedDisplayTime,
             now,
+            { time: metadata.presentationTime, frames: metadata.presentedFrames },
           );
           handle = element.requestVideoFrameCallback(onFrame);
         };

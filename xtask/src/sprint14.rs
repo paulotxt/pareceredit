@@ -583,6 +583,106 @@ fn sound_shares(report: &Value, shift: f64) -> Result<Vec<(usize, f64, Option<f6
         .collect())
 }
 
+/// The bound of the frame of a jump (ADR 0027, item 13, 3rd cycle). On
+/// that frame the WebView2 gives as `expectedDisplayTime` its
+/// `presentationTime`, before its own callback; nothing was dropped, so it
+/// is on screen at the first refresh from the callback (where the probe
+/// puts it) or, at the latest, one refresh later. Returns, over the settled
+/// samples: the frames of a jump with music, the misses of the music at the
+/// early and at the late end, the refresh measured, the voice misses on
+/// frames whose callback came late and on the others, and the worst clip
+/// and the clips under 95 % if a frame of a jump counted as a miss only
+/// when it is off at both ends (the proposal, registered, not applied).
+struct JumpBound {
+    jumps: usize,
+    early: usize,
+    late: usize,
+    both: usize,
+    refresh_ms: f64,
+    voice_late_callback: usize,
+    voice_other: usize,
+    proposal_worst: f64,
+    proposal_failing: usize,
+}
+
+fn jump_bound(report: &Value) -> Result<JumpBound> {
+    let samples = report
+        .get("samples")
+        .and_then(Value::as_array)
+        .context("the probe reported no samples")?;
+    let lead = |sample: &Value| -> Option<f64> {
+        let display = sample.get("displayTime").and_then(Value::as_f64)?;
+        let callback = sample.get("callbackTime").and_then(Value::as_f64)?;
+        Some(display - callback)
+    };
+    let mut leads: Vec<f64> = samples
+        .iter()
+        .filter_map(lead)
+        .filter(|&ms| ms > 8.0)
+        .collect();
+    leads.sort_by(f64::total_cmp);
+    let refresh_ms = leads.get(leads.len() / 2).copied().unwrap_or(1000.0 / 60.0);
+    let within = |delta: f64| delta.abs() <= 1.0 / 30.0;
+    let mut bound = JumpBound {
+        jumps: 0,
+        early: 0,
+        late: 0,
+        both: 0,
+        refresh_ms,
+        voice_late_callback: 0,
+        voice_other: 0,
+        proposal_worst: 1.0,
+        proposal_failing: 0,
+    };
+    let mut by_clip: std::collections::BTreeMap<u64, (usize, usize)> = Default::default();
+    for sample in samples {
+        if sample.get("settled").and_then(Value::as_bool) != Some(true) {
+            continue;
+        }
+        let clip = sample.get("clip").and_then(Value::as_u64).unwrap_or(0);
+        let gap = lead(sample);
+        let jump = gap.is_some_and(|ms| ms < -2.0);
+        let voice = sample.get("voice").and_then(Value::as_f64);
+        if !voice.is_some_and(within) {
+            if gap.is_some_and(|ms| ms < 8.0) {
+                bound.voice_late_callback += 1;
+            } else {
+                bound.voice_other += 1;
+            }
+        }
+        let entry = by_clip.entry(clip).or_default();
+        entry.0 += 1;
+        entry.1 += usize::from(voice.is_some_and(within));
+        for music in sample
+            .get("music")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let delta = music.as_f64();
+            entry.0 += 1;
+            let ok = if jump {
+                bound.jumps += 1;
+                let early = delta.is_some_and(within);
+                let late = delta.is_some_and(|delta| within(delta + refresh_ms / 1000.0));
+                bound.early += usize::from(!early);
+                bound.late += usize::from(!late);
+                bound.both += usize::from(!early && !late);
+                early || late
+            } else {
+                delta.is_some_and(within)
+            };
+            entry.1 += usize::from(ok);
+        }
+    }
+    for (total, ok) in by_clip.values() {
+        let share = *ok as f64 / (*total).max(1) as f64;
+        bound.proposal_worst = bound.proposal_worst.min(share);
+        bound.proposal_failing += usize::from(share < 0.95);
+    }
+    Ok(bound)
+}
+
 /// Every settled sample of the voice or of the music off by more than a
 /// frame, for the note of S14-A4 (the per-clip breakdown the audit asked
 /// for): clip, its rate, the time of its video, what was off and by how
@@ -693,6 +793,7 @@ fn passage_metrics(root: &Path, work: &Path, project: &Path) -> Result<Vec<Metri
 
     let shares = sound_shares(&report, 0.0)?;
     let shifted = sound_shares(&report, 0.1)?;
+    let bound = jump_bound(&report)?;
     let passes = |shares: &[(usize, f64, Option<f64>)]| {
         !shares.is_empty()
             && shares
@@ -819,6 +920,32 @@ fn passage_metrics(root: &Path, work: &Path, project: &Path) -> Result<Vec<Metri
             target: "0".into(),
             pass: !passes(&shifted),
             note: None,
+        },
+        Metric {
+            id: "S14-A4-pulo".into(),
+            description: "diagnóstico: a música no quadro do pulo de um corte, nas duas pontas \
+                          do instante possível na tela (o callback e 1 refresh depois); e a \
+                          proposta de critério do item 13, registrada e não aplicada"
+                .into(),
+            value: bound.both as f64,
+            unit: format!("de {} quadros de pulo fora nas duas pontas", bound.jumps),
+            target: "registrado (não reprova)".into(),
+            pass: true,
+            note: Some(format!(
+                "refresh medido {:.1} ms; quadros de pulo com música fora de 1 quadro: {} na \
+                 ponta cedo (a regra de hoje), {} na tardia, {} nas duas; voz fora de 1 \
+                 quadro: {} em quadros com o callback atrasado (menos de 8 ms antes da tela), \
+                 {} nos outros; pela proposta (o quadro do pulo é falta só fora nas duas \
+                 pontas), pior clipe {:.1} % e {} clipes abaixo de 95 %",
+                bound.refresh_ms,
+                bound.early,
+                bound.late,
+                bound.both,
+                bound.voice_late_callback,
+                bound.voice_other,
+                bound.proposal_worst * 100.0,
+                bound.proposal_failing,
+            )),
         },
     ])
 }

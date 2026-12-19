@@ -118,6 +118,9 @@ interface Sample {
   /** When the sample was taken, and the clock of the audio output of the music. */
   now: number;
   musicClock: number | null;
+  /** `expectedDisplayTime` and the `now` of the callback of the frame, in ms. */
+  displayTime: number;
+  callbackTime: number | null;
 }
 
 /**
@@ -480,6 +483,7 @@ export function SequenceProjectProbe({ config }: { config: SequenceProbeConfig }
     mediaTime: number,
     displayTime: number,
     callbackTime?: number,
+    presentation?: { time: number; frames: number },
   ): void => {
     const handle = player.current;
     const active = handle?.stages().active;
@@ -489,6 +493,8 @@ export function SequenceProjectProbe({ config }: { config: SequenceProbeConfig }
       mediaTime,
       displayTime,
       callbackTime: callbackTime ?? null,
+      presentationTime: presentation?.time ?? null,
+      presentedFrames: presentation?.frames ?? null,
       shown: element === active,
     });
     if (handle === null) return;
@@ -525,7 +531,10 @@ export function SequenceProjectProbe({ config }: { config: SequenceProbeConfig }
     for (const piece of probe?.scheduled ?? []) {
       if (!musicSeen.current.has(piece.url)) {
         musicSeen.current.add(piece.url);
-        note(`music scheduled at clip ${clip} ${mediaTime.toFixed(3)}`);
+        note(
+          `music scheduled at clip ${clip} ${mediaTime.toFixed(3)}; ` +
+            `baseLatency ${out?.baseLatency ?? "?"} s, outputLatency ${out?.outputLatency ?? "?"} s`,
+        );
       }
     }
     const music = musicNow.current
@@ -560,6 +569,9 @@ export function SequenceProjectProbe({ config }: { config: SequenceProbeConfig }
       musicRate: (probe?.scheduled ?? []).map((piece) => piece.rate),
       now: performance.now(),
       musicClock: heardTime,
+      // The frame's own times, for the bound of the frame of a jump (item 13).
+      displayTime,
+      callbackTime: callbackTime ?? null,
     });
   };
 
