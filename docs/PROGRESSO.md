@@ -38,7 +38,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 - [x] S15-T01 — ADR 0029, com as decisões e as regras de medição antes de qualquer código. Red team: a faixa nova não caber na altura da timeline da sequência; conferido no código (a fila de clipes ocupa o que sobra), descartado.
 - [x] S15-T02 (b189b15) — a música, o ducking e as sobreposições de cada vídeo presos ao clipe na exportação (`clip_edits`, `inputs()`), com testes.
 - [x] S15-T03 (adb1457) — os ajustes de região do ducking da sequência (`Anchor::Sequence`, comando novo) e as regiões no `SequenceTracksView`, com testes.
-- [ ] S15-T04 — a música e as sobreposições de cada vídeo na prévia da sequência.
+- [x] S15-T04 (a5495de) — a música e as sobreposições de cada vídeo na prévia da sequência.
 - [ ] S15-T05 — a faixa de música na timeline da sequência: desenho, arrastar, aparar, fades, ducking, apagar, desfazer e soltar um arquivo; e2e do S15-A3.
 - [ ] S15-T06 — a música da sequência volta no primeiro quadro a mais de 1 quadro (ADR 0028, causa 3).
 - [ ] S15-T07 — `cargo xtask accept --sprint 15`: S15-A1 a S15-A4 e as regressões.
