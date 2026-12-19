@@ -85,7 +85,34 @@
     - um segundo `setpts=PTS-STARTPTS` volta ao tempo local, e o `overlay` só fica ligado nos quadros da sobreposição (`enable`).
     - Assim os dois lados de uma emenda veem o mesmo valor da fórmula, quadro a quadro, e uma sobreposição longa não é gerada inteira em cada pedaço.
     - **Antes do código da exportação,** um teste confere no FFmpeg fixado que esse `fade` dá a fórmula do item 10 num fluxo que começa no meio do fade. Se não der, este item é emendado com a medição.
+    - **Emenda com a medição, antes do código da exportação (S17-T05).** O teste do FFmpeg fixado (9.1) reprovou o `fade`:
+      - **O que foi medido:**
+        - em modo de tempo, o `fade` arredonda `st` e `d` para quadros inteiros do fluxo;
+        - a 30 fps, `st = 0,99167` virou o quadro 30, e `st = 0,98333` virou o 29, porque o número em vírgula flutuante fica logo abaixo de 29,5;
+        - `d = 0,408333` virou 12 quadros;
+        - a opacidade do quadro `n` sai `(n − round(st·r)) / round(d·r)`.
+      - **Por que reprova:**
+        - com o meio quadro adiantado, o começo cai exatamente na metade de um quadro, e o arredondamento decide para que lado ele vai;
+        - um fade que não tem um número inteiro de quadros (250 ms a 30 fps são 7,5 quadros) erra até meio degrau, cerca de 6,7 pontos;
+        - o S17-A1 admite 2 pontos.
+      - **O que muda:** a opacidade de cada quadro é posta por `sendcmd` com a marca `[expr]`, sobre um `colorchannelmixer` com nome de instância próprio (`colorchannelmixer@sovK`), no parâmetro `aa`.
+        - A expressão é a fórmula do item 10.
+        - O tempo usado é o `T` do quadro da fatia, mais o instante do programa no meio do primeiro quadro do pedaço.
+      - **Medido:**
+        - `T` dá `j/r` no quadro `j`;
+        - `N` começa em 1 no primeiro quadro, por isso não é usado;
+        - o nome de instância é preciso, porque o `sendcmd` com o nome do filtro chega a todos os filtros daquele tipo no grafo, os `colorchannelmixer` das sobreposições de cada vídeo inclusive.
+      - **Os comandos** vão num arquivo na pasta de trabalho (`sendcmd=f=`, com o caminho por `filter_path`), como a janela móvel já faz.
+      - **A imagem** entra com `-loop 1`, na taxa da sequência, com a duração do pedaço mais um quadro, e sem `setpts` para o tempo do programa. O `overlay` liga pelo número do quadro (`enable='between(n,a,b)'`), com `a` e `b` contados em inteiros a partir do item 10.
+      - **O controle do S17-A1** passa a ser a mesma expressão com o fade recomeçado no primeiro quadro de cada fatia.
+      - **Um teste no FFmpeg** confere que esse grafo dá a fórmula num fluxo que começa no meio do fade, até 1/255 por quadro.
+    - **Os extremos no tempo do programa:** o começo e o fim são levados para o tempo da exportação cada um com o clipe em que cai (`to_export`, como o começo da música). Assim cada extremo fica na imagem em que foi posto. Os fades continuam em segundos.
+    - **A prévia** recebe as sobreposições já nesse tempo pelo `sequence_preview`, como recebe a música.
 13. **O texto na exportação:** o motor nativo (`ae-subtitles`) desenha o bloco uma vez, no tamanho do quadro da sequência, com as fontes embutidas. O resultado vai para um arquivo PAM com RGBA, na pasta de trabalho da exportação, e entra como uma imagem do tamanho do quadro.
+    - **A cena do texto** é montada por uma função só, `ae_tracks::sequence_overlay::text_scene`:
+      - o estilo do modelo, com o tamanho, a base em `y` e a largura em `max_width`, sem destaque e sem animação;
+      - uma linha por linha do texto, e as palavras separadas por espaço.
+      - A exportação a desenha. A prévia recebe a mesma cena em JSON pela vista e a desenha no worker. Assim a quebra das linhas é uma só.
     - O PAM é escrito à mão: não precisa de dependência nova, e o FFmpeg o lê pelo `image2`.
     - As mídias do usuário não são tocadas. As imagens das sobreposições entram no `inputs()` da sequência, como as da Sprint 15.
 
