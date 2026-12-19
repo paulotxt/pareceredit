@@ -120,7 +120,18 @@ describe("AudioPanel", () => {
     useAppStore.getState().setAudio(audio({ chain, targetLufs: -16, preview: PREVIEW }));
     useAppStore.getState().setSequence({
       revision: 1,
-      clips: [{ id: 1, assetId: 1, startUs: 0, endUs: 1_000_000, atUs: 0, durationUs: 1_000_000, entry: null, window: null }],
+      clips: [
+        {
+          id: 1,
+          assetId: 1,
+          startUs: 0,
+          endUs: 1_000_000,
+          atUs: 0,
+          durationUs: 1_000_000,
+          entry: null,
+          window: null,
+        },
+      ],
       durationUs: 1_000_000,
       videos: [{ assetId: 1, durationUs: 1_000_000, cuts: [] }],
       undo: null,

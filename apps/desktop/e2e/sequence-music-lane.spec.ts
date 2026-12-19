@@ -476,7 +476,7 @@ test("on the music lane of the sequence, Delete and the menu delete a piece, and
   await page.mouse.click(second.x, second.y);
   await page.keyboard.press("Delete");
   await expect.poll(() => calls(page, "delete_sequence_music")).toEqual([{ musicId: 91 }]);
-  await expect(canvas).toHaveAccessibleName(/música: 1 trecho$/);
+  await expect(canvas).toHaveAccessibleName(/música: 1 trecho;/);
 
   const first = lane.at(25_000, "body");
   await page.mouse.click(first.x, first.y, { button: "right" });
@@ -484,17 +484,17 @@ test("on the music lane of the sequence, Delete and the menu delete a piece, and
   await expect
     .poll(() => calls(page, "delete_sequence_music"))
     .toEqual([{ musicId: 91 }, { musicId: 90 }]);
-  await expect(canvas).toHaveAccessibleName(/música: nenhum trecho$/);
+  await expect(canvas).toHaveAccessibleName(/música: nenhum trecho;/);
 
   // Undo shows again what the side gives back; redo takes it away again.
   await page.keyboard.press("Control+z");
   await expect.poll(() => calls(page, "undo_sequence")).toHaveLength(1);
-  await expect(canvas).toHaveAccessibleName(/música: 1 trecho$/);
+  await expect(canvas).toHaveAccessibleName(/música: 1 trecho;/);
   await page.keyboard.press("Control+z");
-  await expect(canvas).toHaveAccessibleName(/música: 2 trechos$/);
+  await expect(canvas).toHaveAccessibleName(/música: 2 trechos;/);
   await page.keyboard.press("Control+y");
   await expect.poll(() => calls(page, "redo_sequence")).toHaveLength(1);
-  await expect(canvas).toHaveAccessibleName(/música: 1 trecho$/);
+  await expect(canvas).toHaveAccessibleName(/música: 1 trecho;/);
 });
 
 test("a sound file dropped from Windows on the music lane goes there; a video goes to the import", async ({
