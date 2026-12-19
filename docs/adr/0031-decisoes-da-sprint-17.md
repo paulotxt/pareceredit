@@ -199,6 +199,23 @@ A 1ª abordagem, o pulo sob um quadro parado, foi medida pela regra do item 20 e
   - A regra de medida do item 20 não muda.
 - **A troca de palco** passa a ser a 3ª abordagem.
 
+## Resultado da 2ª abordagem do item 19 (S17-T03b): fica
+
+A 2ª abordagem, o quadro parado com a busca adiada, foi medida pela regra do item 20 e **fica**.
+
+- **Antes:** as mesmas 3 rodadas, sobre c6780ec.
+- **Depois,** sobre e968c07:
+  - música no pulo em 42, 42 e 42 de 42: o S17-A4 passou nas 3;
+  - faltas fora do pulo 0, 0 e 4, soma 4, igual à de antes (a regra pede no máximo 4);
+  - guarda, passagens e pulos passando nas 3;
+  - em todos os 51 pulos de cada rodada, o quadro do pulo passou a ser visto de 33,1 a 33,6 ms depois do instante que o callback dele dá.
+  - Os arquivos estão em `logs/s17-ab-depois-*`, e o resumo sai de `python scripts/s17-ab.py`.
+- **As 4 faltas da rodada 3:**
+  - 1 no 3º quadro de um clipe, logo depois de uma passagem, como as dos dois lados;
+  - 3 seguidas no clipe 32 (quadros 7 a 9, a música de +33 a +34 ms). É o padrão da causa 3 do ADR 0028, que dava de 0 a 3 faltas por rodada nas 15 rodadas dele.
+  - A soma passou no limite, e o relatório diz isso.
+- **A causa 3 do ADR 0028** não foi tratada por esta abordagem e continua aberta.
+
 ## Alternativas consideradas
 
 - **Sobreposição da sequência por cima do arquivo já emendado, numa segunda passada.** Descartada: é uma segunda codificação do programa inteiro, que a entrega 2 proíbe.
