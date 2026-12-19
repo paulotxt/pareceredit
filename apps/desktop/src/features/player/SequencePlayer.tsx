@@ -21,8 +21,8 @@ import {
 import { EffectsPreview } from "@/features/effects/preview";
 import { fitBox, playerFrameOf } from "@/features/frame/stage";
 import { frameFrom } from "@/features/frame/types";
-import { BufferMusic } from "@/features/tracks/bufferMusic";
-import { musicFrom, regionFrom } from "@/features/tracks/types";
+import { BufferMusic, sharedOutput } from "@/features/tracks/bufferMusic";
+import { musicFrom, overlayFrom, regionFrom } from "@/features/tracks/types";
 import type { Sequence } from "@/features/timeline/sequence";
 import { formatTimecode, framesPerSecond } from "@/lib/format";
 import { isTyping } from "@/lib/keys";
@@ -30,7 +30,7 @@ import type { AssetView } from "@/lib/types";
 import { sequencePlayhead } from "@/store/playhead";
 
 import { ClipStage, type ClipLayers, type LayersOf, type StageTags } from "./clipStage";
-import { SequenceSounds } from "./sequenceSounds";
+import { clipMusicOf, SequenceSounds } from "./sequenceSounds";
 import { SequenceEngine, type Element } from "./sequenceEngine";
 import { playlist, type PlayClip } from "./sequencePlayback";
 
@@ -87,6 +87,8 @@ function layersOf(preview: Preview | null, wholeFrame: boolean): LayersOf {
       frame: playerFrameOf(frameFrom(clip.assetId, "", clip.frame), wholeFrame),
       voiceUrl: clip.voiceUrl,
       exportShiftUs: (clip.exportAtUs ?? 0) - (clip.atUs ?? 0),
+      overlays: clip.overlays.map(overlayFrom),
+      removed: clip.removed.map((range) => ({ start: range.start ?? 0, end: range.end ?? 0 })),
       effects: clip.effects
         .map((effect) => ({
           id: effect.id,
@@ -169,18 +171,27 @@ export function SequencePlayer({
   const videos = [useRef<HTMLVideoElement>(null), useRef<HTMLVideoElement>(null)] as const;
   const colours = [useRef<HTMLCanvasElement>(null), useRef<HTMLCanvasElement>(null)] as const;
   const voices = [useRef<HTMLAudioElement>(null), useRef<HTMLAudioElement>(null)] as const;
-  // The sounds that are not on a stage: the effects of the clip on screen
-  // and the music of the sequence.
-  const sounds = useMemo(() => new SequenceSounds(new EffectsPreview(), new BufferMusic()), []);
+  const overlayHosts = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)] as const;
+  // The sounds that are not on a stage: the effects of the clip on screen,
+  // the music of the sequence and that of the video of each clip, the two
+  // on one output (ADR 0029, item 22).
+  const sounds = useMemo(() => {
+    const output = sharedOutput();
+    return new SequenceSounds(
+      new EffectsPreview(),
+      new BufferMusic(output),
+      new BufferMusic(output),
+    );
+  }, []);
   useEffect(() => () => sounds.dispose(), [sounds]);
-  useEffect(
-    () =>
-      sounds.setMusic(
-        (preview?.music ?? []).map(musicFrom),
-        (preview?.regions ?? []).map(regionFrom),
-      ),
-    [sounds, preview],
-  );
+  useEffect(() => {
+    sounds.setMusic(
+      (preview?.music ?? []).map(musicFrom),
+      (preview?.regions ?? []).map(regionFrom),
+    );
+    const { music, regions } = clipMusicOf(preview);
+    sounds.setClipMusic(music, regions);
+  }, [sounds, preview]);
   const captionLayers = [
     useRef<CaptionLayerHandle>(null),
     useRef<CaptionLayerHandle>(null),
@@ -228,13 +239,15 @@ export function SequencePlayer({
       const video = videos[index]?.current ?? null;
       const colour = colours[index]?.current ?? null;
       const voice = voices[index]?.current ?? null;
+      const overlayHost = overlayHosts[index]?.current ?? null;
       return container === null ||
         clipBox === null ||
         video === null ||
         colour === null ||
-        voice === null
+        voice === null ||
+        overlayHost === null
         ? null
-        : { container, clipBox, video, colour, voice };
+        : { container, clipBox, video, colour, voice, overlayHost };
     });
     const [a, b] = parts;
     if (a === null || b === null || a === undefined || b === undefined) return;
@@ -435,6 +448,12 @@ export function SequencePlayer({
                 aria-hidden
                 data-testid={`sequence-colour-${index}`}
                 className="pointer-events-none absolute top-0 left-0 hidden origin-top-left"
+              />
+              <div
+                ref={overlayHosts[index]}
+                aria-hidden
+                data-testid={`sequence-overlays-${index}`}
+                className="pointer-events-none absolute inset-0 overflow-hidden"
               />
               <audio ref={voices[index]} preload="auto" data-testid={`sequence-voice-${index}`} />
               <CaptionLayer ref={captionLayers[index]} fontUrls={fontUrls} stats={stats[index]} />

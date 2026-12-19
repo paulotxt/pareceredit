@@ -1044,6 +1044,23 @@ export type ClipPreviewView_Deserialize = {
 	 */
 	voicePending: boolean,
 	effects: ClipEffectView[],
+	/**
+	 *  The music of its video kept to the clip, in the output time of the
+	 *  clip, and where it goes down under the speech of the video (ADR
+	 *  0029, item 8).
+	 */
+	music: MusicView_Deserialize[],
+	regions: DuckRegionView[],
+	/**
+	 *  The overlays of its video kept to the clip, in the output time of
+	 *  the clip, from the lowest layer up.
+	 */
+	overlays: OverlayView[],
+	/**
+	 *  What the clip leaves out of its video: from the time of the video to
+	 *  the output time of the clip, where the overlays are placed.
+	 */
+	removed: RemovedView[],
 };
 
 /**  What the preview of the sequence plays for one clip. */
@@ -1074,6 +1091,23 @@ export type ClipPreviewView_Serialize = {
 	 */
 	voicePending: boolean,
 	effects: ClipEffectView[],
+	/**
+	 *  The music of its video kept to the clip, in the output time of the
+	 *  clip, and where it goes down under the speech of the video (ADR
+	 *  0029, item 8).
+	 */
+	music: MusicView_Serialize[],
+	regions: DuckRegionView[],
+	/**
+	 *  The overlays of its video kept to the clip, in the output time of
+	 *  the clip, from the lowest layer up.
+	 */
+	overlays: OverlayView[],
+	/**
+	 *  What the clip leaves out of its video: from the time of the video to
+	 *  the output time of the clip, where the overlays are placed.
+	 */
+	removed: RemovedView[],
 };
 
 /**  One clip, in the order of the sequence. */
@@ -2138,6 +2172,15 @@ export type RelinkOutcome = {
 	stillMissing: number,
 	/**  Folders and files that could not be read, with the reason. */
 	unreadable: string[],
+};
+
+/**
+ *  A stretch of the video the clip leaves out, in milliseconds of the video:
+ *  before its entry, the cuts inside it, after its exit.
+ */
+export type RemovedView = {
+	start: number | null,
+	end: number | null,
 };
 
 export type ReplaceOutcome = ReplaceOutcome_Serialize | ReplaceOutcome_Deserialize;

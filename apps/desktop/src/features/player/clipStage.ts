@@ -27,7 +27,11 @@ import type { PreviewEffect } from "@/features/effects/preview";
 import { windowAt } from "@/features/frame/types";
 import { reportMediaError } from "@/lib/backend";
 
+import type { Removed } from "@/features/tracks/timemap";
+import type { OverlayClip } from "@/features/tracks/types";
+
 import { frameStartSeconds, type PlayClip } from "./sequencePlayback";
+import { StageOverlays } from "./stageOverlays";
 import { followVoice, STAGE_FOLLOW } from "./voiceFollower";
 
 /** The layers of one clip, as the preview of the sequence gives them. */
@@ -48,6 +52,10 @@ export interface ClipLayers {
    * the music of the sequence follows the export (ADR 0027, item 9a).
    */
   exportShiftUs: number;
+  /** The overlays of its video kept to the clip, in its output time (ADR 0029, item 8). */
+  overlays: OverlayClip[];
+  /** What the clip leaves out of its video, in milliseconds of the video. */
+  removed: Removed[];
 }
 
 /** The layers of `clip`, when they were read for it as it is now. */
@@ -103,6 +111,8 @@ export interface StageParts {
   colour: HTMLCanvasElement;
   /** The treated voice, heard instead of the sound of the proxy. */
   voice: HTMLAudioElement;
+  /** Over the picture of the clip and under its subtitles: its overlays. */
+  overlayHost: HTMLElement;
   captions: () => CaptionLayerHandle | null;
   stats: CaptionLayerStats;
   /** A colour table that could not be read: the clip is shown without it. */
@@ -138,9 +148,11 @@ export class ClipStage {
   private handle = 0;
   private readonly onSeeked: () => void;
   private readonly onMetadata: () => void;
+  private readonly overlays: StageOverlays;
 
   constructor(parts: StageParts) {
     this.parts = parts;
+    this.overlays = new StageOverlays(parts.overlayHost);
     const { video } = parts;
     const onFrame = (_now: number, metadata: VideoFrameCallbackMetadata): void => {
       this.render(metadata.mediaTime);
@@ -163,6 +175,7 @@ export class ClipStage {
     this.parts.video.removeEventListener("loadedmetadata", this.onMetadata);
     this.parts.voice.removeEventListener("error", this.onVoiceError);
     this.unfollow();
+    this.overlays.clear();
   }
 
   /** "Antes/Depois": only which of the two sounds is heard changes. */
@@ -235,6 +248,7 @@ export class ClipStage {
     this.fps = clip.fps;
     this.mute();
     this.layout();
+    this.overlays.set(layers?.overlays ?? [], layers?.removed ?? [], this.pictureAspect());
     this.sceneTag += 1;
     const tag = this.sceneTag;
     this.sceneClip.set(tag, clip.index);
@@ -324,6 +338,15 @@ export class ClipStage {
     this.voiceClip = clip;
   }
 
+  /** Height over width of the picture of the video of the clip, as exported. */
+  private pictureAspect(): number {
+    const { video } = this.parts;
+    const output =
+      this.layers?.frame?.output ??
+      (video.videoHeight > 0 ? { width: video.videoWidth, height: video.videoHeight } : null);
+    return output === null ? 9 / 16 : output.height / output.width;
+  }
+
   /** The box of the clip in the format of the sequence, and the picture in it. */
   private layout(): void {
     const { video, clipBox } = this.parts;
@@ -393,6 +416,7 @@ export class ClipStage {
         this.parts.onColourError(error instanceof Error ? error.message : String(error));
       }
     }
+    this.overlays.show(mediaTime, !video.paused, video.playbackRate);
     if (!this.captionsFrozen) this.parts.captions()?.show(mediaTime);
   }
 }

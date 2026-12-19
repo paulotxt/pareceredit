@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { BufferMusic, contextAt, heardAt, type BufferOut } from "./bufferMusic";
+import { BufferMusic, contextAt, heardAt, sharedOutput, type BufferOut } from "./bufferMusic";
 import type { MusicClip } from "./types";
 
 /** A source of the fake context: what it was told to do. */
@@ -206,5 +206,28 @@ describe("BufferMusic", () => {
     music.setPlaying(true);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(report[0]).toContain("blocked");
+  });
+});
+
+describe("sharedOutput", () => {
+  it("gives one context to every user and closes it after the last", async () => {
+    let made = 0;
+    let closed = 0;
+    const output = sharedOutput(() => {
+      made += 1;
+      return { ...fakeOut().out, close: () => Promise.resolve(void (closed += 1)) };
+    });
+    const first = output();
+    const second = output();
+    expect(made).toBe(1);
+    expect(first.currentTime).toBe(second.currentTime);
+    await first.close();
+    await first.close();
+    expect(closed).toBe(0);
+    await second.close();
+    expect(closed).toBe(1);
+    // After the last, a new user gets a new context.
+    output();
+    expect(made).toBe(2);
   });
 });

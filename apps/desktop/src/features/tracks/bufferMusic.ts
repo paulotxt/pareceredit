@@ -95,6 +95,41 @@ function describe(error: unknown): string {
   return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
 }
 
+/**
+ * One output for several `BufferMusic`: each call gives the same context,
+ * closed when the last user closes its own (ADR 0029, item 22), so the
+ * music of the sequence and that of each clip share one clock of output
+ * and one latency.
+ */
+export function sharedOutput(
+  make: () => BufferOut = () => new AudioContext({ latencyHint: "interactive" }),
+): () => BufferOut {
+  let shared: BufferOut | null = null;
+  let users = 0;
+  return () => {
+    const real = shared ?? make();
+    shared = real;
+    users += 1;
+    let closed = false;
+    return new Proxy(real, {
+      get(target, key) {
+        if (key === "close") {
+          return async () => {
+            if (closed) return;
+            closed = true;
+            users -= 1;
+            if (users > 0) return;
+            shared = null;
+            await target.close();
+          };
+        }
+        const value: unknown = Reflect.get(target, key, target);
+        return typeof value === "function" ? (value as () => unknown).bind(target) : value;
+      },
+    });
+  };
+}
+
 export class BufferMusic {
   private clips: MusicClip[] = [];
   private regions: DuckRegion[] = [];

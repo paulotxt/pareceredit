@@ -7,7 +7,8 @@
 
 import type { PreviewEffect } from "@/features/effects/preview";
 import type { BufferMusic } from "@/features/tracks/bufferMusic";
-import type { DuckRegion, MusicClip } from "@/features/tracks/types";
+import { musicFrom, regionFrom, type DuckRegion, type MusicClip } from "@/features/tracks/types";
+import type { SequencePreviewView_Serialize } from "@/bindings";
 
 import type { PlayClip } from "./sequencePlayback";
 
@@ -46,6 +47,8 @@ export class SequenceSounds {
   constructor(
     private readonly effects: EffectsOut,
     private readonly music: MusicOut,
+    /** The music of the video of each clip, kept to its clip (ADR 0029, item 8). */
+    private readonly clipMusic: MusicOut | null = null,
   ) {}
 
   /** The effects of the clips, from now on. */
@@ -63,10 +66,20 @@ export class SequenceSounds {
     this.music.setMusic(clips, regions);
   }
 
+  /**
+   * The music of the videos of the clips, each piece kept to its clip, and
+   * where it goes down under the speech of its video, in the time of the
+   * export.
+   */
+  setClipMusic(clips: MusicClip[], regions: DuckRegion[]): void {
+    this.clipMusic?.setMusic(clips, regions);
+  }
+
   setPlaying(playing: boolean): void {
     this.playing = playing;
     this.effects.setPlaying(playing);
     this.music.setPlaying(playing);
+    this.clipMusic?.setPlaying(playing);
   }
 
   /**
@@ -87,7 +100,9 @@ export class SequenceSounds {
       }
       this.effects.frame(mediaTime);
     }
-    this.music.frame((us + (clip === null ? 0 : this.shiftOf(clip))) / 1_000_000, 1, displayTime);
+    const exportSeconds = (us + (clip === null ? 0 : this.shiftOf(clip))) / 1_000_000;
+    this.music.frame(exportSeconds, 1, displayTime);
+    this.clipMusic?.frame(exportSeconds, 1, displayTime);
   }
 
   /** The pieces of the music and their elements, for the probes (S14-A4). */
@@ -98,10 +113,50 @@ export class SequenceSounds {
   /** Silences the music (the probes run unattended). */
   silenceMusic(): void {
     this.music.silence?.();
+    this.clipMusic?.silence?.();
   }
 
   dispose(): void {
     this.effects.dispose();
     this.music.dispose();
+    this.clipMusic?.dispose();
   }
+}
+
+/**
+ * The music of the video of every clip, kept to its clip, and where it goes
+ * down, moved from the output time of the clip to the time of the export:
+ * where the export starts the clip, plus the time inside it (ADR 0029,
+ * item 8).
+ */
+export function clipMusicOf(preview: SequencePreviewView_Serialize | null): {
+  music: MusicClip[];
+  regions: DuckRegion[];
+} {
+  const music: MusicClip[] = [];
+  const regions: DuckRegion[] = [];
+  for (const clip of preview?.clips ?? []) {
+    const at = (clip.exportAtUs ?? 0) / 1000;
+    for (const piece of clip.music) {
+      const moved = musicFrom(piece);
+      music.push({
+        ...moved,
+        startMs: moved.startMs + at,
+        endMs: moved.endMs + at,
+        beatsMs: moved.beatsMs.map((beat) => beat + at),
+      });
+    }
+    for (const region of clip.regions) {
+      const moved = regionFrom(region);
+      regions.push({
+        ...moved,
+        attackStartMs: moved.attackStartMs + at,
+        speechStartMs: moved.speechStartMs + at,
+        speechEndMs: moved.speechEndMs + at,
+        releaseEndMs: moved.releaseEndMs + at,
+      });
+    }
+  }
+  regions.sort((a, b) => a.attackStartMs - b.attackStartMs);
+  return { music, regions };
 }

@@ -117,19 +117,24 @@ export function sequenceTracksFrom(view: SequenceTracksView): SequenceTracks {
   };
 }
 
+/** An overlay as the interface uses it, the defaults filled in. */
+export function overlayFrom(clip: TracksView["overlays"][number]): OverlayClip {
+  return {
+    ...clip,
+    x: clip.x ?? 0.5,
+    y: clip.y ?? 0.5,
+    width: clip.width ?? 1,
+    opacity: clip.opacity ?? 1,
+    aspect: clip.aspect ?? 1,
+  };
+}
+
 export function tracksFrom(view: TracksView): Tracks {
   return {
     assetId: view.assetId,
     revision: view.revision,
     music: view.music.map(musicFrom),
-    overlays: view.overlays.map((clip) => ({
-      ...clip,
-      x: clip.x ?? 0.5,
-      y: clip.y ?? 0.5,
-      width: clip.width ?? 1,
-      opacity: clip.opacity ?? 1,
-      aspect: clip.aspect ?? 1,
-    })),
+    overlays: view.overlays.map(overlayFrom),
     ducking: { ...view.ducking, depthDb: view.ducking.depthDb ?? DEFAULT_DEPTH_DB },
     regions: view.regions.map(regionFrom),
     waitingForAnalysis: view.waitingForAnalysis,

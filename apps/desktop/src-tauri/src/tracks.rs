@@ -193,7 +193,7 @@ pub(crate) fn music_view(app: &AppHandle, clip: &MusicClip) -> MusicView {
     }
 }
 
-fn overlay_view(app: &AppHandle, clip: &OverlayClip) -> OverlayView {
+pub(crate) fn overlay_view(app: &AppHandle, clip: &OverlayClip) -> OverlayView {
     let params = &clip.params;
     let file = &params.file;
     OverlayView {

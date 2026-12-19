@@ -50,6 +50,8 @@ function layers(overrides: Partial<ClipLayers> = {}): ClipLayers {
     voiceUrl: null,
     effects: [],
     exportShiftUs: 0,
+    overlays: [],
+    removed: [],
     ...overrides,
   };
 }
@@ -71,6 +73,7 @@ describe("ClipStage", () => {
       video: video(1080, 1920),
       colour: document.createElement("canvas"),
       voice: document.createElement("audio"),
+      overlayHost: document.createElement("div"),
       captions: () => captions,
       stats: newCaptionLayerStats(),
       onColourError: vi.fn(),
@@ -86,6 +89,59 @@ describe("ClipStage", () => {
     expect(parts.clipBox.style.width).toBe("406px");
     expect(parts.clipBox.style.height).toBe("720px");
     stage.destroy();
+  });
+
+  it("shows an overlay of the clip in its output time, past what the clip leaves out", async () => {
+    const stage = new ClipStage(parts);
+    // The clip starts at 2 s of its video, which has a cut [3 s, 4 s): the
+    // logo is at [1 s, 2 s) of the output of the clip.
+    const logo = {
+      id: 7,
+      startMs: 1000,
+      endMs: 2000,
+      trimMs: 0,
+      fileMs: 0,
+      image: true,
+      x: 0.5,
+      y: 0.25,
+      width: 0.5,
+      opacity: 0.8,
+      layer: 1,
+      aspect: 1,
+      name: "logo.png",
+      path: "C:/logo.png",
+      missing: false,
+      url: "http://stream.localhost/logo",
+    };
+    stage.setLayers(() =>
+      layers({
+        overlays: [logo],
+        removed: [
+          { start: 0, end: 2000 },
+          { start: 3000, end: 4000 },
+        ],
+      }),
+    );
+    stage.setBox({ left: 0, top: 0, width: 1280, height: 720 }, { width: 1280, height: 720 });
+    await stage.prepare(clip(30), 2);
+    const box = parts.overlayHost.querySelector<HTMLElement>('[data-overlay="7"]');
+    expect(box).not.toBeNull();
+    // Half the width of a 406 × 720 picture, square: its height is a
+    // fraction 406 / 2 / 720 of the picture.
+    expect(box?.style.width).toBe("50%");
+    expect(Number.parseFloat(box?.style.height ?? "")).toBeCloseTo((0.5 * 406 * 100) / 720, 3);
+    expect(box?.style.opacity).toBe("0.8");
+    const at = (seconds: number): string => {
+      parts.video.currentTime = seconds;
+      parts.video.dispatchEvent(new Event("seeked"));
+      return box?.style.visibility ?? "";
+    };
+    // 2.5 s of the video is 0.5 s of the clip; 4.5 s is 1.5 s; 5.5 s is 2.5 s.
+    expect(at(2.5)).toBe("hidden");
+    expect(at(4.5)).toBe("visible");
+    expect(at(5.5)).toBe("hidden");
+    stage.destroy();
+    expect(parts.overlayHost.children).toHaveLength(0);
   });
 
   it("draws the subtitles of the frame on screen after a seek, not of the next one", async () => {
