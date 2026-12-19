@@ -357,6 +357,9 @@ pub struct SequenceEdits {
     /// from its entry), aligned with `clips`; empty when no music goes
     /// down under it.
     pub speech: Vec<Vec<(i64, i64)>>,
+    /// The transition into each clip from the clip before it, aligned with
+    /// `clips`; never on the first (ADR 0030, item 1).
+    pub entries: Vec<Option<ae_core::sequence::Transition>>,
 }
 
 impl SequenceEdits {
@@ -482,6 +485,9 @@ pub struct ClipPreview {
     pub edits: AssetEdits,
     /// The frames the clip keeps, at the rate of the sequence.
     pub kept_frames: Vec<ae_core::timemap::FrameSpan>,
+    /// The transition into the clip, in frames of the sequence, as the
+    /// export makes it (ADR 0030, item 11).
+    pub entry: Option<Window>,
 }
 
 /// Reads what the preview of the sequence plays with `preset`; see
@@ -505,6 +511,7 @@ pub fn sequence_preview(
     // wins (ADR 0027, item 9a): the same reading as the export.
     let program = program(&edits, rate);
     let mut export_at = program.starts.iter();
+    let mut windows = program.windows.iter();
     let mut last = 0;
     let clips = edits
         .clips
@@ -516,6 +523,7 @@ pub fn sequence_preview(
             let export_at_us = export_at.next().copied().flatten().unwrap_or(last);
             last = export_at_us + frames_to_micros(frames, ratio).0;
             ClipPreview {
+                entry: windows.next().copied().flatten(),
                 kept_frames: edits.cuts.kept_frames(rate),
                 clip_id,
                 source,
@@ -587,7 +595,9 @@ fn read_sequence(
     let mut speech = Vec::new();
     let mut not_analysed: Vec<String> = Vec::new();
     let mut placed = Vec::new();
+    let mut entries = Vec::new();
     for (clip, place) in sequence.clips.iter().zip(sequence.map.clips()) {
+        entries.push(clip.entry.filter(|_| !placed.is_empty()));
         // The map places the same clips, in the same order.
         if place.clip.id != clip.id {
             return Err(BatchError::Sequence(format!(
@@ -654,6 +664,7 @@ fn read_sequence(
         ducking,
         adjustments,
         speech,
+        entries,
     };
     Ok((edits, placed, not_analysed))
 }
@@ -1022,6 +1033,54 @@ pub(crate) struct Program {
     pub region_assets: Vec<Option<ae_core::project::AssetId>>,
     /// The music of the sequence, moved with the clip each piece falls in.
     pub music: Vec<MusicClip>,
+    /// The transition into each clip, in frames at `rate`; `None` where
+    /// there is none or it does not fit (ADR 0030, items 3 and 5).
+    pub windows: Vec<Option<Window>>,
+}
+
+/// A transition in the exported program: `before` frames of the clip
+/// leaving and `after` frames of the clip coming in, around the cut.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Window {
+    pub kind: ae_core::sequence::TransitionKind,
+    pub before: i64,
+    pub after: i64,
+}
+
+/// The windows of [`Program`]: a clip with no frame is left out by the
+/// export, so a transition joins the nearest clips before and after that
+/// have frames.
+fn windows(
+    entries: &[Option<ae_core::sequence::Transition>],
+    frames: &[i64],
+    rate: FrameRate,
+) -> Vec<Option<Window>> {
+    let mut previous: Option<i64> = None;
+    frames
+        .iter()
+        .enumerate()
+        .map(|(index, &count)| {
+            if count <= 0 {
+                return None;
+            }
+            let window = previous.and_then(|before_frames| {
+                let entry = entries.get(index).copied().flatten()?;
+                let (before, after) = ae_core::sequence::transition_frames(
+                    entry.duration,
+                    rate,
+                    before_frames,
+                    count,
+                )?;
+                Some(Window {
+                    kind: entry.kind,
+                    before,
+                    after,
+                })
+            });
+            previous = Some(count);
+            window
+        })
+        .collect()
 }
 
 /// See [`Program`]. Each clip starts where its segment starts, with the
@@ -1124,8 +1183,10 @@ pub(crate) fn program(edits: &SequenceEdits, frame_rate: FrameRate) -> Program {
             }
         })
         .collect();
+    let frames: Vec<i64> = kept.iter().map(|&(_, frames)| frames).collect();
     Program {
-        frames: kept.iter().map(|&(_, frames)| frames).collect(),
+        windows: windows(&edits.entries, &frames, frame_rate),
+        frames,
         starts: placed.iter().map(|at| at.map(|at| at.export)).collect(),
         regions,
         region_assets,
@@ -1354,6 +1415,25 @@ fn check_segments(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_window_joins_the_nearest_clips_with_frames_and_fits_both() {
+        use ae_core::sequence::{Transition, TransitionKind};
+        let rate = FrameRate::new(30, 1).expect("a valid rate");
+        let dissolve = Some(Transition {
+            kind: TransitionKind::Dissolve,
+            duration: ae_core::time::Micros(500_000),
+        });
+        // The second clip has no frame: the transition of the third joins
+        // it to the first. The fourth has 3 frames, so its window is 2.
+        let windows = super::windows(&[None, dissolve, dissolve, dissolve], &[60, 0, 60, 3], rate);
+        assert_eq!(windows[0], None);
+        assert_eq!(windows[1], None);
+        let middle = windows[2].expect("a window between the first and the third");
+        assert_eq!((middle.before, middle.after), (7, 8));
+        let short = windows[3].expect("a window into the short clip");
+        assert_eq!(short.before + short.after, 2);
+    }
+
     use ae_subtitles::{builtin_templates, Caption, CaptionWord};
 
     use super::*;

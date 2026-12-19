@@ -170,6 +170,19 @@ pub struct ClipPreviewView {
     /// What the clip leaves out of its video: from the time of the video to
     /// the output time of the clip, where the overlays are placed.
     pub removed: Vec<RemovedView>,
+    /// The transition into the clip, in frames of the sequence, as the
+    /// export makes it; null where there is none (ADR 0030, item 11).
+    pub entry: Option<EntryWindowView>,
+}
+
+/// A transition as the export makes it: `before` frames of the clip leaving
+/// and `after` frames of this one, around the cut.
+#[derive(Debug, Clone, Copy, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct EntryWindowView {
+    pub kind: TransitionKindView,
+    pub before: u32,
+    pub after: u32,
 }
 
 /// The layers of every clip and the music of the sequence for its preview
@@ -297,6 +310,11 @@ fn preview_view(
                     end: range.end.0 as f64 / 1000.0,
                 })
                 .collect(),
+            entry: clip.entry.map(|window| EntryWindowView {
+                kind: window.kind.into(),
+                before: u32::try_from(window.before).unwrap_or(0),
+                after: u32::try_from(window.after).unwrap_or(0),
+            }),
         });
     }
     Ok(SequencePreviewView {

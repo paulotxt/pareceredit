@@ -1068,6 +1068,11 @@ export type ClipPreviewView_Deserialize = {
 	 *  the output time of the clip, where the overlays are placed.
 	 */
 	removed: RemovedView[],
+	/**
+	 *  The transition into the clip, in frames of the sequence, as the
+	 *  export makes it; null where there is none (ADR 0030, item 11).
+	 */
+	entry?: EntryWindowView | null,
 };
 
 /**  What the preview of the sequence plays for one clip. */
@@ -1115,6 +1120,11 @@ export type ClipPreviewView_Serialize = {
 	 *  the output time of the clip, where the overlays are placed.
 	 */
 	removed: RemovedView[],
+	/**
+	 *  The transition into the clip, in frames of the sequence, as the
+	 *  export makes it; null where there is none (ADR 0030, item 11).
+	 */
+	entry: EntryWindowView | null,
 };
 
 /**  One clip, in the order of the sequence. */
@@ -1364,6 +1374,16 @@ export type EncoderView = {
 	/**  FFmpeg name, for example `h264_nvenc`. */
 	name: string,
 	hardware: boolean,
+};
+
+/**
+ *  A transition as the export makes it: `before` frames of the clip leaving
+ *  and `after` frames of this one, around the cut.
+ */
+export type EntryWindowView = {
+	kind: TransitionKindView,
+	before: number,
+	after: number,
 };
 
 export type ErrorCode = "noProject" | "alreadyExists" | "notAProject" | "newerVersion" | "corrupt" | "unknownAsset" | 

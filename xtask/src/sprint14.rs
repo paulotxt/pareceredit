@@ -290,6 +290,38 @@ fn place_clips(
             ae_cuts::cut_range(store, asset, cut)?;
         }
     }
+    transitions(store)
+}
+
+/// For development only, as `PARECEREDIT_ACCEPT_ONLY`: with
+/// `PARECEREDIT_TRANSITIONS` (`dissolve` or `black`), every clip but the
+/// first comes in by that transition, of 500 ms; the proof of the preview
+/// of the transitions (ADR 0030, item 12) and the accept of Sprint 16 read
+/// the passages of such a project. The accept of Sprint 14 never sets it.
+pub(crate) fn transitions(store: &mut ae_store::ProjectStore) -> Result<()> {
+    use ae_core::sequence::{Transition, TransitionKind, DEFAULT_TRANSITION};
+    let kind = match std::env::var("PARECEREDIT_TRANSITIONS").as_deref() {
+        Ok("dissolve") => TransitionKind::Dissolve,
+        Ok("black") => TransitionKind::Black,
+        Ok(other) => bail!("PARECEREDIT_TRANSITIONS is dissolve or black, not `{other}`"),
+        Err(_) => return Ok(()),
+    };
+    let ids: Vec<_> = ae_sequence::Sequence::read(store)?
+        .clips
+        .iter()
+        .skip(1)
+        .map(|clip| clip.id)
+        .collect();
+    for id in ids {
+        ae_sequence::set_transition(
+            store,
+            id,
+            Transition {
+                kind,
+                duration: DEFAULT_TRANSITION,
+            },
+        )?;
+    }
     Ok(())
 }
 

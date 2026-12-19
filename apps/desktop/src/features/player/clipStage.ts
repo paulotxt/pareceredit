@@ -108,6 +108,11 @@ export interface StageParts {
   /** The box of the clip, inside the container. */
   clipBox: HTMLElement;
   video: HTMLVideoElement;
+  /**
+   * The picture of the video as a still image, shown in its place while
+   * the stage waits under the other in a dissolve (ADR 0030, item 12).
+   */
+  still: HTMLCanvasElement;
   colour: HTMLCanvasElement;
   /** The treated voice, heard instead of the sound of the proxy. */
   voice: HTMLAudioElement;
@@ -128,6 +133,8 @@ export class ClipStage {
   /** The rate of the video of the clip the stage holds. */
   private fps = 30;
   private colourClip = -1;
+  /** The picture is shown as a still image instead of the video. */
+  private stilled = false;
   private voiceClip = -1;
   /** "Antes/Depois": the sound of the proxy is heard instead of the voice. */
   private bypass = false;
@@ -176,6 +183,33 @@ export class ClipStage {
     this.parts.voice.removeEventListener("error", this.onVoiceError);
     this.unfollow();
     this.overlays.clear();
+  }
+
+  /**
+   * Shows the picture as a still image of the frame the video is on, with
+   * the video out of the composition, or the video again (ADR 0030, item
+   * 12). Two videos shown one over the other made the WebView2 present the
+   * frames of the one playing off by a frame (the proof of the item); one
+   * video and an image did not. The colour canvas keeps its last frame,
+   * over the still.
+   */
+  setStill(still: boolean): void {
+    if (still === this.stilled) return;
+    const { video, still: canvas } = this.parts;
+    this.stilled = still;
+    if (still && video.videoWidth > 0) {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext("2d")?.drawImage(video, 0, 0);
+      canvas.style.width = video.style.width;
+      canvas.style.height = video.style.height;
+      canvas.style.transform = video.style.transform;
+      canvas.style.display = "block";
+      video.style.visibility = "hidden";
+      return;
+    }
+    canvas.style.display = "none";
+    video.style.visibility = "";
   }
 
   /** "Antes/Depois": only which of the two sounds is heard changes. */

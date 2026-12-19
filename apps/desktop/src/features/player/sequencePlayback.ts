@@ -9,6 +9,7 @@
 import type { Sequence } from "@/features/timeline/sequence";
 
 import type { Skip } from "./Player";
+import type { EntryWindow } from "./transitionPlayback";
 
 export interface PlayClip {
   index: number;
@@ -27,6 +28,10 @@ export interface PlayClip {
   /** The first and the last frame the clip shows, at `fps`. */
   firstFrame: number;
   lastFrame: number;
+  /** Where the clip starts in the sequence, in microseconds. */
+  atUs: number;
+  /** The transition into the clip, as the export makes it (ADR 0030). */
+  entry: EntryWindow | null;
 }
 
 /** The proxy of a video and its rate; null when it has none yet. */
@@ -59,8 +64,15 @@ function keptUntil(skips: readonly Skip[], fps: number, frame: number): number {
   return at;
 }
 
+/** The transition into a clip, by its operation; null where there is none. */
+export type EntryOf = (clipId: number) => EntryWindow | null;
+
 /** The clips of `sequence` as the player plays them. */
-export function playlist(sequence: Sequence, proxyOf: ProxyOf): PlayClip[] {
+export function playlist(
+  sequence: Sequence,
+  proxyOf: ProxyOf,
+  entryOf: EntryOf = () => null,
+): PlayClip[] {
   return sequence.clips.map((clip, index) => {
     const { url, fps } = proxyOf(clip.assetId);
     const video = sequence.videos.get(clip.assetId);
@@ -69,13 +81,13 @@ export function playlist(sequence: Sequence, proxyOf: ProxyOf): PlayClip[] {
       for (let cut = 0; cut < video.starts.length; cut += 1) {
         const start = video.starts[cut] ?? 0;
         const end = video.ends[cut] ?? 0;
-        if (start < clip.endUs && end > clip.startUs) {
-          skips.push({ start: start / 1_000_000, end: end / 1_000_000 });
-        }
+        const skip = { start: start / 1_000_000, end: end / 1_000_000 };
+        if (start < clip.endUs && end > clip.startUs) skips.push(skip);
       }
     }
     const firstFrame = keptFrom(skips, fps, Math.round((clip.startUs * fps) / 1_000_000));
     const lastFrame = keptUntil(skips, fps, Math.round((clip.endUs * fps) / 1_000_000) - 1);
+    const entry = index === 0 ? null : entryOf(clip.id);
     return {
       index,
       clipId: clip.id,
@@ -87,6 +99,8 @@ export function playlist(sequence: Sequence, proxyOf: ProxyOf): PlayClip[] {
       skips,
       firstFrame,
       lastFrame: Math.max(firstFrame, lastFrame),
+      atUs: clip.atUs,
+      entry,
     };
   });
 }

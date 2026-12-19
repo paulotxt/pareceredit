@@ -58,7 +58,7 @@
    - **b) Som**, com `t` de 0 a 1 ao longo da parte da janela de cada lado, amostra a amostra:
      - dissolver: A com `cos(πt/2)` e B com `sin(πt/2)`, na janela inteira (potência constante, `afade` com `curve=qsin`);
      - preto: A cai em linha reta até o corte (`Da` quadros) e B sobe em linha reta depois dele (`Db` quadros), sem sobreposição.
-   - **c) Prévia:** a opacidade de cada palco é o peso dele na fórmula a), sobre o fundo preto do palco, e o ganho da voz é o peso dele na fórmula b). O navegador mistura as cores no mesmo espaço (RGB com gama) que a exportação.
+   - **c) Prévia:** a opacidade de cada palco é o peso dele na fórmula a), sobre o fundo preto do palco, e o ganho da voz é o peso dele na fórmula b). O navegador mistura as cores no mesmo espaço (RGB com gama) que a exportação. *Emenda do item 12:* a voz da prévia não leva o ganho.
    - O resto do som (juntar, música, loudness da sequência) segue como hoje.
 10. **Transições vizinhas.** Um clipe com transição na entrada e na saída cede quadros dos dois lados, e a regra do item 3 garante que sobra pelo menos 1 quadro do segmento principal. Um teste cobre essa ponta: um clipe de 3 quadros com as duas transições.
 
@@ -71,6 +71,37 @@
     - A voz dos dois palcos segue a fórmula do item 9b, pelo ganho de cada uma.
     - O relógio da sequência passa para o clipe que entra no corte, como hoje; o palco que sai para no fim da janela.
 12. **A prova vem antes da exportação.** Dois vídeos decodificando juntos, com a cor ligada, nunca foram medidos no app. A tarefa S16-T03 mede isso primeiro, com a regra do S13-A1, antes de qualquer código de exportação. Se a prova falhar, a alternativa é uma prévia que mistura quadros parados das alças, registrada aqui antes de seguir.
+    - **Emenda depois da prova (S16-T03), antes da exportação.** A prova falhou como o item 11 pedia, e a prévia adotada é a alternativa deste item, com uma diferença: o lado parado é o último quadro do clipe que sai e o primeiro do que entra, e não um quadro das alças. Cada rodada é a sonda do S14-A2 sobre o projeto de 51 clipes, com uma transição de 500 ms em cada clipe menos o primeiro (`PARECEREDIT_TRANSITIONS`, só de desenvolvimento). Os clipes têm de 15 a 25 quadros, então quase todo quadro fica dentro de uma janela: é o pior caso. Os logs estão em `logs/s16-prova-*`.
+
+      | Rodada | Prévia | Passagens (S13-A1) | Pulos | Voz, pior clipe | Guarda da voz (ADR 0028) |
+      |---|---|---|---|---|---|
+      | Base, sem transição | corte seco | 50 de 50 | 51 de 51 | 87,5 % | passa |
+      | 1, dissolver | item 11: os dois tocam, com ganho na voz | 10 de 50 | 48 de 51 | 33,3 % | reprova |
+      | 2, dissolver | o que entra parado na entrada; o que sai toca a alça | 1 de 50: as 50 em dia, mas 49 com 1 quadro da alça antes do 2º quadro do que entra | 35 de 51 | 26,3 % | reprova |
+      | 3, dissolver | os dois parados, o que sai busca o 1º quadro da alça no corte | 42 de 50 | 51 de 51 | 22,2 % | reprova |
+      | 4, dissolver | os dois parados, sem busca | 40 de 50 | 45 de 51 | 22,2 % | reprova |
+      | Preto 1 | os dois parados, com ganho na voz | 50 de 50 | 51 de 51 | 22,2 % | reprova |
+      | Preto 2 | sem ganho na voz (teste) | 50 de 50 | 51 de 51 | 87,5 % | passa |
+      | 5, dissolver | os dois parados, sem ganho na voz | 45 de 50 | 41 de 51 | 50,0 % | reprova |
+      | 6, dissolver | o vídeo do parceiro escondido (teste) | 50 de 50 | 51 de 51 | 62,5 % | passa |
+      | 7, dissolver | o parceiro como imagem parada | 50 de 50 | 51 de 51 | 69,2 % | passa |
+
+    - **O que as rodadas mostram:**
+      - mudar o volume de um elemento de som a cada quadro atrasa a voz depois do pulo em cerca de 40 ms (Preto 1 contra Preto 2);
+      - dois vídeos na tela, um sobre o outro, fazem o WebView2 apresentar os quadros do que toca com um quadro de erro nos pulos e uma atualização de tela a mais nas passagens, mesmo com o de baixo parado (rodadas 4 e 5 contra 6);
+      - uma imagem parada no lugar do vídeo de baixo não tem esse custo (rodada 7).
+    - **A prévia adotada, que substitui o item 11:**
+      - antes do corte, o clipe que entra fica parado no quadro de entrada; depois dele, o que sai fica parado no último quadro, até o fim da janela;
+      - o palco parado mostra uma imagem do quadro (um canvas), e o vídeo dele sai da composição;
+      - a opacidade segue a fórmula do item 9a; a voz não é misturada: cada palco toca a sua no volume dele, e o som passa no corte, como no corte seco;
+      - o relógio passa no corte, como antes, e o elemento do clipe que saiu espera o clipe seguinte quando a janela acaba.
+    - **A diferença para a exportação,** que mostra as alças em movimento e cruza o som:
+      - no quadro do meio, a exportação mostra o quadro de A depois do corte, e a prévia mostra o último. O S16-A4 compara esse quadro com a regra de 1% e mede a diferença;
+      - o som da prévia não tem o cruzamento do item 9b. Nenhum critério mede o som da prévia; o S16-A3 mede o da exportação.
+    - **A regra do S16-A4 para as passagens e as camadas,** escrita no `xtask/src/sprint16.rs`, com o juiz do S14 intacto:
+      - passagens pelo S13-A1, contadas no corte: dentro da janela, o quadro parado de A não conta como quadro errado;
+      - camadas: dentro de uma janela, os dois palcos podem estar na tela, e as camadas do palco de cada amostra precisam ser as do clipe dele; fora delas, vale a regra do S14-A2;
+      - pulos e voz pelas regras do S14-A2 e do S14-A4, com a guarda do ADR 0028; na rodada 7, os números da voz são os da tabela.
 
 ### A timeline (entrega 4)
 

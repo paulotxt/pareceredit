@@ -23,11 +23,13 @@ import { toSequence, toSource, type Sequence } from "@/features/timeline/sequenc
 import { skipTarget } from "./Player";
 import {
   entrySeconds,
+  frameSeconds,
   handoverDue,
   isLastFrame,
   seekSeconds,
   type PlayClip,
 } from "./sequencePlayback";
+import { pictureWeights, windowFrame, type EntryWindow } from "./transitionPlayback";
 
 /** What the engine tells the page. */
 export interface EngineListener {
@@ -62,6 +64,17 @@ export interface EngineStages {
    * parked at `seconds`. Resolved when they are, or when they cannot be.
    */
   prepare: (element: Element, clip: PlayClip, seconds: number) => Promise<void>;
+  /** Shows the picture of `element` as a still image, or its video again (ADR 0030, item 12). */
+  still?: (element: Element, still: boolean) => void;
+}
+
+/** A sequence instant inside the window of a transition. */
+interface InWindow {
+  leaving: PlayClip;
+  coming: PlayClip;
+  window: EntryWindow;
+  /** The frame of the window, from 0. */
+  k: number;
 }
 
 /** Waits for one of `events` on `element`; true when it was the first. */
@@ -98,6 +111,10 @@ export class SequenceEngine {
   /** The last seek, done when its element is parked. */
   private settled: Promise<void> = Promise.resolve();
   private readonly unwatch: (() => void)[] = [];
+  /** The stages show weights of a transition instead of one on, one off. */
+  private mixed = false;
+  /** The clip leaving that plays on through its handle after the cut. */
+  private tailing: { element: Element; coming: number } | null = null;
 
   constructor(
     elements: [HTMLVideoElement, HTMLVideoElement],
@@ -185,6 +202,120 @@ export class SequenceEngine {
     const shown = this.stages?.containers ?? this.elements;
     shown[element].style.opacity = "1";
     shown[other(element)].style.opacity = "0";
+    if (this.mixed) {
+      this.stages?.still?.(0, false);
+      this.stages?.still?.(1, false);
+    }
+    this.mixed = false;
+  }
+
+  /**
+   * The transition `atUs` is in, given the clip on screen: after the cut of
+   * its own entry, or before the cut of the next clip's entry.
+   */
+  private windowAt(atUs: number): InWindow | null {
+    const current = this.list[this.index];
+    if (current === undefined) return null;
+    const previous = this.list[this.index - 1];
+    if (current.entry !== null && previous !== undefined) {
+      const k = windowFrame(current.entry, current.atUs, atUs);
+      if (k !== null && k >= current.entry.before) {
+        return { leaving: previous, coming: current, window: current.entry, k };
+      }
+    }
+    const next = this.list[this.index + 1];
+    if (next?.entry !== null && next?.entry !== undefined) {
+      const k = windowFrame(next.entry, next.atUs, atUs);
+      if (k !== null && k < next.entry.before) {
+        return { leaving: current, coming: next, window: next.entry, k };
+      }
+    }
+    return null;
+  }
+
+  /** The element that holds the other clip of the window, parked or playing on it. */
+  private partnerOf(found: InWindow): Element | null {
+    const before = found.k < found.window.before;
+    const partner = other(this.active);
+    const clip = before ? found.coming : found.leaving;
+    return this.holds[partner] === clip.index && this.ready[partner] ? partner : null;
+  }
+
+  /**
+   * Shows each stage by its weight in the picture at the sequence instant
+   * `atUs` (ADR 0030, items 9a and 12), and ends the hold of the clip that
+   * left once the window is over. The sound is not mixed: each voice plays
+   * at its own level, the one of the clip on the clock (item 12).
+   */
+  private mix(atUs: number): void {
+    const found = this.windowAt(atUs);
+    if (this.tailing !== null && (found === null || found.coming.index !== this.tailing.coming)) {
+      this.endTail();
+    }
+    if (found === null) {
+      if (this.mixed) this.show(this.active);
+      return;
+    }
+    const shown = this.stages?.containers ?? this.elements;
+    const before = found.k < found.window.before;
+    const partner = this.partnerOf(found);
+    const leaving: Element = before ? this.active : other(this.active);
+    const coming = other(leaving);
+    const picture = pictureWeights(found.window, found.k);
+    this.mixed = true;
+    if (found.window.kind === "black") {
+      shown[leaving].style.opacity = String(picture.leaving);
+      shown[coming].style.opacity = String(picture.coming);
+    } else if (partner === null) {
+      // The other clip is not there (yet): the one on screen alone.
+      shown[this.active].style.opacity = "1";
+      shown[other(this.active)].style.opacity = "0";
+    } else {
+      // The upper stage (the second) takes its own weight over the lower
+      // one, whole: the two add up to the mix of the export.
+      this.stages?.still?.(partner, true);
+      shown[leaving].style.opacity = String(leaving === 1 ? picture.leaving : 1);
+      shown[coming].style.opacity = String(coming === 1 ? picture.coming : 1);
+    }
+  }
+
+  /** The handle of the clip that left is over: its element waits on the clip after next. */
+  private endTail(): void {
+    const tail = this.tailing;
+    if (tail === null) return;
+    this.tailing = null;
+    this.elements[tail.element].pause();
+    const later = this.list[this.index + 1];
+    if (this.standby && later !== undefined && this.holds[tail.element] !== later.index) {
+      void this.load(tail.element, later, entrySeconds(later));
+    }
+  }
+
+  /**
+   * Leaves `element` still on the last frame of its clip until the window
+   * into clip `coming` is over. Both sides of a dissolve are still in the
+   * preview (ADR 0030, item 12): with two videos decoding together, the
+   * jumps over the cuts of the clip coming in landed a frame early and its
+   * voice drifted by 40 ms (the second run of the proof); a seek of the
+   * clip leaving to its handle on the cut made the passage a refresh late
+   * (the third).
+   */
+  private holdTail(element: Element, coming: number): void {
+    this.tailing = { element, coming };
+    this.elements[element].pause();
+  }
+
+  /**
+   * Where the other clip of the window shows while it is on frame `k`: the
+   * entry of the clip coming in, before the cut, and the last frame of the
+   * clip leaving, after it; both still (ADR 0030, item 12).
+   */
+  private partnerSeconds(found: InWindow): { clip: PlayClip; seconds: number } {
+    if (found.k < found.window.before) {
+      return { clip: found.coming, seconds: entrySeconds(found.coming) };
+    }
+    const clip = found.leaving;
+    return { clip, seconds: frameSeconds(clip, clip.lastFrame) };
   }
 
   private setPlaying(playing: boolean): void {
@@ -249,6 +380,18 @@ export class SequenceEngine {
     this.listener.time(at, clip, seconds);
     const loaded = await this.load(this.active, clip, seconds);
     if (!loaded || run !== this.run) return;
+    this.tailing = null;
+    // Inside a dissolve, the other element shows the other clip of it
+    // (ADR 0030, item 11); elsewhere it waits on the next clip.
+    const found = this.windowAt(at);
+    if (found !== null && found.window.kind === "dissolve") {
+      const partner = this.partnerSeconds(found);
+      const parked = await this.load(other(this.active), partner.clip, partner.seconds);
+      if (!parked || run !== this.run) return;
+      this.mix(at);
+      return;
+    }
+    this.mix(at);
     const after = this.list[clip.index + 1];
     if (this.standby && after !== undefined) {
       void this.load(other(this.active), after, entrySeconds(after));
@@ -281,6 +424,13 @@ export class SequenceEngine {
     this.setPlaying(true);
     this.watch(this.active, run);
     playMedia(video);
+    // Inside the second half of a dissolve, the clip that left holds its
+    // last frame until the window is over.
+    const found = this.windowAt(this.atUs);
+    if (found !== null && found.window.kind === "dissolve" && found.k >= found.window.before) {
+      const partner = this.partnerOf(found);
+      if (partner !== null) this.tailing = { element: partner, coming: found.coming.index };
+    }
   }
 
   pause(): void {
@@ -303,6 +453,7 @@ export class SequenceEngine {
       const sourceUs = Math.round(metadata.mediaTime * 1_000_000);
       const at = toSequence(this.sequence, clip.index, sourceUs);
       if (at !== null) this.atUs = at;
+      this.mix(this.atUs);
       // The frame of a jump says it was expected before its own callback,
       // and before the frame before it: it is on screen from the callback
       // at the earliest (ADR 0027, item 13).
@@ -326,21 +477,30 @@ export class SequenceEngine {
   /** The last frame of `clip` is on screen: the next clip takes over. */
   private handover(clip: PlayClip, displayedAt: number, run: number): void {
     const leaving = this.active;
-    this.elements[leaving].pause();
     const after = this.list[clip.index + 1];
+    const coming = other(leaving);
+    const dissolves = after?.entry?.kind === "dissolve";
+    this.elements[leaving].pause();
     if (after === undefined) {
       this.setPlaying(false);
       return;
     }
-    const coming = other(leaving);
     const go = (): void => {
       if (run !== this.run || !this.playing) return;
-      this.show(coming);
-      playMedia(this.elements[coming]);
-      this.elements[leaving].pause();
       this.active = coming;
       this.index = after.index;
+      this.show(coming);
+      // The first frame after the cut of a transition has its weight at once.
+      if (after.entry !== null) this.mix(after.atUs);
+      playMedia(this.elements[coming]);
       this.watch(coming, run);
+      if (dissolves) {
+        // It holds its last frame under the clip coming in, and waits on
+        // the clip after next once the window is over.
+        this.holdTail(leaving, after.index);
+        return;
+      }
+      this.elements[leaving].pause();
       // The element that went off waits on the clip after next, once the
       // new one presented two frames.
       const later = this.list[after.index + 1];
