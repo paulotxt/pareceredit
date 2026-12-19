@@ -214,6 +214,25 @@
         - o texto é "Sequência ação" no modelo `minimalista`, com tamanho 0,1, de 0,2 s a 5,8 s, com fades de 0,8 s;
         - a caixa do texto é o retângulo que o motor nativo desenha.
       - **As amostras** são os quadros do programa 54, 90 e 144 para a imagem (meio do fade de entrada, patamar e meio do fade de saída) e 18, 75 e 161 para o texto. Todas ficam fora da janela de 112 a 127.
+    - **Emenda depois da primeira rodada do S17-A2 e antes da rodada que conta: o que ela mostrou, a exportação corrigida e a imagem da sonda.**
+      - **A primeira rodada** (sonda desta emenda anterior, imagem `testsrc2`) reprovou com 3,45 % no patamar da imagem. O texto passou (0,65 % no pior quadro), o controle reprovou (5,24 %), a guarda deu 0,000 %, e a camada estava no quadro de cada amostra.
+      - **O que a separação mostrou:**
+        - **A prévia está certa:** a captura contra a composição RGB ideal (a imagem escalada bilinear, com alfa 0,8, sobre o quadro da guarda) dá 0,08 %.
+        - **O codificador não é a causa:** a mesma exportação com qualidade constante 0 (sem perda no x264) dá 3,43 %.
+        - **O grafo da fatia é a causa,** por três defeitos medidos fora do app, no grafo reconstruído (que reproduz a exportação a 0,33 %):
+          1. **A matriz:** o segmento leva as marcas de cor da fonte (`segment_marks`), que ficam `unknown` numa fonte sem marca. O FFmpeg 9.1 negocia o espaço de cor entre as entradas do `overlay` e converte a imagem RGBA como BT.601. A cadeia de cor lê a fonte como BT.709 (`source_colour`). Um amarelo (253, 254, 0) sai (255, 240, 0).
+          2. **A posição:** num quadro 4:2:0, o `overlay` arredonda o canto para o pixel par de baixo. A imagem caiu na linha 134, e a prévia a desenha na 135.
+          3. **A escala:** a do FFmpeg é bicúbica e com alfa direto; a do navegador é bilinear e com alfa pré-multiplicado. A diferença é de 0,52 % no `testsrc2` (bicúbica contra bilinear) e de 0,21 % num logotipo com fundo transparente (alfa direto contra pré-multiplicado), com até 39 níveis na borda.
+        - **O `testsrc2` não serve para este critério:** só a passagem da captura por 4:2:0, sem sobreposição nenhuma, já custa 1,63 % na caixa, acima do alvo de 1 %. Uma sonda cujo piso passa do alvo não mede o alvo. As barras do `fala-base.mp4` dão 1,09 %, também acima.
+      - **A exportação corrigida (item 12):**
+        - Antes das fatias, a base recebe as marcas da matriz e da faixa que a cadeia de cor usou (`source_colour`, com os nomes do `setparams`). Depois delas, ela recebe de novo as marcas do segmento (`segment_marks`), para o SPS de cada segmento continuar igual na junção por cópia. Os pixels da base não mudam: o `setparams` só troca as marcas.
+        - O canto da imagem fica explícito no grafo, no pixel par de baixo: `x = 2·⌊(W·x − w/2)/2⌋` e `y = 2·⌊(H·y − h/2)/2⌋`.
+        - A imagem é escalada bilinear e com alfa pré-multiplicado (`premultiply`, `scale`, `unpremultiply`), como o navegador.
+      - **A prévia (item 14):** a imagem fica nos mesmos pixels, no tamanho do quadro da exportação. A largura é `2·round(largura·W/2)` (como a exportação), a altura é `2·round(l·altura/(largura·2))` da imagem (como o `scale=l:-2`), e o canto segue a regra acima. Em outro tamanho de tela, a caixa é a mesma em proporção.
+      - **A imagem da sonda passa a ser um logotipo,** que é o uso de uma imagem da sequência: um selo de cantos redondos com um degradê e um disco branco, fundo transparente com RGB preto (o caso comum de um PNG), desenhado em 512×288 e reduzido por área a 128×72. As bordas dele mostram a posição e a escala.
+        - **O piso dela é medido em cada rodada** (a composição RGB ideal passada por 4:2:0) e entra na nota. Medido aqui: 0,60 %.
+        - **A caixa do DOM passa a ser condição de aprovação:** a da imagem tem de ser a da regra acima, ao pixel, no quadro de 640×360.
+        - O controle (mais de 1 %) e a guarda (até 1 %) continuam valendo na rodada nova.
 24. **S17-A3:**
     - **Gestos:** um e2e com IPC simulado, `sequence-overlay-lane.spec.ts`: arrastar, aparar, mudar o fade, apagar e desfazer, cada um com a operação esperada no IPC.
     - **Fluidez:** a regra do S13-A4, com 50 sobreposições na faixa, a pelo menos 58 fps. O controle é o do S16-A5: o teste com as sobreposições sem simulação reprova.
