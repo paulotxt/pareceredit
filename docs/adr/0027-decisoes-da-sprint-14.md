@@ -184,6 +184,13 @@
     - Passa quando, em todo clipe, pelo menos 95 % das amostras da voz e da música estão a até 1 quadro (1/30 s) do esperado.
     - Controle: a mesma conta com o esperado deslocado de 100 ms precisa reprovar. O deslocamento é no esperado, não na voz: um salto na voz seria puxado de volta pela correção.
     - É a posição do elemento, não o som que sai da placa. É o mesmo limite da medida da voz na prévia de um vídeo.
+    - **Contagem.** Cada clipe tem de 8 a 18 amostras a partir do 3º quadro. Então "pelo menos 95 % em todo clipe" quer dizer nenhuma amostra fora de 1 quadro em nenhum clipe. Uma amostra com o som parado conta como fora (`sound_shares`).
+    - **Esclarecimento do 1º ciclo da auditoria (gravado antes da rodada que o usa).** A música da sequência deixa de ser um `<audio>` corrigido e passa a tocar por Web Audio. Cada trecho é um `AudioBufferSourceNode` com o arquivo decodificado, agendado no relógio do `AudioContext` (`start(quando, posição)`). O item 8 mediu que esse relógio acompanha o de parede a ± 8 ms; o elemento era o que perdia tempo. Sem elemento, a posição da música passa a ser medida assim:
+      - a sonda pega o tempo do contexto em que o quadro aparece na tela: `getOutputTimestamp()`, chamado por ela mesma, mais o `expectedDisplayTime` do quadro;
+      - a posição ouvida é a do trecho agendado nesse instante: posição de início + (tempo − quando) × velocidade;
+      - antes do início agendado, ou sem trecho, a amostra conta como som parado.
+      
+      Isso é mais estrito que a medida do elemento: o `getOutputTimestamp()` dá o tempo da amostra que está saindo da placa, então a latência de saída entra na conta. A voz continua medida pelo elemento, como antes.
 14. **S14-A5 [M], legenda animada (regra do S4-A4).** A sonda do item 10, com um template animado, toca 15 s da sequência 4 vezes, alternando a camada ligada e desligada.
     - Passa quando a pior passada com a camada ligada apresenta pelo menos 97 % dos quadros mantidos esperados, com pelo menos 20 redesenhos.
     - Junto, vale a métrica irmã do S4: pelo menos 95 % dos quadros apresentados têm o seu quadro de saída desenhado pelo worker.
