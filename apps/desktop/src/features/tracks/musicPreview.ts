@@ -37,20 +37,6 @@ export const PLAYER_MUSIC: MusicFollow = {
   preservesPitch: true,
 };
 
-/**
- * The values of the player of the sequence (ADR 0027, item 8), measured in
- * the WebView2 of the app (S14-A4 probe): a piece starts about 33 ms late;
- * every change of speed with the pitch kept cost 20 to 60 ms of the time
- * of the element (the time stretch fills its window), so a resampling
- * catches up instead; and a jump of the picture over a cut costs the piece
- * about 16 ms, which a drift left alone up to 40 ms piles up.
- */
-export const SEQUENCE_MUSIC: MusicFollow = {
-  driftSeconds: 0.015,
-  leadSeconds: 0.033,
-  preservesPitch: false,
-};
-
 /** Speed of a piece that brings back a `drift` (piece minus picture, in seconds). */
 export function musicRate(drift: number, driftSeconds = DRIFT_SECONDS): number | null {
   if (Math.abs(drift) > RESYNC_SECONDS) return null;

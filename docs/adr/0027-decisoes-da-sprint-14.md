@@ -200,6 +200,20 @@
         - A rodada do player de um vídeo só a 25 fps fica **não medida**: a sonda dele não mede a música.
       
       Isso é mais estrito que a medida do elemento: o `getOutputTimestamp()` dá o tempo da amostra que está saindo da placa, então a latência de saída entra na conta. A voz continua medida pelo elemento, como antes.
+    - **Resultado do 2º ciclo (2026-12-18, sobre `b587040`, cópias da sonda em `logs/s14-a4-f1..f5.json` e `logs/s14-a4-b30-1..2.json`, logs `logs/accept-s14-a4-*.log`).** A contagem é a do xtask, e a nota do S14-A4 agora lista cada falta.
+
+      | Rodadas | Música a até 1 quadro (mín / mediana / máx) | Clipes abaixo de 95 % | Voz a até 1 quadro | Faltas da música no quadro do pulo / paradas / outras |
+      |---|---|---|---|---|
+      | f1 a f5, a sequência da sonda | 523 / 526 / 528 de 546 | 17 / 20 / 20 | 659 / 662 / 663 de 663 | 17 a 20 / 0 / 0 a 3 |
+      | b30-1 e b30-2, só 30 fps | 512 e 509 de 546 | 34 e 34 | 663 e 661 de 663 | 34 / 0 / 0 e 3 |
+
+      O S14-A4 **reprova em todas as rodadas**. Cada causa, separada:
+      - **A, a partida do trecho** (o clipe 9 falhava em toda rodada com o elemento): resolvida. São 0 amostras paradas nas 7 rodadas.
+      - **B, o acúmulo depois das emendas** (+35 a +70 ms sustentados com o elemento a 0,95 de velocidade): resolvida. Não há mais desvio sustentado. No quadro seguinte a um pulo, a música fica de −18 a +14 ms.
+      - **C, a cadência de 25 fps num monitor de 60 Hz:** não é o que reprova a música. A sequência só de 30 fps tem mais clipes reprovados (34) que a mista (17 a 20).
+      - **D, o quadro do pulo de um corte, a causa que sobra.** Em toda rodada há 42 quadros de pulo com amostra de música. Neles, o `expectedDisplayTime` vem antes do callback, e o callback (a regra do esclarecimento acima) cai no mesmo instante em que o quadro anterior apareceu (mediana 0,0 ms, de −0,4 a +16,9 ms). Assim, a medida põe o quadro do pulo na tela junto com o quadro anterior, 1 quadro do clipe adiantado por construção: −33,3 a −34,1 ms a 30 fps e −36,6 a −37,6 ms a 25 fps, logo acima do limite de 33,3 ms. O instante real em que esse quadro aparece o WebView2 não informa.
+      - **O que sobra fora disso:** de 0 a 3 amostras de música por rodada, de +33 a +43 ms, com a música adiantada depois de um quadro segurado (clipes 10, 25, 42 e 47). Na voz, de 0 a 4 por rodada, de +34 a +42 ms, quase sempre no clipe 22 (25 fps).
+      - **Proposta de critério novo (não aplicada; decide a auditoria ou o 3º ciclo):** o quadro do pulo de um corte sai da conta do S14-A4 e é relatado à parte, com o desvio de cada um. Os demais quadros continuam na regra de hoje: 1/30 s, pelo menos 95 % em todo clipe. Recontadas assim, só f5 e b30-1 passariam: as faltas "outras" e as da voz ainda reprovam um clipe nas demais rodadas.
 14. **S14-A5 [M], legenda animada (regra do S4-A4).** A sonda do item 10, com um template animado, toca 15 s da sequência 4 vezes, alternando a camada ligada e desligada.
     - Passa quando a pior passada com a camada ligada apresenta pelo menos 97 % dos quadros mantidos esperados, com pelo menos 20 redesenhos.
     - Junto, vale a métrica irmã do S4: pelo menos 95 % dos quadros apresentados têm o seu quadro de saída desenhado pelo worker.

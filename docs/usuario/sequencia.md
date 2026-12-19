@@ -44,7 +44,7 @@ Os controles **Antes/Depois** da voz, **área segura** das legendas e **Mostrar 
 
 Ficam fora da prévia, como ficam fora da exportação da sequência: a música e as sobreposições de cada vídeo.
 
-Na prévia, a voz tratada e a música da sequência ficam quase sempre a até 1 quadro da imagem. Em vídeos de 25 fps, num monitor de 60 Hz, a música pode passar disso por instantes: medimos até cerca de 50 ms depois de uma emenda. Isso só acontece na prévia. Na exportação, o som fica no lugar.
+Na prévia, a voz tratada e a música da sequência ficam quase sempre a até 1 quadro da imagem. A música toca pelo relógio de áudio do sistema, contínua. No quadro em que a imagem pula um corte, ela pode ficar um pouco mais de 1 quadro distante da imagem nesse único quadro (medimos até 38 ms), e às vezes a voz passa disso por instantes (até 42 ms). Isso só acontece na prévia. Na exportação, o som fica no lugar.
 
 ## Formato
 
