@@ -590,9 +590,7 @@ fn sound_shares(report: &Value, shift: f64) -> Result<Vec<(usize, f64, Option<f6
 /// puts it) or, at the latest, one refresh later. Returns, over the settled
 /// samples: the frames of a jump with music, the misses of the music at the
 /// early and at the late end, the refresh measured, the voice misses on
-/// frames whose callback came late and on the others, and the worst clip
-/// and the clips under 95 % if a frame of a jump counted as a miss only
-/// when it is off at both ends (the proposal, registered, not applied).
+/// frames whose callback came late and on the others.
 struct JumpBound {
     jumps: usize,
     early: usize,
@@ -601,8 +599,6 @@ struct JumpBound {
     refresh_ms: f64,
     voice_late_callback: usize,
     voice_other: usize,
-    proposal_worst: f64,
-    proposal_failing: usize,
 }
 
 fn jump_bound(report: &Value) -> Result<JumpBound> {
@@ -631,15 +627,11 @@ fn jump_bound(report: &Value) -> Result<JumpBound> {
         refresh_ms,
         voice_late_callback: 0,
         voice_other: 0,
-        proposal_worst: 1.0,
-        proposal_failing: 0,
     };
-    let mut by_clip: std::collections::BTreeMap<u64, (usize, usize)> = Default::default();
     for sample in samples {
         if sample.get("settled").and_then(Value::as_bool) != Some(true) {
             continue;
         }
-        let clip = sample.get("clip").and_then(Value::as_u64).unwrap_or(0);
         let gap = lead(sample);
         let jump = gap.is_some_and(|ms| ms < -2.0);
         let voice = sample.get("voice").and_then(Value::as_f64);
@@ -650,9 +642,6 @@ fn jump_bound(report: &Value) -> Result<JumpBound> {
                 bound.voice_other += 1;
             }
         }
-        let entry = by_clip.entry(clip).or_default();
-        entry.0 += 1;
-        entry.1 += usize::from(voice.is_some_and(within));
         for music in sample
             .get("music")
             .and_then(Value::as_array)
@@ -660,27 +649,116 @@ fn jump_bound(report: &Value) -> Result<JumpBound> {
             .flatten()
         {
             let delta = music.as_f64();
-            entry.0 += 1;
-            let ok = if jump {
+            if jump {
                 bound.jumps += 1;
                 let early = delta.is_some_and(within);
                 let late = delta.is_some_and(|delta| within(delta + refresh_ms / 1000.0));
                 bound.early += usize::from(!early);
                 bound.late += usize::from(!late);
                 bound.both += usize::from(!early && !late);
-                early || late
-            } else {
-                delta.is_some_and(within)
-            };
-            entry.1 += usize::from(ok);
+            }
         }
     }
-    for (total, ok) in by_clip.values() {
-        let share = *ok as f64 / (*total).max(1) as f64;
-        bound.proposal_worst = bound.proposal_worst.min(share);
-        bound.proposal_failing += usize::from(share < 0.95);
-    }
     Ok(bound)
+}
+
+/// The guard of the ressalva of S14-A4 (ADR 0028), written after all the
+/// runs: for each clip and each sound (the voice, each piece of music), the
+/// median of its settled samples within 1/30 s, and every one of them within
+/// 2/30 s (a paused sound is out). Each measured cause moves a sample by at
+/// most a frame or a refresh; a clip off as a whole moves its median.
+/// `shift` moves every sound of one clip (`clip`, seconds) away from the
+/// picture, on the side of its own median, for the controls: a clip whose
+/// sound sits `by` further off than it was must fail. Returns whether it passes, the clips that fail, the worst
+/// sample and the worst median, in ms.
+fn ressalva_guard(report: &Value, shift: Option<(u64, f64)>) -> Result<(bool, Vec<u64>, f64, f64)> {
+    let samples = report
+        .get("samples")
+        .and_then(Value::as_array)
+        .context("the probe reported no samples")?;
+    // (clip, sound) -> deltas; a paused sound is None.
+    let mut sounds: std::collections::BTreeMap<(u64, usize), Vec<Option<f64>>> = Default::default();
+    for sample in samples {
+        if sample.get("settled").and_then(Value::as_bool) != Some(true) {
+            continue;
+        }
+        let clip = sample.get("clip").and_then(Value::as_u64).unwrap_or(0);
+        let voice = sample.get("voice").and_then(Value::as_f64);
+        sounds.entry((clip, 0)).or_default().push(voice);
+        for (index, music) in sample
+            .get("music")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .enumerate()
+        {
+            sounds
+                .entry((clip, index + 1))
+                .or_default()
+                .push(music.as_f64());
+        }
+    }
+    let (mut failing, mut worst_sample, mut worst_median) = (Vec::new(), 0.0_f64, 0.0_f64);
+    let median_of = |known: &mut Vec<f64>| {
+        known.sort_by(f64::total_cmp);
+        known.get(known.len() / 2).copied().unwrap_or(f64::INFINITY)
+    };
+    for ((clip, _), deltas) in &sounds {
+        let mut known: Vec<f64> = deltas.iter().flatten().copied().collect();
+        if let Some((shifted, by)) = shift {
+            if shifted == *clip {
+                let away = if median_of(&mut known.clone()) < 0.0 {
+                    -by
+                } else {
+                    by
+                };
+                for delta in &mut known {
+                    *delta += away;
+                }
+            }
+        }
+        let median = median_of(&mut known);
+        let widest = if known.len() < deltas.len() {
+            f64::INFINITY
+        } else {
+            known
+                .iter()
+                .fold(0.0_f64, |widest, delta| widest.max(delta.abs()))
+        };
+        worst_sample = worst_sample.max(widest);
+        worst_median = worst_median.max(median.abs());
+        if median.abs() > 1.0 / 30.0 || widest > 2.0 / 30.0 {
+            failing.push(*clip);
+        }
+    }
+    failing.dedup();
+    Ok((
+        !sounds.is_empty() && failing.is_empty(),
+        failing,
+        worst_sample * 1000.0,
+        worst_median * 1000.0,
+    ))
+}
+
+/// The clip with the fewest settled samples, for the controls of the guard.
+fn smallest_clip(report: &Value) -> Option<u64> {
+    let mut counts: std::collections::BTreeMap<u64, usize> = Default::default();
+    for sample in report
+        .get("samples")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        if sample.get("settled").and_then(Value::as_bool) == Some(true) {
+            *counts
+                .entry(sample.get("clip").and_then(Value::as_u64).unwrap_or(0))
+                .or_default() += 1;
+        }
+    }
+    counts
+        .into_iter()
+        .min_by_key(|&(_, count)| count)
+        .map(|(clip, _)| clip)
 }
 
 /// Every settled sample of the voice or of the music off by more than a
@@ -794,6 +872,10 @@ fn passage_metrics(root: &Path, work: &Path, project: &Path) -> Result<Vec<Metri
     let shares = sound_shares(&report, 0.0)?;
     let shifted = sound_shares(&report, 0.1)?;
     let bound = jump_bound(&report)?;
+    let guard = ressalva_guard(&report, None)?;
+    let smallest = smallest_clip(&report);
+    let control_100 = ressalva_guard(&report, smallest.map(|clip| (clip, 0.1)))?;
+    let control_40 = ressalva_guard(&report, smallest.map(|clip| (clip, 0.04)))?;
     let passes = |shares: &[(usize, f64, Option<f64>)]| {
         !shares.is_empty()
             && shares
@@ -935,16 +1017,42 @@ fn passage_metrics(root: &Path, work: &Path, project: &Path) -> Result<Vec<Metri
                 "refresh medido {:.1} ms; quadros de pulo com música fora de 1 quadro: {} na \
                  ponta cedo (a regra de hoje), {} na tardia, {} nas duas; voz fora de 1 \
                  quadro: {} em quadros com o callback atrasado (menos de 8 ms antes da tela), \
-                 {} nos outros; pela proposta (o quadro do pulo é falta só fora nas duas \
-                 pontas), pior clipe {:.1} % e {} clipes abaixo de 95 %",
+                 {} nos outros",
                 bound.refresh_ms,
                 bound.early,
                 bound.late,
                 bound.both,
                 bound.voice_late_callback,
                 bound.voice_other,
-                bound.proposal_worst * 100.0,
-                bound.proposal_failing,
+            )),
+        },
+        Metric {
+            id: "S14-A4-ressalva".into(),
+            description: "diagnóstico: a guarda da ressalva (ADR 0028), escrita depois de todas \
+                          as rodadas: em cada clipe e cada som, mediana a até 1 quadro e toda \
+                          amostra a até 2 quadros"
+                .into(),
+            value: f64::from(u8::from(guard.0)),
+            unit: "passou (1) ou não (0)".into(),
+            target: "registrado (não reprova; o S14-A4 segue a regra do ADR 0027)".into(),
+            pass: true,
+            note: Some(format!(
+                "pior amostra {:.1} ms, pior mediana {:.1} ms; clipes reprovados: {:?}",
+                guard.2, guard.3, guard.1
+            )),
+        },
+        Metric {
+            id: "S14-A4-ressalva-controle".into(),
+            description: "controle da guarda: o clipe com menos amostras deslocado 100 ms e \
+                          40 ms precisa reprovar nos dois"
+                .into(),
+            value: f64::from(u8::from(!control_100.0 && !control_40.0)),
+            unit: "reprovou nos dois (1) ou não (0)".into(),
+            target: "1".into(),
+            pass: !control_100.0 && !control_40.0,
+            note: Some(format!(
+                "clipe {:?}; 100 ms reprova os clipes {:?}; 40 ms reprova os clipes {:?}",
+                smallest, control_100.1, control_40.1
             )),
         },
     ])
@@ -2057,6 +2165,35 @@ pub fn measure(root: &Path) -> Result<Vec<Metric>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_guard_of_the_ressalva_fails_a_clip_off_as_a_whole() {
+        // Two clips of 8 settled samples, the sound at +10 ms, one sample
+        // of clip 1 a frame and a half off (a held picture): it passes.
+        let mut samples = Vec::new();
+        for clip in 0..2_u64 {
+            for index in 0..8 {
+                let music = if clip == 1 && index == 3 { 0.05 } else { 0.01 };
+                samples.push(serde_json::json!({
+                    "settled": true, "clip": clip, "voice": 0.01, "music": [music]
+                }));
+            }
+        }
+        samples.push(serde_json::json!({"settled": true, "clip": 2, "voice": 0.01, "music": []}));
+        let report = serde_json::json!({ "samples": samples });
+        let (pass, failing, worst, _) = ressalva_guard(&report, None).unwrap();
+        assert!(pass, "{failing:?}");
+        assert!((worst - 50.0).abs() < 1e-6);
+        assert_eq!(smallest_clip(&report), Some(2));
+        // The same clip 100 ms or 40 ms further off fails; a paused sound
+        // fails too.
+        assert_eq!(ressalva_guard(&report, Some((0, 0.1))).unwrap().1, vec![0]);
+        assert_eq!(ressalva_guard(&report, Some((0, 0.04))).unwrap().1, vec![0]);
+        let paused = serde_json::json!({ "samples": [
+            {"settled": true, "clip": 0, "voice": null, "music": []}
+        ]});
+        assert!(!ressalva_guard(&paused, None).unwrap().0);
+    }
 
     #[test]
     fn a_layer_that_failed_or_a_stage_hidden_counts_as_wrong() {
