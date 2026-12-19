@@ -36,13 +36,12 @@ A prévia da sequência mostra cada clipe como a exportação vai sair:
 - as legendas do vídeo do clipe, desenhadas pelo mesmo motor da exportação, no formato da sequência;
 - o enquadramento, o zoom de ênfase e a cor do vídeo, com o clipe encaixado no formato da sequência como na exportação, com as barras;
 - a voz tratada e os efeitos sonoros do clipe;
-- a música da sequência, com o ducking da exportação.
+- a música da sequência, com o ducking da exportação;
+- a música e as sobreposições do vídeo do clipe, presas ao clipe.
 
 Na emenda, as camadas trocam junto com a imagem do vídeo que entra.
 
 Os controles **Antes/Depois** da voz, **área segura** das legendas e **Mostrar o quadro inteiro** valem também no modo sequência.
-
-Ficam fora da prévia, como ficam fora da exportação da sequência: a música e as sobreposições de cada vídeo.
 
 Na prévia, a voz tratada e a música da sequência ficam quase sempre a até 1 quadro da imagem. A música toca pelo relógio de áudio do sistema, contínua. No quadro em que a imagem pula um corte, ela pode ficar um pouco mais de 1 quadro distante da imagem nesse único quadro (medimos até 38 ms), e às vezes a voz passa disso por instantes (até 42 ms). Isso só acontece na prévia. Na exportação, o som fica no lugar.
 
@@ -65,9 +64,31 @@ Na ferramenta **Faixas**, com a sequência na tela, a seção **Música da sequ�
 
 A música abaixa sob a fala de cada clipe, pela análise de voz do vídeo dele, e o abaixamento pode atravessar uma emenda. Se um vídeo da sequência ainda não foi analisado, a seção **Música da sequência** já avisa, com o nome do vídeo: a música não abaixa sob os clipes dele na prévia. A exportação para e diz qual é o vídeo. Aguarde a análise dele ou desligue o ducking da sequência.
 
-A música e as sobreposições de **cada vídeo** não entram na exportação da sequência. O painel de faixas avisa isso no modo sequência.
+### A faixa de música na timeline
 
-A timeline da sequência ainda não mostra a faixa de música; o início de cada trecho é um campo numérico.
+Embaixo dos clipes, a timeline da sequência tem a faixa de música. Ela mostra os trechos em verde (em cinza quando o arquivo sumiu), com o nome e as batidas, e o abaixamento da música por cima, em verde, ou em amarelo quando você ajustou a região. Na faixa:
+
+- **Mover:** arraste o corpo de um trecho. Dois trechos não se sobrepõem.
+- **Aparar:** arraste a borda de um trecho. A borda do começo também muda o ponto de entrada no arquivo.
+- **Fades:** arraste as alças nos cantos de cima do trecho: a da esquerda marca o fim da entrada, a da direita o começo da saída.
+- **Ímã:** com o ímã ligado (`N`), as bordas param nas bordas dos clipes, no playhead e nas bordas dos outros trechos. `Alt` solta.
+- **Profundidade de uma região:** arraste a região do abaixamento para baixo ou para cima, de 6 a 30 dB.
+- **Desligar ou voltar ao padrão:** clique com o botão direito numa região e escolha **Desligar nesta região** ou **Voltar ao padrão**. O ajuste fica preso à fala daquele vídeo e vale enquanto ela estiver num clipe, mesmo depois de mover, aparar ou dividir o clipe.
+- **Apagar:** escolha um trecho e aperte `Delete`, ou clique com o botão direito e escolha **Apagar o trecho de música**.
+- **Soltar um arquivo:** solte um arquivo de áudio do Windows (MP3, WAV, FLAC, OGG, M4A, AAC, AIFF, Opus ou WMA) na faixa para pôr a música ali, no ponto onde ele caiu. Um vídeo, ou um arquivo solto fora da faixa, vai para a importação de sempre.
+
+Cada gesto é um passo do histórico: `Ctrl+Z` desfaz e `Ctrl+Y` refaz. A faixa e a seção **Música da sequência** mostram sempre a mesma música.
+
+### A música e as sobreposições de cada vídeo
+
+A música e as sobreposições que você pôs num vídeo, na ferramenta **Faixas**, entram na sequência presas ao clipe dele, na prévia e na exportação:
+
+- o que cai dentro do clipe toca e aparece no mesmo ponto do vídeo;
+- o que cai fora do clipe fica de fora, e um trecho cortado no começo continua do ponto do corte;
+- a música do vídeo abaixa sob a fala dele, como no vídeo sozinho;
+- a sobreposição fica sobre a imagem do vídeo, com o enquadramento dele, e acompanha as barras do encaixe no formato da sequência.
+
+Um trecho de música ou uma sobreposição que atravessa dois clipes fica cortado na emenda. A marca de cada vídeo continua de fora: a sequência só usa a abertura e o encerramento do primeiro clipe.
 
 ## Exportar
 
@@ -76,7 +97,7 @@ Com a sequência na tela, **Exportar** (ou `Ctrl+E`) abre **Exportar sequência*
 - **Vídeo editado (MP4):** cada clipe sai pelo caminho de exportação do seu vídeo, com cortes, legendas, voz tratada, efeitos, enquadramento e cor. Depois, os segmentos são emendados sem uma segunda codificação da imagem. O som da sequência inteira é normalizado uma vez, no volume final do vídeo do primeiro clipe (ou −16 LUFS). A abertura e o encerramento do kit de marca do vídeo do primeiro clipe entram uma vez cada.
 - **FCPXML, EDL ou XML do Premiere:** só os cortes de cada clipe, na ordem da sequência, apontando para os vídeos originais. Vinhetas, música, legendas, áudio tratado e efeitos ficam de fora. Cada clipe tem os mesmos quadros do vídeo exportado. No EDL, cada evento traz também o caminho do arquivo, para separar dois vídeos de mesmo nome.
 
-A exportação nunca grava por cima de um arquivo que ela lê: os vídeos do projeto, a música da sequência, as vinhetas e o som de um gravador externo.
+A exportação nunca grava por cima de um arquivo que ela lê: os vídeos do projeto, a música da sequência, a música e as sobreposições de cada vídeo, as vinhetas e o som de um gravador externo.
 
 Ainda não testamos, num editor de verdade, a abertura de uma sequência com vídeos de taxas diferentes: no FCPXML, o Final Cut costuma ser estrito com o alinhamento de quadros nesse caso.
 
