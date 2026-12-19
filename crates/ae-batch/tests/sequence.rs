@@ -472,6 +472,36 @@ fn the_sequence_never_overwrites_its_music_its_bumpers_or_an_external_sound() {
     )
     .unwrap();
     refused_over(&dir, &store, &lapel);
+
+    // The music and an overlay of the video of the second clip (ADR 0029,
+    // item 8).
+    let dir = scratch("sobre a música do vídeo");
+    let (mut store, _) = project(&dir);
+    let song = dir.join("trilha do vídeo.wav");
+    tone(&song, 2);
+    let second = store.assets().unwrap().remove(1);
+    let added = ae_tracks::probe_file(Path::new("ffprobe"), &song).unwrap();
+    let applied = ae_tracks::music::add_music(&mut store, &second, added.file, None, 0).unwrap();
+    let Some(ae_store::Change::Insert { op }) = applied.changes.first() else {
+        panic!("{:?}", applied.changes);
+    };
+    ae_tracks::music::set_music_ducked(&mut store, &second, op.id, false).unwrap();
+    refused_over(&dir, &store, &song);
+
+    let dir = scratch("sobre a sobreposição do vídeo");
+    let (mut store, _) = project(&dir);
+    let logo = dir.join("logo ação.png");
+    let status = Command::new("ffmpeg")
+        .args(["-v", "error", "-y"])
+        .args(["-f", "lavfi", "-i", "color=c=red:s=64x64", "-frames:v", "1"])
+        .arg(&logo)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let second = store.assets().unwrap().remove(1);
+    let added = ae_tracks::probe_file(Path::new("ffprobe"), &logo).unwrap();
+    ae_tracks::overlay::add_overlay(&mut store, &second, added.file, 0).unwrap();
+    refused_over(&dir, &store, &logo);
 }
 
 #[test]
@@ -735,6 +765,52 @@ fn ducked_music_over_a_video_not_analysed_names_the_video() {
 
     let refused = run(&dir, &store, &output, &CancelToken::new());
 
+    assert!(
+        matches!(&refused, Err(ae_batch::BatchError::SequenceNotAnalysed(name))
+            if name == "aula ação 16x9.mp4"),
+        "{refused:?}"
+    );
+    assert!(!output.exists());
+}
+
+/// The music of a video in a clip, ducked, over a video not analysed yet:
+/// the preview plays it at its level and names the video; the export
+/// refuses with the name (ADR 0029, item 18).
+#[test]
+fn the_ducked_music_of_a_video_not_analysed_plays_in_the_preview_and_stops_the_export() {
+    let dir = scratch("música do vídeo sem análise");
+    let (mut store, _) = project(&dir);
+    let tone = dir.join("tom do vídeo.wav");
+    let status = Command::new("ffmpeg")
+        .args(["-v", "error", "-y"])
+        .args([
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:sample_rate=48000:duration=2",
+        ])
+        .arg(&tone)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let wide = store.assets().unwrap().remove(0);
+    let added = ae_tracks::probe_file(Path::new("ffprobe"), &tone).unwrap();
+    ae_tracks::music::add_music(&mut store, &wide, added.file, None, 0).unwrap();
+
+    let preview = ae_batch::sequence_preview(
+        &store,
+        &sounds(&dir),
+        &dir.join("cache"),
+        ExportPreset::Original,
+    )
+    .unwrap();
+    assert_eq!(preview.not_analysed, ["aula ação 16x9.mp4"]);
+    let first = &preview.clips[0].edits;
+    assert_eq!(first.music.len(), 1);
+    assert!(first.ducking.is_empty());
+
+    let output = dir.join("não sai.mp4");
+    let refused = run(&dir, &store, &output, &CancelToken::new());
     assert!(
         matches!(&refused, Err(ae_batch::BatchError::SequenceNotAnalysed(name))
             if name == "aula ação 16x9.mp4"),

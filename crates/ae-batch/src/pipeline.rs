@@ -383,6 +383,20 @@ pub fn read_edits(
     sounds: &Catalog,
     cache: &Path,
 ) -> Result<AssetEdits, BatchError> {
+    read_edits_with(store, asset, sounds, cache, true)
+}
+
+/// [`read_edits`], with the ducking of the music of the video placed only
+/// when `ducking` is set; without, the music never goes down. The preview
+/// of a sequence reads a video whose speech is not analysed yet this way
+/// (ADR 0029, item 18).
+pub(crate) fn read_edits_with(
+    store: &ProjectStore,
+    asset: &MediaAsset,
+    sounds: &Catalog,
+    cache: &Path,
+    ducking: bool,
+) -> Result<AssetEdits, BatchError> {
     let (cuts, gains) = edits(store, asset)?;
     let scene = ae_captions::captions(store, asset)?.map(|captions| captions.scene());
     let chain = ae_audio::chain_of(store, asset)?;
@@ -397,7 +411,11 @@ pub fn read_edits(
         &sounds.durations(),
     )?;
     let music = ae_tracks::music::clips(&operations)?;
-    let ducking = ae_tracks::ducking::for_asset(&operations, asset, &cuts, cache)?;
+    let ducking = if ducking {
+        ae_tracks::ducking::for_asset(&operations, asset, &cuts, cache)?
+    } else {
+        Vec::new()
+    };
     let overlays = ae_tracks::overlay::overlays(&operations)?;
     let reframe = ae_frame::reframe::read(&operations)?;
     let zooms = ae_frame::zoom::zooms(&operations)?;
