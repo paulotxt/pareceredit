@@ -6,6 +6,11 @@
  * the test asks for, the stage seeks the clip, and the frame of the source
  * the export read, decoded without loss by FFmpeg, is drawn in place of the
  * frame of the video. The test takes the picture of the page.
+ *
+ * The S16-A4 measurement of the transitions (ADR 0030, item 18) uses the
+ * same page: on the first frame after the cut of a dissolve, the stage of
+ * the clip that left waits on its last frame, under the clip coming in;
+ * `showPartner` waits for it and `draw` with `partner` gives it its frame.
  */
 import { useEffect, useMemo, useRef } from "react";
 
@@ -39,7 +44,19 @@ export interface StageProbe {
    * frame on screen, through the colour of its clip, or the table of clip
    * `tableOf` (the control of the neighbour's LUT).
    */
-  draw: (url: string, width: number, height: number, tableOf: number | null) => Promise<void>;
+  draw: (
+    url: string,
+    width: number,
+    height: number,
+    tableOf: number | null,
+    partner?: boolean,
+  ) => Promise<void>;
+  /**
+   * After `show` on the first frame of clip `clip` inside a dissolve: waits
+   * until the other stage holds clip `clip − 1` at rest, under it, with the
+   * weights of the window; the opacity of each stage, active first.
+   */
+  showPartner: (clip: number) => Promise<[string, string]>;
 }
 
 const SETTLE_MS = 10_000;
@@ -91,7 +108,37 @@ export function StageMeasurement({ dump }: { dump: StageDump }) {
         const box = stage.getBoundingClientRect();
         return { left: box.left, top: box.top, width: box.width, height: box.height };
       },
-      draw: async (url, width, height, tableOf) => {
+      showPartner: async (clip) => {
+        const deadline = performance.now() + SETTLE_MS;
+        const partnerReady = (): boolean => {
+          const { active, tags } = handle().stages();
+          const partner = active === 0 ? 1 : 0;
+          const video = document.querySelector<HTMLVideoElement>(
+            `[data-testid="sequence-video-${partner}"]`,
+          );
+          return (
+            tags[partner].picture === clip - 1 &&
+            video !== null &&
+            !video.seeking &&
+            video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA
+          );
+        };
+        while (!settledOn(clip) || !partnerReady()) {
+          if (performance.now() > deadline) throw new Error(`clip ${clip - 1} did not wait`);
+          await pause(20);
+        }
+        // The weights are set once the partner is parked.
+        await pause(200);
+        const { active } = handle().stages();
+        const opacity = (element: number): string => {
+          const stage = document.querySelector<HTMLElement>(
+            `[data-testid="sequence-stage-${element}"]`,
+          );
+          return stage === null ? "" : getComputedStyle(stage).opacity;
+        };
+        return [opacity(active), opacity(1 - active)];
+      },
+      draw: async (url, width, height, tableOf, partner = false) => {
         const response = await fetch(url);
         if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
         const rgb = new Uint8Array(await response.arrayBuffer());
@@ -113,7 +160,7 @@ export function StageMeasurement({ dump }: { dump: StageDump }) {
             };
           }
         }
-        await handle().drawSource(rgb, width, height, table);
+        await handle().drawSource(rgb, width, height, table, partner);
         // Two animation frames: the canvas is on screen when the test reads it.
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       },

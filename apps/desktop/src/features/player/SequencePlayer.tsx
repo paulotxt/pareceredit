@@ -54,14 +54,16 @@ export interface SequencePlayerHandle {
   /** Silences the music of the sequence, for the probes. */
   silenceMusic: () => void;
   /**
-   * Draws a picture in place of the frame of the stage on screen, through
-   * the colour of its clip or `table` (the measurement of S14-A3).
+   * Draws a picture in place of the frame of the stage on screen, or of the
+   * other one with `partner` (the side that waits in a dissolve, S16-A4),
+   * through the colour of its clip or `table` (the measurement of S14-A3).
    */
   drawSource: (
     rgb: Uint8Array,
     width: number,
     height: number,
     table: { url: string; size: number } | null,
+    partner?: boolean,
   ) => Promise<void>;
 }
 
@@ -415,8 +417,9 @@ export function SequencePlayer({
     },
     music: () => sounds.musicProbe(),
     silenceMusic: () => sounds.silenceMusic(),
-    drawSource: async (rgb, width, height, table) => {
-      const stage = stages.current?.[engine.current?.activeElement() ?? 0];
+    drawSource: async (rgb, width, height, table, partner = false) => {
+      const active = engine.current?.activeElement() ?? 0;
+      const stage = stages.current?.[partner ? 1 - active : active];
       if (stage === undefined) throw new Error("the player has no stage");
       await stage.drawSource(rgb, width, height, table);
     },
@@ -453,7 +456,10 @@ export function SequencePlayer({
             key={index}
             ref={containers[index]}
             data-testid={`sequence-stage-${index}`}
-            className="absolute overflow-hidden"
+            // Black under the picture: in a dissolve the upper stage shows
+            // its bars as the export mixes them, black, and not the clip
+            // under it (ADR 0030, item 9a; S16-A4).
+            className="absolute overflow-hidden bg-black"
           >
             <div ref={clipBoxes[index]} className="absolute overflow-hidden">
               <video

@@ -49,7 +49,7 @@ fn at(frame: i64, fps: f64) -> Micros {
 }
 
 /// Words of the transcripts: one every half second, in pt-BR with accents.
-const WORDS: [&str; 8] = [
+pub(crate) const WORDS: [&str; 8] = [
     "edição",
     "ação",
     "vídeo",
@@ -110,9 +110,43 @@ pub(crate) fn sequence_project(root: &Path, work: &Path) -> Result<(PathBuf, [f6
     build_project(root, work, &PASSAGE_PROJECT)
 }
 
+/// The project of S14-A2 and S14-A4 with every clip but the first coming in
+/// by `kind`, of 500 ms: the passages of S16-A4 (ADR 0030, item 18).
+pub(crate) fn transition_project(
+    root: &Path,
+    work: &Path,
+    kind: ae_core::sequence::TransitionKind,
+) -> Result<(PathBuf, [f64; 3])> {
+    build_project_with(root, work, &PASSAGE_PROJECT, &|index| {
+        (index > 0).then_some(kind)
+    })
+}
+
+/// The project of S14-A3 with `entry` for each clip: the frames of S16-A4.
+pub(crate) fn framing_project(
+    root: &Path,
+    work: &Path,
+    entry: &dyn Fn(usize) -> Option<ae_core::sequence::TransitionKind>,
+) -> Result<(PathBuf, [f64; 3])> {
+    build_project_with(root, work, &FRAMING_PROJECT, entry)
+}
+
 /// Builds the project `spec` under `work` with the library, as the app
-/// builds it. Returns its path and the rates of its three videos.
+/// builds it, with the transitions of the development switch
+/// [`env_transition`]. Returns its path and the rates of its three videos.
 fn build_project(root: &Path, work: &Path, spec: &ProjectSpec) -> Result<(PathBuf, [f64; 3])> {
+    let kind = env_transition()?;
+    build_project_with(root, work, spec, &|index| kind.filter(|_| index > 0))
+}
+
+/// [`build_project`] with `entry` giving the transition into each clip, by
+/// its position in the sequence.
+fn build_project_with(
+    root: &Path,
+    work: &Path,
+    spec: &ProjectSpec,
+    entry: &dyn Fn(usize) -> Option<ae_core::sequence::TransitionKind>,
+) -> Result<(PathBuf, [f64; 3])> {
     use ae_core::words::{Word, WordId};
     use ae_store::{fast_hash, Change, NewAsset, ProjectStore, TranscriptInfo, TranscriptRecord};
 
@@ -196,11 +230,11 @@ fn build_project(root: &Path, work: &Path, spec: &ProjectSpec) -> Result<(PathBu
     }
     match spec.layers {
         Layers::Captions => {
-            place_clips(&mut store, &assets, rates, spec)?;
+            place_clips(&mut store, &assets, rates, spec, entry)?;
             return Ok((project, rates));
         }
         Layers::Framing => {
-            place_clips(&mut store, &assets, rates, spec)?;
+            place_clips(&mut store, &assets, rates, spec, entry)?;
             framing_layers(&mut store, &assets, work)?;
             return Ok((project, rates));
         }
@@ -218,7 +252,7 @@ fn build_project(root: &Path, work: &Path, spec: &ProjectSpec) -> Result<(PathBu
         }),
     )?;
 
-    place_clips(&mut store, &assets, rates, spec)?;
+    place_clips(&mut store, &assets, rates, spec, entry)?;
     // The music of the sequence: a tone under `work`, from inside the 10th
     // clip, so that the export moves it with that clip (item 9a).
     let tone = work.join("música da sequência.wav");
@@ -268,6 +302,7 @@ fn place_clips(
     assets: &[ae_core::project::MediaAsset],
     rates: [f64; 3],
     spec: &ProjectSpec,
+    entry: &dyn Fn(usize) -> Option<ae_core::sequence::TransitionKind>,
 ) -> Result<()> {
     use ae_core::ops::SourceRange;
     for (index, &(video, first, frames)) in (spec.clips)(rates).iter().enumerate() {
@@ -290,43 +325,53 @@ fn place_clips(
             ae_cuts::cut_range(store, asset, cut)?;
         }
     }
-    transitions(store)
+    transitions(store, entry)
 }
 
 /// For development only, as `PARECEREDIT_ACCEPT_ONLY`: with
 /// `PARECEREDIT_TRANSITIONS` (`dissolve` or `black`), every clip but the
-/// first comes in by that transition, of 500 ms; the proof of the preview
-/// of the transitions (ADR 0030, item 12) and the accept of Sprint 16 read
-/// the passages of such a project. The accept of Sprint 14 never sets it.
-pub(crate) fn transitions(store: &mut ae_store::ProjectStore) -> Result<()> {
-    use ae_core::sequence::{Transition, TransitionKind, DEFAULT_TRANSITION};
-    let kind = match std::env::var("PARECEREDIT_TRANSITIONS").as_deref() {
-        Ok("dissolve") => TransitionKind::Dissolve,
-        Ok("black") => TransitionKind::Black,
+/// first of the projects of Sprint 14 comes in by that transition; the
+/// proof of the preview of the transitions (ADR 0030, item 12) read the
+/// passages of such a project. No accept of record sets it: the accept of
+/// Sprint 16 names its transitions itself.
+fn env_transition() -> Result<Option<ae_core::sequence::TransitionKind>> {
+    use ae_core::sequence::TransitionKind;
+    Ok(match std::env::var("PARECEREDIT_TRANSITIONS").as_deref() {
+        Ok("dissolve") => Some(TransitionKind::Dissolve),
+        Ok("black") => Some(TransitionKind::Black),
         Ok(other) => bail!("PARECEREDIT_TRANSITIONS is dissolve or black, not `{other}`"),
-        Err(_) => return Ok(()),
-    };
+        Err(_) => None,
+    })
+}
+
+/// Puts `entry` of each clip, by its position, of 500 ms.
+fn transitions(
+    store: &mut ae_store::ProjectStore,
+    entry: &dyn Fn(usize) -> Option<ae_core::sequence::TransitionKind>,
+) -> Result<()> {
+    use ae_core::sequence::{Transition, DEFAULT_TRANSITION};
     let ids: Vec<_> = ae_sequence::Sequence::read(store)?
         .clips
         .iter()
-        .skip(1)
         .map(|clip| clip.id)
         .collect();
-    for id in ids {
-        ae_sequence::set_transition(
-            store,
-            id,
-            Transition {
-                kind,
-                duration: DEFAULT_TRANSITION,
-            },
-        )?;
+    for (index, id) in ids.into_iter().enumerate() {
+        if let Some(kind) = entry(index) {
+            ae_sequence::set_transition(
+                store,
+                id,
+                Transition {
+                    kind,
+                    duration: DEFAULT_TRANSITION,
+                },
+            )?;
+        }
     }
     Ok(())
 }
 
 /// The catalogue of sounds of a probe: empty, under `work`.
-fn sounds(work: &Path) -> Result<ae_effects::Catalog> {
+pub(crate) fn sounds(work: &Path) -> Result<ae_effects::Catalog> {
     Ok(ae_effects::Catalog::load(
         &work.join("biblioteca"),
         &work.join("importados"),
@@ -427,7 +472,7 @@ fn clock_metrics(project: &Path, work: &Path) -> Result<Vec<Metric>> {
 
 /// The report of the probe of the sequence of the project, run with the
 /// clips waiting (`standby`) or not, its data under `data`.
-fn passage_probe(
+pub(crate) fn passage_probe(
     root: &Path,
     work: &Path,
     project: &Path,
@@ -448,7 +493,7 @@ fn passage_probe(
 /// Runs the probe of the app on `project` (named `name` in its files and
 /// in `logs/`), with the subtitles plan `captions` or none, and checks the
 /// app got it ready.
-fn project_probe(
+pub(crate) fn project_probe(
     root: &Path,
     work: &Path,
     project: &Path,
@@ -497,13 +542,13 @@ fn project_probe(
 /// The jumps over the cuts inside the clips, by the rule of
 /// S2-previa-pulos: the second frame after the cut, and the delay.
 #[derive(Debug, Default)]
-struct Jumps {
-    total: usize,
-    on_time: usize,
-    wrong: usize,
+pub(crate) struct Jumps {
+    pub(crate) total: usize,
+    pub(crate) on_time: usize,
+    pub(crate) wrong: usize,
 }
 
-fn judge_jumps(report: &Value) -> Result<Jumps> {
+pub(crate) fn judge_jumps(report: &Value) -> Result<Jumps> {
     let jumps = report
         .get("jumps")
         .and_then(Value::as_array)
@@ -532,7 +577,7 @@ const BROKEN_VOICE_CLIP: u64 = 10;
 /// another clip than its picture, or failed to load (`FAILED_LAYER`), or
 /// whose stage is not the one the screen shows by opacity (item 11), out of
 /// all of them; and how many of the wrong ones are of `clip`.
-fn layer_swaps(report: &Value, clip_of_interest: u64) -> Result<(usize, usize, usize)> {
+pub(crate) fn layer_swaps(report: &Value, clip_of_interest: u64) -> Result<(usize, usize, usize)> {
     let samples = report
         .get("samples")
         .and_then(Value::as_array)
@@ -573,7 +618,7 @@ fn layer_swaps(report: &Value, clip_of_interest: u64) -> Result<(usize, usize, u
 /// moved by `shift` seconds (the control of item 13 uses 0.1). A sample
 /// whose sound is paused counts as off. Clips without music count only by
 /// their voice.
-fn sound_shares(report: &Value, shift: f64) -> Result<Vec<(usize, f64, Option<f64>)>> {
+pub(crate) fn sound_shares(report: &Value, shift: f64) -> Result<Vec<(usize, f64, Option<f64>)>> {
     let samples = report
         .get("samples")
         .and_then(Value::as_array)
@@ -703,7 +748,10 @@ fn jump_bound(report: &Value) -> Result<JumpBound> {
 /// picture, on the side of its own median, for the controls: a clip whose
 /// sound sits `by` further off than it was must fail. Returns whether it passes, the clips that fail, the worst
 /// sample and the worst median, in ms.
-fn ressalva_guard(report: &Value, shift: Option<(u64, f64)>) -> Result<(bool, Vec<u64>, f64, f64)> {
+pub(crate) fn ressalva_guard(
+    report: &Value,
+    shift: Option<(u64, f64)>,
+) -> Result<(bool, Vec<u64>, f64, f64)> {
     let samples = report
         .get("samples")
         .and_then(Value::as_array)
@@ -1120,17 +1168,17 @@ fn caption_clips(rates: [f64; 3]) -> Vec<ProbeClip> {
 /// it in frames of the sequence, the frames it keeps on the grid of the
 /// sequence (the subtitles of the stage draw on it), and the frames of its
 /// video it keeps, at the rate of the video.
-struct PlacedClip {
-    export_frame: i64,
-    kept: Vec<ae_core::timemap::FrameSpan>,
-    fps: f64,
+pub(crate) struct PlacedClip {
+    pub(crate) export_frame: i64,
+    pub(crate) kept: Vec<ae_core::timemap::FrameSpan>,
+    pub(crate) fps: f64,
     native: Vec<i64>,
     /// The subtitles of its video, in the output time of the clip, as the
     /// export burns them.
     scene: Option<ae_subtitles::Scene>,
 }
 
-fn placed_clips(
+pub(crate) fn placed_clips(
     project: &Path,
     work: &Path,
 ) -> Result<(Vec<PlacedClip>, ae_core::time::FrameRate)> {
@@ -1189,7 +1237,12 @@ fn caption_frame(
 
 /// Exports the sequence of `project` to `output`, as the app does, at the
 /// constant quality `quality`, or that of the preset.
-fn export_project(project: &Path, work: &Path, output: &Path, quality: Option<u8>) -> Result<()> {
+pub(crate) fn export_project(
+    project: &Path,
+    work: &Path,
+    output: &Path,
+    quality: Option<u8>,
+) -> Result<()> {
     let store = ae_store::ProjectStore::open(project)?;
     let encoders = ae_media::available_h264_encoders(Path::new("ffmpeg"));
     let models = ae_transcribe::ModelStore::new(work.join("modelos"));
@@ -1711,8 +1764,8 @@ const FRAMING_PROJECT: ProjectSpec = ProjectSpec {
 };
 
 /// First frame of each clip of S14-A3, and its length in frames.
-const FRAMING_FIRST: i64 = 30;
-const FRAMING_FRAMES: i64 = 120;
+pub(crate) const FRAMING_FIRST: i64 = 30;
+pub(crate) const FRAMING_FRAMES: i64 = 120;
 
 /// The frames of S14-A3 inside each clip, from its first: at a fifth, half
 /// and four fifths of it. The middle one of the second clip is in the zoom.
@@ -1802,7 +1855,7 @@ fn framing_layers(
 /// (RGB frames `width` wide) inside `columns` × `rows`, `b` read `shift`
 /// pixels to the right (0 for the measure, 2 for the control of the
 /// geometry).
-fn region_difference(
+pub(crate) fn region_difference(
     a: &[u8],
     b: &[u8],
     width: usize,
@@ -1836,7 +1889,7 @@ fn region_difference(
 /// The columns of the picture of the clip in a frame of the export, the
 /// rest being the black bars: those whose brightest pixel passes 40 levels
 /// in any of `frames`.
-fn picture_columns(frames: &[&[u8]], width: usize) -> std::ops::Range<usize> {
+pub(crate) fn picture_columns(frames: &[&[u8]], width: usize) -> std::ops::Range<usize> {
     let lit = |x: usize| {
         frames.iter().any(|frame| {
             frame
@@ -1856,7 +1909,7 @@ fn picture_columns(frames: &[&[u8]], width: usize) -> std::ops::Range<usize> {
 /// source that says nothing (`ae_media::source_colour`), so that the
 /// frames the stage draws and those of the export are read alike. FFmpeg
 /// alone reads such a source as BT.601 (item 12, clarification).
-fn decode_bt709(
+pub(crate) fn decode_bt709(
     video: &Path,
     wanted: &std::collections::BTreeSet<i64>,
     size: usize,
@@ -1897,7 +1950,7 @@ fn decode_bt709(
 }
 
 /// Decodes a picture the browser saved (PNG) as RGB.
-fn decode_picture(file: &Path, size: usize) -> Result<Vec<u8>> {
+pub(crate) fn decode_picture(file: &Path, size: usize) -> Result<Vec<u8>> {
     let output = Command::new("ffmpeg")
         .args(["-hide_banner", "-v", "error", "-nostdin", "-i"])
         .arg(file)
