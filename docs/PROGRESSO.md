@@ -31,9 +31,13 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 14 | Prévia completa da sequência | CONCLUÍDA COM RESSALVAS | 2026-12-18 | 2026-12-19 | 3º ciclo REPROVADA; fechada com ressalvas pela regra dos 3 ciclos (ADR 0028) | [sprint-14.md](sprints/sprint-14.md) | |
 | 15 | Faixas da sequência | CONCLUÍDA | 2026-12-18 | 2026-12-19 | APROVADA (1ª auditoria) | [sprint-15.md](sprints/sprint-15.md) | sprint-15 |
 | 16 | Transições entre clipes | CONCLUÍDA COM RESSALVAS | 2026-12-19 | 2026-12-19 | APROVADA COM RESSALVAS (1ª auditoria) | [sprint-16.md](sprints/sprint-16.md) | sprint-16 |
-| 17 | Sobreposições da sequência e música depois do pulo | PENDENTE | | | | | |
+| 17 | Sobreposições da sequência e música depois do pulo | EM ANDAMENTO | 2026-12-19 | | | | |
 
 ## Tarefas da sprint atual
+
+### Sprint 17 — Sobreposições da sequência e música depois do pulo
+
+- [ ] S17-T01 — ADR 0031, com as decisões e as regras de medição antes de qualquer código; as tarefas seguintes saem dele.
 
 ### Sprint 16 — Transições entre clipes
 
