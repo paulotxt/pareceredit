@@ -1064,7 +1064,148 @@ pub struct Segment<'a> {
     /// Other stretches of frames, counted as `keep`, written without loss to
     /// their own files: the handles of the transitions.
     pub taps: &'a [SegmentTap<'a>],
+    /// The overlays of the sequence over the frames that go to
+    /// `request.output`, after the fit and `keep`, never in the taps
+    /// (ADR 0031, item 11).
+    pub overlays: &'a [SequenceSlice<'a>],
 }
+
+/// The part of an overlay of the sequence that falls on one piece of the
+/// export (ADR 0031, items 11 and 12, amended): a still picture laid over
+/// the frames `frames` of the piece, its opacity set on each frame by
+/// `alpha`, an FFmpeg expression in `T`, the time of the frame in the
+/// piece.
+#[derive(Debug, Clone)]
+pub struct SequenceSlice<'a> {
+    /// A picture of the user, or a text drawn at the size of the sequence.
+    pub path: &'a Path,
+    /// The centre, as fractions of the frame of the sequence.
+    pub x: f32,
+    pub y: f32,
+    /// The width, as a fraction of the frame of the sequence; `None` keeps
+    /// the size of the picture (a text, drawn at the size of the frame).
+    pub width: Option<f32>,
+    pub alpha: String,
+    /// The frames `[first, end)` of the piece the slice is shown on.
+    pub frames: (i64, i64),
+}
+
+/// The opacity of an overlay of the sequence on each frame of a piece, as
+/// an FFmpeg expression in `T`, the time of the frame in the piece: the
+/// formula of [`ae_core::sequence::overlay_alpha`] with the middle of the
+/// frame at `T + (first + ½) / rate`, where `first` is the frame of the
+/// program the piece starts on. `program_us` is the span of the overlay in
+/// the program and `fades_us` its fades.
+pub fn slice_alpha(
+    program_us: (i64, i64),
+    fades_us: (i64, i64),
+    opacity: f64,
+    first: i64,
+    rate: Rational,
+) -> String {
+    let middle = format!(
+        "(T+{:.9})",
+        (first as f64 + 0.5) * rate.den() as f64 / rate.num() as f64
+    );
+    let (start, end) = (program_us.0 as f64 / 1e6, program_us.1 as f64 / 1e6);
+    let mut expression = format!("{opacity:.6}");
+    if fades_us.0 > 0 {
+        expression.push_str(&format!(
+            "*min(1,({middle}-{start:.9})/{:.9})",
+            fades_us.0 as f64 / 1e6
+        ));
+    }
+    if fades_us.1 > 0 {
+        expression.push_str(&format!(
+            "*min(1,({end:.9}-{middle})/{:.9})",
+            fades_us.1 as f64 / 1e6
+        ));
+    }
+    format!("clip({expression},0,1)")
+}
+
+/// Lays `slices` over the picture `base` of a piece of `piece_frames`
+/// frames at `rate`, in order; the pictures are inputs from `first_input`
+/// on. The commands of each slice go to a file next to `prefix`. Returns
+/// the inputs, the graph and its last label: `base` when there is no slice.
+pub fn sequence_slice_graph<'a>(
+    slices: &'a [SequenceSlice<'a>],
+    base: &str,
+    first_input: usize,
+    (frame_width, piece_frames, rate): (u32, i64, Rational),
+    prefix: &Path,
+) -> std::io::Result<(Vec<PictureInput<'a>>, String, String)> {
+    let mut inputs = Vec::new();
+    let mut graph = String::new();
+    let mut label = base.to_owned();
+    for (index, slice) in slices.iter().enumerate() {
+        let (first, end) = slice.frames;
+        if end <= first {
+            continue;
+        }
+        // One frame more than the piece: the last frame never repeats a
+        // stale opacity.
+        let length = Micros(
+            i64::try_from(
+                i128::from(piece_frames + 1) * i128::from(rate.den()) * 1_000_000
+                    / i128::from(rate.num()),
+            )
+            .unwrap_or(i64::MAX),
+        );
+        inputs.push(PictureInput {
+            path: slice.path,
+            options: vec![
+                "-loop".to_owned(),
+                "1".to_owned(),
+                "-framerate".to_owned(),
+                format!("{}/{}", rate.num(), rate.den()),
+                "-t".to_owned(),
+                seconds(length),
+            ],
+        });
+        // The instance name: `sendcmd` with the name of the filter would
+        // reach every `colorchannelmixer` of the graph.
+        let name = format!("sov{index}");
+        let mut commands_name = prefix.as_os_str().to_os_string();
+        commands_name.push(format!(".{name}.txt"));
+        let commands = PathBuf::from(commands_name);
+        std::fs::write(
+            &commands,
+            format!(
+                "0-86400 [expr] colorchannelmixer@{name} aa '{}';\n",
+                slice.alpha
+            ),
+        )?;
+        let scale = slice.width.map_or(String::new(), |width| {
+            let pixels =
+                (((width.clamp(0.0, 1.0) * frame_width as f32) / 2.0).round() as u32 * 2).max(2);
+            format!("scale={pixels}:-2,")
+        });
+        let next = format!("{name}out");
+        graph.push_str(&format!(
+            ";\n[{input}:v]format=rgba,{scale}sendcmd=f={commands},\
+             colorchannelmixer@{name}=aa=0[{name}in];\n\
+             [{label}][{name}in]overlay=x=W*{x:.6}-w/2:y=H*{y:.6}-h/2:\
+             enable='between(n,{first},{last})':eof_action=pass:format=auto[{next}]\n",
+            input = first_input + inputs.len() - 1,
+            commands = filter_path(&commands),
+            x = slice.x,
+            y = slice.y,
+            last = end - 1,
+        ));
+        label = next;
+    }
+    if !inputs.is_empty() {
+        graph.push_str(&format!(
+            ";\n[{label}]format=yuv420p[{SEQUENCE_OVERLAID_LABEL}]\n"
+        ));
+        label = SEQUENCE_OVERLAID_LABEL.to_owned();
+    }
+    Ok((inputs, graph, label))
+}
+
+/// The picture of a piece with the overlays of the sequence over it.
+const SEQUENCE_OVERLAID_LABEL: &str = "vseq";
 
 /// A stretch of the frames of a segment written without loss to `output`;
 /// see [`Segment::taps`].
@@ -1332,7 +1473,7 @@ fn export_with(
     // none, its own frames to the MP4 and the frames of its windows to
     // their own files (ADR 0030, item 8).
     let mut tap_labels = Vec::new();
-    let (video_label, duration) = match segment {
+    let (video_label, duration, piece_frames) = match segment {
         Some(segment)
             if segment.keep.is_some() || !segment.taps.is_empty() || segment.hold != (0, 0) =>
         {
@@ -1374,9 +1515,30 @@ fn export_with(
             }
             chain.push('\n');
             filter.push_str(&chain);
-            (KEPT_LABEL.to_owned(), frames_to_micros(end - start))
+            (
+                KEPT_LABEL.to_owned(),
+                frames_to_micros(end - start),
+                end - start,
+            )
         }
-        _ => (video_label, duration),
+        _ => (video_label, duration, graph.total_frames),
+    };
+    // The overlays of the sequence, over the frames that stay (ADR 0031,
+    // item 11).
+    let video_label = match segment {
+        Some(segment) if !segment.overlays.is_empty() => {
+            let (inputs, slices, label) = sequence_slice_graph(
+                segment.overlays,
+                &video_label,
+                voice_input + audio_count + picture_inputs.len(),
+                (width, piece_frames, plan.frame_rate),
+                request.output,
+            )?;
+            filter.push_str(&slices);
+            picture_inputs.extend(inputs);
+            label
+        }
+        _ => video_label,
     };
     let video_taps: Vec<ae_media::VideoTap<'_>> = match segment {
         Some(segment) => segment

@@ -8,6 +8,8 @@
 
 use ae_core::ops::{OpId, OpKind, OpState, Operation};
 use ae_store::{Applied, ProjectStore};
+use ae_subtitles::template::{Animation, Effect};
+use ae_subtitles::{Caption, CaptionWord, Scene};
 use serde::{Deserialize, Serialize};
 
 use crate::common::{self, Track, TracksError};
@@ -116,6 +118,49 @@ fn check_text(text: &TextParams) -> Result<(), TracksError> {
         ));
     }
     Ok(())
+}
+
+/// The scene the engine of the subtitles draws a text with, the same for the
+/// export and the preview (ADR 0031, items 4 and 13): the style of its
+/// template at `text.size`, its bottom at `y` and its lines at most `width`
+/// of the frame, with neither highlight nor animation; one line of the text
+/// per line of the block, the words split at spaces.
+pub fn text_scene(text: &TextParams, y: f32, width: f32) -> Result<Scene, TracksError> {
+    let mut template = ae_subtitles::builtin_template(&text.template).ok_or(
+        TracksError::Invalid("the template of the text does not exist"),
+    )?;
+    template.style.font_size = text.size;
+    template.style.position.bottom = y;
+    template.style.position.max_width = width;
+    template.style.highlight = None;
+    template.animation = Animation {
+        enter: Effect::None,
+        exit: Effect::None,
+        duration_ms: 0,
+    };
+    let lines = text
+        .content
+        .lines()
+        .map(|line| {
+            line.split_whitespace()
+                .map(|word| CaptionWord {
+                    text: word.to_owned(),
+                    start_us: 0,
+                    end_us: i64::MAX,
+                })
+                .collect::<Vec<_>>()
+        })
+        .filter(|line| !line.is_empty())
+        .collect();
+    Ok(Scene {
+        template,
+        captions: vec![Caption {
+            start_us: 0,
+            end_us: i64::MAX,
+            lines,
+            style: None,
+        }],
+    })
 }
 
 /// An overlay of the sequence as it is drawn: its place in the time of the
@@ -401,6 +446,33 @@ mod tests {
         assert!(params.check().is_err());
         params.text = None;
         assert!(params.check().is_err(), "neither a picture nor a text");
+    }
+
+    #[test]
+    fn a_text_is_drawn_with_its_lines_and_without_animation() {
+        let text = TextParams {
+            content: "Primeira linha\n\n  segunda   linha ".into(),
+            template: TEXT_TEMPLATE.into(),
+            size: 0.08,
+        };
+        let scene = text_scene(&text, 0.7, 0.5).unwrap();
+        let caption = &scene.captions[0];
+        assert_eq!(caption.text(), "Primeira linha\nsegunda linha");
+        assert_eq!(scene.template.style.font_size, 0.08);
+        assert_eq!(scene.template.style.position.bottom, 0.7);
+        assert_eq!(scene.template.style.position.max_width, 0.5);
+        assert!(scene.template.style.highlight.is_none());
+        assert_eq!(scene.template.animation.enter, Effect::None);
+        // Drawn by the engine at any instant, the same pixels.
+        let mut engine = ae_subtitles::Engine::new(ae_subtitles::builtin_fonts());
+        let mut first = ae_subtitles::Canvas::new(320, 180);
+        let mut later = ae_subtitles::Canvas::new(320, 180);
+        let drawn = engine.render_scene(&scene, 0, &mut first).unwrap();
+        engine.render_scene(&scene, 3_600_000_000, &mut later);
+        assert_eq!(first.pixels(), later.pixels());
+        // The bottom of the block near 70% of the height.
+        let bottom = drawn.y + drawn.height;
+        assert!((110..=135).contains(&bottom), "bottom at {bottom}");
     }
 
     #[test]

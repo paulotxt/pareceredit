@@ -105,7 +105,11 @@
       - **Os comandos** vão num arquivo na pasta de trabalho (`sendcmd=f=`, com o caminho por `filter_path`), como a janela móvel já faz.
       - **A imagem** entra com `-loop 1`, na taxa da sequência, com a duração do pedaço mais um quadro, e sem `setpts` para o tempo do programa. O `overlay` liga pelo número do quadro (`enable='between(n,a,b)'`), com `a` e `b` contados em inteiros a partir do item 10.
       - **O controle do S17-A1** passa a ser a mesma expressão com o fade recomeçado no primeiro quadro de cada fatia.
-      - **Um teste no FFmpeg** confere que esse grafo dá a fórmula num fluxo que começa no meio do fade, até 1/255 por quadro.
+      - **Um teste no FFmpeg** confere que esse grafo dá a fórmula num fluxo que começa no meio do fade (`ae-export --test sequence_slice`).
+        - Foi escrito com 1/255 por quadro. A primeira medição deu 1,5/255 no pior quadro, com branco sobre preto, sem deslocamento de quadro: o patamar de 0,8 sai 0,796.
+        - A causa é o arredondamento de 8 bits do alfa, da mistura do `overlay` e do Y. Não é um erro da fórmula.
+        - O teste passa a admitir 2/255 e ganha um controle: a mesma fatia contada a partir de um quadro errado erra cerca de 0,8/12 na rampa e tem de reprovar.
+        - O S17-A1 (2 pontos) não muda.
     - **Os extremos no tempo do programa:** o começo e o fim são levados para o tempo da exportação cada um com o clipe em que cai (`to_export`, como o começo da música). Assim cada extremo fica na imagem em que foi posto. Os fades continuam em segundos.
     - **A prévia** recebe as sobreposições já nesse tempo pelo `sequence_preview`, como recebe a música.
 13. **O texto na exportação:** o motor nativo (`ae-subtitles`) desenha o bloco uma vez, no tamanho do quadro da sequência, com as fontes embutidas. O resultado vai para um arquivo PAM com RGBA, na pasta de trabalho da exportação, e entra como uma imagem do tamanho do quadro.
