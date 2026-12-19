@@ -202,6 +202,18 @@
     - **A região comparada** é a caixa da sobreposição. Ela é pequena perto do quadro, e o quadro inteiro diluiria a diferença.
     - **Controle:** a mesma captura com a opacidade sem os fades reprova a amostra do meio do fade (mais de 1 %).
     - **Guarda:** a mesma região, sem a sobreposição nos dois lados, fica a até 1 %. Assim, uma diferença da imagem do clipe não é posta na conta da sobreposição.
+    - **Emenda antes do código da sonda (S17-T06): como a captura é feita.**
+      - **A captura** é a imagem da página que a sonda do S14-A3 já tira (`page.screenshot` da caixa do palco, com razão de pixels 1). Nela, o palco ativo recebe o quadro sem perdas da fonte. A camada da sequência fica por cima, na `overlayBox`, e o navegador a compõe como a mostra ao usuário: a caixa, a opacidade e o bitmap são os do DOM, sem uma composição à mão.
+        - **Por quê:** compor à mão mediria a cópia da composição, e não o que a tela mostra. A imagem da página mede o caminho inteiro.
+      - **O diagnóstico** guarda, de cada amostra, o quadro do programa que a camada mostrou (`data-frame`), a caixa (`getBoundingClientRect`) e a opacidade (`getComputedStyle`) de cada elemento.
+        - Um quadro mostrado diferente do quadro da amostra invalida a amostra.
+      - **O controle** põe em cada elemento a opacidade sem os fades e captura de novo.
+      - **A guarda** esconde a camada e compara com a exportação do mesmo projeto sem as sobreposições.
+      - **O projeto:** o do S17-A1 em 640×360, com outras duas sobreposições:
+        - a imagem é um quadro do `testsrc2` do FFmpeg, para a posição e a escala aparecerem na diferença;
+        - o texto é "Sequência ação" no modelo `minimalista`, com tamanho 0,1, de 0,2 s a 5,8 s, com fades de 0,8 s;
+        - a caixa do texto é o retângulo que o motor nativo desenha.
+      - **As amostras** são os quadros do programa 54, 90 e 144 para a imagem (meio do fade de entrada, patamar e meio do fade de saída) e 18, 75 e 161 para o texto. Todas ficam fora da janela de 112 a 127.
 24. **S17-A3:**
     - **Gestos:** um e2e com IPC simulado, `sequence-overlay-lane.spec.ts`: arrastar, aparar, mudar o fade, apagar e desfazer, cada um com a operação esperada no IPC.
     - **Fluidez:** a regra do S13-A4, com 50 sobreposições na faixa, a pelo menos 58 fps. O controle é o do S16-A5: o teste com as sobreposições sem simulação reprova.
