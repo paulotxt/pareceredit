@@ -190,6 +190,11 @@
       - a posição ouvida é a do trecho agendado nesse instante: posição de início + (tempo − quando) × velocidade;
       - antes do início agendado, ou sem trecho, a amostra conta como som parado.
       
+      - **Esclarecimento depois da 1ª rodada (`logs/s14-a4-w1.json`, gravado antes da 2ª).** Ela mostrou dois defeitos, um da medida e um do código:
+        - no quadro do pulo de um corte, o `expectedDisplayTime` vem até 16 ms antes do próprio callback, e antes do quadro anterior. Por exemplo, no clipe 11 o quadro 8,500 s esperava 19 702,2 ms, e o 8,333 s esperava 19 712,4 ms. Um quadro não aparece antes de ser entregue. Nesse caso, a sonda e a música usam o instante do callback (`now` do `requestVideoFrameCallback`), o mais cedo possível. Quando o quadro só aparece no refresh seguinte, isso põe a música até 1 refresh adiantada contra ele;
+        - quando a música é posta de volta, o trecho velho continua tocando até o novo começar. A sonda passa a ler o último trecho agendado que já começou no instante ouvido, e não só o mais novo;
+        - a música só é posta de volta com o desvio em 2 quadros seguidos. Um desvio de 1 quadro só, como o do pulo, não move mais nada.
+      
       Isso é mais estrito que a medida do elemento: o `getOutputTimestamp()` dá o tempo da amostra que está saindo da placa, então a latência de saída entra na conta. A voz continua medida pelo elemento, como antes.
 14. **S14-A5 [M], legenda animada (regra do S4-A4).** A sonda do item 10, com um template animado, toca 15 s da sequência 4 vezes, alternando a camada ligada e desligada.
     - Passa quando a pior passada com a camada ligada apresenta pelo menos 97 % dos quadros mantidos esperados, com pelo menos 20 redesenhos.
