@@ -148,7 +148,7 @@
     - **Controle:** a mesma sequência sem transições não tem janela, e a T1 com o 1º vídeo cortado na saída do clipe (sem alça) dá vermelho, e não laranja, depois do corte.
 16. **S16-A2 (o resto não muda).** A mesma sequência, exportada com e sem transições, tem o mesmo número de quadros.
     - Fora das janelas, a diferença média por pixel entre as duas é de até 1% (regra do S9-A3).
-    - A exportação com transições leva no máximo 25% a mais de tempo, pela mediana de 3 rodadas de cada. **Sequência do tempo:** três clipes de 30 s da `fala-base.mp4` em 1080p30, com legendas e cadeia de voz, e duas transições de 500 ms. Cada transição custa duas exportações curtas e uma codificação; se o custo fixo de cada processo passar do limite, isso vai para um ADR com a medição.
+    - A exportação com transições leva no máximo 25% a mais de tempo, pela mediana de 3 rodadas de cada. **Sequência do tempo:** três clipes de 30 s da `fala-base.mp4` em 1080p30, com legendas e cadeia de voz, e duas transições de 500 ms. Pela emenda do item 8, cada clipe vizinho de uma transição é exportado uma vez só, sobre o trecho com as alças, e cada janela custa uma codificação curta. Se o custo fixo de cada processo passar do limite, isso vai para um ADR com a medição.
     - O relatório da exportação conta os quadros de cada codificação: só os das janelas podem passar por duas (a alça intermediária e a janela).
     - **Emenda antes do código:** o rascunho do critério pedia quadros idênticos por hash. Isso não pode ser cumprido: o segmento principal fica mais curto, e o codificador olha quadros à frente (lookahead e B-frames), então os últimos quadros dele mudam alguns bits. A diferença de até 1% e a contagem das codificações medem a mesma coisa: o resto da sequência não é refeito.
 17. **S16-A3 (o som).** Na sequência do S16-A1, cada vídeo tem um tom, todos no mesmo nível e sem correlação entre si: 1 kHz, 1,7 kHz, 2,5 kHz e 3,3 kHz.
@@ -156,6 +156,12 @@
     - Nível: na janela de T1, nenhuma janela de 50 ms fica mais de 3 dB abaixo da mediana do som antes dela.
     - Alça que falta: em T2, o tom do 3º vídeo não aparece antes do corte, nem o do 2º depois dele (abaixo de −60 dB pelo Goertzel), porque a alça que falta é silêncio.
     - **Controle:** um corte seco entre os mesmos tons, com o som cortado sem rampa, dá um resíduo acima de −50 dB.
+    - **Emenda antes da medição (S16-T08):**
+      - **Por que muda:** o passa-altas do S15-A2, de 4ª ordem em 2 kHz, tirava um tom de 220 Hz. Os tons do S16-A3 vão de 1 kHz a 3,3 kHz. Os de 2,5 e 3,3 kHz passariam pelo filtro quase inteiros, e o resíduo seria o próprio tom.
+      - **O filtro novo:** o mesmo Butterworth de 4ª ordem, em 8 kHz. Ele fica acima de todos os tons: o de 3,3 kHz cai cerca de 60 dB.
+      - **Medição:** o resíduo é medido no som decodificado do arquivo exportado (AAC). A referência é o pico do som num trecho estável antes da primeira janela.
+      - **Controle:** o corte seco entre os mesmos tons passa pelo mesmo AAC da exportação e precisa ficar acima de −50 dB. Assim, o ruído do codificador não esconde um clique.
+      - **Alça que falta:** o −60 dB é contado a partir do pico da referência. O Goertzel roda sobre o som decodificado, com janela de Hann, do início da janela até 20 ms antes do corte (o tom de B) e de 20 ms depois do corte até o fim da janela (o tom de A).
 18. **S16-A4 (a prévia).** Com a regra de captura do S14-A3, o palco no quadro do meio de cada transição dá o mesmo resultado que a exportação, com diferença de até 1%.
     - A passagem de um clipe para o outro, com as transições ligadas, continua atrasando no máximo 1 quadro (regra do S13-A1), contado no corte.
 19. **S16-A5, S16-A6 e S16-A7:** o e2e da timeline com IPC simulado, a timeline de 20 clipes com 19 transições (≥ 58 fps, regra do S13-A4, com o controle), o teste de ida e volta do S13-A3 com as transições e o teste de compatibilidade do S13-A5 com uma transição no projeto.
