@@ -89,6 +89,7 @@ fn measure(sprint: u32, root: &Path) -> Result<Vec<Metric>> {
         14 => crate::sprint14::measure(root),
         15 => crate::sprint15::measure(root),
         16 => crate::sprint16::measure(root),
+        17 => crate::sprint17::measure(root),
         _ => bail!("sprint {sprint} has no acceptance measurements registered"),
     }
 }
