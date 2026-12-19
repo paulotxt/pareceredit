@@ -3,6 +3,7 @@
 
 use std::fmt::Write as _;
 
+use ae_core::sequence::TransitionKind;
 use ae_core::time::FrameRate;
 
 use crate::url::file_url;
@@ -57,7 +58,19 @@ fn sequence_audio_rate(rate: u32) -> &'static str {
     }
 }
 
+/// The name of a transition, as Final Cut Pro and DaVinci Resolve know it.
+/// No effect resource goes with it: Apple does not publish the identifiers
+/// of its built-in effects, and an identifier made up here could name
+/// another one (ADR 0030, item 14).
+fn transition_name(kind: TransitionKind) -> &'static str {
+    match kind {
+        TransitionKind::Dissolve => "Cross Dissolve",
+        TransitionKind::Black => "Fade To Color",
+    }
+}
+
 pub(crate) fn write(edit: &Edit<'_>) -> String {
+    let transitions = edit.fitting_transitions();
     let rate = edit.rate;
     let name = escape(edit.name);
     let (audio_channels, audio_rate) = edit.audio();
@@ -132,7 +145,20 @@ pub(crate) fn write(edit: &Edit<'_>) -> String {
         sequence_audio_rate(audio_rate),
     );
     xml.push_str("          <spine>\n");
-    for (event, (source, span, at)) in edit.events.iter().zip(edit.placed()) {
+    for (index, (event, (source, span, at))) in edit.events.iter().zip(edit.placed()).enumerate() {
+        // A transition overlaps the clips around its cut, centred on it.
+        if let Some(transition) = transitions
+            .iter()
+            .find(|transition| transition.event == index)
+        {
+            let _ = writeln!(
+                xml,
+                "            <transition name=\"{}\" offset=\"{}\" duration=\"{}\"/>",
+                transition_name(transition.kind),
+                seconds(at - transition.before, rate),
+                seconds(transition.before + transition.after, rate),
+            );
+        }
         let Some((format, asset)) = ids.get(event.source) else {
             continue;
         };

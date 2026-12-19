@@ -5,11 +5,13 @@
 use std::path::{Path, PathBuf};
 
 use ae_core::project::MediaAsset;
+use ae_core::sequence::transition_windows;
 use ae_core::time::FrameRate;
 use ae_core::timemap::TimeMap;
 use ae_export::{ExportError, ExportSettings};
 use ae_interop::{
     sequence_events, timecode_to_frames, write, write_edit, Edit, Format, Program, Source,
+    Transition,
 };
 use ae_media::MediaError;
 use ae_store::ProjectStore;
@@ -160,6 +162,31 @@ pub fn sequence_interchange(
     let clip_maps: Vec<(usize, &TimeMap)> =
         clips.iter().map(|(index, map)| (*index, map)).collect();
     let events = sequence_events(&clip_maps, rate);
+    // The transitions, with the windows of the export, on the first event
+    // of the clip each one enters (ADR 0030, item 14).
+    let kept: Vec<Vec<ae_core::timemap::FrameSpan>> =
+        clips.iter().map(|(_, map)| map.kept_frames(rate)).collect();
+    let frames: Vec<i64> = kept
+        .iter()
+        .map(|spans| spans.iter().map(|span| span.end - span.start).sum())
+        .collect();
+    let entries: Vec<_> = sequence.clips.iter().map(|clip| clip.entry).collect();
+    let mut first_event = 0;
+    let mut transitions = Vec::new();
+    for (window, spans) in transition_windows(&entries, &frames, rate)
+        .into_iter()
+        .zip(&kept)
+    {
+        if let Some(window) = window {
+            transitions.push(Transition {
+                event: first_event,
+                kind: window.kind,
+                before: window.before,
+                after: window.after,
+            });
+        }
+        first_event += spans.len();
+    }
     let sources: Vec<Source<'_>> = used
         .iter()
         .map(|(_, source, _)| Source {
@@ -183,6 +210,7 @@ pub fn sequence_interchange(
             height: sequence_format.height,
             sources: &sources,
             events: &events,
+            transitions: &transitions,
         },
     )?)
 }

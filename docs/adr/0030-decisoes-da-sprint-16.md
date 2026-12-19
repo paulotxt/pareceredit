@@ -125,6 +125,14 @@
     - EDL CMX 3600: a dissolução de CMX começa na entrada de gravação do evento que entra, então a janela centrada vira: o clipe que sai termina `Da` quadros antes do corte, e o evento que entra começa `Da` quadros antes, na fonte e na gravação, com a linha `D` de `D` quadros. O preto vira duas dissoluções com o preto (`BL`), de `Da` e de `Db` quadros;
     - XML do Premiere (xmeml): um `<transitionitem>` com `Cross Dissolve` ou `Dip to Black` e `alignment` `center`.
     - O teste de ida e volta do S13-A3 passa a ler as transições e a compará-las com as do projeto.
+    - **Emenda, durante a tarefa S16-T07 e antes da medição:**
+      - **As janelas são as da exportação.** A regra das janelas foi para o `ae_core` (`transition_windows`). A exportação, a timeline e os três formatos tiram as janelas de lá.
+      - **Quando a transição sai como corte.** O outro editor tira os quadros da transição do arquivo, em volta dos eventos. A transição sai como corte simples nos três formatos em dois casos:
+        - um lado não cabe no evento vizinho com pelo menos um quadro de sobra. Um evento é o clipe, ou o pedaço dele antes ou depois de um corte fechado, e um lado maior atravessaria esse corte;
+        - é uma dissolução e o arquivo não tem as alças dela: `Da` quadros antes da entrada do evento que entra, ou `Db` quadros depois da saída do evento que sai. A nossa exportação segura o quadro nesse ponto, e os arquivos não têm como dizer isso.
+        - O preto não precisa de alça: cada clipe escurece ou clareia com os próprios quadros.
+      - **O FCPXML sai sem recurso de efeito.** A Apple não publica os identificadores (`uid`) dos efeitos dela, e um identificador inventado aqui poderia apontar para outro efeito. Por isso o `<transition>` sai só com o nome, que o DaVinci Resolve usa para reconhecer o efeito, e sem `<filter-video>`, que o DTD não exige.
+      - **O som não leva uma transição própria nos arquivos.** No FCPXML, o som acompanha o clipe da linha principal. No xmeml e na EDL, ele fica em corte.
 
 **Red team:** a curva do preto da exportação não bater com a da prévia e a da medição. Conferido com o FFmpeg do projeto: o `xfade fadeblack` leva A ao preto em 3 de 15 quadros e só então sobe B. Corrigido: fórmula própria no item 9, a mesma nos três lugares.
 

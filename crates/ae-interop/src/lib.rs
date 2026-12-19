@@ -15,6 +15,7 @@ mod xmeml;
 
 use std::path::Path;
 
+use ae_core::sequence::TransitionKind;
 use ae_core::time::FrameRate;
 use ae_core::timemap::{FrameSpan, TimeMap};
 
@@ -76,6 +77,8 @@ pub enum InteropError {
     Timecode(String),
     #[error("an EDL holds at most 999 events, and the edit has {0}")]
     TooManyEvents(usize),
+    #[error("a transition is out of order or has no cut to sit on")]
+    BadTransition,
 }
 
 impl Program<'_> {
@@ -186,6 +189,20 @@ pub struct Edit<'a> {
     pub sources: &'a [Source<'a>],
     /// In record order; the same source may come back, in any order.
     pub events: &'a [Event],
+    /// The transitions on the cuts between events, in record order.
+    pub transitions: &'a [Transition],
+}
+
+/// A transition on the cut before an event, centred on it as the export
+/// makes it (ADR 0030, item 14).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Transition {
+    /// Index of the event it enters, in [`Edit::events`]; never the first.
+    pub event: usize,
+    pub kind: TransitionKind,
+    /// Frames before the cut and after it.
+    pub before: i64,
+    pub after: i64,
 }
 
 impl<'a> Edit<'a> {
@@ -214,7 +231,60 @@ impl<'a> Edit<'a> {
                 return Err(InteropError::BadSpans);
             }
         }
+        let mut previous = 0;
+        for transition in self.transitions {
+            let ordered = transition.event > previous && transition.event < self.events.len();
+            if !ordered || transition.before < 0 || transition.after < 0 {
+                return Err(InteropError::BadTransition);
+            }
+            previous = transition.event;
+        }
         Ok(())
+    }
+
+    /// The transitions the files carry (ADR 0030, item 14). Another editor
+    /// takes the frames of a transition from the file around the events, so
+    /// a transition stays a plain cut in every format when:
+    /// - a side does not fit inside the event around the cut with a frame
+    ///   to spare (an event is a clip, or the piece of a clip after or
+    ///   before a closed cut): a longer side would reach across a cut of the
+    ///   video;
+    /// - it is a dissolve and the file lacks its handles: `before` frames
+    ///   before the in of the event coming in, `after` frames after the out
+    ///   of the event leaving. The export holds the frame there, which the
+    ///   files cannot say. A dip through black needs no handle.
+    pub fn fitting_transitions(&self) -> Vec<Transition> {
+        let length = |index: usize| {
+            self.events
+                .get(index)
+                .map_or(0, |event| event.span.end - event.span.start)
+        };
+        let handles = |transition: &Transition| {
+            if transition.kind == TransitionKind::Black {
+                return true;
+            }
+            let (Some(leaving), Some(coming)) = (
+                self.events.get(transition.event - 1),
+                self.events.get(transition.event),
+            ) else {
+                return false;
+            };
+            let frames = self
+                .sources
+                .get(leaving.source)
+                .map_or(0, |source| source.frames);
+            coming.span.start >= transition.before && leaving.span.end + transition.after <= frames
+        };
+        self.transitions
+            .iter()
+            .filter(|transition| {
+                transition.before + transition.after > 0
+                    && transition.before < length(transition.event - 1)
+                    && transition.after < length(transition.event)
+                    && handles(transition)
+            })
+            .copied()
+            .collect()
     }
 
     /// Frames of the edited program.
@@ -292,6 +362,7 @@ pub fn write(format: Format, program: &Program<'_>) -> Result<String, InteropErr
             height: program.height,
             sources: &sources,
             events: &events,
+            transitions: &[],
         },
     )
 }

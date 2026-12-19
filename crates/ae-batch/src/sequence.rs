@@ -1279,47 +1279,15 @@ pub(crate) struct Program {
 
 /// A transition in the exported program: `before` frames of the clip
 /// leaving and `after` frames of the clip coming in, around the cut.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Window {
-    pub kind: ae_core::sequence::TransitionKind,
-    pub before: i64,
-    pub after: i64,
-}
+pub type Window = ae_core::sequence::TransitionWindow;
 
-/// The windows of [`Program`]: a clip with no frame is left out by the
-/// export, so a transition joins the nearest clips before and after that
-/// have frames.
+/// The windows of [`Program`]: see [`ae_core::sequence::transition_windows`].
 fn windows(
     entries: &[Option<ae_core::sequence::Transition>],
     frames: &[i64],
     rate: FrameRate,
 ) -> Vec<Option<Window>> {
-    let mut previous: Option<i64> = None;
-    frames
-        .iter()
-        .enumerate()
-        .map(|(index, &count)| {
-            if count <= 0 {
-                return None;
-            }
-            let window = previous.and_then(|before_frames| {
-                let entry = entries.get(index).copied().flatten()?;
-                let (before, after) = ae_core::sequence::transition_frames(
-                    entry.duration,
-                    rate,
-                    before_frames,
-                    count,
-                )?;
-                Some(Window {
-                    kind: entry.kind,
-                    before,
-                    after,
-                })
-            });
-            previous = Some(count);
-            window
-        })
-        .collect()
+    ae_core::sequence::transition_windows(entries, frames, rate)
 }
 
 /// See [`Program`]. Each clip starts where its segment starts, with the

@@ -4,7 +4,7 @@
 
 use ae_core::ops::{OpId, SourceRange};
 use ae_core::project::{AssetId, MediaAsset};
-use ae_core::sequence::{transition_frames, Transition, TransitionKind};
+use ae_core::sequence::{transition_windows, Transition, TransitionKind};
 use ae_core::time::{FrameRate, Micros};
 use ae_sequence::{Sequence, SequenceError};
 use ae_store::ProjectStore;
@@ -428,38 +428,27 @@ fn windows(store: &ProjectStore, sequence: &Sequence) -> Vec<Option<WindowView>>
         let ratio = rate.as_rational();
         (i128::from(frames) * i128::from(ratio.den()) * 1_000_000 / i128::from(ratio.num())) as f64
     };
-    let mut previous: Option<i64> = None;
-    sequence
+    let frames: Vec<i64> = sequence
         .clips
         .iter()
-        .enumerate()
-        .map(|(index, clip)| {
-            let frames: i64 = sequence
-                .maps
-                .get(&clip.asset_id)
-                .map(|map| {
-                    map.within(clip.source)
-                        .kept_frames(rate)
-                        .iter()
-                        .map(|span| span.end - span.start)
-                        .sum()
-                })
-                .unwrap_or(0);
-            if frames <= 0 {
-                return None;
-            }
-            let window = previous.zip(clip.entry.filter(|_| index > 0)).and_then(
-                |(before_frames, entry)| {
-                    let (before, after) =
-                        transition_frames(entry.duration, rate, before_frames, frames)?;
-                    Some(WindowView {
-                        before_us: length(before),
-                        after_us: length(after),
-                    })
-                },
-            );
-            previous = Some(frames);
-            window
+        .map(|clip| {
+            sequence.maps.get(&clip.asset_id).map_or(0, |map| {
+                map.within(clip.source)
+                    .kept_frames(rate)
+                    .iter()
+                    .map(|span| span.end - span.start)
+                    .sum()
+            })
+        })
+        .collect();
+    let entries: Vec<Option<Transition>> = sequence.clips.iter().map(|clip| clip.entry).collect();
+    transition_windows(&entries, &frames, rate)
+        .into_iter()
+        .map(|window| {
+            window.map(|window| WindowView {
+                before_us: length(window.before),
+                after_us: length(window.after),
+            })
         })
         .collect()
 }

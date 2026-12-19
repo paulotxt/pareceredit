@@ -162,6 +162,16 @@ fn sha256(path: &Path) -> Result<String> {
 /// S13-A5. Every step leaves one line in `checks`; the metric passes when
 /// all of them pass.
 pub(crate) fn compat_metric(root: &Path) -> Result<Metric> {
+    compat(root, false)
+}
+
+/// S16-A7 (ADR 0030, item 19): the same steps, the sequence split in two
+/// clips with a dissolve between them before the v2.0 is asked to read it.
+pub(crate) fn compat_with_transition(root: &Path) -> Result<Metric> {
+    compat(root, true)
+}
+
+fn compat(root: &Path, transition: bool) -> Result<Metric> {
     let fixture = root.join("tests/fixtures/fala-base.mp4");
     if !fixture.is_file() {
         bail!("tests/fixtures is missing: run `cargo xtask fixtures`");
@@ -169,7 +179,11 @@ pub(crate) fn compat_metric(root: &Path) -> Result<Metric> {
     let fixture_hash = sha256(&fixture)?;
     let old = old_cli(root)?;
     let new = crate::sprint01::build_cli(root)?;
-    let work = root.join("target/accept/s13-compat");
+    let work = root.join(if transition {
+        "target/accept/s16-compat"
+    } else {
+        "target/accept/s13-compat"
+    });
     let _ = fs::remove_dir_all(&work);
     fs::create_dir_all(&work)?;
     let media = work.join("fala base.mp4");
@@ -302,6 +316,33 @@ pub(crate) fn compat_metric(root: &Path) -> Result<Metric> {
 
     // 3. A sequence: the v2.0 refuses the project, with a message.
     ok(&new, &args(&["sequence", "assemble"]))?;
+    let mut entries = 0;
+    if transition {
+        // The clip split at 2 s, and a dissolve of 0.5 s into the second half.
+        let listed = lines(&ok(&new, &args(&["sequence"]))?)?;
+        let first = listed
+            .first()
+            .and_then(|line| line.get("clip"))
+            .and_then(Value::as_i64)
+            .context("the sequence has no clip")?
+            .to_string();
+        ok(&new, &args(&["sequence", "split", &first, "2000"]))?;
+        let listed = lines(&ok(&new, &args(&["sequence"]))?)?;
+        let second = listed
+            .get(1)
+            .and_then(|line| line.get("clip"))
+            .and_then(Value::as_i64)
+            .context("the split left one clip")?
+            .to_string();
+        ok(
+            &new,
+            &args(&["sequence", "transition", &second, "dissolve", "500"]),
+        )?;
+        entries = lines(&ok(&new, &args(&["sequence"]))?)?
+            .iter()
+            .filter(|line| line.get("entry").is_some())
+            .count();
+    }
     let clips = lines(&ok(&new, &args(&["sequence"]))?)?.len();
     // Music of the whole sequence too, so that "Desfazer" has to take it
     // away (ADR 0025, item 7), added by the command of the sequence.
@@ -343,13 +384,18 @@ pub(crate) fn compat_metric(root: &Path) -> Result<Metric> {
         )?;
     }
     let refused = ae(&old, &args(&["operations"]))?;
+    let (want_clips, want_entries) = if transition { (2, 1) } else { (1, 0) };
     checks.push((
         format!(
-            "{OLD_TAG} with a sequence of {clips} clips: exit {}, message `{}`",
+            "{OLD_TAG} with a sequence of {clips} clips and {entries} transitions: exit {}, \
+             message `{}`",
             if refused.ok { "0" } else { "non-zero" },
             refused.err
         ),
-        !refused.ok && refused.err.contains("`clip`") && clips == 1,
+        !refused.ok
+            && refused.err.contains("`clip`")
+            && clips == want_clips
+            && entries == want_entries,
     ));
 
     // 4. "Desfazer a sequência": the v2.0 reads it again, as before, the
@@ -376,10 +422,11 @@ pub(crate) fn compat_metric(root: &Path) -> Result<Metric> {
         .collect::<Vec<_>>()
         .join("; ");
     Ok(Metric {
-        id: "S13-A5".into(),
+        id: if transition { "S16-A7" } else { "S13-A5" }.into(),
         description: format!(
             "compatibility with the {OLD_TAG} CLI built from its tag: open, cuts, \
-             refusal of a sequence and reading after it is taken apart"
+             refusal of a sequence{} and reading after it is taken apart",
+            if transition { " with a transition" } else { "" }
         ),
         value: passed as f64,
         unit: "checks".into(),

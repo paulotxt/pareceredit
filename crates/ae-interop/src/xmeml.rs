@@ -4,6 +4,7 @@
 
 use std::fmt::Write as _;
 
+use ae_core::sequence::TransitionKind;
 use ae_core::time::FrameRate;
 
 use crate::timecode::{frames_to_timecode, is_ntsc, timecode_base};
@@ -60,7 +61,21 @@ fn file(source: &Source<'_>, id: &str, rate: FrameRate) -> String {
     file
 }
 
+/// A transition item of the picture track, centred on the cut at `cut`.
+fn transition_item(rate: &str, kind: TransitionKind, cut: i64, before: i64, after: i64) -> String {
+    let (name, category) = match kind {
+        TransitionKind::Dissolve => ("Cross Dissolve", "Dissolve"),
+        TransitionKind::Black => ("Dip to Black", "Dissolve"),
+    };
+    format!(
+        "<transitionitem><start>{}</start><end>{}</end><alignment>center</alignment>{rate}<effect><name>{name}</name><effectid>{name}</effectid><effectcategory>{category}</effectcategory><effecttype>transition</effecttype><mediatype>video</mediatype></effect></transitionitem>",
+        cut - before,
+        cut + after,
+    )
+}
+
 pub(crate) fn write(edit: &Edit<'_>) -> String {
+    let transitions = edit.fitting_transitions();
     let name = escape(edit.name);
     let rate = rate_element(edit.rate);
     let mut xml = String::new();
@@ -117,6 +132,22 @@ pub(crate) fn write(edit: &Edit<'_>) -> String {
         .collect();
     xml.push_str("        <track>\n");
     for (number, &(index, _, span, at)) in placed.iter().enumerate() {
+        if let Some(transition) = transitions
+            .iter()
+            .find(|transition| transition.event == number)
+        {
+            let _ = writeln!(
+                xml,
+                "          {}",
+                transition_item(
+                    &rate,
+                    transition.kind,
+                    at,
+                    transition.before,
+                    transition.after
+                )
+            );
+        }
         clip_item(
             &mut xml,
             format!("clipitem-v{}", number + 1),

@@ -81,6 +81,50 @@ pub fn transition_frames(
     (frames >= MIN_TRANSITION_FRAMES).then(|| (frames / 2, frames - frames / 2))
 }
 
+/// A transition as the export makes it: `before` frames of the clip
+/// leaving and `after` frames of the clip coming in, around the cut.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TransitionWindow {
+    pub kind: TransitionKind,
+    pub before: i64,
+    pub after: i64,
+}
+
+/// The window of the transition into each clip, given the transition each
+/// asks for and the frames each keeps at `rate`; `None` where there is none
+/// or it does not fit. A clip with no frame is left out of the program, so
+/// a transition joins the nearest clips before and after that have frames
+/// (ADR 0030, items 3 and 5). The export, the timeline and the interchange
+/// files all take their windows from here.
+pub fn transition_windows(
+    entries: &[Option<Transition>],
+    frames: &[i64],
+    rate: FrameRate,
+) -> Vec<Option<TransitionWindow>> {
+    let mut previous: Option<i64> = None;
+    frames
+        .iter()
+        .enumerate()
+        .map(|(index, &count)| {
+            if count <= 0 {
+                return None;
+            }
+            let window = previous.and_then(|before_frames| {
+                let entry = entries.get(index).copied().flatten()?;
+                let (before, after) =
+                    transition_frames(entry.duration, rate, before_frames, count)?;
+                Some(TransitionWindow {
+                    kind: entry.kind,
+                    before,
+                    after,
+                })
+            });
+            previous = Some(count);
+            window
+        })
+        .collect()
+}
+
 /// One clip of the sequence, as stored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SequenceClip {
