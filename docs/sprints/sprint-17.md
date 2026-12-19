@@ -93,7 +93,7 @@ O log está em `logs/accept-s17.log`, e as métricas em [sprint-17-metricas.json
 
 **O S16-A4-quadro** continua medido e acima de 1 % (1,016 %). O item 26 do ADR 0031 manda medi-lo de novo e relatá-lo. Na Sprint 16 ele reprovava o `accept`. Aqui ele conta como o S16-S14-A4 contou na Sprint 16: o alvo diz que é relatado sob a ressalva, e a métrica passa quando o critério (a) e a guarda (b) da ressalva passam. Os dois passaram. A regra está na emenda do item 26 do ADR 0031. Ela entrou no accept em 873b95f, antes da rodada de registro, mas o texto do ADR veio depois, no fechamento, e não antes do código.
 
-**Os pulos do dissolver** ficaram em 50 de 51, contra 51 de 51 na Sprint 16. Eles passam (meta ≥ 49, 0 no quadro errado): o pulo que faltou não foi achado nas amostras, e nenhum caiu no quadro errado.
+**Os pulos do dissolver** ficaram em 50 de 51, contra 51 de 51 na Sprint 16. Eles passam (meta ≥ 49, 0 no quadro errado): um pulo não chegou no tempo da regra do S14-A2, e nenhum mostrou o quadro errado.
 
 **O status da sprint:** CONCLUÍDA. Todos os critérios da Sprint 17 (S17-A1 a S17-A5) passaram. A única ressalva relatada é a herdada da Sprint 16, que continua listada nas pendências.
 
