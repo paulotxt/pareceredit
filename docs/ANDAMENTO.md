@@ -103,8 +103,9 @@ O que a Sprint 15 trouxe para quem usa:
 
 1. **Escopo concluído:** as Sprints 0 a 15 estão fechadas. A 14 tem ressalva (ADR 0028). A 15 foi aprovada no 1º ciclo de auditoria.
 2. **Ainda aberto, da Sprint 14:** a música da prévia da sequência sai mais de 1 quadro do lugar logo depois de um pulo de corte. A tentativa da Sprint 15 piorou a medida e foi revertida (ADR 0029, "Resultado do A/B").
-3. **Versão nova:** com as Sprints 14 e 15 fechadas, preparar a versão seguinte (proposta: 2.2.0) e a página de release, que só vai ao ar com o OK do Paulo.
-4. **Fora do escopo atual:** transições entre clipes e sobreposições que atravessam clipes (exigem uma segunda codificação).
+3. **Versão nova:** o Paulo decidiu em 2026-12-19 que fica só o código no GitHub, sem release pública e sem versão nova por enquanto (`DECISOES.md`, item 17).
+4. **Antes fora do escopo, agora nas Sprints 16 e 17:** transições entre clipes (só a janela da transição é codificada de novo) e sobreposições que atravessam clipes (fatiadas por clipe, sem segunda codificação).
+5. **Próximas sprints (`DECISOES.md`, item 18):** Sprint 16, transições entre clipes; Sprint 17, sobreposições que atravessam clipes e a música depois do pulo de corte na prévia.
 
 ## O que depende do Paulo
 
@@ -116,4 +117,4 @@ O que a Sprint 15 trouxe para quem usa:
 | B8 | Autorizar o modelo de rosto YuNet | O reenquadramento não acha rostos sozinho |
 | B10 | Autorizar uma fonte para os modelos de diarização | Sem uma cor por locutor nas legendas |
 | B1, B2 | Exportar o arquivo do Figma e conferir a licença do SnowUI | A interface usa só o SnowUI; risco jurídico na venda |
-| Release | Decidir se a versão vai para a página de releases do GitHub | O instalador não fica disponível para download |
+| Release | Decidido em 2026-12-19: só o código no GitHub por enquanto, sem release pública (`DECISOES.md`, item 17) | O instalador continua só neste computador |

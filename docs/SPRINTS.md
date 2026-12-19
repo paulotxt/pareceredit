@@ -381,3 +381,47 @@ Ampliação do escopo pedida pelo usuário em 2026-12-18 (`DECISOES.md`, item 16
 - **S15-A3:** arrastar, aparar, mudar os fades, apagar e desfazer na faixa de música da sequência produzem as operações esperadas (e2e com IPC simulado).
 - **S15-A4:** a v2.0 continua lendo um projeto sem sequência e recusando com mensagem só um projeto com sequência, agora também com as faixas novas (teste, como o S13-A5).
 
+---
+
+## Sprint 16 — Transições entre clipes
+
+Ampliação do escopo pedida pelo usuário em 2026-12-19 (`DECISOES.md`, item 18). Ela fecha a pendência do ADR 0025, item 17: a sequência emenda os clipes por corte seco. Cada segmento já é codificado com os mesmos parâmetros e um quadro-chave no início, então só a janela de cada transição precisa ser codificada de novo; o resto continua emendado por cópia. O ADR da sprint fixa as regras de medição e de onde vêm os quadros da transição antes de qualquer código.
+
+**Entregas:**
+
+1. Transição entre dois clipes vizinhos da sequência: dissolver e passar pelo preto, com duração em quadros. Ela é uma operação, com a posição sempre derivada (invariante 2).
+2. Na exportação, só os quadros da janela de cada transição são codificados de novo, com as camadas dos dois clipes já aplicadas; o som dos dois lados é cruzado sem clique.
+3. Na prévia da sequência, a transição aparece com as camadas dos dois clipes.
+4. Na timeline da sequência, a transição aparece na emenda e pode ser criada, trocada, ter a duração mudada e ser apagada, com desfazer.
+5. A exportação para FCPXML, EDL e XML do Premiere leva as transições.
+
+**Critérios de aceite:**
+
+- **S16-A1 [M]:** na exportação de uma sequência com uma transição de cada tipo, cada uma começa e termina no quadro esperado ± 1 quadro; no quadro do meio da dissolução, a cor é a mistura dos dois clipes, e no da passagem pelo preto, o quadro é preto.
+- **S16-A2 [M]:** os quadros fora das janelas de transição são idênticos (hash do quadro decodificado) aos da mesma sequência exportada sem transições, e a exportação com transições leva no máximo 25% a mais de tempo.
+- **S16-A3 [M]:** no cruzamento do som, não há clique (regra do S15-A2) e o nível não cai mais de 3 dB na dissolução.
+- **S16-A4 [M]:** na prévia da sequência, o quadro do meio de cada transição dá o mesmo resultado que a exportação, com diferença de até 1% (regra do S9-A3), e a passagem continua atrasando no máximo 1 quadro (regra do S13-A1).
+- **S16-A5:** criar, trocar o tipo, mudar a duração, apagar e desfazer uma transição na timeline da sequência produzem as operações esperadas (e2e com IPC simulado), e a timeline de 20 clipes com 19 transições mantém ≥ 58 quadros por segundo (regra do S13-A4).
+- **S16-A6:** as transições saem no FCPXML, na EDL e no XML do Premiere, e os três arquivos passam pelo validador do S13-A3.
+- **S16-A7:** a v2.0 continua lendo um projeto sem sequência e recusando com mensagem só um projeto com sequência, agora também com transições (teste, como o S13-A5).
+
+---
+
+## Sprint 17 — Sobreposições da sequência e música depois do pulo
+
+Ampliação do escopo pedida pelo usuário em 2026-12-19 (`DECISOES.md`, item 18). Ela fecha as duas últimas pendências registradas da sequência: as sobreposições que atravessam clipes (ADR 0025, item 17) e a música da prévia que sai mais de 1 quadro do lugar logo depois de um pulo de corte (ADR 0028, causa 3; ADR 0029, "Resultado do A/B").
+
+**Entregas:**
+
+1. Faixa de sobreposições da sequência (imagem e texto), no tempo da sequência, que pode atravessar clipes e transições: desenho, arrastar, aparar, fades e apagar, com desfazer.
+2. Na exportação, cada sobreposição da sequência é fatiada pelos segmentos que ela atravessa, sem segunda codificação, com o fade contínuo nas emendas.
+3. Na prévia da sequência, as sobreposições da sequência aparecem por cima das camadas de cada vídeo.
+4. Uma nova abordagem para a música depois do pulo de corte, medida em A/B antes de entrar, com o script do A/B parando quando o `accept` falha.
+
+**Critérios de aceite:**
+
+- **S17-A1 [M]:** na exportação, uma sobreposição que atravessa duas emendas (uma delas com transição) começa e termina no quadro esperado ± 1 quadro, e a opacidade nos dois lados de cada emenda difere no máximo 2%.
+- **S17-A2 [M]:** a prévia e a exportação da sobreposição da sequência dão o mesmo resultado, com diferença de até 1% em quadros amostrados (regra do S9-A3).
+- **S17-A3:** arrastar, aparar, mudar os fades, apagar e desfazer na faixa de sobreposições da sequência produzem as operações esperadas (e2e com IPC simulado), e a timeline mantém ≥ 58 quadros por segundo com 50 sobreposições (regra do S13-A4).
+- **S17-A4 [M]:** na prévia da sequência, a música fica no máximo 1 quadro distante da imagem também no primeiro quadro depois de um pulo de corte, em pelo menos 95% dos pulos, sem piorar os quadros fora do pulo (medido como no ADR 0029, "Resultado do A/B", com 3 rodadas válidas de cada lado).
+- **S17-A5:** a v2.0 continua lendo um projeto sem sequência e recusando com mensagem só um projeto com sequência, agora também com as sobreposições da sequência (teste, como o S13-A5).
