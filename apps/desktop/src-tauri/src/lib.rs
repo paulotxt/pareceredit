@@ -118,6 +118,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
         sequence::move_clip,
         sequence::trim_clip,
         sequence::split_clip,
+        sequence::set_transition,
+        sequence::clear_transition,
         sequence::delete_clips,
         sequence::cut_sequence,
         sequence::undo_sequence,

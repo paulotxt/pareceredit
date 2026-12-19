@@ -13,14 +13,15 @@ use ae_audio::loudness::{integrated_lufs, measure_graph, MEASURE_FILTERS};
 use ae_core::media::{MediaFlags, MediaInfo, VideoStream};
 use ae_core::ops::SourceRange;
 use ae_core::project::MediaAsset;
+use ae_core::sequence::MAX_TRANSITION;
 use ae_core::time::{FrameRate, Micros, Rational};
 use ae_export::{
     normalised_gain, validate_export, ExpectedLoudness, ExpectedOutput, ExportError, ExportPreset,
-    ExportReport, ExportSettings, Segment, UpscaleReport,
+    ExportReport, ExportSettings, Segment, SegmentTap, UpscaleReport,
 };
 use ae_media::{
-    encode_h264_mp4, fit_filter, plan_frame, run_ffprobe, write_atomically, EncodeSpec, Frame,
-    GraphArgs, H264Encoder, RunningFfmpeg, TranscodePlan,
+    encode_h264_mp4, fit_filter, plan_frame, run_ffprobe, segment_marks, write_atomically,
+    EncodeSpec, Frame, GraphArgs, H264Encoder, PictureInput, RunningFfmpeg, TranscodePlan,
 };
 use ae_store::ProjectStore;
 use ae_subtitles::Scene;
@@ -58,7 +59,8 @@ pub struct SequenceFormat {
 }
 
 impl SequenceFormat {
-    pub(crate) fn rate(self) -> Option<Rational> {
+    /// The rate of the sequence, `None` for a rate that is not one.
+    pub fn rate(self) -> Option<Rational> {
         Rational::new(self.frame_rate.0, self.frame_rate.1).ok()
     }
 
@@ -272,6 +274,12 @@ pub struct SequenceExported {
     pub report: ExportReport,
     /// Segments joined, the opener and the closer included.
     pub segments: usize,
+    /// The windows of the transitions: the only frames encoded twice, once
+    /// without loss and once in the window (ADR 0030, item 16).
+    pub windows: usize,
+    pub window_frames: i64,
+    /// The frames of the clips out of the windows, each encoded once.
+    pub main_frames: i64,
 }
 
 /// A folder of the cache removed when dropped: on success, on error and on
@@ -312,6 +320,20 @@ struct Piece {
     frames: i64,
     /// The opener or the closer: keeps its own level.
     bumper: bool,
+    /// For the part of a clip next to a transition: the sample of `sound`
+    /// where the clip starts and the frame of the clip the piece starts on.
+    /// The sound of the piece is read from there (ADR 0030, item 8);
+    /// `None` reads it from the start of the file.
+    sound_at: Option<(i128, i64)>,
+}
+
+/// The sample of the sound of a clip where a piece of it starts: the clip
+/// starts at sample `first` of its file, and the piece at frame `frame` of
+/// the clip, at frame `at` of the program. Counted by [`samples_through`]
+/// from the start of the program, as the borders of the pieces are, so two
+/// pieces of one clip meet on the same sample.
+fn sound_start(first: i128, frame: i64, at: i64, rate: Rational) -> i128 {
+    first + samples_through(at, rate) - samples_through(at - frame, rate)
 }
 
 /// Frames of a length at `rate`, rounded to the nearest.
@@ -357,6 +379,25 @@ pub struct SequenceEdits {
     /// from its entry), aligned with `clips`; empty when no music goes
     /// down under it.
     pub speech: Vec<Vec<(i64, i64)>>,
+    /// The transition into each clip from the clip before it, aligned with
+    /// `clips`; never on the first (ADR 0030, item 1).
+    pub entries: Vec<Option<ae_core::sequence::Transition>>,
+    /// What the export reads around each clip to give it handles, aligned
+    /// with `clips`; empty when the sequence has no transition.
+    pub around: Vec<Around>,
+}
+
+/// The video of a clip around it, for the handles of its transitions (ADR
+/// 0030, items 6 to 8).
+#[derive(Debug, Clone)]
+pub struct Around {
+    /// The edits of the whole video, before they are held to the clip.
+    pub edits: AssetEdits,
+    /// The stretch of the video the clip shows.
+    pub source: SourceRange,
+    /// The speech of the video up to [`MAX_TRANSITION`] before and after
+    /// the clip, in the output time of the clip: negative before it.
+    pub speech: Vec<(i64, i64)>,
 }
 
 impl SequenceEdits {
@@ -482,6 +523,9 @@ pub struct ClipPreview {
     pub edits: AssetEdits,
     /// The frames the clip keeps, at the rate of the sequence.
     pub kept_frames: Vec<ae_core::timemap::FrameSpan>,
+    /// The transition into the clip, in frames of the sequence, as the
+    /// export makes it (ADR 0030, item 11).
+    pub entry: Option<Window>,
 }
 
 /// Reads what the preview of the sequence plays with `preset`; see
@@ -505,6 +549,7 @@ pub fn sequence_preview(
     // wins (ADR 0027, item 9a): the same reading as the export.
     let program = program(&edits, rate);
     let mut export_at = program.starts.iter();
+    let mut windows = program.windows.iter();
     let mut last = 0;
     let clips = edits
         .clips
@@ -516,6 +561,7 @@ pub fn sequence_preview(
             let export_at_us = export_at.next().copied().flatten().unwrap_or(last);
             last = export_at_us + frames_to_micros(frames, ratio).0;
             ClipPreview {
+                entry: windows.next().copied().flatten(),
                 kept_frames: edits.cuts.kept_frames(rate),
                 clip_id,
                 source,
@@ -587,7 +633,15 @@ fn read_sequence(
     let mut speech = Vec::new();
     let mut not_analysed: Vec<String> = Vec::new();
     let mut placed = Vec::new();
+    let mut entries = Vec::new();
+    let mut around = Vec::new();
+    let transitions = sequence
+        .clips
+        .iter()
+        .skip(1)
+        .any(|clip| clip.entry.is_some());
     for (clip, place) in sequence.clips.iter().zip(sequence.map.clips()) {
+        entries.push(clip.entry.filter(|_| !placed.is_empty()));
         // The map places the same clips, in the same order.
         if place.clip.id != clip.id {
             return Err(BatchError::Sequence(format!(
@@ -615,10 +669,16 @@ fn read_sequence(
             }
             other => other?,
         };
+        let whole = transitions.then(|| read.clone());
         let edits = clip_edits(read, clip.source);
+        let mut source_speech = Vec::new();
         speech.push(if needs_speech {
             match ae_tracks::ducking::speech_of(asset, cache) {
-                Ok(source) => speech_in_output(&edits.cuts, &source),
+                Ok(source) => {
+                    let inside = speech_in_output(&edits.cuts, &source);
+                    source_speech = source;
+                    inside
+                }
                 Err(ae_tracks::TracksError::NotAnalysed) => {
                     let name = file_name(&asset.original_path);
                     if strict {
@@ -634,6 +694,14 @@ fn read_sequence(
         } else {
             Vec::new()
         });
+        if let Some(whole) = whole {
+            let speech = speech_around(&whole.cuts, clip.source, &source_speech);
+            around.push(Around {
+                edits: whole,
+                source: clip.source,
+                speech,
+            });
+        }
         clips.push((asset.clone(), edits));
     }
     if placed.len() != sequence.clips.len() {
@@ -654,8 +722,42 @@ fn read_sequence(
         ducking,
         adjustments,
         speech,
+        entries,
+        around,
     };
     Ok((edits, placed, not_analysed))
+}
+
+/// The speech of a video up to [`MAX_TRANSITION`] of its edited time before
+/// and after the clip `clip`, in the output time of the clip (ADR 0030,
+/// item 7).
+fn speech_around(
+    cuts: &ae_core::timemap::TimeMap,
+    clip: SourceRange,
+    speech: &[SourceRange],
+) -> Vec<(i64, i64)> {
+    let at = cuts.to_output_clamped(clip.start);
+    let from = Micros((at.0 - MAX_TRANSITION.0).max(0));
+    let until = Micros(
+        (cuts.to_output_clamped(clip.end).0 + MAX_TRANSITION.0).min(cuts.output_duration().0),
+    );
+    let (Some(start), Some(end)) = (cuts.to_source(from), source_end(cuts, until)) else {
+        return Vec::new();
+    };
+    speech_in_output(&cuts.within(SourceRange::new(start, end)), speech)
+        .into_iter()
+        .map(|(start, end)| (start - (at.0 - from.0), end - (at.0 - from.0)))
+        .collect()
+}
+
+/// The source instant where an output stretch that ends at `output` ends:
+/// the end of the frame of source before it.
+fn source_end(cuts: &ae_core::timemap::TimeMap, output: Micros) -> Option<Micros> {
+    if output.0 <= 0 {
+        return None;
+    }
+    cuts.to_source(Micros(output.0 - 1))
+        .map(|source| Micros(source.0 + 1))
 }
 
 /// The name of the file of `path`, as messages show it.
@@ -706,19 +808,21 @@ pub fn export_sequence_edits(
         frames: kept,
         regions,
         music,
+        windows,
         ..
     } = program(edits, frame_rate);
-    let clips: Vec<(&MediaAsset, &AssetEdits, i64)> = edits
+    let clips: Vec<(usize, &MediaAsset, &AssetEdits, i64)> = edits
         .clips
         .iter()
+        .enumerate()
         .zip(&kept)
         .filter(|(_, &frames)| frames > 0)
-        .map(|((asset, clip), &frames)| (asset, clip, frames))
+        .map(|((index, (asset, clip)), &frames)| (index, asset, clip, frames))
         .collect();
     if clips.is_empty() {
         return Err(ExportError::NothingToExport.into());
     }
-    let total: i64 = clips.iter().map(|(_, _, frames)| frames).sum();
+    let total: i64 = clips.iter().map(|&(.., frames)| frames).sum();
     let segment_settings = ExportSettings {
         frame_rate: Some(rate),
         ..settings
@@ -732,35 +836,159 @@ pub fn export_sequence_edits(
             env, file, &work.0, name, size, rate, &settings, encoder, cancel,
         )
     };
-    for (index, (asset, edits, frames)) in clips.iter().enumerate() {
+    // The frame of the program where the next piece starts, the opener
+    // included: the sound of a window is read from the same count as the
+    // borders of the pieces.
+    let mut at = brand
+        .as_ref()
+        .and_then(|brand| brand.intro.as_ref())
+        .map_or(0, |intro| frames_in(Micros(intro.duration_us), rate));
+    // The handle of the clip before, for the window into the next one.
+    let mut leaving: Option<Handle> = None;
+    let (mut window_count, mut window_frames, mut main_frames) = (0usize, 0i64, 0i64);
+    for (position, &(index, asset, clip, frames)) in clips.iter().enumerate() {
         check(cancel)?;
-        let video = work.0.join(format!("seg-{index:03}.mp4"));
-        let sound = work.0.join(format!("seg-{index:03}.wav"));
+        let entry = windows.get(index).copied().flatten();
+        let exit = clips
+            .get(position + 1)
+            .and_then(|&(next, ..)| windows.get(next).copied().flatten());
+        let video = work.0.join(format!("seg-{position:03}.mp4"));
+        let sound = work.0.join(format!("seg-{position:03}.wav"));
+        let lead_file = work.0.join(format!("lead-{position:03}.mkv"));
+        let tail_file = work.0.join(format!("tail-{position:03}.mkv"));
         let encoders = encoder.as_ref().map_or(env.encoders, std::slice::from_ref);
-        let share = 0.85 * *frames as f32 / total as f32;
+        let share = 0.85 * frames as f32 / total as f32;
         let start = 0.85 * done as f32 / total as f32;
         // Every segment after the first uses the encoder of the first: the
         // join by copy needs the same headers (ADR 0025, item 14).
-        let env = Environment { encoders, ..*env };
-        let target = Target {
-            output: &video,
-            settings: segment_settings,
-            segment: Some(Segment {
-                size,
-                sound: &sound,
-            }),
+        let segment_env = Environment { encoders, ..*env };
+        let (into, out_of) = (
+            entry.map_or((0, 0), |window| (window.before, window.after)),
+            exit.map_or((0, 0), |window| (window.before, window.after)),
+        );
+        let handles = match (entry, exit) {
+            (None, None) => None,
+            _ => {
+                let around = edits.around.get(index).ok_or_else(|| {
+                    BatchError::Sequence(
+                        "a clip next to a transition was read without its handles".into(),
+                    )
+                })?;
+                Some(handle_plan(around, clip, frame_rate, into.0, out_of.1)?)
+            }
         };
-        let report = export_segment_of(asset, edits, &target, &env, cancel, |fraction| {
-            on_progress(start + share * fraction)
-        })?;
-        encoder.get_or_insert(report.encoder);
+        let report = match &handles {
+            None => {
+                let target = Target {
+                    output: &video,
+                    settings: segment_settings,
+                    segment: Some(Segment {
+                        size,
+                        sound: &sound,
+                        hold: (0, 0),
+                        keep: None,
+                        taps: &[],
+                    }),
+                };
+                export_segment_of(asset, clip, &target, &segment_env, cancel, |fraction| {
+                    on_progress(start + share * fraction)
+                })?
+            }
+            Some(plan) => {
+                // The frames of the clip in the picture of the export: after
+                // the frames held where the video has no lead (ADR 0030,
+                // item 6).
+                let front = (into.0 - plan.lead).max(0);
+                let back = (out_of.1 - plan.trail).max(0);
+                let first = front + plan.lead;
+                let mut taps = Vec::new();
+                if entry.is_some() {
+                    taps.push(SegmentTap {
+                        frames: (first - into.0, first + into.1),
+                        output: &lead_file,
+                    });
+                }
+                if exit.is_some() {
+                    taps.push(SegmentTap {
+                        frames: (first + frames - out_of.0, first + frames + out_of.1),
+                        output: &tail_file,
+                    });
+                }
+                let target = Target {
+                    output: &video,
+                    settings: segment_settings,
+                    segment: Some(Segment {
+                        size,
+                        sound: &sound,
+                        hold: (front, back),
+                        keep: Some((first + into.1, first + frames - out_of.0)),
+                        taps: &taps,
+                    }),
+                };
+                export_segment_of(
+                    asset,
+                    &plan.edits,
+                    &target,
+                    &segment_env,
+                    cancel,
+                    |fraction| on_progress(start + share * fraction),
+                )?
+            }
+        };
+        let encoder = *encoder.get_or_insert(report.encoder);
         done += frames;
+        let sound = sound.is_file().then_some(sound);
+        let first_sample = handles.as_ref().map_or(0, |plan| plan.first_sample);
+        if let Some(window) = entry {
+            let from = leaving.take().ok_or_else(|| {
+                BatchError::Sequence("a transition without the clip it comes from".into())
+            })?;
+            let into_handle = Handle {
+                video: lead_file,
+                sound: sound.clone(),
+                first_sample,
+                frame: -window.before,
+                black: black_level(asset),
+                marks: segment_marks_of(asset),
+            };
+            let name = format!("win-{position:03}");
+            let piece = window_piece(
+                env,
+                &work.0,
+                &name,
+                window,
+                (&from, &into_handle),
+                at,
+                (size, rate),
+                &settings,
+                encoder,
+                cancel,
+            )?;
+            at += piece.frames;
+            window_count += 1;
+            window_frames += piece.frames;
+            pieces.push(piece);
+        }
+        let main = frames - into.1 - out_of.0;
         pieces.push(Piece {
             video,
-            sound: sound.is_file().then_some(sound),
-            frames: *frames,
+            sound: sound.clone(),
+            frames: main,
             bumper: false,
+            sound_at: handles.is_some().then_some((first_sample, into.1)),
         });
+        at += main;
+        main_frames += main;
+        if exit.is_some() {
+            leaving = Some(Handle {
+                video: tail_file,
+                sound,
+                first_sample,
+                frame: frames - out_of.0,
+                black: black_level(asset),
+                marks: segment_marks_of(asset),
+            });
+        }
     }
     let encoder = encoder.ok_or(ExportError::NothingToExport)?;
     if let Some(brand) = brand {
@@ -805,9 +1033,14 @@ pub fn export_sequence_edits(
         RunningFfmpeg::spawn(env.ffmpeg, args)?.wait(cancel, |_| {})?;
     }
     let mut borders = Vec::new();
+    // Where the sound of each piece starts in its file (ADR 0030, item 8).
+    let mut firsts = Vec::new();
     let mut frames_so_far = 0;
     for piece in &pieces {
         let before = samples_through(frames_so_far, rate);
+        firsts.push(piece.sound_at.map_or(0, |(first, frame)| {
+            sound_start(first, frame, frames_so_far, rate)
+        }));
         frames_so_far += piece.frames;
         borders.push(samples_through(frames_so_far, rate) - before);
     }
@@ -844,6 +1077,18 @@ pub fn export_sequence_edits(
              apad=whole_len={samples},atrim=end_sample={samples},asetpts=N/SR/TB[{label}];\n"
         )
     };
+    // A piece that starts inside its file (a part of a clip next to a
+    // transition) is read from there.
+    let fitted_from = |input: usize, first: i128, samples: i128, label: &str| {
+        if first == 0 {
+            return fitted(input, samples, label);
+        }
+        format!(
+            "[{input}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,\
+             atrim=start_sample={first},asetpts=N/SR/TB,\
+             apad=whole_len={samples},atrim=end_sample={samples},asetpts=N/SR/TB[{label}];\n"
+        )
+    };
     // The clips `names` joined, the music added when there is one (input
     // `music_input`), then `tail`: before the finishing, so the loudness is
     // that of the whole program (clarification of item 18).
@@ -859,7 +1104,12 @@ pub fn export_sequence_edits(
     let program_graph = |finish: &str, measure: bool| -> String {
         let mut graph = String::new();
         for (input, &piece) in program.iter().enumerate() {
-            graph.push_str(&fitted(input, borders[piece], &format!("p{input}")));
+            graph.push_str(&fitted_from(
+                input,
+                firsts[piece],
+                borders[piece],
+                &format!("p{input}"),
+            ));
         }
         let labels: String = (0..program.len())
             .map(|input| format!("[p{input}]"))
@@ -910,8 +1160,9 @@ pub fn export_sequence_edits(
             inputs.extend(music.clone());
             let mut part = String::new();
             for (offset, &piece) in program.iter().enumerate() {
-                part.push_str(&fitted(
+                part.push_str(&fitted_from(
                     first_input + offset,
+                    firsts[piece],
                     borders[piece],
                     &format!("p{offset}"),
                 ));
@@ -1001,6 +1252,9 @@ pub fn export_sequence_edits(
             upscale: UpscaleReport::default(),
         },
         segments: pieces.len(),
+        windows: window_count,
+        window_frames,
+        main_frames,
     })
 }
 
@@ -1022,6 +1276,22 @@ pub(crate) struct Program {
     pub region_assets: Vec<Option<ae_core::project::AssetId>>,
     /// The music of the sequence, moved with the clip each piece falls in.
     pub music: Vec<MusicClip>,
+    /// The transition into each clip, in frames at `rate`; `None` where
+    /// there is none or it does not fit (ADR 0030, items 3 and 5).
+    pub windows: Vec<Option<Window>>,
+}
+
+/// A transition in the exported program: `before` frames of the clip
+/// leaving and `after` frames of the clip coming in, around the cut.
+pub type Window = ae_core::sequence::TransitionWindow;
+
+/// The windows of [`Program`]: see [`ae_core::sequence::transition_windows`].
+fn windows(
+    entries: &[Option<ae_core::sequence::Transition>],
+    frames: &[i64],
+    rate: FrameRate,
+) -> Vec<Option<Window>> {
+    ae_core::sequence::transition_windows(entries, frames, rate)
 }
 
 /// See [`Program`]. Each clip starts where its segment starts, with the
@@ -1045,6 +1315,8 @@ pub(crate) fn program(edits: &SequenceEdits, frame_rate: FrameRate) -> Program {
         })
         .collect();
     let placed = placements(&kept, rate);
+    let frames: Vec<i64> = kept.iter().map(|&(_, frames)| frames).collect();
+    let windows = windows(&edits.entries, &frames, frame_rate);
     let mut speech = Vec::new();
     for (index, (&(_, frames), at)) in kept.iter().zip(&placed).enumerate() {
         let Some(at) = at else {
@@ -1061,6 +1333,34 @@ pub(crate) fn program(edits: &SequenceEdits, frame_rate: FrameRate) -> Program {
                 .map(|&(start, end)| (start + at.export, end.min(length) + at.export)),
         );
     }
+    // The speech of the handles heard in each window (ADR 0030, item 7):
+    // the clip coming in before its first frame, the clip leaving after its
+    // last.
+    let with_frames: Vec<usize> = (0..frames.len()).filter(|&i| placed[i].is_some()).collect();
+    for pair in with_frames.windows(2) {
+        let (leaving, coming) = (pair[0], pair[1]);
+        let (Some(window), Some(at)) = (windows[coming], placed[coming]) else {
+            continue;
+        };
+        let before = frames_to_micros(window.before, rate).0;
+        let after = frames_to_micros(window.after, rate).0;
+        let handle = |index: usize, from: i64, until: i64, shift: i64| {
+            edits
+                .around
+                .get(index)
+                .map(|around| &around.speech)
+                .into_iter()
+                .flatten()
+                .filter_map(move |&(start, end)| {
+                    let (start, end) = (start.max(from), end.min(until));
+                    (end > start).then_some((start + shift, end + shift))
+                })
+        };
+        speech.extend(handle(coming, -before, 0, at.export));
+        let length = frames_to_micros(frames[leaving], rate).0;
+        speech.extend(handle(leaving, length, length + after, at.export - length));
+    }
+    speech.sort_unstable();
     // Each clip in the program: its video, its cuts, where it starts and
     // how long it lasts.
     let spans: Vec<_> = edits
@@ -1125,7 +1425,8 @@ pub(crate) fn program(edits: &SequenceEdits, frame_rate: FrameRate) -> Program {
         })
         .collect();
     Program {
-        frames: kept.iter().map(|&(_, frames)| frames).collect(),
+        windows,
+        frames,
         starts: placed.iter().map(|at| at.map(|at| at.export)).collect(),
         regions,
         region_assets,
@@ -1243,6 +1544,7 @@ fn bumper_piece(
         audio_inputs: &[],
         picture_inputs: &[],
         audio_file: Some(&sound),
+        video_taps: &[],
     };
     encode_h264_mp4(&spec, &video, cancel, |_| {})?;
     Ok(Piece {
@@ -1250,6 +1552,265 @@ fn bumper_piece(
         sound: Some(sound),
         frames,
         bumper: true,
+        sound_at: None,
+    })
+}
+
+/// One side of the window of a transition: the frames of the window from
+/// one clip, written without loss, and where its sound is.
+struct Handle {
+    video: PathBuf,
+    sound: Option<PathBuf>,
+    /// The sample of `sound` where the clip starts.
+    first_sample: i128,
+    /// The frame of the clip the window starts on: past its last frame for
+    /// the clip leaving, before its first (negative) for the clip coming in.
+    frame: i64,
+    /// The level of black of the luma of its video (ADR 0030, item 8).
+    black: i64,
+    /// The colour description of its segment.
+    marks: String,
+}
+
+/// How a clip next to a transition is exported with its handles (ADR 0030,
+/// item 8): its edits over the stretch with the handles, the frames of
+/// video before and after the clip, and the sample of its sound where the
+/// clip starts.
+struct HandlePlan {
+    edits: AssetEdits,
+    lead: i64,
+    trail: i64,
+    first_sample: i128,
+}
+
+/// Every frame of `spans`, in order.
+fn expand(spans: &[ae_core::timemap::FrameSpan]) -> Vec<i64> {
+    spans.iter().flat_map(|span| span.start..span.end).collect()
+}
+
+/// The edits of the clip `clip` over its video stretched by `lead` frames
+/// before and `tail` after, in the edited time of the video (ADR 0030,
+/// item 8). The lead is a whole number of threes of frames, which is a
+/// whole number of microseconds at the usual rates, so the frames of the
+/// clip come out the same: that is checked, and where they would not (a
+/// cut of less than half a frame in the lead), there is no lead and the
+/// first frame is held. Where the video is shorter, the handles are too.
+fn handle_plan(
+    around: &Around,
+    clip: &AssetEdits,
+    rate: FrameRate,
+    lead: i64,
+    tail: i64,
+) -> Result<HandlePlan, BatchError> {
+    let ratio = rate.as_rational();
+    let cuts = &around.edits.cuts;
+    let at = cuts.to_output_clamped(around.source.start).0;
+    let end = cuts.to_output_clamped(around.source.end).0;
+    let length = |frames: i64| frames_to_micros(frames, ratio).0;
+    let mut threes = (lead + 2) / 3 * 3;
+    while threes > 0 && length(threes) > at {
+        threes -= 3;
+    }
+    let until = Micros((end + length(tail + 2)).min(cuts.output_duration().0));
+    let wanted = expand(&clip.cuts.kept_frames(rate));
+    let first = *wanted
+        .first()
+        .ok_or_else(|| BatchError::Sequence("a clip next to a transition has no frame".into()))?;
+    for threes in [threes, 0] {
+        let from = at - length(threes);
+        let (Some(start), Some(stop)) = (cuts.to_source(Micros(from)), source_end(cuts, until))
+        else {
+            continue;
+        };
+        let edits = clip_edits(around.edits.clone(), SourceRange::new(start, stop));
+        let got = expand(&edits.cuts.kept_frames(rate));
+        let Some(position) = got.iter().position(|&frame| frame == first) else {
+            continue;
+        };
+        if got.get(position..position + wanted.len()) != Some(&wanted[..]) {
+            continue;
+        }
+        let trail = got.len() - position - wanted.len();
+        return Ok(HandlePlan {
+            edits,
+            lead: i64::try_from(position).unwrap_or(i64::MAX),
+            trail: i64::try_from(trail).unwrap_or(i64::MAX),
+            first_sample: (i128::from(at - from) * SAMPLE_RATE + 500_000) / 1_000_000,
+        });
+    }
+    Err(BatchError::Sequence(
+        "the handles of a clip next to a transition do not keep its frames".into(),
+    ))
+}
+
+/// The luma of black of the picture of `asset`: 0 at the full range, 16 at
+/// the limited one, which is what a video saying nothing is read as.
+fn black_level(asset: &MediaAsset) -> i64 {
+    match asset
+        .probe
+        .video
+        .as_ref()
+        .and_then(|video| video.color_range.as_deref())
+    {
+        Some("pc" | "jpeg") if asset.flags.hdr.is_none() => 0,
+        _ => 16,
+    }
+}
+
+/// The colour description the segments of `asset` carry.
+fn segment_marks_of(asset: &MediaAsset) -> String {
+    asset.probe.video.as_ref().map_or_else(
+        || "null".to_owned(),
+        |video| segment_marks(video, asset.flags.hdr.is_some()),
+    )
+}
+
+/// The picture of the window by the formula of ADR 0030, item 9a, frame
+/// `k` of `D`, plane by plane in Y'CbCr: an affine function of R'G'B', so
+/// the mix is the one in R'G'B'. The black is that of the clip leaving.
+/// `k` comes from the time of the frame, its inputs retimed to one frame a
+/// tick of `rate`: the `N` of `blend` counts from 1 in the FFmpeg of the
+/// project, against its documentation (measured).
+fn picture_mix(window: Window, black: i64, rate: Rational) -> String {
+    let (before, after) = (window.before, window.after);
+    let frames = before + after;
+    let k = format!("floor(T*{}/{}+0.5)", rate.num(), rate.den());
+    match window.kind {
+        ae_core::sequence::TransitionKind::Dissolve => {
+            format!("blend=all_expr='A*(1-({k}+0.5)/{frames})+B*(({k}+0.5)/{frames})'")
+        }
+        ae_core::sequence::TransitionKind::Black => {
+            let plane = |level: i64| {
+                format!(
+                    "if(lt({k},{before}),{level}+(A-{level})*(1-({k}+0.5)/{before}),\
+                     {level}+(B-{level})*(({k}-{before}+0.5)/{after}))"
+                )
+            };
+            format!(
+                "blend=c0_expr='{}':c1_expr='{}':c2_expr='{}'",
+                plane(black),
+                plane(128),
+                plane(128)
+            )
+        }
+    }
+}
+
+/// The window of a transition as a segment of the sequence (ADR 0030,
+/// items 8 and 9): the frames of both handles mixed by [`picture_mix`],
+/// encoded with the encoder of the sequence and a keyframe at its start,
+/// and their sound crossed (`afade` with `qsin` gives the cos and the sin
+/// of the dissolve), read from frame `at` of the program on.
+#[allow(clippy::too_many_arguments)]
+fn window_piece(
+    env: &Environment<'_>,
+    work: &Path,
+    name: &str,
+    window: Window,
+    (leaving, coming): (&Handle, &Handle),
+    at: i64,
+    ((width, height), rate): ((u32, u32), Rational),
+    settings: &ExportSettings,
+    encoder: H264Encoder,
+    cancel: &CancelToken,
+) -> Result<Piece, BatchError> {
+    let frames = window.before + window.after;
+    let video = work.join(format!("{name}.mp4"));
+    let sound = work.join(format!("{name}.wav"));
+    let graph_file = work.join(format!("{name}.txt"));
+    let info = ae_media::probe(env.ffprobe, &leaving.video)?;
+    let samples = samples_through(at + frames, rate) - samples_through(at, rate);
+    let cut = samples_through(at + window.before, rate) - samples_through(at, rate);
+    let (fade_out, fade_in) = match window.kind {
+        ae_core::sequence::TransitionKind::Dissolve => (
+            format!("afade=t=out:ss=0:ns={samples}:curve=qsin"),
+            format!("afade=t=in:ss=0:ns={samples}:curve=qsin"),
+        ),
+        ae_core::sequence::TransitionKind::Black => (
+            format!("afade=t=out:ss=0:ns={cut}:curve=tri"),
+            format!("afade=t=in:ss={cut}:ns={}:curve=tri", samples - cut),
+        ),
+    };
+    let mut audio_inputs: Vec<&Path> = Vec::new();
+    let mut graph = String::new();
+    for (handle, fade, label) in [(leaving, &fade_out, "out"), (coming, &fade_in, "in")] {
+        let first = sound_start(handle.first_sample, handle.frame, at, rate);
+        let source = match &handle.sound {
+            Some(file) => {
+                audio_inputs.push(file);
+                let shift = if first < 0 {
+                    format!("adelay=delays={}S:all=1,", -first)
+                } else {
+                    format!("atrim=start_sample={first},asetpts=N/SR/TB,")
+                };
+                format!(
+                    "[{}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,{shift}",
+                    audio_inputs.len()
+                )
+            }
+            // A video without sound: its side of the window is silence.
+            None => format!(
+                "anullsrc=r={SAMPLE_RATE}:cl=stereo,aformat=sample_fmts=fltp:channel_layouts=stereo,"
+            ),
+        };
+        graph.push_str(&format!(
+            "{source}apad=whole_len={samples},atrim=end_sample={samples},asetpts=N/SR/TB,{fade}[{label}];\n"
+        ));
+    }
+    let coming_input = 1 + audio_inputs.len();
+    let retime = format!("settb={}/{},setpts=N", rate.den(), rate.num());
+    graph.push_str(&format!(
+        "[out][in]amix=inputs=2:duration=first:normalize=0[a];\n\
+         [0:v]{retime}[leaving];\n\
+         [{coming_input}:v]{retime}[coming];\n\
+         [leaving][coming]{},{},{retime}[v]\n",
+        picture_mix(window, leaving.black, rate),
+        leaving.marks,
+    ));
+    std::fs::write(&graph_file, graph)?;
+    let plan = TranscodePlan {
+        width,
+        height,
+        frame_rate: rate,
+        filter: String::new(),
+    };
+    let picture_inputs = [PictureInput {
+        path: &coming.video,
+        options: Vec::new(),
+    }];
+    let (quality, bitrate_kbps) = settings.encoder_quality();
+    let spec = EncodeSpec {
+        ffmpeg: env.ffmpeg,
+        input: &leaving.video,
+        info: &info,
+        plan: &plan,
+        voice_track: 0,
+        encoders: &[encoder],
+        quality,
+        bits_per_pixel: 0.145,
+        bitrate_kbps,
+        gop_seconds: 2.0,
+        b_frames: true,
+        audio_kbps: 192,
+        graph: Some(GraphArgs {
+            file: &graph_file,
+            video_label: "v",
+            audio_label: Some("a"),
+            output_duration: frames_to_micros(frames, rate),
+        }),
+        overlay: None,
+        audio_inputs: &audio_inputs,
+        picture_inputs: &picture_inputs,
+        audio_file: Some(&sound),
+        video_taps: &[],
+    };
+    encode_h264_mp4(&spec, &video, cancel, |_| {})?;
+    Ok(Piece {
+        video,
+        sound: Some(sound),
+        frames,
+        bumper: false,
+        sound_at: None,
     })
 }
 
@@ -1354,6 +1915,25 @@ fn check_segments(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_window_joins_the_nearest_clips_with_frames_and_fits_both() {
+        use ae_core::sequence::{Transition, TransitionKind};
+        let rate = FrameRate::new(30, 1).expect("a valid rate");
+        let dissolve = Some(Transition {
+            kind: TransitionKind::Dissolve,
+            duration: ae_core::time::Micros(500_000),
+        });
+        // The second clip has no frame: the transition of the third joins
+        // it to the first. The fourth has 3 frames, so its window is 2.
+        let windows = super::windows(&[None, dissolve, dissolve, dissolve], &[60, 0, 60, 3], rate);
+        assert_eq!(windows[0], None);
+        assert_eq!(windows[1], None);
+        let middle = windows[2].expect("a window between the first and the third");
+        assert_eq!((middle.before, middle.after), (7, 8));
+        let short = windows[3].expect("a window into the short clip");
+        assert_eq!(short.before + short.after, 2);
+    }
+
     use ae_subtitles::{builtin_templates, Caption, CaptionWord};
 
     use super::*;
@@ -1431,6 +2011,69 @@ mod tests {
             release_end,
             depth_db: 15.0,
             adjusted: false,
+        }
+    }
+
+    fn bare(cuts: ae_core::timemap::TimeMap) -> AssetEdits {
+        AssetEdits {
+            cuts,
+            gains: Vec::new(),
+            scene: None,
+            chain: None,
+            external: None,
+            brand: None,
+            effects: Vec::new(),
+            music: Vec::new(),
+            ducking: Vec::new(),
+            overlays: Vec::new(),
+            reframe: None,
+            zooms: Vec::new(),
+            colour: None,
+        }
+    }
+
+    #[test]
+    fn the_handles_keep_the_frames_of_the_clip_at_the_usual_rates() {
+        let range = |start: i64, end: i64| SourceRange::new(Micros(start), Micros(end));
+        // A video of 20 s with cuts before and inside the clips.
+        let cuts = ae_core::timemap::TimeMap::from_cuts(
+            Micros::from_secs(20),
+            &[
+                range(3_000_000, 3_370_000),
+                range(5_500_000, 5_517_000),
+                range(9_100_000, 9_400_000),
+            ],
+        );
+        let whole = bare(cuts);
+        for (num, den) in [(25, 1), (30_000, 1001), (30, 1)] {
+            let rate = FrameRate::new(num, den).expect("a valid rate");
+            for (start, end) in [
+                (3_400_000, 7_013_000),
+                (5_520_000, 9_250_000),
+                (4_011_111, 12_000_000),
+                (100_000, 2_000_000),
+            ] {
+                let source = range(start, end);
+                let around = Around {
+                    edits: whole.clone(),
+                    source,
+                    speech: Vec::new(),
+                };
+                let clip = clip_edits(whole.clone(), source);
+                let plan = handle_plan(&around, &clip, rate, 7, 8)
+                    .unwrap_or_else(|error| panic!("{num}/{den} at {start}: {error}"));
+                // The lead is whole threes of frames, as many as the video
+                // has before the clip: at 0.1 s of its start, 3 frames at
+                // 30 fps and none at 25 or 29.97.
+                let room = [9, 6, 3]
+                    .into_iter()
+                    .find(|&frames| frames_to_micros(frames, rate.as_rational()).0 <= start)
+                    .unwrap_or(0);
+                assert_eq!(plan.lead, room, "{num}/{den} at {start}");
+                assert!(plan.trail >= 8, "{num}/{den} at {start}: {}", plan.trail);
+                let lead_us = frames_to_micros(plan.lead, rate.as_rational()).0;
+                assert_eq!(plan.first_sample, i128::from(lead_us) * 48_000 / 1_000_000);
+            }
         }
     }
 

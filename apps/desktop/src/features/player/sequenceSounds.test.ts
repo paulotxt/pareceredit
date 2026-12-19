@@ -18,6 +18,8 @@ const clip = (index: number): PlayClip => ({
   skips: [],
   firstFrame: 0,
   lastFrame: 89,
+  atUs: 0,
+  entry: null,
 });
 
 const effect = (id: number, start: number): PreviewEffect => ({

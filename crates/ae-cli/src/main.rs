@@ -247,6 +247,7 @@ fn operations_command(args: &[String]) -> Result<()> {
 const SEQUENCE_USAGE: &str = "usage: ae sequence <project> [assemble | clear \
      | insert <media id> <start ms> <end ms> [<index>] | move <clip> <index> \
      | trim <clip> <start ms> <end ms> | split <clip> <ms> | delete <clip>... \
+     | transition <clip> <dissolve|black> <ms> | transition <clip> off \
      | cut <start ms> <end ms> | format [<width> <height> <rate> | auto] \
      | music [add <file> <at ms> | delete <music id> | ducking on|off] \
      | interchange <fcpxml|edl|premiere> <file> \
@@ -317,18 +318,22 @@ fn sequence_command(args: &[String]) -> Result<()> {
             let read = sequence::Sequence::read(&store)?;
             for placed in read.map.clips() {
                 let clip = placed.clip;
-                println!(
-                    "{}",
-                    json!({
-                        "clip": clip.id.0,
-                        "media": clip.asset_id.0,
-                        "start_us": clip.source.start.0,
-                        "end_us": clip.source.end.0,
-                        "rank": clip.rank,
-                        "at_us": placed.start.0,
-                        "duration_us": placed.duration.0,
-                    })
-                );
+                let mut line = json!({
+                    "clip": clip.id.0,
+                    "media": clip.asset_id.0,
+                    "start_us": clip.source.start.0,
+                    "end_us": clip.source.end.0,
+                    "rank": clip.rank,
+                    "at_us": placed.start.0,
+                    "duration_us": placed.duration.0,
+                });
+                // The transition from the clip before, only where there is
+                // one: the lines of a sequence without transitions stay
+                // as they were.
+                if let (Some(entry), Some(fields)) = (clip.entry, line.as_object_mut()) {
+                    fields.insert("entry".into(), json!(entry));
+                }
+                println!("{line}");
             }
             return Ok(());
         }
@@ -352,6 +357,25 @@ fn sequence_command(args: &[String]) -> Result<()> {
             OpId(number(clip)?),
             millis(at)?,
         )?),
+        [verb, clip, off] if verb == "transition" && off == "off" => {
+            Some(sequence::clear_transition(&mut store, OpId(number(clip)?))?)
+        }
+        [verb, clip, kind, length] if verb == "transition" => {
+            use ae_core::sequence::{Transition, TransitionKind};
+            let kind = match kind.as_str() {
+                "dissolve" => TransitionKind::Dissolve,
+                "black" => TransitionKind::Black,
+                other => bail!("unknown transition `{other}`: dissolve or black\n{SEQUENCE_USAGE}"),
+            };
+            Some(sequence::set_transition(
+                &mut store,
+                OpId(number(clip)?),
+                Transition {
+                    kind,
+                    duration: millis(length)?,
+                },
+            )?)
+        }
         [verb, clips @ ..] if verb == "delete" && !clips.is_empty() => {
             let ids = clips
                 .iter()

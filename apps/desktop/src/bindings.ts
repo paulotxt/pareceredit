@@ -193,6 +193,13 @@ export const commands = {
 	trimClip: (clipId: number, startUs: number | null, endUs: number | null, options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("trim_clip", { clipId, startUs, endUs }, options),
 	/** Splits a clip at an instant of its video. */
 	splitClip: (clipId: number, atUs: number | null, options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("split_clip", { clipId, atUs }, options),
+	/**
+	 * Sets the transition into a clip from the clip before it (ADR 0030,
+	 * item 4).
+	 */
+	setTransition: (clipId: number, transition: TransitionView, options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("set_transition", { clipId, transition }, options),
+	/** Takes the transition into a clip away. */
+	clearTransition: (clipId: number, options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("clear_transition", { clipId }, options),
 	deleteClips: (clipIds: number[], options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("delete_clips", { clipIds }, options),
 	/** Takes a stretch of sequence time out of the sequence. */
 	cutSequence: (startUs: number | null, endUs: number | null, options?: InvokeOptions) => __TAURI_INVOKE<SequenceView_Serialize>("cut_sequence", { startUs, endUs }, options),
@@ -1061,6 +1068,11 @@ export type ClipPreviewView_Deserialize = {
 	 *  the output time of the clip, where the overlays are placed.
 	 */
 	removed: RemovedView[],
+	/**
+	 *  The transition into the clip, in frames of the sequence, as the
+	 *  export makes it; null where there is none (ADR 0030, item 11).
+	 */
+	entry?: EntryWindowView | null,
 };
 
 /**  What the preview of the sequence plays for one clip. */
@@ -1108,10 +1120,18 @@ export type ClipPreviewView_Serialize = {
 	 *  the output time of the clip, where the overlays are placed.
 	 */
 	removed: RemovedView[],
+	/**
+	 *  The transition into the clip, in frames of the sequence, as the
+	 *  export makes it; null where there is none (ADR 0030, item 11).
+	 */
+	entry: EntryWindowView | null,
 };
 
 /**  One clip, in the order of the sequence. */
-export type ClipView = {
+export type ClipView = ClipView_Serialize | ClipView_Deserialize;
+
+/**  One clip, in the order of the sequence. */
+export type ClipView_Deserialize = {
 	id: number,
 	assetId: number,
 	/**  Entry and exit in the time of the video, in microseconds. */
@@ -1123,6 +1143,37 @@ export type ClipView = {
 	 */
 	atUs: number | null,
 	durationUs: number | null,
+	/**  The transition from the clip before; never on the first clip. */
+	entry?: TransitionView | null,
+	/**
+	 *  Its window as the export makes it, in frames of the sequence turned
+	 *  to microseconds: shorter than asked when a clip is short (ADR 0030,
+	 *  item 3); `None` when it does not fit or the rate is unknown.
+	 */
+	window?: WindowView | null,
+};
+
+/**  One clip, in the order of the sequence. */
+export type ClipView_Serialize = {
+	id: number,
+	assetId: number,
+	/**  Entry and exit in the time of the video, in microseconds. */
+	startUs: number | null,
+	endUs: number | null,
+	/**
+	 *  Where the clip starts in the sequence, and how long it lasts there,
+	 *  once the cuts of its video are closed; in microseconds.
+	 */
+	atUs: number | null,
+	durationUs: number | null,
+	/**  The transition from the clip before; never on the first clip. */
+	entry: TransitionView | null,
+	/**
+	 *  Its window as the export makes it, in frames of the sequence turned
+	 *  to microseconds: shorter than asked when a clip is short (ADR 0030,
+	 *  item 3); `None` when it does not fit or the rate is unknown.
+	 */
+	window: WindowView | null,
 };
 
 /**  The colour of a video as the panel shows it. */
@@ -1337,6 +1388,16 @@ export type EncoderView = {
 	hardware: boolean,
 };
 
+/**
+ *  A transition as the export makes it: `before` frames of the clip leaving
+ *  and `after` frames of this one, around the cut.
+ */
+export type EntryWindowView = {
+	kind: TransitionKindView,
+	before: number,
+	after: number,
+};
+
 export type ErrorCode = "noProject" | "alreadyExists" | "notAProject" | "newerVersion" | "corrupt" | "unknownAsset" | 
 /**  The file chosen for a missing asset has other content. */
 "differentFile" | 
@@ -1414,7 +1475,9 @@ export type ErrorCode = "noProject" | "alreadyExists" | "notAProject" | "newerVe
  *  A clip of the sequence shorter than 40 ms, or a split too near its
  *  edges.
  */
-"shortClip" | "io" | "internal";
+"shortClip" | 
+/**  A transition into the first clip, or longer than 3 s. */
+"invalidTransition" | "io" | "internal";
 
 /**  How to export, as the interface sends it. */
 export type ExportOptionsView = ExportOptionsView_Serialize | ExportOptionsView_Deserialize;
@@ -2451,7 +2514,7 @@ export type SequenceView = SequenceView_Serialize | SequenceView_Deserialize;
 export type SequenceView_Deserialize = {
 	revision: number,
 	/**  Empty when the project has no sequence. */
-	clips: ClipView[],
+	clips: ClipView_Deserialize[],
 	durationUs: number | null,
 	/**  The videos of the clips, each once. */
 	videos: SequenceVideoView[],
@@ -2463,7 +2526,7 @@ export type SequenceView_Deserialize = {
 export type SequenceView_Serialize = {
 	revision: number,
 	/**  Empty when the project has no sequence. */
-	clips: ClipView[],
+	clips: ClipView_Serialize[],
 	durationUs: number | null,
 	/**  The videos of the clips, each once. */
 	videos: SequenceVideoView[],
@@ -2652,6 +2715,14 @@ export type TranscriptView_Serialize = {
 	words: WordView_Serialize[],
 };
 
+export type TransitionKindView = "dissolve" | "black";
+
+/**  A transition into a clip, as asked for (ADR 0030, item 1). */
+export type TransitionView = {
+	kind: TransitionKindView,
+	durationUs: number | null,
+};
+
 export type UpdateView = UpdateView_Serialize | UpdateView_Deserialize;
 
 export type UpdateView_Deserialize = {
@@ -2728,6 +2799,12 @@ export type WindowKey = {
 	y: number | null,
 	width: number | null,
 	height: number | null,
+};
+
+/**  The window of a transition around its cut, in microseconds. */
+export type WindowView = {
+	beforeUs: number | null,
+	afterUs: number | null,
 };
 
 export type WordView = WordView_Serialize | WordView_Deserialize;

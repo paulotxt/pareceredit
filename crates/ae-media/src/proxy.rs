@@ -60,6 +60,7 @@ pub fn generate_proxy(
         audio_inputs: &[],
         picture_inputs: &[],
         audio_file: None,
+        video_taps: &[],
         bitrate_kbps: None,
     };
     write_atomically(request.output, |part| {

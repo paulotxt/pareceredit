@@ -9,7 +9,7 @@
  * video, which close inside every clip of that video.
  */
 
-import type { SequenceView } from "../../bindings";
+import type { SequenceView, TransitionKindView } from "../../bindings";
 
 /** The cuts of one video, merged and sorted, with what they remove before each. */
 export interface VideoCuts {
@@ -30,6 +30,10 @@ export interface SequenceClip {
   durationUs: number;
   /** Output time of its entry in the edited timeline of its video. */
   outputStartUs: number;
+  /** The transition from the clip before (ADR 0030, item 1). */
+  entry: { kind: TransitionKindView; durationUs: number } | null;
+  /** Its window as the export makes it; null when it does not fit. */
+  window: { beforeUs: number; afterUs: number } | null;
 }
 
 export interface Sequence {
@@ -121,6 +125,14 @@ export function sequenceOf(view: SequenceView): Sequence {
       atUs: clip.atUs ?? 0,
       durationUs: clip.durationUs ?? 0,
       outputStartUs: video === undefined ? 0 : outputAt(video, startUs),
+      entry:
+        clip.entry === undefined || clip.entry === null
+          ? null
+          : { kind: clip.entry.kind, durationUs: clip.entry.durationUs ?? 0 },
+      window:
+        clip.window === undefined || clip.window === null
+          ? null
+          : { beforeUs: clip.window.beforeUs ?? 0, afterUs: clip.window.afterUs ?? 0 },
     };
   });
   return { clips, durationUs: view.durationUs ?? 0, videos };

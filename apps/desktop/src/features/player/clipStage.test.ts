@@ -32,6 +32,8 @@ function clip(fps: number): PlayClip {
     skips: [],
     firstFrame: 0,
     lastFrame: fps * 4 - 1,
+    atUs: 0,
+    entry: null,
   };
 }
 
@@ -71,6 +73,7 @@ describe("ClipStage", () => {
       container: document.createElement("div"),
       clipBox: document.createElement("div"),
       video: video(1080, 1920),
+      still: document.createElement("canvas"),
       colour: document.createElement("canvas"),
       voice: document.createElement("audio"),
       overlayHost: document.createElement("div"),
@@ -88,6 +91,20 @@ describe("ClipStage", () => {
     expect(parts.clipBox.style.left).toBe("436px");
     expect(parts.clipBox.style.width).toBe("406px");
     expect(parts.clipBox.style.height).toBe("720px");
+    stage.destroy();
+  });
+
+  it("shows a still image in place of its video while it waits in a dissolve, and the video again", () => {
+    const stage = new ClipStage(parts);
+    parts.video.style.width = "1080px";
+    stage.setStill(true);
+    expect(parts.video.style.visibility).toBe("hidden");
+    expect(parts.still.style.display).toBe("block");
+    expect(parts.still.width).toBe(1080);
+    expect(parts.still.style.width).toBe("1080px");
+    stage.setStill(false);
+    expect(parts.video.style.visibility).toBe("");
+    expect(parts.still.style.display).toBe("none");
     stage.destroy();
   });
 

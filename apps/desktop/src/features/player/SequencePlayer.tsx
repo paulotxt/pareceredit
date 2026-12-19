@@ -33,6 +33,7 @@ import { ClipStage, type ClipLayers, type LayersOf, type StageTags } from "./cli
 import { clipMusicOf, SequenceSounds } from "./sequenceSounds";
 import { SequenceEngine, type Element } from "./sequenceEngine";
 import { playlist, type PlayClip } from "./sequencePlayback";
+import type { EntryWindow } from "./transitionPlayback";
 
 export interface SequencePlayerHandle {
   /** Moves the playhead to a sequence instant, in microseconds. */
@@ -53,14 +54,16 @@ export interface SequencePlayerHandle {
   /** Silences the music of the sequence, for the probes. */
   silenceMusic: () => void;
   /**
-   * Draws a picture in place of the frame of the stage on screen, through
-   * the colour of its clip or `table` (the measurement of S14-A3).
+   * Draws a picture in place of the frame of the stage on screen, or of the
+   * other one with `partner` (the side that waits in a dissolve, S16-A4),
+   * through the colour of its clip or `table` (the measurement of S14-A3).
    */
   drawSource: (
     rgb: Uint8Array,
     width: number,
     height: number,
     table: { url: string; size: number } | null,
+    partner?: boolean,
   ) => Promise<void>;
 }
 
@@ -68,6 +71,20 @@ export interface SequencePlayerHandle {
 const TIMECODE_FPS = 30;
 
 type Preview = SequencePreviewView_Serialize;
+
+/** The transition into each clip, by its operation, as the export makes it (ADR 0030). */
+export function entriesOf(preview: Preview | null): Map<number, EntryWindow> {
+  const entries = new Map<number, EntryWindow>();
+  if (preview === null) return entries;
+  const [num, den] = preview.frameRate;
+  if (num <= 0 || den <= 0) return entries;
+  const frameUs = (1_000_000 * den) / num;
+  for (const clip of preview.clips) {
+    if (clip.entry === null) continue;
+    entries.set(clip.clipId, { ...clip.entry, frameUs });
+  }
+  return entries;
+}
 
 /** The layers of every clip of `preview`, by clip, as the stages use them. */
 function layersOf(preview: Preview | null, wholeFrame: boolean): LayersOf {
@@ -170,6 +187,7 @@ export function SequencePlayer({
   const clipBoxes = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)] as const;
   const videos = [useRef<HTMLVideoElement>(null), useRef<HTMLVideoElement>(null)] as const;
   const colours = [useRef<HTMLCanvasElement>(null), useRef<HTMLCanvasElement>(null)] as const;
+  const stills = [useRef<HTMLCanvasElement>(null), useRef<HTMLCanvasElement>(null)] as const;
   const voices = [useRef<HTMLAudioElement>(null), useRef<HTMLAudioElement>(null)] as const;
   const overlayHosts = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)] as const;
   // The sounds that are not on a stage: the effects of the clip on screen,
@@ -213,19 +231,24 @@ export function SequencePlayer({
     listeners.current = { onFrame, onPresented, onPlayingChange };
   }, [onFrame, onPresented, onPlayingChange]);
 
+  const entries = useMemo(() => entriesOf(preview), [preview]);
   const list = useMemo(() => {
     const byId = new Map(assets.map((asset) => [asset.id, asset]));
-    return playlist(sequence, (assetId) => {
-      const asset = byId.get(assetId);
-      return {
-        url: asset?.proxyUrl ?? null,
-        fps:
-          framesPerSecond(asset?.proxyFrameRate ?? null) ??
-          framesPerSecond(asset?.frameRate ?? null) ??
-          30,
-      };
-    });
-  }, [sequence, assets]);
+    return playlist(
+      sequence,
+      (assetId) => {
+        const asset = byId.get(assetId);
+        return {
+          url: asset?.proxyUrl ?? null,
+          fps:
+            framesPerSecond(asset?.proxyFrameRate ?? null) ??
+            framesPerSecond(asset?.frameRate ?? null) ??
+            30,
+        };
+      },
+      (clipId) => entries.get(clipId) ?? null,
+    );
+  }, [sequence, assets, entries]);
   const layers = useMemo(() => layersOf(preview, wholeFrame), [preview, wholeFrame]);
   const layersNow = useRef(layers);
   useEffect(() => {
@@ -238,16 +261,18 @@ export function SequencePlayer({
       const clipBox = clipBoxes[index]?.current ?? null;
       const video = videos[index]?.current ?? null;
       const colour = colours[index]?.current ?? null;
+      const still = stills[index]?.current ?? null;
       const voice = voices[index]?.current ?? null;
       const overlayHost = overlayHosts[index]?.current ?? null;
       return container === null ||
         clipBox === null ||
         video === null ||
         colour === null ||
+        still === null ||
         voice === null ||
         overlayHost === null
         ? null
-        : { container, clipBox, video, colour, voice, overlayHost };
+        : { container, clipBox, video, still, colour, voice, overlayHost };
     });
     const [a, b] = parts;
     if (a === null || b === null || a === undefined || b === undefined) return;
@@ -309,6 +334,7 @@ export function SequencePlayer({
       {
         containers: [a.container, b.container],
         prepare: (element, clip, seconds) => made[element].prepare(clip, seconds),
+        still: (element, still) => made[element].setStill(still),
       },
     );
     engine.current = created;
@@ -391,8 +417,9 @@ export function SequencePlayer({
     },
     music: () => sounds.musicProbe(),
     silenceMusic: () => sounds.silenceMusic(),
-    drawSource: async (rgb, width, height, table) => {
-      const stage = stages.current?.[engine.current?.activeElement() ?? 0];
+    drawSource: async (rgb, width, height, table, partner = false) => {
+      const active = engine.current?.activeElement() ?? 0;
+      const stage = stages.current?.[partner ? 1 - active : active];
       if (stage === undefined) throw new Error("the player has no stage");
       await stage.drawSource(rgb, width, height, table);
     },
@@ -429,7 +456,10 @@ export function SequencePlayer({
             key={index}
             ref={containers[index]}
             data-testid={`sequence-stage-${index}`}
-            className="absolute overflow-hidden"
+            // Black under the picture: in a dissolve the upper stage shows
+            // its bars as the export mixes them, black, and not the clip
+            // under it (ADR 0030, item 9a; S16-A4).
+            className="absolute overflow-hidden bg-black"
           >
             <div ref={clipBoxes[index]} className="absolute overflow-hidden">
               <video
@@ -442,6 +472,12 @@ export function SequencePlayer({
                 playsInline
                 data-testid={`sequence-video-${index}`}
                 className="absolute top-0 left-0 max-w-none origin-top-left"
+              />
+              <canvas
+                ref={stills[index]}
+                aria-hidden
+                data-testid={`sequence-still-${index}`}
+                className="pointer-events-none absolute top-0 left-0 hidden origin-top-left"
               />
               <canvas
                 ref={colours[index]}

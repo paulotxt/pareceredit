@@ -13,13 +13,22 @@ import {
 } from "./sequencePlayback";
 
 /** Video 1, 10 s at 30 fps, with a cut at 2–3 s; video 2, 10 s at 25 fps. */
-function sample(clips: Omit<SequenceClip, "atUs" | "durationUs" | "outputStartUs">[]): Sequence {
+function sample(
+  clips: Omit<SequenceClip, "atUs" | "durationUs" | "outputStartUs" | "entry" | "window">[],
+): Sequence {
   const videos = new Map([
     [1, videoCuts(1, 10_000_000, [{ startUs: 2_000_000, endUs: 3_000_000 }])],
     [2, videoCuts(2, 10_000_000, [])],
   ]);
   return {
-    clips: clips.map((clip) => ({ ...clip, atUs: 0, durationUs: 0, outputStartUs: 0 })),
+    clips: clips.map((clip) => ({
+      ...clip,
+      atUs: 0,
+      durationUs: 0,
+      outputStartUs: 0,
+      entry: null,
+      window: null,
+    })),
     durationUs: 0,
     videos,
   };

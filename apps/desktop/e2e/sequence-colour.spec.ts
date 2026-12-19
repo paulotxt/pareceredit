@@ -19,6 +19,11 @@ import { test } from "@playwright/test";
  * picture of the page at a device pixel ratio of 1. The acceptance compares
  * the pictures with the export and judges the criterion; without the
  * folder there is nothing to measure and the test is skipped.
+ *
+ * S16-A4 (ADR 0030, item 18) runs it on a project with transitions: a
+ * sample with a `partner` is the first frame after the cut of a dissolve,
+ * where the clip that left waits on its last frame under the one coming
+ * in; both stages get the lossless frame of their source.
  */
 const DUMP = process.env.PARECEREDIT_STAGE_DUMP;
 
@@ -33,6 +38,8 @@ interface Manifest {
     sourceHeight: number;
     /** The clip whose table the control of the neighbour's LUT uses, if any. */
     neighbour: number | null;
+    /** The last frame of the clip leaving, for the stage that waits in a dissolve (S16-A4). */
+    partner?: string | null;
   }[];
 }
 
@@ -45,7 +52,14 @@ interface Box {
 
 type Probe = {
   show: (clip: number, sourceUs: number) => Promise<Box>;
-  draw: (url: string, width: number, height: number, tableOf: number | null) => Promise<void>;
+  draw: (
+    url: string,
+    width: number,
+    height: number,
+    tableOf: number | null,
+    partner?: boolean,
+  ) => Promise<void>;
+  showPartner: (clip: number) => Promise<[string, string]>;
 };
 
 test.use({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 1 });
@@ -114,10 +128,16 @@ test("the stage of the sequence gives the colour and the framing of the export (
   await page.goto("/");
   await page.waitForFunction(() => "__stageProbe" in window);
 
-  const results: { captures: (string | null)[]; neighbours: (string | null)[]; boxes: Box[] } = {
+  const results: {
+    captures: (string | null)[];
+    neighbours: (string | null)[];
+    boxes: Box[];
+    opacities: ([string, string] | null)[];
+  } = {
     captures: [],
     neighbours: [],
     boxes: [],
+    opacities: [],
   };
   const capture = async (box: Box, file: string): Promise<string> => {
     await page.screenshot({
@@ -149,6 +169,32 @@ test("the stage of the sequence gives the colour and the framing of the export (
           tableOf,
         ] as [string, number, number, number | null],
       );
+    const partner = sample.partner ?? null;
+    if (partner === null) {
+      results.opacities.push(null);
+    } else {
+      results.opacities.push(
+        await page.evaluate(
+          (clip) => (window as unknown as { __stageProbe: Probe }).__stageProbe.showPartner(clip),
+          sample.clip,
+        ),
+      );
+      await page.evaluate(
+        (args) =>
+          (window as unknown as { __stageProbe: Probe }).__stageProbe.draw(
+            args[0],
+            args[1],
+            args[2],
+            null,
+            true,
+          ),
+        [
+          `http://dump.test/${encodeURIComponent(partner)}`,
+          sample.sourceWidth,
+          sample.sourceHeight,
+        ] as [string, number, number],
+      );
+    }
     await draw(null);
     results.captures.push(await capture(box, `captura-${index}.png`));
     if (sample.neighbour === null) {

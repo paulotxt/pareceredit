@@ -249,6 +249,18 @@ pub struct EncodeSpec<'a> {
     /// sound is finished after the join (ADR 0025, item 15). The MP4 then
     /// has only the picture.
     pub audio_file: Option<&'a Path>,
+    /// Pads of the graph written whole and without loss (FFV1 in Matroska)
+    /// to their own files, beside the MP4: the handles of a transition,
+    /// mixed afterwards (ADR 0030, item 8).
+    pub video_taps: &'a [VideoTap<'a>],
+}
+
+/// A pad of the graph and the file it is written to; see
+/// [`EncodeSpec::video_taps`].
+#[derive(Debug, Clone, Copy)]
+pub struct VideoTap<'a> {
+    pub label: &'a str,
+    pub output: &'a Path,
 }
 
 /// Brings a picture to exactly `width` x `height` without cutting it: scaled
@@ -448,6 +460,14 @@ fn encode_args(spec: &EncodeSpec<'_>, encoder: H264Encoder, output: &Path) -> Ve
             push(&["-map", &format!("[{label}]")]);
             push(&["-c:a", "pcm_f32le", "-ar", "48000", "-ac", "2", "-f", "wav"]);
             args.push(file.into());
+        }
+    }
+    if spec.graph.is_some() {
+        for tap in spec.video_taps {
+            let mut push = |values: &[&str]| args.extend(values.iter().map(OsString::from));
+            push(&["-map", &format!("[{}]", tap.label)]);
+            push(&["-c:v", "ffv1", "-level", "3", "-g", "1", "-f", "matroska"]);
+            args.push(tap.output.into());
         }
     }
     args

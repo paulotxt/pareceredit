@@ -847,6 +847,7 @@ pub fn export_unedited(
         audio_inputs: &[],
         picture_inputs: &[],
         audio_file: None,
+        video_taps: &[],
         bitrate_kbps,
     };
     let expected = ExpectedOutput {
@@ -1050,9 +1051,31 @@ pub struct Segment<'a> {
     pub size: (u32, u32),
     /// Where the sound goes: a WAV of 32-bit float samples at 48 kHz in
     /// stereo, shaped but neither normalised nor limited. Not written when
-    /// the video has no sound and no effects.
+    /// the video has no sound and no effects. It has every frame of the
+    /// picture before `hold` and `keep`: the sequence cuts it.
     pub sound: &'a Path,
+    /// Frames the first and the last frame of the picture are repeated,
+    /// before and after it: the part of a handle the video does not have
+    /// (ADR 0030, item 6).
+    pub hold: (i64, i64),
+    /// The frames `[start, end)` of the picture, `hold` included, that go to
+    /// `request.output`; all of them when `None` (ADR 0030, item 8).
+    pub keep: Option<(i64, i64)>,
+    /// Other stretches of frames, counted as `keep`, written without loss to
+    /// their own files: the handles of the transitions.
+    pub taps: &'a [SegmentTap<'a>],
 }
+
+/// A stretch of the frames of a segment written without loss to `output`;
+/// see [`Segment::taps`].
+#[derive(Debug, Clone, Copy)]
+pub struct SegmentTap<'a> {
+    pub frames: (i64, i64),
+    pub output: &'a Path,
+}
+
+/// Label of the picture of a segment once cut to its frames.
+const KEPT_LABEL: &str = "kept";
 
 /// Exports one clip of a sequence: like [`export_edited`], at the size of
 /// the sequence, the picture alone in `request.output` and the sound in
@@ -1305,6 +1328,68 @@ fn export_with(
             duration,
         ),
     };
+    // A segment around a transition: its handles held where the video has
+    // none, its own frames to the MP4 and the frames of its windows to
+    // their own files (ADR 0030, item 8).
+    let mut tap_labels = Vec::new();
+    let (video_label, duration) = match segment {
+        Some(segment)
+            if segment.keep.is_some() || !segment.taps.is_empty() || segment.hold != (0, 0) =>
+        {
+            let (front, back) = (segment.hold.0.max(0), segment.hold.1.max(0));
+            let held = graph.total_frames + front + back;
+            let (start, end) = segment.keep.unwrap_or((0, held));
+            if start < 0 || end > held || end <= start {
+                return Err(ExportError::Validation(format!(
+                    "the frames {start} to {end} are not in a segment of {held}"
+                )));
+            }
+            let mut chain = format!(";\n[{video_label}]");
+            if front > 0 {
+                chain.push_str(&format!("tpad=start={front}:start_mode=clone,"));
+            }
+            if back > 0 {
+                chain.push_str(&format!("tpad=stop={back}:stop_mode=clone,"));
+            }
+            chain.push_str(&format!("split={}[cut0]", 1 + segment.taps.len()));
+            for index in 0..segment.taps.len() {
+                chain.push_str(&format!("[cut{}]", index + 1));
+            }
+            let trim = |from: &str, (first, last): (i64, i64), to: &str| {
+                format!(
+                    ";\n[{from}]trim=start_frame={first}:end_frame={last},setpts=PTS-STARTPTS[{to}]"
+                )
+            };
+            chain.push_str(&trim("cut0", (start, end), KEPT_LABEL));
+            for (index, tap) in segment.taps.iter().enumerate() {
+                let (first, last) = tap.frames;
+                if first < 0 || last > held || last <= first {
+                    return Err(ExportError::Validation(format!(
+                        "the frames {first} to {last} are not in a segment of {held}"
+                    )));
+                }
+                let label = format!("tap{index}");
+                chain.push_str(&trim(&format!("cut{}", index + 1), tap.frames, &label));
+                tap_labels.push(label);
+            }
+            chain.push('\n');
+            filter.push_str(&chain);
+            (KEPT_LABEL.to_owned(), frames_to_micros(end - start))
+        }
+        _ => (video_label, duration),
+    };
+    let video_taps: Vec<ae_media::VideoTap<'_>> = match segment {
+        Some(segment) => segment
+            .taps
+            .iter()
+            .zip(&tap_labels)
+            .map(|(tap, label)| ae_media::VideoTap {
+                label,
+                output: tap.output,
+            })
+            .collect(),
+        None => Vec::new(),
+    };
     let loudness = loudness.map(|loudness| ExpectedLoudness {
         window: program_window,
         ..loudness
@@ -1361,6 +1446,7 @@ fn export_with(
         audio_inputs: &audio_inputs,
         picture_inputs: &picture_inputs,
         audio_file: segment.map(|segment| segment.sound),
+        video_taps: &video_taps,
         bitrate_kbps,
     };
     let expected = ExpectedOutput {

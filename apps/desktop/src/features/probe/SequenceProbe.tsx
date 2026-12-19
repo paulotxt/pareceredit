@@ -30,6 +30,8 @@ function sequenceOf(config: SequenceProbeConfig): Sequence {
       atUs: at,
       durationUs: endUs - startUs,
       outputStartUs: startUs,
+      entry: null,
+      window: null,
     };
     at += endUs - startUs;
     return placed;

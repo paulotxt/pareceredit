@@ -15,6 +15,8 @@ function clips(lengths: number[]): SequenceClip[] {
       atUs: at,
       durationUs: length,
       outputStartUs: 0,
+      entry: null,
+      window: null,
     };
     at += length;
     return clip;
@@ -52,6 +54,8 @@ describe("an edge dragged", () => {
     atUs: 4_000_000,
     durationUs: 4_000_000,
     outputStartUs: outputAt(video, 1_000_000),
+    entry: null,
+    window: null,
   };
 
   it("ends where it was dropped, in kept time", () => {

@@ -1,0 +1,315 @@
+{
+  "sprint": 16,
+  "fixtures_unchanged": true,
+  "metrics": [
+    {
+      "id": "S16-A1",
+      "description": "exportação de 4 vídeos de cor sólida com 3 transições de 15 quadros (dissolver com alças, dissolver sem alças, preto): quadros da janela a até 8% da fórmula do item 9a, pontas no quadro ± 1, meio do preto escuro",
+      "value": 45.0,
+      "unit": "quadros na fórmula, de 45",
+      "target": "45 de 45, as 6 pontas no quadro ± 1, luma do meio do preto < 20",
+      "pass": true,
+      "note": "pontas (primeiro e último quadro misturado) [[53,67],[113,127],[173,187]], esperadas 53..67, 113..127 e 173..187; pior quadro a 1.2% da fórmula; luma do meio do preto 14.8; 240 quadros; log em logs/accept-s16-exportacao.log"
+    },
+    {
+      "id": "S16-A1-controles",
+      "description": "controles: sem transições não há janela; sem a alça do 1º vídeo, o lado dele depois do corte é vermelho, e não laranja",
+      "value": 2.0,
+      "unit": "de 2",
+      "target": "2",
+      "pass": true
+    },
+    {
+      "id": "S16-A2",
+      "description": "fora das janelas, diferença média por pixel da exportação com transições contra a mesma sem elas (regra do S9-A3), pior quadro",
+      "value": 0.0,
+      "unit": "% de 255",
+      "target": "<= 1, com o mesmo número de quadros",
+      "pass": true,
+      "note": "240 quadros com transições, 240 sem; 195 quadros comparados; média 0.0000%"
+    },
+    {
+      "id": "S16-A2-codificacoes",
+      "description": "quadros codificados uma vez (os clipes) e duas (as janelas), pela contagem da exportação",
+      "value": 45.0,
+      "unit": "quadros codificados duas vezes",
+      "target": "45 (3 janelas de 15), e clipes + janelas = todos os quadros",
+      "pass": true,
+      "note": "com transições: 3 janelas, 45 quadros nelas, 195 nos clipes, 240 no arquivo; sem: 0 janelas, 240 quadros"
+    },
+    {
+      "id": "S16-A3-cliques",
+      "description": "resíduo do passa-altas de 8ª ordem em 10 kHz (item 17, emendado) em cada janela, 20 ms antes e depois incluídos, contra o pico do som",
+      "value": -75.53310283463063,
+      "unit": "dB, pior janela",
+      "target": "<= -50",
+      "pass": true,
+      "note": "T1, T2 e T3: [-76.0, -76.3, -75.5] dB"
+    },
+    {
+      "id": "S16-A3-controle",
+      "description": "controle: um corte seco entre os tons de 1 kHz e 1,7 kHz, pelo mesmo AAC",
+      "value": -10.73106049420894,
+      "unit": "dB",
+      "target": "> -50",
+      "pass": true
+    },
+    {
+      "id": "S16-A3-nivel",
+      "description": "na dissolução com alças (T1), a janela de 50 ms mais baixa contra a mediana do som antes dela",
+      "value": 0.005510192978967154,
+      "unit": "dB abaixo",
+      "target": "<= 3",
+      "pass": true,
+      "note": "mediana antes -17.84 dB, mais baixa na janela -17.85 dB"
+    },
+    {
+      "id": "S16-A3-alca",
+      "description": "na dissolução sem alças (T2), o tom do clipe que entra antes do corte e o do que sai depois dele, pelo Goertzel, contra o pico do som",
+      "value": -100.53407040515032,
+      "unit": "dB, o mais alto",
+      "target": "< -60",
+      "pass": true,
+      "note": "antes e depois do corte: [-100.5, -141.8] dB; o tom que entra, já depois do corte: -0.0 dB"
+    },
+    {
+      "id": "S16-A2-tempo",
+      "description": "tempo a mais da exportação com transições: três clipes de 30 s da fala-base.mp4 em 1080p30, com legendas e cadeia de voz, e duas transições de 500 ms, mediana de 3 rodadas de cada",
+      "value": 14.500897108431165,
+      "unit": "%",
+      "target": "<= 25",
+      "pass": true,
+      "note": "sem transições [18.78, 18.70, 18.71] s (mediana 18.71), com [21.39, 21.42, 21.46] s (mediana 21.42); uma rodada de cada antes, sem contar; 2 janelas, 30 quadros nelas, 2670 nos clipes; a cópia em 1080p30 da fixture fica em target/"
+    },
+    {
+      "id": "S16-A4-quadro-alca",
+      "description": "critério (a) da emenda do item 18: o mesmo dissolver com o palco que espera desenhado com o quadro que a exportação mistura ali (o 1º da alça), no lugar do último do clipe, contra a exportação",
+      "value": 0.7054853451797386,
+      "unit": "% de 255, pior transição",
+      "target": "<= 1",
+      "pass": true,
+      "note": "dissolver 0.705 %, preto 0.388 %"
+    },
+    {
+      "id": "S16-A4-quadro-guarda",
+      "description": "guarda (b) da emenda do item 18: as duas capturas do dissolver diferem só pelo lado parado, w_A × |A(N−1) − A(N)| nas colunas da imagem do 1º clipe",
+      "value": 0.34824048543028324,
+      "unit": "% de 255",
+      "target": "0.353 ± 0,1",
+      "pass": true,
+      "note": "w_A = 0.5; |A(N−1) − A(N)| = 2.222 % nas colunas 435..842 de 1280"
+    },
+    {
+      "id": "S16-A4-quadro",
+      "description": "diferença absoluta média entre o palco da página (regra de captura do S14-A3) e a exportação no quadro do meio de cada transição (o primeiro depois do corte): um dissolver e um preto no projeto do S14-A3",
+      "value": 1.0159132171387073,
+      "unit": "% de 255, pior transição",
+      "target": "<= 1 (com a ressalva do ADR 0030, item 18: vale o S16-A4-quadro-alca com a guarda)",
+      "pass": false,
+      "note": "dissolver no clipe 1, quadro 120 da exportação: 1.016 %; o clipe que entra sozinho: 17.175 %; opacidades [\"1\",\"0.5\"]; preto no clipe 2, quadro 240 da exportação: 0.388 %; o clipe que entra sozinho: 46.610 %; opacidades null; diagnóstico, o palco que espera com o 1º quadro da alça, como a exportação: 0.705 %; no dissolver, a prévia mostra o último quadro do clipe que sai, e a exportação o primeiro da alça dele (ADR 0030, item 12); log em logs/accept-playwright-s16-quadro.log"
+    },
+    {
+      "id": "S16-A4-quadro-controle",
+      "description": "controle: a captura contra o quadro do clipe que entra sozinho, sem a mistura, menor diferença",
+      "value": 17.175393036265433,
+      "unit": "% de 255",
+      "target": "> 1",
+      "pass": true
+    },
+    {
+      "id": "S16-A4-passagens-dissolver",
+      "description": "passagens na prévia da sequência com uma transição (dissolver, 500 ms) em cada clipe menos o primeiro, em dia (|atraso| <= 1 quadro, regra do S13-A1) e no quadro certo, contadas no corte; 51 clipes do projeto do S14-A2",
+      "value": 50.0,
+      "unit": "de 50",
+      "target": ">= 48 e 0 quadros errados",
+      "pass": true,
+      "note": "atraso de 0.29 a 0.81 quadro; 0 errados (0 sem os quadros da regra); 50 janelas; sonda do app (WebView2); relatório em logs/accept-s16-passagens-dissolver.json"
+    },
+    {
+      "id": "S16-A4-pulos-dissolver",
+      "description": "pulos dos cortes dentro dos clipes, pela regra do S14-A2",
+      "value": 51.0,
+      "unit": "de 51",
+      "target": ">= 49 e 0 quadros errados",
+      "pass": true,
+      "note": "0 no quadro errado"
+    },
+    {
+      "id": "S16-A4-camadas-dissolver",
+      "description": "amostras do palco com as camadas de outro clipe que o da imagem, ou fora da tela, pela regra do S16-A4 (item 12): nas janelas, os dois palcos podem estar na tela",
+      "value": 0.0,
+      "unit": "de 765 amostras (621 nas janelas)",
+      "target": "0",
+      "pass": true
+    },
+    {
+      "id": "S16-A4-voz-dissolver",
+      "description": "voz pela guarda do ADR 0028 (mediana de cada clipe a até 1/30 s e toda amostra a até 2/30 s)",
+      "value": 1.0,
+      "unit": "passou (1) ou não (0)",
+      "target": "1",
+      "pass": true,
+      "note": "clipes reprovados: []; pior clipe pela regra do S14-A4: 75.0 %"
+    },
+    {
+      "id": "S16-A4-passagens-preto",
+      "description": "passagens na prévia da sequência com uma transição (preto, 500 ms) em cada clipe menos o primeiro, em dia (|atraso| <= 1 quadro, regra do S13-A1) e no quadro certo, contadas no corte; 51 clipes do projeto do S14-A2",
+      "value": 50.0,
+      "unit": "de 50",
+      "target": ">= 48 e 0 quadros errados",
+      "pass": true,
+      "note": "atraso de 0.28 a 0.81 quadro; 0 errados (0 sem os quadros da regra); 50 janelas; sonda do app (WebView2); relatório em logs/accept-s16-passagens-preto.json"
+    },
+    {
+      "id": "S16-A4-pulos-preto",
+      "description": "pulos dos cortes dentro dos clipes, pela regra do S14-A2",
+      "value": 51.0,
+      "unit": "de 51",
+      "target": ">= 49 e 0 quadros errados",
+      "pass": true,
+      "note": "0 no quadro errado"
+    },
+    {
+      "id": "S16-A4-camadas-preto",
+      "description": "amostras do palco com as camadas de outro clipe que o da imagem, ou fora da tela, pela regra do S16-A4 (item 12): nas janelas, os dois palcos podem estar na tela",
+      "value": 0.0,
+      "unit": "de 765 amostras (621 nas janelas)",
+      "target": "0",
+      "pass": true
+    },
+    {
+      "id": "S16-A4-voz-preto",
+      "description": "voz pela guarda do ADR 0028 (mediana de cada clipe a até 1/30 s e toda amostra a até 2/30 s)",
+      "value": 1.0,
+      "unit": "passou (1) ou não (0)",
+      "target": "1",
+      "pass": true,
+      "note": "clipes reprovados: []; pior clipe pela regra do S14-A4: 75.0 %"
+    },
+    {
+      "id": "S16-teto-fps",
+      "description": "quadros por segundo de uma página vazia no mesmo Edge (teto da máquina)",
+      "value": 59.994817723386014,
+      "unit": "fps",
+      "target": "diagnóstico, sem limite",
+      "pass": true,
+      "note": "301 quadros, 0 acima de 25 ms; janela de 1920x1080 a 150%"
+    },
+    {
+      "id": "S16-A5-fps",
+      "description": "quadros por segundo da timeline de sequência com 19 transições: 20 clipes, 2 h, 3000 cortes, a faixa de música (regra do S13-A4)",
+      "value": 60.00120002400048,
+      "unit": "fps",
+      "target": ">= 58, no máximo 5% dos quadros acima de 25 ms, 19 transições desenhadas",
+      "pass": true,
+      "note": "19 transições desenhadas na faixa delas; 300 quadros; 95% em até 16.9 ms, pior 17.1 ms, 0 acima de 25 ms; miniaturas de cada vídeo, 3000 emendas, canvas de 1704 pixels do dispositivo (janela de 1920x1080 a 150%); zoom e rolagem a cada quadro; Edge com IPC simulado"
+    },
+    {
+      "id": "S16-A5-fps-controle",
+      "description": "controle: o mesmo teste com as transições sem simulação precisa reprovar",
+      "value": 0.0,
+      "unit": "passou (1) ou não (0)",
+      "target": "0",
+      "pass": true,
+      "note": "log em logs/accept-s16-timeline-controle.log"
+    },
+    {
+      "id": "S16-S13-A4",
+      "description": "de novo, ADR 0030: quadros por segundo da timeline de sequência: 20 clipes de 3 vídeos, 2 h, 3000 cortes aceitos fechados dentro dos clipes",
+      "value": 60.00120002400048,
+      "unit": "fps",
+      "target": ">= 58, no máximo 5% dos quadros acima de 25 ms",
+      "pass": true,
+      "note": "300 quadros; 95% em até 16.9 ms, pior 17.1 ms, 0 acima de 25 ms; miniaturas de cada vídeo, 3000 emendas, canvas de 1704 pixels do dispositivo (janela de 1920x1080 a 150%); zoom e rolagem a cada quadro; Edge com IPC simulado"
+    },
+    {
+      "id": "S16-S15-A1",
+      "description": "de novo, ADR 0030: quadros por segundo da timeline de sequência: 20 clipes de 3 vídeos, 2 h, 3000 cortes aceitos fechados dentro dos clipes, com os 50 trechos da música (S15-A1)",
+      "value": 60.00120002400048,
+      "unit": "fps",
+      "target": ">= 58, no máximo 5% dos quadros acima de 25 ms",
+      "pass": true,
+      "note": "50 trechos desenhados"
+    },
+    {
+      "id": "S16-A5",
+      "description": "criar, trocar o tipo, mudar a duração, apagar e desfazer uma transição na timeline da sequência, contra as chamadas que cada gesto faz (e2e com IPC simulado), com os outros testes da timeline",
+      "value": 14.0,
+      "unit": "testes",
+      "target": "14 de 14",
+      "pass": true,
+      "note": "e2e/sequence-timeline.spec.ts; log em logs/accept-s16-a5.log"
+    },
+    {
+      "id": "S16-S14-A2",
+      "description": "de novo, ADR 0030: passagens entre vídeos na prévia da sequência com legendas, voz e cor ligadas, em dia (|atraso| <= 1 quadro) e no quadro certo; 51 clipes de um projeto real que alternam 3 vídeos (30, 25 e 30 fps)",
+      "value": 50.0,
+      "unit": "de 50",
+      "target": ">= 48 e 0 quadros errados",
+      "pass": true,
+      "note": "atraso de 0.29 a 0.81 quadro; 0 errados (0 sem os quadros da regra); sonda do app (WebView2) sobre o projeto aberto como o app abre"
+    },
+    {
+      "id": "S16-S14-A4",
+      "description": "de novo, ADR 0030: voz tratada e música da sequência a até 1 quadro (1/30 s) da imagem, a partir do 3º quadro de cada clipe; a música contra o tempo da exportação do quadro (item 9a)",
+      "value": 75.0,
+      "unit": "% (pior clipe)",
+      "target": ">= 95 em todo clipe, voz e música (só diagnóstico: a ressalva do ADR 0028 vale; não reprova a Sprint 16)",
+      "pass": true,
+      "note": "pior voz 100.0 %, pior música 75.0 % (42 clipes com música; abaixo de 95 %: [12, 13, 16, 20, 22, 25, 27, 28, 32, 33, 34, 37, 41, 42, 43, 46, 48, 49]); amostras a até 1 quadro: voz 663 de 663 (pior 33 ms), música 527 de 546 (pior 43 ms); com ≥ 8 amostras por clipe, 95 % é nenhuma falta no clipe; faltas: [clipe 12 (30 fps) 10.900 s música -33.6 ms no pulo; clipe 13 (25 fps) 10.960 s música -36.7 ms no pulo; clipe 16 (25 fps) 13.360 s música -36.9 ms no pulo; clipe 20 (30 fps) 15.700 s música -33.6 ms no pulo; clipe 22 (25 fps) 18.160 s música -36.8 ms no pulo; clipe 25 (25 fps) 20.320 s música +43.0 ms; clipe 25 (25 fps) 20.560 s música -37.1 ms no pulo; clipe 27 (30 fps) 22.900 s música -33.5 ms no pulo; clipe 28 (25 fps) 22.960 s música -36.8 ms no pulo; clipe 32 (30 fps) 25.300 s música -33.5 ms no pulo; clipe 33 (30 fps) 27.700 s música -33.5 ms no pulo; clipe 34 (25 fps) 27.760 s música -36.8 ms no pulo; clipe 37 (25 fps) 30.160 s música -36.9 ms no pulo; clipe 41 (30 fps) 32.500 s música -33.6 ms no pulo; clipe 42 (30 fps) 34.900 s música -33.4 ms no pulo; clipe 43 (25 fps) 34.960 s música -36.7 ms no pulo; clipe 46 (25 fps) 37.360 s música -36.8 ms no pulo; clipe 48 (30 fps) 39.700 s música -33.5 ms no pulo; clipe 49 (25 fps) 39.760 s música -36.8 ms no pulo]"
+    },
+    {
+      "id": "S16-S14-A4-controle",
+      "description": "de novo, ADR 0030: controle: a mesma conta com o esperado deslocado de 100 ms precisa reprovar",
+      "value": 0.0,
+      "unit": "passou (1) ou não (0)",
+      "target": "0",
+      "pass": true
+    },
+    {
+      "id": "S16-S14-A4-pulo",
+      "description": "de novo, ADR 0030: diagnóstico: a música no quadro do pulo de um corte, nas duas pontas do instante possível na tela (o callback e 1 refresh depois); e a proposta de critério do item 13, registrada e não aplicada",
+      "value": 0.0,
+      "unit": "de 42 quadros de pulo fora nas duas pontas",
+      "target": "registrado (não reprova)",
+      "pass": true,
+      "note": "refresh medido 16.7 ms; quadros de pulo com música fora de 1 quadro: 18 na ponta cedo (a regra de hoje), 0 na tardia, 0 nas duas; voz fora de 1 quadro: 0 em quadros com o callback atrasado (menos de 8 ms antes da tela), 0 nos outros"
+    },
+    {
+      "id": "S16-S14-A4-ressalva",
+      "description": "de novo, ADR 0030: diagnóstico: a guarda da ressalva (ADR 0028), escrita depois de todas as rodadas: em cada clipe e cada som, mediana a até 1 quadro e toda amostra a até 2 quadros",
+      "value": 1.0,
+      "unit": "passou (1) ou não (0)",
+      "target": "1 (a guarda do ADR 0028 passa)",
+      "pass": true,
+      "note": "pior amostra 43.0 ms, pior mediana 15.1 ms; clipes reprovados: []"
+    },
+    {
+      "id": "S16-S14-A4-ressalva-controle",
+      "description": "de novo, ADR 0030: controle da guarda: o clipe com menos amostras deslocado 100 ms e 40 ms precisa reprovar nos dois",
+      "value": 1.0,
+      "unit": "reprovou nos dois (1) ou não (0)",
+      "target": "1",
+      "pass": true,
+      "note": "clipe Some(0); 100 ms reprova os clipes [0]; 40 ms reprova os clipes [0]"
+    },
+    {
+      "id": "S16-A6",
+      "description": "transições no FCPXML, na EDL e no XML do Premiere, lidas de volta pelo validador do S13-A3 e comparadas com as do projeto",
+      "value": 3.0,
+      "unit": "taxas idênticas",
+      "target": "3 de 3 (30, 25 e 30000/1001 fps), com os controles",
+      "pass": true,
+      "note": "transitions_rate_30_1: 11 eventos, 4 transições, 2 como corte; transitions_rate_25_1: 11 eventos, 4 transições, 2 como corte; transitions_rate_30000_1001: 11 eventos, 4 transições, 2 como corte; S13-A3 e S10-A1 na mesma rodada: true; em cada taxa, as que não cabem nos trechos ou não têm alça no arquivo saem como corte (ADR 0030, item 14)"
+    },
+    {
+      "id": "S16-A7",
+      "description": "compatibility with the v2.0.0 CLI built from its tag: open, cuts, refusal of a sequence with a transition and reading after it is taken apart",
+      "value": 7.0,
+      "unit": "checks",
+      "target": "7 of 7",
+      "pass": true,
+      "note": "[ok] control: the v2.0.0 CLI has no `sequence` command (refused); [ok] v2.0.0 project read by the new version: 1 media with the same fields, 7 operations, same text: true; [ok] cuts edited by the new version read by v2.0.0: 11 operations, changed: true, same text: true; [ok] music and overlay of a video written by the new version read by v2.0.0: 13 operations, same text: true; [ok] v2.0.0 with a sequence of 2 clips and 1 transitions: exit non-zero, message `error: stored data is not valid: unknown variant `clip`, expected one of `cut`, `caption_block`, `caption_style`, `audio_chain`, `volume`, `ducking`, `sfx`, `emphasis`, `music`, `overlay`, `zoom`, `reframe`, `lut`, `external_audio`, `brand`: unknown variant `clip`, expected one of `cut`, `caption_block`, `caption_style`, `audio_chain`, `volume`, `ducking`, `sfx`, `emphasis`, `music`, `overlay`, `zoom`, `reframe`, `lut`, `external_audio`, `brand``; [ok] v2.0.0 after \"Desfazer a sequência\": exit 0, same operations as before: true; [ok] sources unchanged (SHA-256)"
+    }
+  ]
+}

@@ -27,6 +27,23 @@ Os cortes do vídeo (silêncios, vícios e os que você aceitou) continuam sendo
 
 Um clique num clipe escolhe o vídeo dele nos painéis (Texto, Legendas, Áudio, Imagem e Cortes), que continuam sendo de um vídeo. `Ctrl` + clique escolhe mais de um clipe.
 
+## Transições
+
+Entre dois clipes, a passagem pode ser um corte seco (o padrão), uma **dissolução** ou uma **passagem pelo preto**. A transição pertence ao clipe que entra.
+
+- **Criar:** passe o mouse na emenda, na faixa estreita ao pé dos clipes, e clique no **+**. Ela nasce como dissolução de 0,5 s.
+- **Trocar o tipo ou a duração:** clique no bloco da transição. O menu tem **Dissolver**, **Passar pelo preto** e as durações de 0,25 s, 0,5 s, 1 s e 2 s.
+- **Mudar a duração com o mouse:** arraste uma borda do bloco. A duração vai de 0,1 s a 3 s.
+- **Apagar:** com o bloco escolhido, aperte `Delete`, ou use **Apagar a transição** no menu. `Ctrl+Z` desfaz.
+
+A transição fica metade antes e metade depois do corte, e a sequência não muda de duração.
+
+**Clipes curtos:** um clipe cede a cada transição no máximo metade dos seus quadros, menos um. Num clipe curto, o bloco fica menor que a duração escolhida, porque mostra a duração que a exportação vai usar.
+
+**Alças:** na dissolução, a exportação usa os quadros do vídeo antes e depois de cada clipe (as alças). Quando o vídeo acaba antes, o primeiro ou o último quadro fica parado no lugar da alça, e o som que falta é silêncio.
+
+O som cruza junto com a imagem, sem clique. Na dissolução, as duas vozes se misturam com o nível constante. Na passagem pelo preto, o som de um clipe desce até o corte e o do outro sobe depois dele.
+
 ## Prévia
 
 O player toca a sequência sem pausa nas emendas, mesmo entre vídeos de taxas de quadros diferentes.
@@ -40,6 +57,8 @@ A prévia da sequência mostra cada clipe como a exportação vai sair:
 - a música e as sobreposições do vídeo do clipe, presas ao clipe.
 
 Na emenda, as camadas trocam junto com a imagem do vídeo que entra.
+
+Nas transições, a prévia mostra a mistura da exportação com uma diferença: o lado que espera fica parado. Antes do corte, o clipe que entra fica no primeiro quadro dele. Depois do corte, o que sai fica no último quadro. A exportação mostra esses lados em movimento, pelas alças. Na prévia, a voz não se mistura e troca no corte, como num corte seco. Isso mantém a prévia em dia nas passagens e nos pulos.
 
 Os controles **Antes/Depois** da voz, **área segura** das legendas e **Mostrar o quadro inteiro** valem também no modo sequência.
 
@@ -95,7 +114,7 @@ Um trecho de música ou uma sobreposição que atravessa dois clipes fica cortad
 Com a sequência na tela, **Exportar** (ou `Ctrl+E`) abre **Exportar sequência**. Em **O que exportar**:
 
 - **Vídeo editado (MP4):** cada clipe sai pelo caminho de exportação do seu vídeo, com cortes, legendas, voz tratada, efeitos, enquadramento e cor. Depois, os segmentos são emendados sem uma segunda codificação da imagem. O som da sequência inteira é normalizado uma vez, no volume final do vídeo do primeiro clipe (ou −16 LUFS). A abertura e o encerramento do kit de marca do vídeo do primeiro clipe entram uma vez cada.
-- **FCPXML, EDL ou XML do Premiere:** só os cortes de cada clipe, na ordem da sequência, apontando para os vídeos originais. Vinhetas, música, legendas, áudio tratado e efeitos ficam de fora. Cada clipe tem os mesmos quadros do vídeo exportado. No EDL, cada evento traz também o caminho do arquivo, para separar dois vídeos de mesmo nome.
+- **FCPXML, EDL ou XML do Premiere:** só os cortes de cada clipe, na ordem da sequência, apontando para os vídeos originais, e as transições da imagem (dissolução e passagem pelo preto). Uma transição sai como corte seco quando não cabe nos trechos vizinhos ou quando falta alça no vídeo para a dissolução. O som não leva transição nesses arquivos. Vinhetas, música, legendas, áudio tratado e efeitos ficam de fora. Cada clipe tem os mesmos quadros do vídeo exportado. No EDL, cada evento traz também o caminho do arquivo, para separar dois vídeos de mesmo nome.
 
 A exportação nunca grava por cima de um arquivo que ela lê: os vídeos do projeto, a música da sequência, a música e as sobreposições de cada vídeo, as vinhetas e o som de um gravador externo.
 

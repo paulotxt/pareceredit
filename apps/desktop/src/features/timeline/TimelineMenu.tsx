@@ -5,6 +5,8 @@ export interface MenuItem {
   id: string;
   label: string;
   keys?: string;
+  /** One of a choice, marked when it is the current one. */
+  checked?: boolean;
 }
 
 /**
@@ -74,14 +76,22 @@ export function TimelineMenu({
         <button
           key={item.id}
           type="button"
-          role="menuitem"
+          role={item.checked === undefined ? "menuitem" : "menuitemradio"}
+          aria-checked={item.checked}
           className="flex w-full items-center justify-between gap-4 px-3 py-1.5 text-left hover:bg-border focus-visible:bg-border focus-visible:outline-none"
           onClick={() => {
             onClose();
             onPick(item.id);
           }}
         >
-          <span>{item.label}</span>
+          <span className="flex items-center gap-2">
+            {item.checked !== undefined && (
+              <span aria-hidden className="w-3 text-accent">
+                {item.checked ? "✓" : ""}
+              </span>
+            )}
+            {item.label}
+          </span>
           {item.keys !== undefined && <kbd className="text-xs text-muted">{item.keys}</kbd>}
         </button>
       ))}

@@ -21,6 +21,8 @@ function sample(): Sequence {
       atUs,
       durationUs: outputAt(video, endUs) - outputStartUs,
       outputStartUs,
+      entry: null,
+      window: null,
     };
   };
   const clips = [

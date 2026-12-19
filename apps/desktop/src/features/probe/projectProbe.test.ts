@@ -16,6 +16,8 @@ const CLIP: PlayClip = {
   skips: [{ start: 1.2, end: 1.36 }],
   firstFrame: 25,
   lastFrame: 44,
+  atUs: 0,
+  entry: null,
 };
 
 describe("the probe of the sequence of a project", () => {

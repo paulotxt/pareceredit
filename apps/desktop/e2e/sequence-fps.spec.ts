@@ -24,10 +24,19 @@ test.use({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1.5 });
  * on the canvas, so the lane cannot pass by drawing nothing; with
  * `PARECEREDIT_SEQUENCE_MUSIC_UNSIMULATED` the music is not simulated, and
  * the test must fail (the control).
+ *
+ * Criterion S16-A5 (ADR 0030, item 19) adds 19 transitions, one on each
+ * seam, dissolves and blacks in turn. Their blocks are counted on the
+ * canvas, in the band at the foot of the row of clips; with
+ * `PARECEREDIT_SEQUENCE_TRANSITIONS_UNSIMULATED` the sequence has none, and
+ * the test must fail (the control).
  */
 test("the timeline of a sequence of 20 clips and two hours runs at 60 fps", async ({ page }) => {
-  const simulated = process.env.PARECEREDIT_SEQUENCE_MUSIC_UNSIMULATED === undefined;
-  await page.addInitScript((withMusic: boolean) => {
+  const simulated = {
+    withMusic: process.env.PARECEREDIT_SEQUENCE_MUSIC_UNSIMULATED === undefined,
+    withTransitions: process.env.PARECEREDIT_SEQUENCE_TRANSITIONS_UNSIMULATED === undefined,
+  };
+  await page.addInitScript(({ withMusic, withTransitions }) => {
     const lengthsMs = [4_800_000, 2_998_400, 1_801_600];
     const pieces = [9, 6, 5];
     const CUT_EVERY = 3_200_000;
@@ -122,7 +131,18 @@ test("the timeline of a sequence of 20 clips and two hours runs at 60 fps", asyn
     const clips = order.map((clip, index) => {
       const video = videos[clip.assetId - 1];
       const durationUs = kept(video?.cuts ?? [], clip.startUs, clip.endUs);
-      const view = { id: index + 1, ...clip, atUs: at, durationUs };
+      const entry =
+        index > 0 && withTransitions
+          ? { kind: index % 2 === 0 ? "black" : "dissolve", durationUs: 500_000 }
+          : null;
+      const view = {
+        id: index + 1,
+        ...clip,
+        atUs: at,
+        durationUs,
+        entry,
+        window: entry === null ? null : { beforeUs: 250_000, afterUs: 250_000 },
+      };
       at += durationUs;
       return view;
     });
@@ -297,6 +317,9 @@ test("the timeline of a sequence of 20 clips and two hours runs at 60 fps", asyn
   await expect(canvas).toHaveAccessibleName(
     /20 clipes de 3 vídeos, 3000 cortes fechados, 2:00:00 no total/,
   );
+  await expect(canvas).toHaveAccessibleName(
+    simulated.withTransitions ? /19 transições$/ : /nenhuma transição$/,
+  );
   // No error notice: every command the page needed was answered.
   await expect(page.getByRole("alert")).toHaveCount(0);
 
@@ -349,6 +372,27 @@ test("the timeline of a sequence of 20 clips and two hours runs at 60 fps", asyn
       }
       return pieces;
     };
+    /**
+     * The blocks of the transitions drawn in their band, at the foot of the
+     * row of clips (over the music lane, 32 px, and its gap of 2 px): runs of
+     * the light blue of a block, brighter than any clip and bluer than the
+     * playhead.
+     */
+    const transitionBlocks = (): number => {
+      const context = element.getContext("2d");
+      if (context === null) return 0;
+      const row = Math.floor(((box.height - 41) * element.height) / box.height);
+      const { data } = context.getImageData(0, row, element.width, 1);
+      let blocks = 0;
+      let inside = false;
+      for (let x = 0; x < element.width; x += 1) {
+        const [red, blue] = [data[x * 4] ?? 0, data[x * 4 + 2] ?? 0];
+        const isBlock = red > 115 && blue > red + 35;
+        if (isBlock && !inside) blocks += 1;
+        inside = isBlock;
+      }
+      return blocks;
+    };
     const signature = (): string => {
       const context = element.getContext("2d");
       if (context === null) return "";
@@ -393,7 +437,12 @@ test("the timeline of a sequence of 20 clips and two hours runs at 60 fps", asyn
 
     for (let notch = 0; notch < 40; notch += 1) wheel(100, box.width / 2, false);
     await new Promise((resolve) => setTimeout(resolve, 400));
-    const whole = { drawn: drawn(), signature: signature(), music: musicPieces() };
+    const whole = {
+      drawn: drawn(),
+      signature: signature(),
+      music: musicPieces(),
+      transitions: transitionBlocks(),
+    };
     for (let notch = 0; notch < 12; notch += 1) wheel(-100, box.width / 2, false);
     await new Promise((resolve) => setTimeout(resolve, 400));
     const zoomed = signature();
@@ -409,6 +458,7 @@ test("the timeline of a sequence of 20 clips and two hours runs at 60 fps", asyn
       slowFrames: frames.filter((value) => value > 25).length,
       drawnAtStart: whole.drawn,
       musicPieces: whole.music,
+      transitionBlocks: whole.transitions,
       pictureChanged: zoomed !== whole.signature,
       canvasWidth: element.width,
       clips: size.clips,
@@ -433,6 +483,8 @@ test("the timeline of a sequence of 20 clips and two hours runs at 60 fps", asyn
   expect(result.pictureChanged).toBe(true);
   // The 50 pieces of music, each drawn apart in the lane.
   expect(result.musicPieces).toBe(50);
+  // The 19 transitions, each drawn on its seam.
+  expect(result.transitionBlocks).toBe(19);
   expect(result.fps).toBeGreaterThanOrEqual(58);
   expect(result.slowFrames).toBeLessThanOrEqual(Math.ceil(result.frames * 0.05));
 });

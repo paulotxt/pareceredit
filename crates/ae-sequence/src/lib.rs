@@ -12,7 +12,8 @@ use std::collections::HashMap;
 use ae_core::ops::{Anchor, OpId, OpKind, OpState, Operation, Origin, SourceRange};
 use ae_core::project::{AssetId, MediaAsset};
 use ae_core::sequence::{
-    clips_of, rank_between, renumbered, ClipParams, SequenceClip, SequenceMap,
+    clips_of, rank_between, renumbered, ClipParams, SequenceClip, SequenceMap, Transition,
+    MAX_TRANSITION,
 };
 use ae_core::time::Micros;
 use ae_core::timemap::TimeMap;
@@ -37,6 +38,10 @@ pub enum SequenceError {
     InvalidRange,
     #[error("a clip can only be split inside it, leaving at least 40 ms on each side")]
     InvalidSplit,
+    #[error("the first clip of the sequence has no clip before it to come in from")]
+    FirstClip,
+    #[error("a transition lasts more than 0 ms and at most 3 s")]
+    InvalidTransition,
     #[error(transparent)]
     Store(#[from] StoreError),
     #[error("a clip of the project cannot be read: {0}")]
@@ -141,7 +146,7 @@ fn clip_operation(asset: AssetId, source: SourceRange, rank: i64) -> Operation {
             at: source.start,
         },
         range: source,
-        params: serde_json::json!(ClipParams { rank }),
+        params: serde_json::json!(ClipParams { rank, entry: None }),
         origin: Origin::Manual,
         state: OpState::Accepted,
         pinned: true,
@@ -151,14 +156,20 @@ fn clip_operation(asset: AssetId, source: SourceRange, rank: i64) -> Operation {
 }
 
 /// The clip `operation` of `asset` showing `source` with `rank`.
+///
+/// The transition into the clip stays with it: trimming, moving and
+/// changing the stretch keep it (ADR 0030, item 4).
 fn changed(operation: &Operation, asset: AssetId, source: SourceRange, rank: i64) -> Operation {
+    let entry = serde_json::from_value::<ClipParams>(operation.params.clone())
+        .ok()
+        .and_then(|params| params.entry);
     Operation {
         anchor: Anchor::Source {
             asset_id: asset,
             at: source.start,
         },
         range: source,
-        params: serde_json::json!(ClipParams { rank }),
+        params: serde_json::json!(ClipParams { rank, entry }),
         ..operation.clone()
     }
 }
@@ -499,4 +510,58 @@ pub fn cut(store: &mut ProjectStore, start: Micros, end: Micros) -> Result<Appli
         return Err(SequenceError::InvalidRange);
     }
     Ok(store.apply("sequence.cut", changes)?)
+}
+
+/// Sets the transition into clip `id` from the clip before it: one command
+/// (ADR 0030, item 4).
+pub fn set_transition(
+    store: &mut ProjectStore,
+    id: OpId,
+    transition: Transition,
+) -> Result<Applied, SequenceError> {
+    if transition.duration <= Micros::ZERO || transition.duration > MAX_TRANSITION {
+        return Err(SequenceError::InvalidTransition);
+    }
+    let sequence = Sequence::read(store)?;
+    if sequence.index_of(id)? == 0 {
+        return Err(SequenceError::FirstClip);
+    }
+    entry_changed(
+        store,
+        &sequence,
+        id,
+        Some(transition),
+        "sequence.transition",
+    )
+}
+
+/// Takes the transition into clip `id` away: the clips meet in a cut again.
+pub fn clear_transition(store: &mut ProjectStore, id: OpId) -> Result<Applied, SequenceError> {
+    let sequence = Sequence::read(store)?;
+    entry_changed(store, &sequence, id, None, "sequence.transition.clear")
+}
+
+fn entry_changed(
+    store: &mut ProjectStore,
+    sequence: &Sequence,
+    id: OpId,
+    entry: Option<Transition>,
+    label: &str,
+) -> Result<Applied, SequenceError> {
+    let before = sequence.stored(id)?;
+    let clip = sequence.clips[sequence.index_of(id)?];
+    let after = Operation {
+        params: serde_json::json!(ClipParams {
+            rank: clip.rank,
+            entry
+        }),
+        ..before.clone()
+    };
+    Ok(store.apply(
+        label,
+        vec![Change::Update {
+            before: before.clone(),
+            after,
+        }],
+    )?)
 }

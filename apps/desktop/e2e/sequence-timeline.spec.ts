@@ -1,6 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { fitView, xAt, type TimelineView } from "../src/features/timeline/timelineModel";
+import {
+  fitView,
+  timeAt,
+  xAt,
+  zoomAt,
+  type TimelineView,
+} from "../src/features/timeline/timelineModel";
 
 /** One command the simulated Rust side was asked for, with its arguments. */
 interface Call {
@@ -86,7 +92,14 @@ async function open(page: Page, assembled = true): Promise<void> {
         cut(1, 1, 10_000, 12_000, "accepted"),
         cut(2, 1, 40_000, 44_000, "suggested"),
       ];
-      type Clip = { id: number; assetId: number; startUs: number; endUs: number };
+      type Entry = { kind: string; durationUs: number };
+      type Clip = {
+        id: number;
+        assetId: number;
+        startUs: number;
+        endUs: number;
+        entry?: Entry | null;
+      };
       let clips: Clip[] = assembled
         ? [
             { id: 10, assetId: 1, startUs: 0, endUs: 60_000_000 },
@@ -123,9 +136,18 @@ async function open(page: Page, assembled = true): Promise<void> {
         );
       const sequence = () => {
         let at = 0;
-        const placed = clips.map((clip) => {
+        const placed = clips.map((clip, index) => {
           const durationUs = kept(clip.assetId, clip.startUs, clip.endUs);
-          const view = { ...clip, atUs: at, durationUs };
+          // The window of a transition: half on each side (the clips here are long).
+          const entry = index > 0 ? (clip.entry ?? null) : null;
+          const half = entry === null ? 0 : entry.durationUs / 2;
+          const view = {
+            ...clip,
+            atUs: at,
+            durationUs,
+            entry,
+            window: entry === null ? null : { beforeUs: half, afterUs: half },
+          };
           at += durationUs;
           return view;
         });
@@ -322,6 +344,16 @@ async function open(page: Page, assembled = true): Promise<void> {
             clips = clips.filter((clip) => !args.clipIds.includes(clip.id));
           }),
         cut_sequence: () => sequencing(() => undefined),
+        set_transition: (args: { clipId: number; transition: Entry }) =>
+          sequencing(() => {
+            const clip = clips.find((candidate) => candidate.id === args.clipId);
+            if (clip !== undefined) clip.entry = { ...args.transition };
+          }),
+        clear_transition: (args: { clipId: number }) =>
+          sequencing(() => {
+            const clip = clips.find((candidate) => candidate.id === args.clipId);
+            if (clip !== undefined) clip.entry = null;
+          }),
         "plugin:dialog|save": () => "C:\\saída\\Sequência - ParecerEdit.mp4",
         export_sequence: () => 7,
         export_sequence_interchange: () => "C:\\saída\\Sequência - ParecerEdit.edl",
@@ -392,6 +424,8 @@ async function open(page: Page, assembled = true): Promise<void> {
         "split_clip",
         "delete_clips",
         "cut_sequence",
+        "set_transition",
+        "clear_transition",
         "export_sequence",
         "export_sequence_interchange",
         "add_sequence_music",
@@ -624,11 +658,89 @@ test("the button assembles every video of the project", async ({ page }) => {
   );
 });
 
+test("on a seam, a transition is put, changed, lengthened, deleted and the deletion undone (S16-A5)", async ({
+  page,
+}) => {
+  await open(page);
+  const canvas = sequenceCanvas(page);
+  await expect(canvas).toHaveAccessibleName(/nenhuma transição/);
+  const box = await canvas.boundingBox();
+  if (box === null) throw new Error("the sequence timeline has no box");
+  const { at, view } = await lane(page, 88_000);
+  // The band of the transitions: the 14 px at the foot of the row of clips,
+  // over the music lane (32 px) and its gap of 2 px.
+  const band = (ms: number, dx = 0) => ({ x: at(ms).x + dx, y: box.y + box.height - 34 - 2 - 7 });
+  // The seam of A and B is at 58 s: its button puts a dissolve of 0.5 s.
+  const seam = band(58_000);
+  await page.mouse.move(seam.x, seam.y);
+  await page.mouse.click(seam.x, seam.y);
+  await expect
+    .poll(() => calls(page, "set_transition"))
+    .toEqual([{ clipId: 11, transition: { kind: "dissolve", durationUs: 500_000 } }]);
+  await expect(canvas).toHaveAccessibleName(/1 transição/);
+
+  // A click on it opens its kind and length: one command each.
+  await page.mouse.click(seam.x, seam.y);
+  await page.getByRole("menuitemradio", { name: "Passar pelo preto" }).click();
+  await page.mouse.click(seam.x, seam.y);
+  await expect(page.getByRole("menuitemradio", { name: "Passar pelo preto" })).toBeChecked();
+  await page.getByRole("menuitemradio", { name: "2 s" }).click();
+  await expect
+    .poll(async () => (await calls(page, "set_transition")).slice(1))
+    .toEqual([
+      { clipId: 11, transition: { kind: "black", durationUs: 500_000 } },
+      { clipId: 11, transition: { kind: "black", durationUs: 2_000_000 } },
+    ]);
+
+  // Eight notches of Ctrl + wheel over the seam bring it close (zoom of 1.25
+  // a notch, anchored at the pointer, on a whole pixel as the events give
+  // it); then its end, 1 s after the seam, is dragged to 1.25 s: 2.5 s, the
+  // same on both sides.
+  let zoomed = view;
+  await page.keyboard.down("Control");
+  for (let notch = 0; notch < 8; notch += 1) {
+    await page.mouse.move(Math.round(seam.x), seam.y);
+    await page.mouse.wheel(0, -100);
+    zoomed = zoomAt(zoomed, 1 / 1.25, Math.round(seam.x) - box.x, 88_000, box.width);
+  }
+  await page.keyboard.up("Control");
+  const close = (ms: number, dx = 0) => ({ x: box.x + xAt(zoomed, ms) + dx, y: seam.y });
+  await drag(page, close(59_000, -1), close(59_250));
+  await expect.poll(async () => (await calls(page, "set_transition")).length).toBe(4);
+  const dragged = (await calls(page, "set_transition"))[3] as {
+    clipId: number;
+    transition: { kind: string; durationUs: number };
+  };
+  expect(dragged.clipId).toBe(11);
+  expect(dragged.transition.kind).toBe("black");
+  const asked = 2 * (timeAt(zoomed, close(59_250).x - box.x) - 58_000);
+  expect(Math.abs(dragged.transition.durationUs / 1000 - asked)).toBeLessThanOrEqual(
+    zoomed.msPerPixel * 3,
+  );
+  expect(Math.abs(dragged.transition.durationUs / 1000 - 2_500)).toBeLessThanOrEqual(
+    zoomed.msPerPixel * 3,
+  );
+
+  // The drag left it chosen: Delete deletes it, and Ctrl+Z brings it back.
+  await page.keyboard.press("Delete");
+  await expect.poll(() => calls(page, "clear_transition")).toEqual([{ clipId: 11 }]);
+  await expect(canvas).toHaveAccessibleName(/nenhuma transição/);
+  await page.keyboard.press("Control+z");
+  await expect.poll(async () => (await calls(page, "undo_sequence")).length).toBe(1);
+  await expect(canvas).toHaveAccessibleName(/1 transição/);
+  // Nothing else was asked of the sequence.
+  for (const command of ["move_clip", "trim_clip", "delete_clips", "cut_sequence"]) {
+    expect(await calls(page, command)).toEqual([]);
+  }
+});
+
 test("Ctrl+Z undoes a move of the sequence and Ctrl+Shift+Z does it again", async ({ page }) => {
   await open(page);
   await expect(sequenceCanvas(page)).toBeVisible();
   const { at } = await lane(page, 88_000);
   const colourAt = (ms: number) => clipColour(page, at(ms));
+  // The first frame of the timeline is drawn.
+  await expect.poll(async () => (await colourAt(5_000))[3]).toBe(255);
   // A is at 0–58 s and B at 58–88 s: their colours at 5 s and 80 s.
   const a = await colourAt(5_000);
   const b = await colourAt(80_000);
