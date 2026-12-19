@@ -43,7 +43,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 - [x] S16-T04 (fdc446e) — a transição na prévia da sequência: a janela vem do programa da exportação, a opacidade segue a fórmula do item 9a e o lado parado é um canvas; testes de unidade da janela (Rust e TS) e do palco parado.
 - [x] S16-T05 (dc0cdfd) — exportação: cada clipe vizinho de uma transição exportado uma vez sobre o trecho com as alças (emenda do item 8), o principal cortado em quadros, as janelas sem perda e misturadas pelo `blend`, o som cruzado e a fala das alças no ducking; teste de unidade das alças a 25, 29,97 e 30 fps e testes de exportação real das três janelas do S16-A1 e do som da alça que falta.
 - [x] S16-T06 (527fa4d) — a transição na timeline da sequência: bloco da largura da janela efetiva (calculada no Rust, como na exportação), + na emenda, menu de tipo e duração, borda arrastada, Delete e Ctrl+Z; e2e do S16-A5 (14/14) e o teste de fps com 19 transições contadas no canvas: 60,0 fps, p95 16,8 ms, e o controle sem transições falha.
-- [ ] S16-T07 — FCPXML, EDL e XML do Premiere com transições (S16-A6) e o teste de compatibilidade (S16-A7).
+- [x] S16-T07 (1f6caae) — FCPXML, EDL e XML do Premiere com transições: as janelas da exportação, vindas do `ae_core`; transição como corte quando não cabe no trecho ou falta alça no arquivo (emenda do item 14). S16-A6: 3 de 3 taxas idênticas no validador, com controles; S16-A7: 7 de 7 conferências com a CLI v2.0.0.
 - [ ] S16-T08 — `cargo xtask accept --sprint 16`, guia do usuário, `verify` completo, relatório e auditoria.
 
 ### Sprint 15 — Faixas da sequência
