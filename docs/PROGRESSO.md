@@ -4,8 +4,8 @@
 
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11; ampliado em 2026-12-16 com as Sprints 12 e 13 (timeline de edição e sequência de vários vídeos, `DECISOES.md` item 15); ampliado em 2026-12-18 com as Sprints 14 e 15 (prévia completa e faixas da sequência, `DECISOES.md` item 16); ampliado em 2026-12-19 com as Sprints 16 e 17 (transições e sobreposições da sequência, `DECISOES.md` item 18)
-- **Sprint atual:** 16, transições entre clipes (Sprint 15 CONCLUÍDA; sem release pública por decisão do usuário, `DECISOES.md` item 17)
-- **Última verificação completa:** 2026-12-19, `verify` com exit code 0, 11 de 11 passos, sobre o fechamento da Sprint 15 (`logs/verify-s15-final.log`); `installer --check` com exit code 0 sobre f182141 (`logs/installer-check-s15.log`)
+- **Sprint atual:** 17, sobreposições da sequência e música depois do pulo (Sprint 16 CONCLUÍDA COM RESSALVAS; sem release pública por decisão do usuário, `DECISOES.md` item 17)
+- **Última verificação completa:** 2026-12-19, `verify` com exit code 0, 11 de 11 passos, sobre o fechamento da Sprint 16 (`logs/verify-s16.log` e a rodada do auditor em `logs/auditoria-16.log`)
 - **Resumo do projeto:** [ANDAMENTO.md](ANDAMENTO.md)
 
 ## Sprints
@@ -30,7 +30,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 13 | Sequência de vários vídeos | CONCLUÍDA | 2026-12-16 | 2026-12-18 | APROVADA (3ª auditoria) | [sprint-13.md](sprints/sprint-13.md) | sprint-13 |
 | 14 | Prévia completa da sequência | CONCLUÍDA COM RESSALVAS | 2026-12-18 | 2026-12-19 | 3º ciclo REPROVADA; fechada com ressalvas pela regra dos 3 ciclos (ADR 0028) | [sprint-14.md](sprints/sprint-14.md) | |
 | 15 | Faixas da sequência | CONCLUÍDA | 2026-12-18 | 2026-12-19 | APROVADA (1ª auditoria) | [sprint-15.md](sprints/sprint-15.md) | sprint-15 |
-| 16 | Transições entre clipes | EM AUDITORIA | 2026-12-19 | | | [sprint-16.md](sprints/sprint-16.md) | |
+| 16 | Transições entre clipes | CONCLUÍDA COM RESSALVAS | 2026-12-19 | 2026-12-19 | APROVADA COM RESSALVAS (1ª auditoria) | [sprint-16.md](sprints/sprint-16.md) | sprint-16 |
 | 17 | Sobreposições da sequência e música depois do pulo | PENDENTE | | | | | |
 
 ## Tarefas da sprint atual
@@ -45,7 +45,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 - [x] S16-T06 (527fa4d) — a transição na timeline da sequência: bloco da largura da janela efetiva (calculada no Rust, como na exportação), + na emenda, menu de tipo e duração, borda arrastada, Delete e Ctrl+Z; e2e do S16-A5 (14/14) e o teste de fps com 19 transições contadas no canvas: 60,0 fps, p95 16,8 ms, e o controle sem transições falha.
 - [x] S16-T07 (1f6caae) — FCPXML, EDL e XML do Premiere com transições: as janelas da exportação, vindas do `ae_core`; transição como corte quando não cabe no trecho ou falta alça no arquivo (emenda do item 14). S16-A6: 3 de 3 taxas idênticas no validador, com controles; S16-A7: 7 de 7 conferências com a CLI v2.0.0.
 - [x] S16-T08 (a10163f, aec53d0, 3a7a601, fb260b4, 455f2d6, b4956b3) — aceite: `xtask/src/sprint16.rs` e o teste de exportação real com as linhas METRIC; duas correções da prévia achadas pela medição (fundo preto nos palcos, `windowFrame` pelo quadro que contém o instante); emendas dos itens 12, 16, 17 e 18 antes da medição de registro; guia do usuário. `verify` completo com exit code 0. `accept --sprint 16` com 34 de 35 métricas passando: o S16-A4-quadro (1,016 %) tem a ressalva do item 18, com o critério (a) em 0,705 % e a guarda (b) passando.
-- [ ] Auditoria da Sprint 16.
+- [x] Auditoria da Sprint 16: APROVADA COM RESSALVAS no 1º ciclo (ressalva do S16-A4-quadro, ADR 0030, item 18); os achados de texto foram corrigidos.
 
 ### Sprint 15 — Faixas da sequência
 

@@ -121,8 +121,9 @@ Os dois foram corrigidos em b4956b3.
     - `crates/ae-interop/src/{lib,edl,fcpxml,xmeml}.rs` e o teste de ida e volta;
     - `crates/ae-cli/src/main.rs`;
   - app: `apps/desktop/src-tauri/src/{dto,lib,sequence}.rs`, `bindings.ts`;
-  - prévia: `SequencePlayer.tsx`, `sequenceEngine.ts`, `clipStage.ts`, `sequencePlayback.ts` e os testes, `StageMeasurement.tsx`, `SequenceProbe.tsx`;
-  - timeline: `SequenceTimeline.tsx`, `TimelineMenu.tsx`, `sequence.ts`;
+  - prévia: `SequencePlayer.tsx`, `sequenceEngine.ts`, `clipStage.ts`, `sequencePlayback.ts` e os testes, `sequenceSounds.test.ts`, `StageMeasurement.tsx`, `SequenceProbe.tsx`, `projectProbe.test.ts`;
+  - timeline: `SequenceTimeline.tsx`, `TimelineMenu.tsx`, `sequence.ts`, `sequenceEdit.test.ts`, `sequenceLanding.test.ts`;
+  - outros testes com os campos novos: `AudioPanel.test.tsx`;
   - estado e textos: `lib/backend.ts`, `pt-BR.json`;
   - e2e: `sequence-timeline`, `sequence-fps`, `sequence-colour`, `sequence-music-lane`;
   - xtask: `xtask/src/{accept,main,sprint13,sprint14}.rs`;
@@ -146,4 +147,22 @@ Os dois foram corrigidos em b4956b3.
 
 ## Auditoria
 
-(preenchida depois da auditoria)
+**1º ciclo: APROVADA COM RESSALVAS.** A ressalva aceita é a do S16-A4-quadro (ADR 0030, item 18).
+
+- **O que o auditor refez:**
+  - o `verify` completo: 11 de 11 passos, exit code 0;
+  - o `accept --sprint 16`: exit code 1 só pelo S16-A4-quadro, com o mesmo 1,016 %;
+  - os SHA-256 das fixtures antes e depois: iguais;
+  - os testes Rust de cada critério sem [M], rodados à parte (`logs/auditoria-16-testes.log`).
+- **Números da rodada do auditor que mudaram, todos passando:**
+  - S16-A2-tempo: +14,9 % (registro: +14,5 %);
+  - S16-S14-A4: 69,2 % (registro: 75,0 %). Ele é só diagnóstico, e a guarda do ADR 0028 passou.
+  - O arquivo de métricas commitado é o da rodada de registro (14:11).
+- **Achados:**
+  1. A emenda do item 8 dizia "antes do código", mas entrou no mesmo commit do código. O texto foi corrigido para "na tarefa da exportação, no mesmo commit do código". A ordem das outras emendas foi conferida pelo git.
+  2. A lista de arquivos não tinha cinco testes alterados. Eles foram incluídos.
+  3. **Processo:** a ressalva foi declarada no 1º ciclo, e o CLAUDE.md prevê o ADR de ressalva depois de 3 ciclos. O caminho foi este:
+     - a emenda do item 18 foi escrita antes da medição de registro, com as duas medições de desenvolvimento;
+     - o critério substituto (a) foi escolhido já conhecendo os dois números, e o ADR diz isso;
+     - a métrica original continua medida e reprovando.
+  4. A rodada do auditor regravou o arquivo de métricas. Ele voltou para o da rodada de registro.
