@@ -19,6 +19,7 @@ import {
   type UpdaterView,
   type SequenceFormatView,
   type SequenceTracksView,
+  type TransitionKindView,
 } from "@/bindings";
 import { isInterchange, type ExportTarget } from "@/features/export/ExportDialog";
 import { frameFrom, type Colour, type Lut } from "@/features/frame/types";
@@ -590,6 +591,19 @@ export function splitClip(clipId: number, atUs: number): Promise<void> {
 
 export function deleteClips(clipIds: number[]): Promise<void> {
   return sequencing(() => commands.deleteClips(clipIds));
+}
+
+/** Puts or changes the transition into a clip: one step of the history (ADR 0030, item 13). */
+export function setTransition(
+  clipId: number,
+  kind: TransitionKindView,
+  durationUs: number,
+): Promise<void> {
+  return sequencing(() => commands.setTransition(clipId, { kind, durationUs }));
+}
+
+export function clearTransition(clipId: number): Promise<void> {
+  return sequencing(() => commands.clearTransition(clipId));
 }
 
 /** Asks where to write the sequence and starts its export (ADR 0025, item 14). */

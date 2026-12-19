@@ -59,7 +59,8 @@ pub struct SequenceFormat {
 }
 
 impl SequenceFormat {
-    pub(crate) fn rate(self) -> Option<Rational> {
+    /// The rate of the sequence, `None` for a rate that is not one.
+    pub fn rate(self) -> Option<Rational> {
         Rational::new(self.frame_rate.0, self.frame_rate.1).ok()
     }
 

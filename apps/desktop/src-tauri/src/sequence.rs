@@ -4,8 +4,8 @@
 
 use ae_core::ops::{OpId, SourceRange};
 use ae_core::project::{AssetId, MediaAsset};
-use ae_core::sequence::{Transition, TransitionKind};
-use ae_core::time::Micros;
+use ae_core::sequence::{transition_frames, Transition, TransitionKind};
+use ae_core::time::{FrameRate, Micros};
 use ae_sequence::{Sequence, SequenceError};
 use ae_store::ProjectStore;
 use serde::{Deserialize, Serialize};
@@ -30,6 +30,18 @@ pub struct ClipView {
     pub duration_us: f64,
     /// The transition from the clip before; never on the first clip.
     pub entry: Option<TransitionView>,
+    /// Its window as the export makes it, in frames of the sequence turned
+    /// to microseconds: shorter than asked when a clip is short (ADR 0030,
+    /// item 3); `None` when it does not fit or the rate is unknown.
+    pub window: Option<WindowView>,
+}
+
+/// The window of a transition around its cut, in microseconds.
+#[derive(Debug, Clone, Copy, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowView {
+    pub before_us: f64,
+    pub after_us: f64,
 }
 
 /// A transition into a clip, as asked for (ADR 0030, item 1).
@@ -389,9 +401,73 @@ fn micros(value: f64) -> Micros {
     Micros(value.round() as i64)
 }
 
+/// The window of the transition into each clip, as the export makes it
+/// (`ae_batch::program`): at the rate of the sequence, between the nearest
+/// clips that keep frames.
+fn windows(store: &ProjectStore, sequence: &Sequence) -> Vec<Option<WindowView>> {
+    let none = vec![None; sequence.clips.len()];
+    if sequence.clips.iter().all(|clip| clip.entry.is_none()) {
+        return none;
+    }
+    let first = sequence.clips.first().and_then(|clip| {
+        store
+            .assets()
+            .ok()?
+            .into_iter()
+            .find(|asset| asset.id == clip.asset_id)
+    });
+    let rate = ae_batch::sequence_format(store, first.as_ref())
+        .ok()
+        .flatten()
+        .and_then(|format| format.rate())
+        .and_then(|rate| FrameRate::try_from(rate).ok());
+    let Some(rate) = rate else {
+        return none;
+    };
+    let length = |frames: i64| {
+        let ratio = rate.as_rational();
+        (i128::from(frames) * i128::from(ratio.den()) * 1_000_000 / i128::from(ratio.num())) as f64
+    };
+    let mut previous: Option<i64> = None;
+    sequence
+        .clips
+        .iter()
+        .enumerate()
+        .map(|(index, clip)| {
+            let frames: i64 = sequence
+                .maps
+                .get(&clip.asset_id)
+                .map(|map| {
+                    map.within(clip.source)
+                        .kept_frames(rate)
+                        .iter()
+                        .map(|span| span.end - span.start)
+                        .sum()
+                })
+                .unwrap_or(0);
+            if frames <= 0 {
+                return None;
+            }
+            let window = previous.zip(clip.entry.filter(|_| index > 0)).and_then(
+                |(before_frames, entry)| {
+                    let (before, after) =
+                        transition_frames(entry.duration, rate, before_frames, frames)?;
+                    Some(WindowView {
+                        before_us: length(before),
+                        after_us: length(after),
+                    })
+                },
+            );
+            previous = Some(frames);
+            window
+        })
+        .collect()
+}
+
 pub(crate) fn view(store: &ProjectStore) -> Result<SequenceView, CommandError> {
     let sequence = Sequence::read(store)?;
     let state = store.undo_state()?;
+    let windows = windows(store, &sequence);
     let id = |value: i64| u32::try_from(value).unwrap_or(u32::MAX);
     Ok(SequenceView {
         revision: u32::try_from(store.revision()?).unwrap_or(u32::MAX),
@@ -415,6 +491,7 @@ pub(crate) fn view(store: &ProjectStore) -> Result<SequenceView, CommandError> {
                         kind: entry.kind.into(),
                         duration_us: us(entry.duration),
                     }),
+                window: windows.get(index).copied().flatten(),
             })
             .collect(),
         duration_us: us(sequence.map.duration()),
@@ -866,4 +943,86 @@ pub async fn export_sequence(
     })
     .await
     .map_err(|error| CommandError::new(ErrorCode::Internal, error.to_string()))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ae_core::media::{MediaFlags, MediaInfo, VideoStream};
+    use ae_core::time::Rational;
+
+    fn video(store: &mut ProjectStore, path: &str, duration: Micros) -> MediaAsset {
+        let info = MediaInfo {
+            container: "mp4".into(),
+            duration,
+            start_time: Micros::ZERO,
+            size_bytes: 1,
+            video: Some(VideoStream {
+                index: 0,
+                codec: "h264".into(),
+                width: 1280,
+                height: 720,
+                pix_fmt: Some("yuv420p".into()),
+                frame_rate: Rational::new(30, 1).ok(),
+                avg_frame_rate: Rational::new(30, 1).ok(),
+                color_transfer: None,
+                color_primaries: None,
+                color_space: None,
+                color_range: None,
+                rotation: 0,
+                dolby_vision: false,
+                duration: None,
+            }),
+            audio: Vec::new(),
+        };
+        store
+            .add_asset(ae_store::NewAsset {
+                original_path: path,
+                fast_hash: path,
+                probe: &info,
+                flags: MediaFlags::default(),
+            })
+            .unwrap()
+    }
+
+    #[test]
+    fn the_timeline_gets_the_window_of_each_transition_as_the_export_makes_it() {
+        let dir = std::env::temp_dir().join(format!(
+            "pareceredit-janelas-transicao-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut store =
+            ProjectStore::create(&dir.join("projeto.autoedit"), "projeto", "test").unwrap();
+        // 10 s, then 0.2 s (6 frames), then 10 s, at 30 fps.
+        video(&mut store, "C:\\v\\a.mp4", Micros::from_secs(10));
+        video(&mut store, "C:\\v\\b.mp4", Micros::from_millis(200));
+        video(&mut store, "C:\\v\\c.mp4", Micros::from_secs(10));
+        ae_sequence::assemble(&mut store).unwrap();
+        let clips = Sequence::read(&store).unwrap().clips;
+        let second = Transition {
+            kind: TransitionKind::Dissolve,
+            duration: Micros::from_secs(1),
+        };
+        ae_sequence::set_transition(&mut store, clips[1].id, second).unwrap();
+        let shown = view(&store).unwrap();
+        // Into the short clip: 2 frames on each side of 1 s asked for.
+        let window = shown.clips[1].window.unwrap();
+        assert_eq!((window.before_us, window.after_us), (66_666.0, 66_666.0));
+        assert!(shown.clips[0].window.is_none() && shown.clips[2].window.is_none());
+
+        let third = Transition {
+            kind: TransitionKind::Black,
+            duration: Micros::from_millis(500),
+        };
+        ae_sequence::set_transition(&mut store, clips[2].id, third).unwrap();
+        let shown = view(&store).unwrap();
+        // Out of the short clip, which gives each transition at most
+        // ⌊(6 − 1)/2⌋ = 2 frames: the 15 frames asked for shrink to 5, 2
+        // before the cut and 3 after it.
+        let window = shown.clips[2].window.unwrap();
+        assert_eq!((window.before_us, window.after_us), (66_666.0, 100_000.0));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

@@ -1145,6 +1145,12 @@ export type ClipView_Deserialize = {
 	durationUs: number | null,
 	/**  The transition from the clip before; never on the first clip. */
 	entry?: TransitionView | null,
+	/**
+	 *  Its window as the export makes it, in frames of the sequence turned
+	 *  to microseconds: shorter than asked when a clip is short (ADR 0030,
+	 *  item 3); `None` when it does not fit or the rate is unknown.
+	 */
+	window?: WindowView | null,
 };
 
 /**  One clip, in the order of the sequence. */
@@ -1162,6 +1168,12 @@ export type ClipView_Serialize = {
 	durationUs: number | null,
 	/**  The transition from the clip before; never on the first clip. */
 	entry: TransitionView | null,
+	/**
+	 *  Its window as the export makes it, in frames of the sequence turned
+	 *  to microseconds: shorter than asked when a clip is short (ADR 0030,
+	 *  item 3); `None` when it does not fit or the rate is unknown.
+	 */
+	window: WindowView | null,
 };
 
 /**  The colour of a video as the panel shows it. */
@@ -2787,6 +2799,12 @@ export type WindowKey = {
 	y: number | null,
 	width: number | null,
 	height: number | null,
+};
+
+/**  The window of a transition around its cut, in microseconds. */
+export type WindowView = {
+	beforeUs: number | null,
+	afterUs: number | null,
 };
 
 export type WordView = WordView_Serialize | WordView_Deserialize;

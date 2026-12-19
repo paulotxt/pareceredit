@@ -9,6 +9,7 @@ import {
   addSequenceMusicFiles,
   adjustSequenceDuckRegion,
   clearSequence,
+  clearTransition,
   cutSequence,
   deleteClips,
   deleteSequenceMusic,
@@ -17,6 +18,7 @@ import {
   moveClip,
   setSequenceMusicFades,
   setSequenceMusicSpan,
+  setTransition,
   splitClip,
   trimClip,
 } from "@/lib/backend";
@@ -56,6 +58,16 @@ import {
   type TimelineView,
 } from "./timelineModel";
 import { TimelineMenu, type MenuItem } from "./TimelineMenu";
+import {
+  blocksOf,
+  blockSpan,
+  DEFAULT_TRANSITION_US,
+  dragDuration,
+  draggedWindow,
+  TRANSITION_BAND,
+  transitionHit,
+  type TransitionBlock,
+} from "./transitionLane";
 import { addDropTarget } from "./videoDrag";
 
 const RULER_HEIGHT = 18;
@@ -70,6 +82,8 @@ const SNAP_PIXELS = 8;
 const SEAM_MIN_PIXELS = 3;
 /** The press on a clip becomes a move past this many pixels. */
 const MOVE_PIXELS = 4;
+/** The lengths the menu of a transition offers, besides its own. */
+const TRANSITION_LENGTHS = [250_000, 500_000, 1_000_000, 2_000_000];
 
 // The magnet is the same for the session, as on the timeline of one video.
 let sessionMagnet = true;
@@ -91,7 +105,17 @@ type Drag =
       span: Span;
     }
   | { kind: "fade"; id: number; fade: "in" | "out"; fadeInMs: number; fadeOutMs: number }
-  | { kind: "depth"; region: SequenceRegion; startY: number; depthDb: number };
+  | { kind: "depth"; region: SequenceRegion; startY: number; depthDb: number }
+  // A transition (ADR 0030, item 13): its edge drags its length, the same
+  // on both sides; a click on its body opens its kind and length.
+  | {
+      kind: "transition";
+      block: TransitionBlock;
+      side: "start" | "end" | null;
+      durationUs: number;
+      startX: number;
+      moved: boolean;
+    };
 
 interface Scene {
   sequence: Sequence;
@@ -121,11 +145,20 @@ interface Scene {
   regionSelected: { assetId: number; sourceAtUs: number } | null;
   /** Pieces of music drawn in the last frame. */
   musicDrawn: number;
+  /** The transitions of the sequence, the one chosen (by the clip it enters) and the seam whose button is under the pointer. */
+  blocks: TransitionBlock[];
+  transitionSelected: number | null;
+  hoverAdd: number | null;
 }
 
 /** The height of the row of clips: what the music lane leaves (ADR 0029, item 1). */
 const clipsHeight = (scene: Scene): number =>
   Math.max(14, scene.height - LANE_TOP - 2 - MUSIC_LANE_SPACE);
+
+/** The band of the transitions, at the foot of the row of clips. */
+const bandTop = (scene: Scene): number => LANE_TOP + clipsHeight(scene) - TRANSITION_BAND;
+const inBand = (scene: Scene, y: number): boolean =>
+  y >= bandTop(scene) && y < LANE_TOP + clipsHeight(scene);
 
 /** The music lane, under the clips. */
 const musicLaneOf = (scene: Scene): MusicLane => ({
@@ -330,6 +363,71 @@ function drawSeams(context: CanvasRenderingContext2D, scene: Scene, colors: Colo
   context.globalAlpha = 1;
 }
 
+/** The mark of the kind of a transition, centred on `x`, `y`. */
+function drawKind(
+  context: CanvasRenderingContext2D,
+  kind: TransitionBlock["kind"],
+  x: number,
+  y: number,
+  colors: Colors,
+): void {
+  if (kind === "black") {
+    context.fillStyle = "#000";
+    context.fillRect(x - 4, y - 4, 8, 8);
+    context.strokeStyle = colors.surface;
+    context.lineWidth = 1;
+    context.strokeRect(x - 4.5, y - 4.5, 9, 9);
+    return;
+  }
+  // The dissolve: the two pictures crossing.
+  context.strokeStyle = colors.surface;
+  context.lineWidth = 1.5;
+  context.beginPath();
+  context.moveTo(x - 5, y - 4);
+  context.lineTo(x + 5, y + 4);
+  context.moveTo(x - 5, y + 4);
+  context.lineTo(x + 5, y - 4);
+  context.stroke();
+}
+
+/** The transitions over their seams, and the button of the seam under the pointer. */
+function drawTransitions(context: CanvasRenderingContext2D, scene: Scene, colors: Colors): void {
+  const { drag } = scene;
+  // While a clip is trimmed the seams move: the blocks come back with the answer.
+  if (drag?.kind === "trim") return;
+  const top = bandTop(scene);
+  const toX = (us: number): number => xOf(scene, us);
+  for (const block of scene.blocks) {
+    const dragged =
+      drag?.kind === "transition" && drag.side !== null && drag.block.clipId === block.clipId;
+    const shown = dragged
+      ? { ...block, ...draggedWindow(scene.sequence.clips, block.index, drag.durationUs) }
+      : block;
+    const { left, right } = blockSpan(shown, toX);
+    if (right < 0 || left > scene.width) continue;
+    const selected = scene.transitionSelected === block.clipId;
+    context.globalAlpha = selected || dragged ? 0.95 : 0.7;
+    context.fillStyle = block.fits ? colors.accent : colors.danger;
+    context.fillRect(left, top, right - left, TRANSITION_BAND);
+    context.globalAlpha = 1;
+    if (selected) {
+      context.strokeStyle = colors.foreground;
+      context.lineWidth = 1.5;
+      context.strokeRect(left + 0.75, top + 0.75, right - left - 1.5, TRANSITION_BAND - 1.5);
+    }
+    if (right - left >= 12) drawKind(context, block.kind, (left + right) / 2, top + 7, colors);
+  }
+  const clip = scene.hoverAdd === null ? undefined : scene.sequence.clips[scene.hoverAdd];
+  if (clip !== undefined && drag === null) {
+    const x = Math.round(toX(clip.atUs));
+    context.fillStyle = colors.foreground;
+    context.fillRect(x - 7, top, 14, TRANSITION_BAND);
+    context.fillStyle = colors.surface;
+    context.fillRect(x - 4, top + 6, 8, 2);
+    context.fillRect(x - 1, top + 3, 2, 8);
+  }
+}
+
 function draw(context: CanvasRenderingContext2D, scene: Scene, colors: Colors): void {
   const { view, width, height, drag, sequence } = scene;
   context.clearRect(0, 0, width, height);
@@ -355,6 +453,7 @@ function draw(context: CanvasRenderingContext2D, scene: Scene, colors: Colors): 
 
   drawClips(context, scene, colors);
   drawSeams(context, scene, colors);
+  drawTransitions(context, scene, colors);
   scene.musicDrawn = drawMusicLane(
     context,
     view,
@@ -497,6 +596,7 @@ export function SequenceTimeline({
     () => new Set(sequence.clips.map((clip) => clip.assetId)).size,
     [sequence],
   );
+  const transitions = useMemo(() => blocksOf(sequence.clips).length, [sequence]);
 
   // New data is drawn in the next frame; a view that showed the whole
   // sequence still does, and choices of clips that are gone go.
@@ -513,6 +613,11 @@ export function SequenceTimeline({
       : clampView(state.view, lengthMs(state), state.width);
     const ids = new Set(sequence.clips.map((clip) => clip.id));
     state.selected = new Set([...state.selected].filter((id) => ids.has(id)));
+    state.blocks = blocksOf(sequence.clips);
+    if (!state.blocks.some((block) => block.clipId === state.transitionSelected)) {
+      state.transitionSelected = null;
+    }
+    state.hoverAdd = null;
     state.dirty = true;
   }, [sequence, seams]);
   const latestMusic = useRef(music);
@@ -570,6 +675,9 @@ export function SequenceTimeline({
       musicSelected: null,
       regionSelected: null,
       musicDrawn: 0,
+      blocks: blocksOf(sequence.clips),
+      transitionSelected: null,
+      hoverAdd: null,
     };
     scene.current = state;
     placeAssets(state, latestAssets.current);
@@ -643,6 +751,13 @@ export function SequenceTimeline({
       void deleteSequenceMusic(id);
     };
     const deleteChosen = (): void => {
+      if (state.transitionSelected !== null) {
+        const clipId = state.transitionSelected;
+        state.transitionSelected = null;
+        state.dirty = true;
+        void clearTransition(clipId);
+        return;
+      }
       if (state.musicSelected !== null) {
         deleteMusic();
         return;
@@ -664,13 +779,89 @@ export function SequenceTimeline({
       state.dirty = true;
       void deleteClips(ids);
     };
-    actions.current = {
+    const base: Record<string, () => void> = {
       split: splitAtPlayhead,
       delete: deleteChosen,
       clear: () => void clearSequence(),
       deleteMusic,
       regionOff: () => regionChoice("off"),
       regionDefault: () => regionChoice("default"),
+    };
+    actions.current = base;
+
+    /**
+     * The kind and the length of a transition, and its deletion (ADR 0030,
+     * item 13): each entry is one command.
+     */
+    const openTransition = (block: TransitionBlock, x: number, y: number): void => {
+      state.transitionSelected = block.clipId;
+      state.dirty = true;
+      const lengths = [...new Set([...TRANSITION_LENGTHS, block.durationUs])].sort((a, b) => a - b);
+      const extra: Record<string, () => void> = {
+        "transition:dissolve": () => void setTransition(block.clipId, "dissolve", block.durationUs),
+        "transition:black": () => void setTransition(block.clipId, "black", block.durationUs),
+        "transition:delete": () => deleteChosen(),
+      };
+      for (const length of lengths) {
+        extra[`transition:${length}`] = () => void setTransition(block.clipId, block.kind, length);
+      }
+      actions.current = { ...base, ...extra };
+      setMenu({
+        x,
+        y,
+        items: [
+          {
+            id: "transition:dissolve",
+            label: t("timeline.sequence.transition.dissolve"),
+            checked: block.kind === "dissolve",
+          },
+          {
+            id: "transition:black",
+            label: t("timeline.sequence.transition.black"),
+            checked: block.kind === "black",
+          },
+          ...lengths.map((length) => ({
+            id: `transition:${length}`,
+            label: t("timeline.sequence.transition.length", {
+              seconds: (length / 1_000_000).toLocaleString("pt-BR", {
+                maximumFractionDigits: 3,
+              }),
+            }),
+            checked: length === block.durationUs,
+          })),
+          {
+            id: "transition:delete",
+            label: t("timeline.sequence.transition.delete"),
+            keys: t("shortcuts.keys.deleteItem"),
+          },
+        ],
+      });
+    };
+    /** A press on the band of the transitions; false when it reached none. */
+    const pressTransition = (x: number): boolean => {
+      const under = transitionHit(state.sequence.clips, state.blocks, (us) => xOf(state, us), x);
+      if (under === null) return false;
+      state.selected = new Set();
+      state.range = null;
+      state.dirty = true;
+      if (under.kind === "add") {
+        const clip = state.sequence.clips[under.index];
+        if (clip === undefined) return true;
+        state.transitionSelected = clip.id;
+        state.hoverAdd = null;
+        void setTransition(clip.id, "dissolve", DEFAULT_TRANSITION_US);
+        return true;
+      }
+      state.transitionSelected = under.block.clipId;
+      state.drag = {
+        kind: "transition",
+        block: under.block,
+        side: under.kind === "edge" ? under.side : null,
+        durationUs: under.block.durationUs,
+        startX: x,
+        moved: false,
+      };
+      return true;
     };
 
     /** A press on the music lane: a region, a fade handle, a piece or nothing. */
@@ -752,6 +943,8 @@ export function SequenceTimeline({
       }
       state.musicSelected = null;
       state.regionSelected = null;
+      if (!event.shiftKey && inBand(state, y) && pressTransition(x)) return;
+      state.transitionSelected = null;
       if (event.shiftKey) {
         const at = snap(state, usAt(state, x), event.altKey);
         state.selected = new Set();
@@ -816,6 +1009,18 @@ export function SequenceTimeline({
                 : "default";
           return;
         }
+        const band = inBand(state, y)
+          ? transitionHit(state.sequence.clips, state.blocks, (us) => xOf(state, us), x)
+          : null;
+        const hoverAdd = band?.kind === "add" ? band.index : null;
+        if (hoverAdd !== state.hoverAdd) {
+          state.hoverAdd = hoverAdd;
+          state.dirty = true;
+        }
+        if (band !== null) {
+          element.style.cursor = band.kind === "edge" ? "ew-resize" : "pointer";
+          return;
+        }
         const under = hit(state, x);
         element.style.cursor = under?.edge != null ? "ew-resize" : "default";
         return;
@@ -843,6 +1048,11 @@ export function SequenceTimeline({
       } else if (drag.kind === "depth") {
         const from = drag.region.depthDb > 0 ? drag.region.depthDb : MIN_DEPTH_DB;
         drag.depthDb = dragDepth(from, y - drag.startY);
+      } else if (drag.kind === "transition") {
+        if (Math.abs(x - drag.startX) >= (drag.side === null ? MOVE_PIXELS : 1)) drag.moved = true;
+        if (drag.side !== null && drag.moved) {
+          drag.durationUs = dragDuration(drag.block.seamUs, usAt(state, x));
+        }
       } else if (drag.kind === "scrub") moveHead(usAt(state, x));
       else if (drag.kind === "trim") drag.edgeUs = snap(state, usAt(state, x), event.altKey);
       else if (drag.kind === "range") {
@@ -887,6 +1097,15 @@ export function SequenceTimeline({
         }
         return;
       }
+      if (drag.kind === "transition") {
+        const { block } = drag;
+        if (drag.side === null) {
+          if (!drag.moved) openTransition(block, event.clientX, event.clientY);
+        } else if (drag.moved && drag.durationUs !== block.durationUs) {
+          void setTransition(block.clipId, block.kind, drag.durationUs);
+        }
+        return;
+      }
       if (drag.kind === "depth") {
         if (drag.depthDb !== drag.region.depthDb) {
           void adjustSequenceDuckRegion(
@@ -916,8 +1135,15 @@ export function SequenceTimeline({
       }
     };
 
+    const onPointerLeave = (): void => {
+      if (state.hoverAdd === null) return;
+      state.hoverAdd = null;
+      state.dirty = true;
+    };
+
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === "Escape") {
+        state.transitionSelected = null;
         state.selected = new Set();
         state.range = null;
         state.musicSelected = null;
@@ -981,6 +1207,16 @@ export function SequenceTimeline({
         });
         return;
       }
+      const band = inBand(state, point.y)
+        ? transitionHit(state.sequence.clips, state.blocks, (us) => xOf(state, us), point.x)
+        : null;
+      if (band !== null && band.kind !== "add") {
+        state.selected = new Set();
+        state.range = null;
+        openTransition(band.block, event.clientX, event.clientY);
+        return;
+      }
+      state.transitionSelected = null;
       const under = hit(state, point.x);
       const clip = under === null ? undefined : state.sequence.clips[under.index];
       if (clip !== undefined && !state.selected.has(clip.id) && state.range === null) {
@@ -1052,6 +1288,7 @@ export function SequenceTimeline({
     element.addEventListener("pointermove", onPointerMove);
     element.addEventListener("pointerup", onPointerUp);
     element.addEventListener("pointercancel", onPointerUp);
+    element.addEventListener("pointerleave", onPointerLeave);
     element.addEventListener("keydown", onKeyDown);
     element.addEventListener("contextmenu", onContextMenu);
     return () => {
@@ -1064,6 +1301,7 @@ export function SequenceTimeline({
       element.removeEventListener("pointermove", onPointerMove);
       element.removeEventListener("pointerup", onPointerUp);
       element.removeEventListener("pointercancel", onPointerUp);
+      element.removeEventListener("pointerleave", onPointerLeave);
       element.removeEventListener("keydown", onKeyDown);
       element.removeEventListener("contextmenu", onContextMenu);
       actions.current = {};
@@ -1138,6 +1376,7 @@ export function SequenceTimeline({
           seams: t("timeline.sequence.seams", { count: seams.length }),
           length: formatDuration(sequence.durationUs),
           music: t("timeline.sequence.music", { count: music.music.length }),
+          transitions: t("timeline.sequence.transitions", { count: transitions }),
         })}
         title={t("timeline.sequence.help")}
         className="min-w-0 flex-1 rounded-sm focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent"
