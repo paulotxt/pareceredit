@@ -39,8 +39,8 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 - [x] S16-T01 (46f6f0a e o commit da emenda) — ADR 0030, com as decisões e as regras de medição antes de qualquer código. Red team: a curva do preto da exportação não bater com a da prévia; conferido com o FFmpeg (o `fadeblack` não divide no corte), corrigido com uma fórmula própria (item 9).
 - [x] S16-T02 (36143e9) — modelo: a entrada do clipe (`ClipParams.entry`), a duração efetiva, `set_transition` e `clear_transition` no app e na CLI, dividir, aparar e mover conservando a entrada, com testes.
-- [ ] S16-T03 — prova da prévia: os dois palcos tocando juntos na janela, com a cor ligada, pela regra do S13-A1 (item 12), antes da exportação.
-- [ ] S16-T04 — a transição na prévia da sequência: opacidade e voz pela fórmula do item 9.
+- [x] S16-T03 (fdc446e) — prova da prévia pela regra do S13-A1 (item 12): os dois palcos tocando juntos reprovaram (10 de 50 passagens). Em 8 rodadas medidas (tabela no ADR 0030, item 12), a prévia adotada deixa parado o lado que espera, como imagem, e não mistura a voz: 50 de 50 passagens, 51 de 51 pulos e a guarda da voz passando, com um dissolver em cada clipe.
+- [x] S16-T04 (fdc446e) — a transição na prévia da sequência: a janela vem do programa da exportação, a opacidade segue a fórmula do item 9a e o lado parado é um canvas; testes de unidade da janela (Rust e TS) e do palco parado.
 - [ ] S16-T05 — exportação: corte em quadros dos segmentos, as alças, a janela e o som dela; testes de unidade da soma dos quadros e o teste de exportação real do S16-A1 a S16-A3.
 - [ ] S16-T06 — a transição na timeline da sequência: botão na emenda, tipo, duração, apagar e desfazer; e2e do S16-A5 e o fps com 19 transições.
 - [ ] S16-T07 — FCPXML, EDL e XML do Premiere com transições (S16-A6) e o teste de compatibilidade (S16-A7).
