@@ -127,3 +127,48 @@
 16. **Regressões no accept.**
     - **Medidas de novo, sem mudar nenhum limite:** o S14-A4 e a guarda do ADR 0028 (item 11), o S13-A4, o teto de quadros e o S13-A5.
     - **O S14-A4 entra só como diagnóstico.** A ressalva do ADR 0028 continua valendo, e ele não reprova a Sprint 15.
+
+## Esclarecimentos antes do código (revisão do plano, mesmo dia)
+
+Estes esclarecimentos foram escritos depois de uma revisão do plano e antes de qualquer código. Onde eles contradizem um item acima, valem eles.
+
+17. **Item 10: o ajuste fica preso ao vídeo e ao instante da fonte, não ao clipe.**
+    - **Por quê:** `ae_sequence::split` dá um id novo à metade da direita. Um ajuste preso ao id do clipe se perderia na divisão.
+    - **Parâmetros:** passam a ser `{ "region": { "asset": id do vídeo, "source_at": µs, "choice": … } }`.
+    - **Onde vale:** em todo clipe daquele vídeo cuja faixa da fonte contém o instante. Se o mesmo trecho de um vídeo aparece em dois clipes, o ajuste vale nos dois, porque é a mesma fala.
+    - **Apagar e voltar:** o ajuste continua sem efeito quando nenhum clipe contém o instante, e volta a valer quando um clipe volta a contê-lo.
+    - **Todo leitor e escritor de `OpKind::Ducking` da sequência foi conferido.** São três, todos em `ae-tracks/src/ducking.rs`:
+      - o `settings`, a leitura;
+      - o `settings_op`, a escrita de `set_ducking`;
+      - o `adjustments`, que lê só `Anchor::Source` e por isso não vê os ajustes da sequência.
+      
+      Os dois primeiros passam a ignorar a operação com a chave `region`. Sem isso, o `settings` leria um ajuste como configuração e falharia com `Corrupt`, e o `set_sequence_ducking` poderia gravar por cima de um ajuste.
+18. **Item 8: um vídeo não analisado, na prévia.**
+    - Hoje o `read_sequence` chama `read_edits(...)?`, e o `for_asset` devolve `NotAnalysed` quando a música do próprio vídeo é ducked e a fala dele não foi analisada. Assim, a prévia inteira daria erro, e não "a música desse clipe toca sem baixar".
+    - **No modo da prévia** (`strict` falso), esse erro é pego: as regiões do vídeo ficam vazias, e o nome do vídeo vai para `not_analysed`.
+    - **Na exportação** (`strict`), continua o erro, com o nome do vídeo (`SequenceNotAnalysed`).
+    - Isso ganha um teste.
+19. **Item 8: a posição de uma sobreposição na sequência.**
+    - **Como a exportação faz:** ela põe as sobreposições sobre a imagem cortada do vídeo, no tamanho de saída dele, debaixo das legendas. Só depois encaixa o segmento no quadro da sequência (`export.rs`, `overlay_graph` antes de `fit_filter`). Então `x`, `y` e a largura são frações da imagem do vídeo, e a caixa acompanha o encaixe com tarjas.
+    - **A prévia faz igual:** a `OverlayLayer` de cada palco fica dentro do retângulo da imagem encaixada, o mesmo do `stage.ts` que as legendas usam, e não sobre o quadro inteiro da sequência.
+    - **No S15-A2,** os 3 vídeos têm o tamanho e a taxa da sequência. A caixa medida é a da própria fração.
+20. **Item 11: o quadro do pulo e o que se pode esperar.**
+    - **O risco:** no quadro do pulo de um corte, a música é lida de −33,3 a −37,6 ms (ADR 0028, causa 1), mais de 1 quadro. Com a regra nova, cada corte, uns 51 por rodada, faria a música voltar e cruzar, que é o mecanismo que derrubou a rodada w1 para 402 de 546.
+    - **A correção:** o quadro do pulo não decide. Ele é o quadro em que o instante na tela fica mais de 2 ms antes do callback, como a sonda detecta, e com ele a música não é posta de volta nem conta para a espera.
+    - **O que se pode esperar:** cerca de 40 ms de som já estão na fila da saída e não voltam. A mudança pode baixar as faltas da causa 3 de uns 3 quadros para uns 2, não para zero.
+    - **Como medir:** em A/B, com pelo menos 3 rodadas do grupo `passagens` antes e 3 depois. A referência são as 15 rodadas do ADR 0028: música de 523 a 529 de 546, e a guarda passando.
+    - **O que decide:** a mudança só fica se a guarda continuar passando em todas as rodadas depois e se as faltas fora do pulo não subirem. Se não, ela é revertida e a pendência fica registrada.
+21. **Item 13: o S15-A2 mede a regra inteira do S8-A1.**
+    - O S8-A1 pede também que as transições do ducking não tenham cliques. O critério novo mede as duas partes.
+    - **A queda,** como no S8-A1: a pior janela entre todos os trechos de fala, e não uma janela só. Ela fica pelo menos 10 dB abaixo do nível sem fala, pelo tom de 9 kHz no arquivo exportado.
+    - **Os cliques,** como no S8-A1: um tom de 220 Hz, com o resíduo acima de 2 kHz abaixo de −50 dB do pico do tom.
+      - O resíduo é medido no barramento da música da sequência sozinho, mixado pelo mesmo código da exportação (`MusicBed`) com as regiões do `program`, porque a fala no arquivo final o poluiria.
+      - Um tom de 9 kHz não pode ser medido depois de um passa-altas de 2 kHz.
+    - **O controle dos cliques,** como no S8-A1: o mesmo tom com o envelope em degraus, sem rampas, precisa passar de −50 dB.
+    - **A música do vídeo que fala:** ela fica `ducked: false`, e o começo dela cai longe de uma rampa. Assim, o "20 dB acima do nível antes" não sofre com a rampa do ducking do próprio vídeo.
+22. **Item 8, prévia: um relógio de áudio só.** A segunda `BufferMusic`, a da música de cada clipe, usa o mesmo `AudioContext` da primeira. Assim as duas têm o mesmo relógio de saída e a mesma latência.
+23. **Item 14: soltar um arquivo, no e2e.**
+    - O app ouve `tauri://drag-drop` por `onDragDropEvent`, e não por um evento de soltar do DOM.
+    - O IPC simulado do e2e guarda o callback que `plugin:event|listen` registra para esse evento e o chama com `{ type: "drop", paths, position }`.
+    - A posição está em pixels físicos, e o teste a calcula pela escala da página.
+
