@@ -202,6 +202,7 @@ async function openSequence(page: Page): Promise<void> {
         music: [],
         regions: [],
         notAnalysed: [],
+        overlays: [],
       }),
       render_voice_preview: ({ assetId }) => {
         voicesAsked.push(assetId as number);

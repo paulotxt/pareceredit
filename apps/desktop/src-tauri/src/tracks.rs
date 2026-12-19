@@ -592,6 +592,25 @@ pub struct SequenceOverlayView {
     pub text: Option<SequenceTextView>,
 }
 
+/// The picture of the overlay `op` of the sequence, with its address.
+pub(crate) fn sequence_image_view(
+    app: &AppHandle,
+    op: OpId,
+    file: &ae_tracks::FileRef,
+) -> SequenceImageView {
+    SequenceImageView {
+        aspect: if file.width > 0 {
+            file.height as f32 / file.width as f32
+        } else {
+            1.0
+        },
+        name: file.name(),
+        path: file.path.clone(),
+        missing: !Path::new(&file.path).is_file(),
+        url: file_url(app, format!("sequence-overlay-{}", op.0), &file.path),
+    }
+}
+
 fn sequence_overlay_view(
     app: &AppHandle,
     overlay: &ae_tracks::sequence_overlay::SequenceOverlay,
@@ -609,21 +628,10 @@ fn sequence_overlay_view(
         width: params.width,
         opacity: params.opacity,
         layer: params.layer,
-        image: params.file.as_ref().map(|file| SequenceImageView {
-            aspect: if file.width > 0 {
-                file.height as f32 / file.width as f32
-            } else {
-                1.0
-            },
-            name: file.name(),
-            path: file.path.clone(),
-            missing: !Path::new(&file.path).is_file(),
-            url: file_url(
-                app,
-                format!("sequence-overlay-{}", overlay.op.0),
-                &file.path,
-            ),
-        }),
+        image: params
+            .file
+            .as_ref()
+            .map(|file| sequence_image_view(app, overlay.op, file)),
         text: params.text.as_ref().map(|text| SequenceTextView {
             content: text.content.clone(),
             template: text.template.clone(),

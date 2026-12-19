@@ -215,6 +215,32 @@ pub struct SequencePreviewView {
     /// The videos whose speech is not analysed yet: the music does not go
     /// down under their clips.
     pub not_analysed: Vec<String>,
+    /// The overlays of the sequence in the time of the export, from the
+    /// lowest layer up (ADR 0031, item 14).
+    pub overlays: Vec<PreviewOverlayView>,
+}
+
+/// An overlay of the sequence as the preview draws it: in microseconds of
+/// the export, as the export places it, so the formula of ADR 0031, item 10
+/// gives the same frames.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PreviewOverlayView {
+    pub id: u32,
+    pub start_us: f64,
+    pub end_us: f64,
+    /// The fades as the export makes them.
+    pub fade_in_us: f64,
+    pub fade_out_us: f64,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub opacity: f32,
+    pub layer: u8,
+    pub image: Option<crate::tracks::SequenceImageView>,
+    /// A text: the scene the engine of the subtitles draws it with, in
+    /// JSON, the same as the export's (ADR 0031, item 13).
+    pub scene: Option<String>,
 }
 
 fn preview_view(
@@ -346,6 +372,45 @@ fn preview_view(
             .map(crate::tracks::region_view)
             .collect(),
         not_analysed: preview.not_analysed,
+        overlays: preview
+            .overlays
+            .iter()
+            .map(|overlay| preview_overlay_view(app, overlay))
+            .collect::<Result<_, _>>()?,
+    })
+}
+
+fn preview_overlay_view(
+    app: &AppHandle,
+    overlay: &ae_tracks::sequence_overlay::SequenceOverlay,
+) -> Result<PreviewOverlayView, CommandError> {
+    let params = &overlay.params;
+    let (fade_in, fade_out) = overlay.fades_us();
+    let scene = params
+        .text
+        .as_ref()
+        .map(|text| {
+            let scene = ae_tracks::sequence_overlay::text_scene(text, params.y, params.width)?;
+            serde_json::to_string(&scene)
+                .map_err(|error| CommandError::new(ErrorCode::Internal, error.to_string()))
+        })
+        .transpose()?;
+    Ok(PreviewOverlayView {
+        id: u32::try_from(overlay.op.0).unwrap_or(u32::MAX),
+        start_us: overlay.start_us as f64,
+        end_us: overlay.end_us as f64,
+        fade_in_us: fade_in as f64,
+        fade_out_us: fade_out as f64,
+        x: params.x,
+        y: params.y,
+        width: params.width,
+        opacity: params.opacity,
+        layer: params.layer,
+        image: params
+            .file
+            .as_ref()
+            .map(|file| crate::tracks::sequence_image_view(app, overlay.op, file)),
+        scene,
     })
 }
 

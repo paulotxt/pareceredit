@@ -290,6 +290,7 @@ async function open(page: Page, assembled = true): Promise<void> {
           clips: [],
           regions: [],
           notAnalysed: [],
+          overlays: [],
         }),
         assemble_sequence: () =>
           sequencing(() => {

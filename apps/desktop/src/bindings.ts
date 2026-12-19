@@ -2054,6 +2054,63 @@ export type PreferencesView_Serialize = {
 	damagedCopies: string[],
 };
 
+/**
+ *  An overlay of the sequence as the preview draws it: in microseconds of
+ *  the export, as the export places it, so the formula of ADR 0031, item 10
+ *  gives the same frames.
+ */
+export type PreviewOverlayView = PreviewOverlayView_Serialize | PreviewOverlayView_Deserialize;
+
+/**
+ *  An overlay of the sequence as the preview draws it: in microseconds of
+ *  the export, as the export places it, so the formula of ADR 0031, item 10
+ *  gives the same frames.
+ */
+export type PreviewOverlayView_Deserialize = {
+	id: number,
+	startUs: number | null,
+	endUs: number | null,
+	/**  The fades as the export makes them. */
+	fadeInUs: number | null,
+	fadeOutUs: number | null,
+	x: number | null,
+	y: number | null,
+	width: number | null,
+	opacity: number | null,
+	layer: number,
+	image?: SequenceImageView | null,
+	/**
+	 *  A text: the scene the engine of the subtitles draws it with, in
+	 *  JSON, the same as the export's (ADR 0031, item 13).
+	 */
+	scene?: string | null,
+};
+
+/**
+ *  An overlay of the sequence as the preview draws it: in microseconds of
+ *  the export, as the export places it, so the formula of ADR 0031, item 10
+ *  gives the same frames.
+ */
+export type PreviewOverlayView_Serialize = {
+	id: number,
+	startUs: number | null,
+	endUs: number | null,
+	/**  The fades as the export makes them. */
+	fadeInUs: number | null,
+	fadeOutUs: number | null,
+	x: number | null,
+	y: number | null,
+	width: number | null,
+	opacity: number | null,
+	layer: number,
+	image: SequenceImageView | null,
+	/**
+	 *  A text: the scene the engine of the subtitles draws it with, in
+	 *  JSON, the same as the export's (ADR 0031, item 13).
+	 */
+	scene: string | null,
+};
+
 export type PreviewProbeConfig = {
 	mediaUrl: string,
 	frameRate: number,
@@ -2387,6 +2444,11 @@ export type SequencePreviewView_Deserialize = {
 	 *  down under their clips.
 	 */
 	notAnalysed: string[],
+	/**
+	 *  The overlays of the sequence in the time of the export, from the
+	 *  lowest layer up (ADR 0031, item 14).
+	 */
+	overlays: PreviewOverlayView_Deserialize[],
 };
 
 /**
@@ -2411,6 +2473,11 @@ export type SequencePreviewView_Serialize = {
 	 *  down under their clips.
 	 */
 	notAnalysed: string[],
+	/**
+	 *  The overlays of the sequence in the time of the export, from the
+	 *  lowest layer up (ADR 0031, item 14).
+	 */
+	overlays: PreviewOverlayView_Serialize[],
 };
 
 /**  A clip of the sequence probe: `video` is an index into the videos. */

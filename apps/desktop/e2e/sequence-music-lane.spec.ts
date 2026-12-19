@@ -254,6 +254,7 @@ async function open(page: Page): Promise<void> {
         music: [],
         regions: [],
         notAnalysed: [],
+        overlays: [],
       }),
       sequence_tracks_view: tracks,
       set_sequence_music_span: (args: {

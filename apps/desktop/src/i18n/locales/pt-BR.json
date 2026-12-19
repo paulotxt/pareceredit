@@ -374,6 +374,7 @@
     "invalidFont": "Esse arquivo não é uma fonte TTF ou OTF.",
     "missingFont": "A legenda usa uma fonte que não está disponível. Importe a fonte ou escolha outro template.",
     "captionEngine": "A prévia da legenda não pôde ser desenhada. A exportação não é afetada; exporte o diagnóstico em Configurações.",
+    "sequenceText": "A prévia de um texto da sequência não pôde ser desenhada. A exportação não é afetada; exporte o diagnóstico em Configurações.",
     "notInSequence": "Este vídeo não tem clipe na sequência. Arraste-o da lista de mídia para a timeline para vê-lo.",
     "invalidAudio": "Esse ajuste de áudio não pode ser usado. A redução de ruído vai de 0 a 100 dB e o alvo de volume, de −40 a −5 LUFS.",
     "invalidSound": "Esse arquivo não pode virar um efeito sonoro: ele precisa ter som, durar até 30 segundos e ter a licença informada.",

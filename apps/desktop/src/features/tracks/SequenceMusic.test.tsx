@@ -54,6 +54,7 @@ function preview(notAnalysed: string[]): SequencePreviewView {
     music: [],
     regions: [],
     notAnalysed,
+    overlays: [],
   };
 }
 

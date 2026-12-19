@@ -208,6 +208,7 @@ test("the timeline of a sequence of 20 clips and two hours runs at 60 fps", asyn
         clips: [],
         regions: [],
         notAnalysed: [],
+        overlays: [],
       }),
       // The first video is the one chosen: its cuts, all accepted.
       edit_view: ({ assetId }: { assetId: number }) => {

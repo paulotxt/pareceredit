@@ -24,6 +24,8 @@ import type {
 export type InterfaceErrorCode =
   | "unexpected"
   | "captionEngine"
+  /** The text of an overlay of the sequence could not be drawn in the preview. */
+  | "sequenceText"
   | "playback"
   /** A panel asked for an instant of a video that has no clip in the sequence. */
   | "notInSequence";
