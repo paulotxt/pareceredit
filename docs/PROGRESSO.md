@@ -82,7 +82,7 @@ Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/spr
     - a pré-carga da música (`1af72b2`) piorou: 502 e 511 de 546 com ela, 530 de 545 sem ela. Foi revertida (`f6caec9`);
     - adotado: média de 6 quadros, correção até 3 ms e 50 ms à frente na partida. Música 533 e 536 de 545, com 5 e 6 clipes abaixo de 95 %;
     - correção mais forte rejeitada (r4: 494);
-    - voz, com o seguidor intocado, variou de 657 a 663 de 663: passou em 2 rodadas de 5;
+    - voz, com o seguidor intocado, variou de 657 a 663 de 663: passou em 1 rodada de 5 (r3);
     - o que sobra está nos clipes de 25 fps (imagem a 0,96–0,98 do relógio num monitor de 60 Hz, oscilação de uns 8 ms). O S14-A4 continua reprovando e segue para a auditoria.
   - feito: o guia diz o que foi medido do som na prévia.
   - e2e do palco depois das mudanças da T06 (`frameStartSeconds`, `exportFitBox`, `drawSource`): `frame-preview.spec.ts` e `sequence-stage.spec.ts`, 3/3 (`logs/s14-e2e-t06.log`).
