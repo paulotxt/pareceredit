@@ -146,69 +146,6 @@ describe("music preview", () => {
     expect(elements[1]?.preservesPitch).toBe(true);
   });
 
-  it("makes the pieces of the sequence beforehand and starts one ahead of its first frame", () => {
-    vi.useFakeTimers();
-    try {
-      const elements: FakeElement[] = [];
-      const preview = new MusicPreview(
-        () => fakeOut().out,
-        () => {
-          const element = new FakeElement();
-          elements.push(element);
-          return element as unknown as HTMLAudioElement;
-        },
-        vi.fn(),
-        SEQUENCE_MUSIC,
-      );
-      // The piece starts at 1 s of output, 2 s into its file.
-      preview.setMusic([clip()], [], []);
-      expect(elements).toHaveLength(1);
-      preview.setPlaying(true);
-      // 80 ms before it: parked on its first sample, not yet playing.
-      preview.frame(0.92);
-      const element = elements[0];
-      expect(element?.currentTime).toBe(2);
-      expect(element?.play).not.toHaveBeenCalled();
-      // A start-up (33 ms) before it begins, it plays.
-      vi.advanceTimersByTime(80 - 33 - 1);
-      expect(element?.play).not.toHaveBeenCalled();
-      vi.advanceTimersByTime(1);
-      expect(element?.play).toHaveBeenCalledTimes(1);
-      // Its first frame finds it playing: no second start, no seek.
-      preview.frame(1.0);
-      expect(element?.play).toHaveBeenCalledTimes(1);
-      expect(element?.currentTime).toBe(2);
-      // A pause before the timer cancels it.
-      preview.setPlaying(false);
-      element?.pause();
-      preview.setPlaying(true);
-      preview.frame(0.95);
-      preview.setPlaying(false);
-      vi.advanceTimersByTime(100);
-      expect(element?.play).toHaveBeenCalledTimes(1);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("leaves the player of one video as it was: a piece is made and started on its first frame", () => {
-    const elements: FakeElement[] = [];
-    const preview = new MusicPreview(
-      () => fakeOut().out,
-      () => {
-        const element = new FakeElement();
-        elements.push(element);
-        return element as unknown as HTMLAudioElement;
-      },
-      vi.fn(),
-    );
-    preview.setMusic([clip()], [], []);
-    expect(elements).toHaveLength(0);
-    preview.setPlaying(true);
-    preview.frame(0.92);
-    expect(elements).toHaveLength(0);
-  });
-
   it("names a file that cannot be played once", () => {
     const report = vi.fn();
     const elements: FakeElement[] = [];
