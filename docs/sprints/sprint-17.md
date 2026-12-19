@@ -99,7 +99,13 @@ O log está em `logs/accept-s17.log`, e as métricas em [sprint-17-metricas.json
 
 **Os pulos do dissolver** ficaram em 50 de 51, contra 51 de 51 na Sprint 16. Eles passam (meta ≥ 49, 0 no quadro errado): um pulo não chegou no tempo da regra do S14-A2, e nenhum mostrou o quadro errado.
 
-**O status da sprint:** CONCLUÍDA. Todos os critérios da Sprint 17 (S17-A1 a S17-A5) passaram. A única ressalva relatada é a herdada da Sprint 16, que continua listada nas pendências.
+**O status da sprint:** CONCLUÍDA COM RESSALVAS, pelo veredito do auditor. Todos os critérios da Sprint 17 (S17-A1 a S17-A5) passaram. A ressalva é a herdada da Sprint 16 (S16-A4-quadro), que continua listada nas pendências.
+
+**Depois da rodada de registro,** o 2c2e307 mudou um ramo de erro da exportação: um texto que não desenha nada passou a parar a exportação com uma mensagem. Sobre ele rodaram:
+- o `verify --quick`, com exit 0;
+- o S17-A1, que passou;
+- o grupo `sobreposicao`, o único do accept que exporta texto: S17-A2 0,816 %, controle 5,108 %, guarda 0,000 %, com exit 0 (`logs/s17-a2-after-fix.log`);
+- o `verify` completo do 2º ciclo do auditor, com 11 de 11 passos.
 
 O S14-A2 e a guarda do ADR 0028 do projeto sem transições estão no grupo do S17-A4 (passagens 50 de 50, pulos 51 de 51, guarda passa).
 
@@ -163,4 +169,32 @@ Rodado sobre 873b95f, com 11 de 11 passos (`logs/verify-s17.log`):
 
 ## Auditoria
 
-AUDITORIA
+**1º ciclo: REPROVADA, só pelo C4 (documentação).**
+
+- **O que o auditor refez:**
+  - o `verify` completo sobre a620b51: 11 de 11 passos;
+  - o `accept --sprint 17`: exit 0, com as fixtures iguais antes e depois;
+  - os testes do S17-A1 e do `sequence_slice`;
+  - o e2e dos gestos;
+  - o teste da fluidez e o controle dele, que reprova pelo motivo certo.
+- **Números da rodada dele que mudaram, todos passando:**
+  - S17-A4-fora: de 0 para 1 falta em 504;
+  - S17-S16-A4-pulos-dissolver: de 50 para 51 de 51.
+  - O arquivo de métricas commitado continua o da rodada de registro.
+- **Achados:**
+  1. O PROGRESSO ainda mostrava a sprint "EM ANDAMENTO", com a T08 desmarcada. Corrigido.
+  2. A linha das "Decisões" dizia que toda emenda veio antes do código. A tolerância do `sequence_slice` e o item 26 não vieram. Corrigido, com as duas listadas à parte.
+  3. Um texto cujo desenho dá `None` gravava uma imagem transparente sem aviso. Ele passou a ser um erro da exportação (2c2e307).
+  4. A regra do item 26 é aceitável, mas não tem teto. Isso foi registrado nas pendências.
+  5. A descrição do S17-A5 no arquivo de métricas está em inglês, herdada do S13 ao S16. Não bloqueia.
+
+**2º ciclo: APROVADA COM RESSALVAS.** A ressalva aceita é a do S16-A4-quadro (ADR 0030, item 18, e ADR 0031, item 26).
+
+- **O que o auditor refez sobre 2c2e307:**
+  - o `verify` completo: 11 de 11 passos;
+  - o S17-A1;
+  - o grupo `sobreposicao`, com os mesmos valores.
+- **Achados que não bloqueiam:**
+  1. Faltava no relatório a medição depois do 2c2e307. Está acima, nos resultados.
+  2. O ramo novo do erro do texto não tem teste próprio. É raro com parâmetros válidos e fica como sugestão.
+  3. O log do `verify --quick` não grava o exit code. A sugestão de processo é acrescentar a linha `EXIT=` aos logs.
