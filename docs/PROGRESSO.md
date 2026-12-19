@@ -3,9 +3,9 @@
 > Atualizado pelo agente a cada tarefa. É a fonte da verdade para retomar o trabalho depois de uma interrupção ou compactação de contexto.
 
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
-- **Escopo:** v1 + v2, Sprints 0 a 11; ampliado em 2026-12-16 com as Sprints 12 e 13 (timeline de edição e sequência de vários vídeos, `DECISOES.md` item 15); ampliado em 2026-12-18 com as Sprints 14 e 15 (prévia completa e faixas da sequência, `DECISOES.md` item 16)
-- **Sprint atual:** 15 (Sprint 14 CONCLUÍDA COM RESSALVAS, ADR 0028; versão 2.1.0 com tag, publicação no GitHub parada por ordem do usuário)
-- **Última verificação completa:** 2026-12-19, `verify` com exit code 0, 11 de 11 passos, sobre c57c539 (fechamento da Sprint 14, `logs/verify-s14-final.log`); `installer --check` com exit code 0 sobre 4634019 (`logs/installer-check-s14.log`)
+- **Escopo:** v1 + v2, Sprints 0 a 11; ampliado em 2026-12-16 com as Sprints 12 e 13 (timeline de edição e sequência de vários vídeos, `DECISOES.md` item 15); ampliado em 2026-12-18 com as Sprints 14 e 15 (prévia completa e faixas da sequência, `DECISOES.md` item 16); ampliado em 2026-12-19 com as Sprints 16 e 17 (transições e sobreposições da sequência, `DECISOES.md` item 18)
+- **Sprint atual:** 16, transições entre clipes (Sprint 15 CONCLUÍDA; sem release pública por decisão do usuário, `DECISOES.md` item 17)
+- **Última verificação completa:** 2026-12-19, `verify` com exit code 0, 11 de 11 passos, sobre o fechamento da Sprint 15 (`logs/verify-s15-final.log`); `installer --check` com exit code 0 sobre f182141 (`logs/installer-check-s15.log`)
 - **Resumo do projeto:** [ANDAMENTO.md](ANDAMENTO.md)
 
 ## Sprints
@@ -30,8 +30,23 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 13 | Sequência de vários vídeos | CONCLUÍDA | 2026-12-16 | 2026-12-18 | APROVADA (3ª auditoria) | [sprint-13.md](sprints/sprint-13.md) | sprint-13 |
 | 14 | Prévia completa da sequência | CONCLUÍDA COM RESSALVAS | 2026-12-18 | 2026-12-19 | 3º ciclo REPROVADA; fechada com ressalvas pela regra dos 3 ciclos (ADR 0028) | [sprint-14.md](sprints/sprint-14.md) | |
 | 15 | Faixas da sequência | CONCLUÍDA | 2026-12-18 | 2026-12-19 | APROVADA (1ª auditoria) | [sprint-15.md](sprints/sprint-15.md) | sprint-15 |
+| 16 | Transições entre clipes | EM ANDAMENTO | 2026-12-19 | | | | |
+| 17 | Sobreposições da sequência e música depois do pulo | PENDENTE | | | | | |
 
 ## Tarefas da sprint atual
+
+### Sprint 16 — Transições entre clipes
+
+- [x] S16-T01 (46f6f0a e o commit da emenda) — ADR 0030, com as decisões e as regras de medição antes de qualquer código. Red team: a curva do preto da exportação não bater com a da prévia; conferido com o FFmpeg (o `fadeblack` não divide no corte), corrigido com uma fórmula própria (item 9).
+- [ ] S16-T02 — modelo: a entrada do clipe (`ClipParams.entry`), a duração efetiva, `set_transition` e `clear_transition` no app e na CLI, dividir, aparar e mover conservando a entrada, com testes.
+- [ ] S16-T03 — prova da prévia: os dois palcos tocando juntos na janela, com a cor ligada, pela regra do S13-A1 (item 12), antes da exportação.
+- [ ] S16-T04 — a transição na prévia da sequência: opacidade e voz pela fórmula do item 9.
+- [ ] S16-T05 — exportação: corte em quadros dos segmentos, as alças, a janela e o som dela; testes de unidade da soma dos quadros e o teste de exportação real do S16-A1 a S16-A3.
+- [ ] S16-T06 — a transição na timeline da sequência: botão na emenda, tipo, duração, apagar e desfazer; e2e do S16-A5 e o fps com 19 transições.
+- [ ] S16-T07 — FCPXML, EDL e XML do Premiere com transições (S16-A6) e o teste de compatibilidade (S16-A7).
+- [ ] S16-T08 — `cargo xtask accept --sprint 16`, guia do usuário, `verify` completo, relatório e auditoria.
+
+Sprint 15 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
 ### Sprint 15 — Faixas da sequência
 

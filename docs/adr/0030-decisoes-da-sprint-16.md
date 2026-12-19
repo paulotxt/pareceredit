@@ -23,7 +23,7 @@
 3. **Duração.** Ela é guardada em microssegundos, como todo tempo do projeto (invariante 2). Na exportação, ela vira `D` quadros na taxa da sequência, arredondados para o mais próximo, com no mínimo 2.
    - Padrão: 500 ms.
    - Limites: de 2 quadros a 3 s.
-   - **Duração efetiva:** cada clipe cede às transições no máximo metade dos seus quadros de cada lado. A duração guardada não muda; a timeline mostra a efetiva quando ela é menor.
+   - **Duração efetiva:** um clipe de `N` quadros cede a cada transição dele no máximo `⌊(N − 1)/2⌋` quadros, então sobra sempre pelo menos 1 quadro do segmento principal, mesmo com transição na entrada e na saída. A duração guardada não muda; a timeline mostra a efetiva quando ela é menor.
 4. **Comandos:** `set_transition(clip, kind, duration)` e `clear_transition(clip)`, no app e na CLI, cada um um passo do desfazer.
    - Dividir um clipe deixa a entrada na parte da esquerda; a da direita nasce sem entrada, porque ela agora segue a outra parte do mesmo vídeo.
    - Aparar, mover e trocar o trecho conservam a entrada. Hoje esses comandos refazem os parâmetros a partir do `rank` (`changed` em `ae-sequence`); eles passam a copiar a entrada.
@@ -44,16 +44,23 @@
 ### A exportação (entrega 2)
 
 8. **Só a janela é codificada de novo.** Para cada transição entre os clipes A e B:
-   - o segmento principal de A perde `Da` quadros no fim e o de B perde `Db` no começo, com o mesmo `export_segment_of` de hoje, sobre o trecho encurtado;
-   - as duas alças (`D` quadros de A a partir de `fim − Da` e `D` quadros de B a partir de `entrada − Da`) são exportadas pelo mesmo `export_segment_of`, com todas as camadas, numa codificação intermediária quase sem perda;
-   - a janela é feita delas com o `xfade` (`fade` para dissolver, `fadeblack` para o preto) e codificada com o codificador e os parâmetros da sequência, com um quadro-chave no início, como a vinheta (`bumper_piece`);
+   - **a conta é feita em quadros, não em microssegundos.** `N`, `Da` e `Db` vêm dos quadros de cada clipe no `program`. O segmento principal de A é cortado no quadro exato `N − Da` e o de B começa no quadro exato `Db`, por um corte em quadros no fim do grafo do segmento (campo novo do `Segment`). Não se refaz o trecho de fonte encurtado em microssegundos, porque o arredondamento de cada clipe somaria (o mesmo motivo do `program`);
+   - as duas alças são exportadas pelo mesmo `export_segment_of`, com todas as camadas, sobre um trecho que passa 2 quadros de cada ponta da janela, numa codificação intermediária quase sem perda; os `D` quadros exatos são escolhidos pela posição do corte na grade de quadros do clipe;
+   - um teste de unidade confere que o principal de A, a janela e o principal de B somam os quadros do `program`, a 25, 29,97 e 30 fps, e que o último quadro de A antes do corte é o mesmo nas duas exportações;
+   - a janela é feita das duas alças pela fórmula do item 9a, em RGB, e codificada com o codificador e os parâmetros da sequência, com um quadro-chave no início, como a vinheta (`bumper_piece`). O `xfade` não é usado: o `fadeblack` não divide a janela no corte (medido: A chega ao preto em 3 de 15 quadros), e o `fade` tem a sua própria conta de quadros, que a prévia não teria;
    - a emenda continua por cópia, e o `check_segments` confere a janela como confere os outros segmentos.
    - A soma dos quadros não muda: o principal de A, a janela e o principal de B têm os mesmos quadros que A e B sem transição.
-9. **O som da janela.** As alças trazem o som de cada lado, já tratado como o do segmento.
-   - Dissolver: `acrossfade` com a curva de potência constante (`qsin` nos dois lados), na janela inteira.
-   - Preto: A cai até o corte (`Da` quadros) e B sobe depois dele (`Db` quadros), sem sobreposição.
+9. **Uma curva só para a imagem, o som, a prévia e a medição.**
+   - **a) Imagem**, para o quadro `k` da janela (`k` de 0 a `D − 1`), com `A` e `B` os quadros das alças:
+     - dissolver: `p = (k + ½)/D` e o quadro é `A·(1 − p) + B·p`;
+     - preto: para `k < Da`, o quadro é `A·(1 − (k + ½)/Da)`; para `k ≥ Da`, é `B·((k − Da + ½)/Db)`.
+     - Com `D` ímpar, o quadro do meio da dissolução tem `p = ½` exatamente.
+   - **b) Som**, com `t` de 0 a 1 ao longo da parte da janela de cada lado, amostra a amostra:
+     - dissolver: A com `cos(πt/2)` e B com `sin(πt/2)`, na janela inteira (potência constante, `afade` com `curve=qsin`);
+     - preto: A cai em linha reta até o corte (`Da` quadros) e B sobe em linha reta depois dele (`Db` quadros), sem sobreposição.
+   - **c) Prévia:** a opacidade de cada palco é o peso dele na fórmula a), sobre o fundo preto do palco, e o ganho da voz é o peso dele na fórmula b). O navegador mistura as cores no mesmo espaço (RGB com gama) que a exportação.
    - O resto do som (juntar, música, loudness da sequência) segue como hoje.
-10. **Transições vizinhas.** Um clipe com transição na entrada e na saída cede quadros dos dois lados. A regra do item 3 garante que sobra pelo menos 1 quadro do segmento principal; quando não sobra nenhum, as duas janelas ficam vizinhas, e o clipe não tem segmento principal.
+10. **Transições vizinhas.** Um clipe com transição na entrada e na saída cede quadros dos dois lados, e a regra do item 3 garante que sobra pelo menos 1 quadro do segmento principal. Um teste cobre essa ponta: um clipe de 3 quadros com as duas transições.
 
 ### A prévia (entrega 3)
 
@@ -61,7 +68,7 @@
     - `Da` quadros antes do corte, o palco que espera começa a tocar o clipe que entra a partir da alça dele.
     - Dissolver: a opacidade do palco que entra sobe de 0 a 1 ao longo da janela, quadro a quadro, pelo relógio do quadro apresentado.
     - Preto: o palco que sai cai a 0 até o corte, e o que entra sobe de 0 a 1 depois dele.
-    - A voz dos dois palcos segue as mesmas curvas do item 9, pelo ganho de cada uma.
+    - A voz dos dois palcos segue a fórmula do item 9b, pelo ganho de cada uma.
     - O relógio da sequência passa para o clipe que entra no corte, como hoje; o palco que sai para no fim da janela.
 12. **A prova vem antes da exportação.** Dois vídeos decodificando juntos, com a cor ligada, nunca foram medidos no app. A tarefa S16-T03 mede isso primeiro, com a regra do S13-A1, antes de qualquer código de exportação. Se a prova falhar, a alternativa é uma prévia que mistura quadros parados das alças, registrada aqui antes de seguir.
 
@@ -77,26 +84,31 @@
 
 14. **Formatos:**
     - FCPXML: um `<transition>` com `Cross Dissolve` ou `Fade To Color` (preto), centrado no corte;
-    - EDL CMX 3600: a linha `D` com a duração em quadros, no evento que entra;
+    - EDL CMX 3600: a dissolução de CMX começa na entrada de gravação do evento que entra, então a janela centrada vira: o clipe que sai termina `Da` quadros antes do corte, e o evento que entra começa `Da` quadros antes, na fonte e na gravação, com a linha `D` de `D` quadros. O preto vira duas dissoluções com o preto (`BL`), de `Da` e de `Db` quadros;
     - XML do Premiere (xmeml): um `<transitionitem>` com `Cross Dissolve` ou `Dip to Black` e `alignment` `center`.
     - O teste de ida e volta do S13-A3 passa a ler as transições e a compará-las com as do projeto.
 
+**Red team:** a curva do preto da exportação não bater com a da prévia e a da medição. Conferido com o FFmpeg do projeto: o `xfade fadeblack` leva A ao preto em 3 de 15 quadros e só então sobe B. Corrigido: fórmula própria no item 9, a mesma nos três lugares.
+
 ## Regras de medição
 
-15. **S16-A1 (o quadro de cada transição).** Uma sequência de três vídeos sintéticos de cor sólida, a 30 fps, com dissolver de 15 quadros entre o 1º e o 2º e preto de 15 quadros entre o 2º e o 3º.
-    - O 1º vídeo muda de cor 2 s depois da saída do clipe dele: as alças dele são reais. O 3º vídeo começa na entrada do clipe dele: a alça é um quadro repetido.
+15. **S16-A1 (o quadro de cada transição).** Uma sequência de quatro vídeos sintéticos de cor sólida, a 30 fps, com três transições de 15 quadros:
+    - **T1, dissolver com alças reais:** o 1º vídeo é vermelho até o quadro exato da saída do clipe dele e laranja depois; o clipe do 2º (verde) começa 1 s depois do início do vídeo;
+    - **T2, dissolver sem alças:** o clipe do 2º vai até o fim do vídeo dele, e o do 3º (azul) começa no quadro 0 do vídeo; as duas alças são o quadro repetido;
+    - **T3, preto,** entre o 3º e o 4º (amarelo), com alças reais.
     - A cor média de cada quadro da exportação é lida de um recorte central de 32×32.
     - A janela começa no primeiro quadro que difere da cor pura do clipe que sai e termina no último que difere da cor pura do que entra. Cada ponta deve cair no quadro esperado ± 1.
-    - No quadro do meio da dissolução, cada canal fica a até 8% do meio entre as duas cores. No quadro do meio do preto, a luma fica abaixo de 20 (em 0 a 255).
-    - **Controle:** a mesma sequência sem transições não tem janela, e a mesma com a alça do 1º vídeo desligada (repetindo o quadro) dá outra cor depois do corte.
+    - **Cada quadro da janela** fica a até 8% (por canal) do valor da fórmula do item 9a. Em T1, isso confere a alça: depois do corte, o lado de A é laranja, e um quadro de desalinhamento muda a cor. Em T2, o lado que falta é o quadro repetido (verde ou azul), não o preto. Em T3, o quadro do meio tem luma abaixo de 20 (de 0 a 255).
+    - **Controle:** a mesma sequência sem transições não tem janela, e a T1 com o 1º vídeo cortado na saída do clipe (sem alça) dá vermelho, e não laranja, depois do corte.
 16. **S16-A2 (o resto não muda).** A mesma sequência, exportada com e sem transições, tem o mesmo número de quadros.
     - Fora das janelas, a diferença média por pixel entre as duas é de até 1% (regra do S9-A3).
-    - A exportação com transições leva no máximo 25% a mais de tempo, pela mediana de 3 rodadas de cada.
+    - A exportação com transições leva no máximo 25% a mais de tempo, pela mediana de 3 rodadas de cada. **Sequência do tempo:** três clipes de 30 s da `fala-base.mp4` em 1080p30, com legendas e cadeia de voz, e duas transições de 500 ms. Cada transição custa duas exportações curtas e uma codificação; se o custo fixo de cada processo passar do limite, isso vai para um ADR com a medição.
     - O relatório da exportação conta os quadros de cada codificação: só os das janelas podem passar por duas (a alça intermediária e a janela).
     - **Emenda antes do código:** o rascunho do critério pedia quadros idênticos por hash. Isso não pode ser cumprido: o segmento principal fica mais curto, e o codificador olha quadros à frente (lookahead e B-frames), então os últimos quadros dele mudam alguns bits. A diferença de até 1% e a contagem das codificações medem a mesma coisa: o resto da sequência não é refeito.
-17. **S16-A3 (o som).** O 1º vídeo tem um tom de 1 kHz e o 2º um de 1,7 kHz, sem correlação entre os dois, no mesmo nível.
-    - Cliques: o resíduo do filtro passa-altas da regra do S15-A2 nas pontas e no meio da janela fica abaixo de −50 dB.
-    - Nível: na janela da dissolução, nenhuma janela de 50 ms fica mais de 3 dB abaixo da mediana do som antes dela.
+17. **S16-A3 (o som).** Na sequência do S16-A1, cada vídeo tem um tom, todos no mesmo nível e sem correlação entre si: 1 kHz, 1,7 kHz, 2,5 kHz e 3,3 kHz.
+    - Cliques: o resíduo do filtro passa-altas da regra do S15-A2 nas pontas e no meio de cada janela fica abaixo de −50 dB.
+    - Nível: na janela de T1, nenhuma janela de 50 ms fica mais de 3 dB abaixo da mediana do som antes dela.
+    - Alça que falta: em T2, o tom do 3º vídeo não aparece antes do corte, nem o do 2º depois dele (abaixo de −60 dB pelo Goertzel), porque a alça que falta é silêncio.
     - **Controle:** um corte seco entre os mesmos tons, com o som cortado sem rampa, dá um resíduo acima de −50 dB.
 18. **S16-A4 (a prévia).** Com a regra de captura do S14-A3, o palco no quadro do meio de cada transição dá o mesmo resultado que a exportação, com diferença de até 1%.
     - A passagem de um clipe para o outro, com as transições ligadas, continua atrasando no máximo 1 quadro (regra do S13-A1), contado no corte.
@@ -105,5 +117,5 @@
 ## Consequências
 
 - O ADR 0025, item 17, deixa de valer para as transições. As sobreposições que atravessam clipes ficam para a Sprint 17.
-- Uma versão anterior com sequência (2.1) abre um projeto com transições e as ignora, porque o campo novo é opcional. A v2.0 continua recusando com mensagem qualquer projeto com sequência (S16-A7).
+- Uma versão anterior com sequência (2.1) abre um projeto com transições e as ignora, porque o campo novo é opcional. Mas aparar ou mover um clipe na 2.1 apaga a transição dele sem aviso, porque o `changed` da 2.1 refaz os parâmetros só a partir do `rank`. A v2.0 continua recusando com mensagem qualquer projeto com sequência (S16-A7).
 - A janela é a única parte da imagem codificada duas vezes, e só ela tem a perda de uma segunda geração.
