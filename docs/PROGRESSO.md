@@ -4,8 +4,8 @@
 
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11; ampliado em 2026-12-16 com as Sprints 12 e 13 (timeline de edição e sequência de vários vídeos, `DECISOES.md` item 15); ampliado em 2026-12-18 com as Sprints 14 e 15 (prévia completa e faixas da sequência, `DECISOES.md` item 16)
-- **Sprint atual:** 14 (Sprint 13 CONCLUÍDA; versão 2.1.0 com tag, publicação no GitHub parada por ordem do usuário)
-- **Última verificação completa:** 2026-12-18, `verify` com exit code 0, 11 de 11 passos, sobre 4634019 (Sprint 14, 2º ciclo, `logs/verify-s14-c2b.log`); `installer --check` com exit code 0 sobre o mesmo commit (`logs/installer-check-s14.log`)
+- **Sprint atual:** 15 (Sprint 14 CONCLUÍDA COM RESSALVAS, ADR 0028; versão 2.1.0 com tag, publicação no GitHub parada por ordem do usuário)
+- **Última verificação completa:** 2026-12-19, `verify` com exit code 0, 11 de 11 passos, sobre c57c539 (fechamento da Sprint 14, `logs/verify-s14-final.log`); `installer --check` com exit code 0 sobre 4634019 (`logs/installer-check-s14.log`)
 - **Resumo do projeto:** [ANDAMENTO.md](ANDAMENTO.md)
 
 ## Sprints
@@ -28,7 +28,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 11 | Estabilidade da v2 e release 2.0 | CONCLUÍDA | 2026-12-15 | 2026-12-16 | APROVADA (2ª auditoria) | [sprint-11.md](sprints/sprint-11.md) | sprint-11, v2.0.0 |
 | 12 | Timeline de edição de um vídeo (tempo editado) | CONCLUÍDA | 2026-12-16 | 2026-12-16 | APROVADA (3ª auditoria) | [sprint-12.md](sprints/sprint-12.md) | sprint-12 |
 | 13 | Sequência de vários vídeos | CONCLUÍDA | 2026-12-16 | 2026-12-18 | APROVADA (3ª auditoria) | [sprint-13.md](sprints/sprint-13.md) | sprint-13 |
-| 14 | Prévia completa da sequência | EM AUDITORIA | 2026-12-18 | | 1º e 2º ciclos REPROVADA; 3º ciclo em andamento | [sprint-14.md](sprints/sprint-14.md) | |
+| 14 | Prévia completa da sequência | CONCLUÍDA COM RESSALVAS | 2026-12-18 | 2026-12-19 | 3º ciclo REPROVADA; fechada com ressalvas pela regra dos 3 ciclos (ADR 0028) | [sprint-14.md](sprints/sprint-14.md) | |
 | 15 | Faixas da sequência | PENDENTE | | | | | |
 
 ## Tarefas da sprint atual

@@ -6,7 +6,10 @@ Atualizado em 2026-12-18. A fonte da verdade continua sendo `docs/PROGRESSO.md`;
 
 - **O que é:** um editor de vídeo para Windows que corta, legenda, trata o áudio e aplica efeitos sozinho, com IA que roda no próprio computador. Nada é enviado para a internet, e o vídeo original nunca é alterado.
 - **Versão atual:** 2.1.0, com tag no GitHub. A página de release (o instalador para download) **não foi publicada**: ficou parada por decisão do Paulo.
-- **Construção:** 14 sprints concluídas (0 a 13). A Sprint 14 (prévia completa da sequência) está em auditoria: 4 dos 5 critérios passam. O quinto, a sincronia do som na prévia, reprova: em cada rodada, de 17 a 34 dos 51 clipes têm pelo menos uma amostra a mais de 1 quadro da imagem. A Sprint 15 (faixas da sequência) é a última do escopo.
+- **Construção:** 15 sprints concluídas (0 a 14). A Sprint 14 (prévia completa da sequência) fechou com ressalva depois de 3 ciclos de auditoria, e 4 dos seus 5 critérios passam.
+  - O quinto é a sincronia do som na prévia. Pela regra original, ele reprova: em cada rodada, de 17 a 34 dos 51 clipes têm pelo menos uma amostra a mais de 1 quadro da imagem.
+  - Pela guarda do ADR 0028, ele passa. A guarda julga cada clipe pela mediana, que fica a até 1 quadro, com toda amostra a até 2 quadros.
+  - A Sprint 15 (faixas da sequência) é a última do escopo.
 - **Instalador:** gerado neste computador a partir do código mais novo, que inclui duas correções que a 2.1.0 não tem (seção "Instalador deste computador").
 - **O que depende do Paulo:** o certificado de assinatura (sem ele o Windows avisa ao instalar), a chave do atualizador, o FFmpeg embutido no instalador, os modelos de rosto e de locutor, e a decisão de publicar a release.
 
@@ -25,7 +28,7 @@ Atualizado em 2026-12-18. A fonte da verdade continua sendo `docs/PROGRESSO.md`;
 | Integração | Exporta FCPXML, EDL e XML do Premiere apontando para os vídeos originais; linha de comando `ae` |
 | Timeline | Edição no tempo já editado, com ímã, aparar e dividir |
 | Sequência | Vários vídeos numa sequência só, de taxas de quadros diferentes, com música da sequência e exportação por segmentos |
-| Prévia da sequência (Sprint 14, em auditoria) | Legendas, cor, enquadramento, voz tratada, efeitos e música da sequência tocando na prévia, clipe a clipe |
+| Prévia da sequência (Sprint 14, com ressalva) | Legendas, cor, enquadramento, voz tratada, efeitos e música da sequência tocando na prévia, clipe a clipe |
 
 ## Andamento por sprint
 
@@ -45,7 +48,7 @@ Atualizado em 2026-12-18. A fonte da verdade continua sendo `docs/PROGRESSO.md`;
 | 11 | Estabilidade da v2 | Concluída, versão 2.0.0 |
 | 12 | Timeline de edição de um vídeo | Concluída |
 | 13 | Sequência de vários vídeos | Concluída, versão 2.1.0 |
-| 14 | Prévia completa da sequência | Em auditoria (2º ciclo) |
+| 14 | Prévia completa da sequência | Concluída com ressalvas (ADR 0028) |
 | 15 | Faixas da sequência | Pendente |
 
 Cada sprint tem relatório em `docs/sprints/sprint-NN.md` e só fecha depois que um auditor independente refaz os testes e as medições. "Com ressalvas" quer dizer que um critério técnico não fechou depois de 3 ciclos de auditoria; a medição real e o critério proposto estão num ADR em `docs/adr/`.

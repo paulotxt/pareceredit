@@ -29,6 +29,15 @@
 
 ## Resultados
 
+### Rodada de registro final, sobre c57c539 (depois do 3º veredito)
+
+- `cargo xtask accept --sprint 14`, sem variáveis de desenvolvimento: exit code 1. São 23 métricas, com 22 aprovadas e o S14-A4 reprovado pela regra do ADR 0027 (`logs/accept-s14-final.log`, `docs/sprints/sprint-14-metricas.json`, cópia da sonda em `logs/s14-a4-final.json`).
+  - S14-A4: pior clipe 77,8 %; música 525 de 546, com 18 clipes abaixo de 95 %; voz 663 de 663.
+  - `S14-A4-ressalva` passou: pior amostra 38,8 ms, pior mediana 19,9 ms.
+  - `S14-A4-ressalva-controle` passou: com o clipe 0 deslocado 100 ms e 40 ms, a guarda reprova nos dois casos.
+  - Os outros critérios ficaram iguais: A1 0,346 %, A2 50 de 50 e 51 de 51, A3 0,672 %, A5 100 %, teto 59,997 fps, S13-A4 60,0 fps.
+- `cargo xtask verify` (completo): exit code 0 (`logs/verify-s14-final.log`).
+
 ### Rodada de registro do 3º ciclo, sobre dfa3c1f
 
 - `cargo xtask accept --sprint 14`, sem variáveis de desenvolvimento: exit code 1. São 21 métricas, com 20 aprovadas e o S14-A4 reprovado: pior clipe 87,5 %, música 529 de 546, 17 clipes abaixo de 95 %, voz 663 de 663 (`logs/accept-s14-c3.log`, `docs/sprints/sprint-14-metricas.json`, cópia da sonda em `logs/s14-a4-accept-c3.json`). A métrica nova `S14-A4-pulo`, só de diagnóstico, mostra 17 quadros de pulo fora na ponta cedo e 0 na tardia.
