@@ -28,10 +28,6 @@ export interface MusicFollow {
   leadSeconds: number;
   /** Whether a change of speed keeps the pitch (a time stretch) or not (a resampling). */
   preservesPitch: boolean;
-  /** Frames whose drift is averaged before judging it; 1 judges each frame alone. */
-  window: number;
-  /** Once the piece is being brought back, the drift it is brought back to, in seconds. */
-  settleSeconds: number;
 }
 
 /** The values of the player of one video: those of before Sprint 14. */
@@ -39,8 +35,6 @@ export const PLAYER_MUSIC: MusicFollow = {
   driftSeconds: DRIFT_SECONDS,
   leadSeconds: 0,
   preservesPitch: true,
-  window: 1,
-  settleSeconds: DRIFT_SECONDS,
 };
 
 /**
@@ -50,26 +44,11 @@ export const PLAYER_MUSIC: MusicFollow = {
  * of the element (the time stretch fills its window), so a resampling
  * catches up instead; and a jump of the picture over a cut costs the piece
  * about 16 ms, which a drift left alone up to 40 ms piles up.
- *
- * Measured again in T06, with 51 clips (ADR 0027, item 8, runs r1 to r5):
- * the time of a piece that starts 33 ms ahead runs on, then falls back
- * once the sound comes out, some 50 ms after the start.
- * A drift brought back only to the edge of the quiet zone stayed there, at
- * +10 to +15 ms, and every seam (the picture of the clip that enters comes
- * 0.3 to 0.8 frame late) and the swing of 25 fps on a 60 Hz screen (about
- * 8 ms) were added to it. So the drift is averaged over 6 frames and, once
- * outside the quiet zone, brought back to 3 ms. A clip of 25 fps plays at
- * 0.96 to 0.98 of the clock (2 and 3 refreshes of the screen in turn), and
- * the piece follows it some 18 ms ahead; a stronger correction (6 of speed
- * per second of drift) changed the speed on every frame, and each change
- * cost the element time: worse (ADR 0027, item 8).
  */
 export const SEQUENCE_MUSIC: MusicFollow = {
   driftSeconds: 0.015,
-  leadSeconds: 0.05,
+  leadSeconds: 0.033,
   preservesPitch: false,
-  window: 6,
-  settleSeconds: 0.003,
 };
 
 /** Speed of a piece that brings back a `drift` (piece minus picture, in seconds). */
@@ -77,36 +56,6 @@ export function musicRate(drift: number, driftSeconds = DRIFT_SECONDS): number |
   if (Math.abs(drift) > RESYNC_SECONDS) return null;
   if (Math.abs(drift) <= driftSeconds) return 1;
   return 1 - Math.min(MAX_RATE_CHANGE, Math.max(-MAX_RATE_CHANGE, drift * 2));
-}
-
-/** What a piece keeps of its drift from frame to frame. */
-export interface DriftState {
-  /** The last drifts read, the newest last. */
-  drifts: number[];
-  /** Whether the piece is being brought back. */
-  correcting: boolean;
-}
-
-/**
- * Speed of a piece whose drift of this frame is `drift`, by `follow`, or
- * `null` when only a seek will do. The drift judged is the average of the
- * last `follow.window` frames; a piece brought back goes on until that
- * average is within `follow.settleSeconds`. With a window of 1 and a settle
- * equal to the quiet zone, it is `musicRate` frame by frame.
- */
-export function followRate(state: DriftState, drift: number, follow: MusicFollow): number | null {
-  if (Math.abs(drift) > RESYNC_SECONDS) {
-    state.drifts.length = 0;
-    state.correcting = false;
-    return null;
-  }
-  state.drifts.push(drift);
-  if (state.drifts.length > follow.window) state.drifts.shift();
-  const average = state.drifts.reduce((sum, value) => sum + value, 0) / state.drifts.length;
-  if (Math.abs(average) > follow.driftSeconds) state.correcting = true;
-  else if (Math.abs(average) <= follow.settleSeconds) state.correcting = false;
-  if (!state.correcting) return 1;
-  return 1 - Math.min(MAX_RATE_CHANGE, Math.max(-MAX_RATE_CHANGE, average * 2));
 }
 
 /** Where in its file `clip` is at `outputMs`, in seconds; `null` outside it. */
@@ -128,7 +77,6 @@ export interface MusicOut {
 interface Voice {
   element: HTMLAudioElement;
   gain: GainNode | null;
-  drift: DriftState;
 }
 
 export class MusicPreview {
@@ -187,11 +135,10 @@ export class MusicPreview {
       if (element.paused) {
         element.currentTime = position + this.follow.leadSeconds;
         element.playbackRate = rate;
-        voice.drift = { drifts: [], correcting: false };
         this.start(clip, element);
         continue;
       }
-      const speed = followRate(voice.drift, element.currentTime - position, this.follow);
+      const speed = musicRate(element.currentTime - position, this.follow.driftSeconds);
       if (speed === null) element.currentTime = position;
       else element.playbackRate = speed * rate;
     }
@@ -246,7 +193,7 @@ export class MusicPreview {
           this.fail(clip, error instanceof Error ? error.message : String(error));
         }
       }
-      voice = { element, gain, drift: { drifts: [], correcting: false } };
+      voice = { element, gain };
       this.voices.set(clip.url, voice);
     }
     return voice;
