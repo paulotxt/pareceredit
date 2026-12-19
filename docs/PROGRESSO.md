@@ -30,7 +30,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 13 | Sequência de vários vídeos | CONCLUÍDA | 2026-12-16 | 2026-12-18 | APROVADA (3ª auditoria) | [sprint-13.md](sprints/sprint-13.md) | sprint-13 |
 | 14 | Prévia completa da sequência | CONCLUÍDA COM RESSALVAS | 2026-12-18 | 2026-12-19 | 3º ciclo REPROVADA; fechada com ressalvas pela regra dos 3 ciclos (ADR 0028) | [sprint-14.md](sprints/sprint-14.md) | |
 | 15 | Faixas da sequência | CONCLUÍDA | 2026-12-18 | 2026-12-19 | APROVADA (1ª auditoria) | [sprint-15.md](sprints/sprint-15.md) | sprint-15 |
-| 16 | Transições entre clipes | EM ANDAMENTO | 2026-12-19 | | | | |
+| 16 | Transições entre clipes | EM AUDITORIA | 2026-12-19 | | | [sprint-16.md](sprints/sprint-16.md) | |
 | 17 | Sobreposições da sequência e música depois do pulo | PENDENTE | | | | | |
 
 ## Tarefas da sprint atual
@@ -44,7 +44,8 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 - [x] S16-T05 (dc0cdfd) — exportação: cada clipe vizinho de uma transição exportado uma vez sobre o trecho com as alças (emenda do item 8), o principal cortado em quadros, as janelas sem perda e misturadas pelo `blend`, o som cruzado e a fala das alças no ducking; teste de unidade das alças a 25, 29,97 e 30 fps e testes de exportação real das três janelas do S16-A1 e do som da alça que falta.
 - [x] S16-T06 (527fa4d) — a transição na timeline da sequência: bloco da largura da janela efetiva (calculada no Rust, como na exportação), + na emenda, menu de tipo e duração, borda arrastada, Delete e Ctrl+Z; e2e do S16-A5 (14/14) e o teste de fps com 19 transições contadas no canvas: 60,0 fps, p95 16,8 ms, e o controle sem transições falha.
 - [x] S16-T07 (1f6caae) — FCPXML, EDL e XML do Premiere com transições: as janelas da exportação, vindas do `ae_core`; transição como corte quando não cabe no trecho ou falta alça no arquivo (emenda do item 14). S16-A6: 3 de 3 taxas idênticas no validador, com controles; S16-A7: 7 de 7 conferências com a CLI v2.0.0.
-- [ ] S16-T08 — `cargo xtask accept --sprint 16`, guia do usuário, `verify` completo, relatório e auditoria.
+- [x] S16-T08 (a10163f, aec53d0, 3a7a601, fb260b4, 455f2d6, b4956b3) — aceite: `xtask/src/sprint16.rs` e o teste de exportação real com as linhas METRIC; duas correções da prévia achadas pela medição (fundo preto nos palcos, `windowFrame` pelo quadro que contém o instante); emendas dos itens 12, 16, 17 e 18 antes da medição de registro; guia do usuário. `verify` completo com exit code 0. `accept --sprint 16` com 34 de 35 métricas passando: o S16-A4-quadro (1,016 %) tem a ressalva do item 18, com o critério (a) em 0,705 % e a guarda (b) passando.
+- [ ] Auditoria da Sprint 16.
 
 ### Sprint 15 — Faixas da sequência
 
