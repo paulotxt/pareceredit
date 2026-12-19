@@ -50,6 +50,16 @@ export interface SequencePlayerHandle {
   freezeCaptions: (frozen: boolean) => void;
   /** The pieces of the music of the sequence and their elements, for the probes (S14-A4). */
   music: () => ReturnType<SequenceSounds["musicProbe"]>;
+  /**
+   * Draws a picture in place of the frame of the stage on screen, through
+   * the colour of its clip or `table` (the measurement of S14-A3).
+   */
+  drawSource: (
+    rgb: Uint8Array,
+    width: number,
+    height: number,
+    table: { url: string; size: number } | null,
+  ) => Promise<void>;
 }
 
 /** The rate of the timecode until the sequence has a format of its own. */
@@ -281,16 +291,22 @@ export function SequencePlayer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [standby]);
 
-  // The box of the format of the sequence follows the size of the panel.
-  const aspect = preview !== null && preview.height > 0 ? preview.width / preview.height : null;
+  // The box of the format of the sequence follows the size of the panel and
+  // the format; each clip is placed in it as the export places it.
+  const formatWidth = preview?.width ?? 0;
+  const formatHeight = preview?.height ?? 0;
   useEffect(() => {
     const element = area.current;
     if (element === null) return;
+    const format =
+      formatWidth > 0 && formatHeight > 0 ? { width: formatWidth, height: formatHeight } : null;
     const measure = (): void => {
       const width = element.clientWidth;
       const height = element.clientHeight;
-      const box = fitBox(width, height, aspect ?? (height > 0 ? width / height : 1));
-      for (const stage of stages.current ?? []) stage.setBox(box);
+      const aspect =
+        format === null ? (height > 0 ? width / height : 1) : format.width / format.height;
+      const box = fitBox(width, height, aspect);
+      for (const stage of stages.current ?? []) stage.setBox(box, format);
       const over = overlayBox.current;
       if (over !== null) {
         over.style.left = `${box.left}px`;
@@ -303,7 +319,7 @@ export function SequencePlayer({
     observer.observe(element);
     measure();
     return () => observer.disconnect();
-  }, [aspect, standby]);
+  }, [formatWidth, formatHeight, standby]);
 
   // A new list (an edit, a proxy that got ready) keeps the playhead where it is.
   useEffect(() => {
@@ -343,6 +359,11 @@ export function SequencePlayer({
       for (const stage of stages.current ?? []) stage.freezeCaptions(frozen);
     },
     music: () => sounds.musicProbe(),
+    drawSource: async (rgb, width, height, table) => {
+      const stage = stages.current?.[engine.current?.activeElement() ?? 0];
+      if (stage === undefined) throw new Error("the player has no stage");
+      await stage.drawSource(rgb, width, height, table);
+    },
   }));
 
   // Space and K play and pause, from anywhere but a text field.

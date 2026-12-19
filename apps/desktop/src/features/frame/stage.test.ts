@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { fitBox, playerFrameOf, WHOLE, windowPlacement } from "./stage";
+import { exportFitBox, fitBox, playerFrameOf, WHOLE, windowPlacement } from "./stage";
 import type { Frame } from "./types";
 
 const frame = (overrides: Partial<Frame>): Frame => ({
@@ -23,6 +23,56 @@ const frame = (overrides: Partial<Frame>): Frame => ({
   missingLut: null,
   hdr: false,
   ...overrides,
+});
+
+describe("exportFitBox", () => {
+  const format = { width: 1280, height: 720 };
+  it("puts a 9:16 clip where the pad of the export puts it", () => {
+    // 406 × 720 in 1280 × 720: the offset 437 rounds down to 436 (S14-A3).
+    expect(
+      exportFitBox({ left: 0, top: 0, width: 1280, height: 720 }, format, {
+        width: 406,
+        height: 720,
+      }),
+    ).toEqual({
+      left: 436,
+      top: 0,
+      width: 406,
+      height: 720,
+    });
+    // 1080 × 1920 is scaled to 405, then to the even 404, at 438.
+    expect(
+      exportFitBox({ left: 0, top: 0, width: 1280, height: 720 }, format, {
+        width: 1080,
+        height: 1920,
+      }),
+    ).toEqual({ left: 438, top: 0, width: 404, height: 720 });
+  });
+
+  it("fills the format with a clip of its shape, and scales to the box on screen", () => {
+    expect(
+      exportFitBox({ left: 10, top: 5, width: 640, height: 360 }, format, {
+        width: 1920,
+        height: 1080,
+      }),
+    ).toEqual({
+      left: 10,
+      top: 5,
+      width: 640,
+      height: 360,
+    });
+    expect(
+      exportFitBox({ left: 0, top: 0, width: 640, height: 360 }, format, {
+        width: 406,
+        height: 720,
+      }),
+    ).toEqual({
+      left: 218,
+      top: 0,
+      width: 203,
+      height: 360,
+    });
+  });
 });
 
 describe("fitBox", () => {
@@ -86,7 +136,12 @@ describe("playerFrameOf", () => {
       frame({ outputWidth: 1080, outputHeight: 1920, windows: [key] }),
       false,
     );
-    expect(shown).toEqual({ aspect: 1080 / 1920, windows: [key], colour: null });
+    expect(shown).toEqual({
+      aspect: 1080 / 1920,
+      output: { width: 1080, height: 1920 },
+      windows: [key],
+      colour: null,
+    });
   });
 
   it("shows the whole source with its colour when asked", () => {
@@ -102,6 +157,7 @@ describe("playerFrameOf", () => {
     );
     expect(shown).toEqual({
       aspect: 1920 / 1080,
+      output: { width: 1920, height: 1080 },
       windows: [],
       colour: { url: "x://table", size: 33 },
     });

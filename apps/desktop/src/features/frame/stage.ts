@@ -22,6 +22,8 @@ export interface Box {
 export interface PlayerFrame {
   /** Output width over height. */
   aspect: number;
+  /** The output size, in pixels of the export of the video. */
+  output: { width: number; height: number };
   /** The window by source time; empty shows the whole picture. */
   windows: WindowKey[];
   /** The colour table Rust serves, or null without colour. */
@@ -41,6 +43,35 @@ export function fitBox(width: number, height: number, aspect: number): Box {
   const fitted = Math.min(width, height * aspect);
   const tall = fitted / aspect;
   return { left: (width - fitted) / 2, top: (height - tall) / 2, width: fitted, height: tall };
+}
+
+/**
+ * Where the export of a sequence puts a clip whose picture is `output`
+ * pixels, in the format of the sequence (`format` pixels), drawn in `box`
+ * on screen. It mirrors `fit_filter` (ADR 0025, item 14): scaled to fit, to
+ * an even size (FFmpeg's `force_divisible_by=2`, rounding down), then
+ * centred by `pad`, which rounds the offset down to an even pixel for the
+ * chroma of 4:2:0. With the box of `fitBox`, a 406-pixel 9:16 clip in a
+ * 1280 × 720 sequence started at 437.5 pixels on the stage and at 436 in
+ * the export: half a pixel of blur on every frame (S14-A3).
+ */
+export function exportFitBox(
+  box: Box,
+  format: { width: number; height: number },
+  output: { width: number; height: number },
+): Box {
+  const { width, height } = format;
+  if (width <= 0 || height <= 0 || output.width <= 0 || output.height <= 0) return box;
+  const even = (value: number): number => Math.floor(value / 2) * 2;
+  const fitted = even(Math.min(Math.round((height * output.width) / output.height), width));
+  const tall = even(Math.min(Math.round((width * output.height) / output.width), height));
+  const scale = box.width / width;
+  return {
+    left: box.left + even((width - fitted) / 2) * scale,
+    top: box.top + even((height - tall) / 2) * scale,
+    width: fitted * scale,
+    height: tall * scale,
+  };
 }
 
 /** Size and transform that put the whole picture of a video on screen. */
@@ -91,10 +122,12 @@ export function playerFrameOf(frame: Frame | null, whole: boolean): PlayerFrame 
   if (frame === null || frame.outputHeight === 0) return null;
   if (frame.windows.length === 0 && frame.colourTableUrl === null) return null;
   const outlined = whole && frame.windows.length > 0;
+  const output = outlined
+    ? { width: frame.sourceWidth, height: frame.sourceHeight }
+    : { width: frame.outputWidth, height: frame.outputHeight };
   return {
-    aspect: outlined
-      ? frame.sourceWidth / frame.sourceHeight
-      : frame.outputWidth / frame.outputHeight,
+    aspect: output.width / output.height,
+    output,
     windows: outlined ? [] : frame.windows,
     colour:
       frame.colourTableUrl === null

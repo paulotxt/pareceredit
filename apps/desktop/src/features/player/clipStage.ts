@@ -15,6 +15,7 @@ import type {
 } from "@/features/captions/CaptionLayer";
 import { ColourRenderer, fetchTable } from "@/features/frame/colourGl";
 import {
+  exportFitBox,
   fitBox,
   place,
   WHOLE,
@@ -74,6 +75,11 @@ function next(element: HTMLMediaElement, ...events: string[]): Promise<boolean> 
 /** The colour tables, fetched once each, for both stages. */
 const tables = new Map<string, Promise<Float32Array>>();
 
+/** The table of 2³ points that changes no colour, red fastest. */
+const IDENTITY = new Float32Array([
+  0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1,
+]);
+
 function tableOf(url: string, size: number): Promise<Float32Array> {
   let table = tables.get(url);
   if (table === undefined) {
@@ -116,6 +122,8 @@ export class ClipStage {
   private readonly onVoiceError: () => void;
   private renderer: ColourRenderer | null = null;
   private box: Box = { left: 0, top: 0, width: 0, height: 0 };
+  /** The size of the export of the format of the sequence, in pixels. */
+  private format: { width: number; height: number } | null = null;
   /** The box of the clip inside the container. */
   private clipSize: Box = { left: 0, top: 0, width: 0, height: 0 };
   /** Bumped by each preparation: one overtaken by another stops. */
@@ -171,9 +179,14 @@ export class ClipStage {
     this.layersOf = layersOf;
   }
 
-  /** The box of the format of the sequence in the panel. */
-  setBox(box: Box): void {
+  /**
+   * The box of the format of the sequence in the panel, and the size of the
+   * export of that format, in pixels, when the sequence has one: the clip
+   * is then placed in it as the export places it.
+   */
+  setBox(box: Box, format: { width: number; height: number } | null): void {
     this.box = box;
+    this.format = format;
     const { container } = this.parts;
     container.style.left = `${box.left}px`;
     container.style.top = `${box.top}px`;
@@ -301,16 +314,49 @@ export class ClipStage {
   /** The box of the clip in the format of the sequence, and the picture in it. */
   private layout(): void {
     const { video, clipBox } = this.parts;
-    const aspect =
-      this.layers?.frame?.aspect ??
-      (video.videoHeight > 0 ? video.videoWidth / video.videoHeight : 16 / 9);
-    const box = fitBox(this.box.width, this.box.height, aspect);
+    const output =
+      this.layers?.frame?.output ??
+      (video.videoHeight > 0 ? { width: video.videoWidth, height: video.videoHeight } : null);
+    const box =
+      this.format !== null && output !== null
+        ? exportFitBox(
+            { left: 0, top: 0, width: this.box.width, height: this.box.height },
+            this.format,
+            output,
+          )
+        : fitBox(
+            this.box.width,
+            this.box.height,
+            output === null ? 16 / 9 : output.width / output.height,
+          );
     this.clipSize = { left: 0, top: 0, width: box.width, height: box.height };
     clipBox.style.left = `${box.left}px`;
     clipBox.style.top = `${box.top}px`;
     clipBox.style.width = `${box.width}px`;
     clipBox.style.height = `${box.height}px`;
     this.render(video.currentTime);
+  }
+
+  /**
+   * Draws `rgb` (`width` × `height`, three bytes a pixel) on the colour
+   * canvas in place of the frame of the video, where the frame is drawn,
+   * through the colour of the clip, or `table`, or the identity table when
+   * there is neither: the measurement of S14-A3 (ADR 0027, item 12) gives
+   * the stage the lossless frame of the source the export reads.
+   */
+  async drawSource(
+    rgb: Uint8Array,
+    width: number,
+    height: number,
+    table: { url: string; size: number } | null,
+  ): Promise<void> {
+    const canvas = this.parts.colour;
+    const colour = table ?? this.layers?.frame?.colour ?? null;
+    this.renderer ??= new ColourRenderer(canvas);
+    if (colour === null) this.renderer.setTable(IDENTITY, 2);
+    else this.renderer.setTable(await tableOf(colour.url, colour.size), colour.size);
+    canvas.style.display = "block";
+    this.renderer.drawRgb(rgb, width, height);
   }
 
   /** Draws the frame of the source at `mediaTime` with the layers of the clip. */
