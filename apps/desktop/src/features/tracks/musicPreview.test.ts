@@ -3,7 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 import {
   filePosition,
   MusicPreview,
+  followRate,
   musicRate,
+  PLAYER_MUSIC,
   SEQUENCE_MUSIC,
   type MusicOut,
 } from "./musicPreview";
@@ -86,6 +88,33 @@ describe("music preview", () => {
     // The player of the sequence leaves alone only 15 ms.
     expect(musicRate(0.02, SEQUENCE_MUSIC.driftSeconds)).toBeCloseTo(0.96);
     expect(musicRate(0.01, SEQUENCE_MUSIC.driftSeconds)).toBe(1);
+  });
+
+  it("follows frame by frame in the player, as before", () => {
+    const state = { drifts: [], correcting: false };
+    for (const drift of [0.01, 0.1, -0.07, 0.03, 0.039, 1, 0.02]) {
+      expect(followRate(state, drift, PLAYER_MUSIC)).toBe(musicRate(drift));
+    }
+  });
+
+  it("brings the piece of the sequence back to 3 ms, judging the average of 6 frames", () => {
+    const state = { drifts: [], correcting: false };
+    // One frame 25 ms off, among frames on time: the average stays quiet.
+    for (const drift of [0, 0, 0, 0, 0]) expect(followRate(state, drift, SEQUENCE_MUSIC)).toBe(1);
+    expect(followRate(state, 0.025, SEQUENCE_MUSIC)).toBe(1);
+    // Ahead by 20 ms for good (a seam): it slows down once the average passes 15 ms...
+    let rate: number | null = 1;
+    for (let frame = 0; frame < 6; frame += 1) rate = followRate(state, 0.02, SEQUENCE_MUSIC);
+    expect(rate).toBeCloseTo(0.96);
+    // ...and keeps slowing down under 15 ms, where it stopped before, down to 3 ms.
+    for (let frame = 0; frame < 6; frame += 1) rate = followRate(state, 0.008, SEQUENCE_MUSIC);
+    expect(rate).toBeCloseTo(1 - 0.016);
+    for (let frame = 0; frame < 6; frame += 1) rate = followRate(state, 0.002, SEQUENCE_MUSIC);
+    expect(rate).toBe(1);
+    expect(state.correcting).toBe(false);
+    // A jump far off is put back by a seek, and the readings start again.
+    expect(followRate(state, 0.5, SEQUENCE_MUSIC)).toBeNull();
+    expect(state.drifts).toEqual([]);
   });
 
   it("plays a piece on the output clock, through the cuts, with the export's gain", () => {
