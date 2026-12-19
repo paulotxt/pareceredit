@@ -37,7 +37,14 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 ### Sprint 17 — Sobreposições da sequência e música depois do pulo
 
-- [ ] S17-T01 — ADR 0031, com as decisões e as regras de medição antes de qualquer código; as tarefas seguintes saem dele.
+- [x] S17-T01 — ADR 0031, com as decisões e as regras de medição antes de qualquer código; as tarefas seguintes saem dele. Red team: o palco que espera já fica ocupado com o clipe seguinte, e as entradas depois de uma passagem têm faltas próprias (conferido nas sondas da Sprint 15); a primeira abordagem da música passou a ser o pulo sob um quadro parado.
+- [ ] S17-T02 — A/B da música: `scripts/s17-ab.sh`, o juiz do pulo pela posição (conferido nas sondas da Sprint 15) e as 3 rodadas antes.
+- [ ] S17-T03 — O pulo sob um quadro parado, e as 3 rodadas depois; reverter e emendar se reprovar.
+- [ ] S17-T04 — Modelo e comandos das sobreposições da sequência (`OverlayParams` com texto e fades, `ae-tracks`, app e bindings), com o byte a byte das de vídeo.
+- [ ] S17-T05 — Exportação: as fatias por pedaço, o texto pelo motor nativo em PAM, a conferência do `fade` do FFmpeg; o teste do S17-A1.
+- [ ] S17-T06 — Prévia: a camada da sequência (imagem e texto pelo worker), a opacidade por quadro, e a captura do S17-A2 na sonda.
+- [ ] S17-T07 — Timeline: a faixa de sobreposições, os gestos, o painel; o e2e e a fluidez do S17-A3.
+- [ ] S17-T08 — `compat` do S17-A5, `accept --sprint 17`, guia do usuário, `verify` completo, relatório e auditoria.
 
 ### Sprint 16 — Transições entre clipes
 
