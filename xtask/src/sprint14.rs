@@ -795,6 +795,9 @@ struct PlacedClip {
     kept: Vec<ae_core::timemap::FrameSpan>,
     fps: f64,
     native: Vec<i64>,
+    /// The subtitles of its video, in the output time of the clip, as the
+    /// export burns them.
+    scene: Option<ae_subtitles::Scene>,
 }
 
 fn placed_clips(
@@ -834,6 +837,7 @@ fn placed_clips(
             kept: clip.kept_frames.clone(),
             fps,
             native,
+            scene: clip.edits.scene.clone(),
         });
     }
     Ok((clips, preview.rate))
@@ -889,27 +893,27 @@ fn export_project(project: &Path, work: &Path, output: &Path, quality: Option<u8
 /// Fraction of the pixels of the export frame `with` (subtitles burnt in)
 /// that differ by more than the tolerance of S4-A1 from the capture `rgba`
 /// of the layer (at `x`, `y`, `width` × `height`) laid over the export
-/// frame `without` subtitles, over the whole frame, with the largest
-/// difference of a channel between `with` and `without` outside the crop.
+/// frame `without` subtitles, over the whole frame.
 ///
 /// The picture under the layer is the export's own, so only the subtitles
 /// are compared. Outside the crop the layer draws nothing, and the two
 /// encodings of the noisy picture differ there by more than the tolerance
-/// in about 1 % of the pixels: there a pixel counts when the export burnt a
-/// subtitle on it, a difference above `SUBTITLE_LEVEL`. A subtitle of the
-/// export the preview did not draw fails, crop or no crop (item 10,
-/// clarification).
+/// in about 1 % of the pixels; so outside the crop a pixel counts only
+/// where the native engine, the one the export burns with (invariant 5),
+/// draws the subtitle of that frame (`burnt`, one flag a pixel), at the
+/// same tolerance. A subtitle of the export the preview did not draw fails,
+/// crop or no crop (item 10, clarification of the audit).
 fn caption_difference(
     with: &[u8],
     without: &[u8],
     frame_width: usize,
     crop: (usize, usize, usize, usize),
     rgba: &[u8],
-) -> (f64, u8) {
+    burnt: &[bool],
+) -> f64 {
     let (x0, y0, width, height) = crop;
     let pixels = with.len() / 3;
     let mut different = 0usize;
-    let mut outside = 0u8;
     for (index, (got, under)) in with
         .chunks_exact(3)
         .zip(without.chunks_exact(3))
@@ -917,12 +921,11 @@ fn caption_difference(
     {
         let (x, y) = (index % frame_width, index / frame_width);
         if !(x >= x0 && y >= y0 && x < x0 + width && y < y0 + height) {
-            let level = (0..3)
-                .map(|channel| got[channel].abs_diff(under[channel]))
-                .max()
-                .unwrap_or(0);
-            outside = outside.max(level);
-            if level > SUBTITLE_LEVEL {
+            if burnt.get(index) == Some(&true)
+                && (0..3).any(|channel| {
+                    got[channel].abs_diff(under[channel]) > crate::sprint04::PIXEL_TOLERANCE
+                })
+            {
                 different += 1;
             }
             continue;
@@ -941,7 +944,27 @@ fn caption_difference(
             different += 1;
         }
     }
-    (different as f64 / pixels as f64, outside)
+    different as f64 / pixels as f64
+}
+
+/// Where the native engine draws the subtitles of `scene` at `at_us` of the
+/// output of the clip, on a frame of `width` × `height`: one flag a pixel.
+fn burnt_mask(
+    engine: &mut ae_subtitles::Engine,
+    scene: Option<&ae_subtitles::Scene>,
+    at_us: i64,
+    width: usize,
+    height: usize,
+) -> Vec<bool> {
+    let mut canvas = ae_subtitles::Canvas::new(width as u32, height as u32);
+    if let Some(scene) = scene {
+        engine.render_scene(scene, at_us, &mut canvas);
+    }
+    canvas
+        .pixels()
+        .chunks_exact(4)
+        .map(|pixel| pixel[3] > 0)
+        .collect()
 }
 
 /// The 20 frames of S14-A1, as (clip, frame of its video): the two sides of
@@ -970,13 +993,6 @@ fn caption_samples(clips: &[PlacedClip]) -> Vec<(usize, i64)> {
     }
     samples
 }
-
-/// The difference, in levels of a channel, above which a pixel of the export
-/// with subtitles is surely a subtitle: outside the subtitles, the two
-/// encodings of the same frame of the fixtures, with and without them,
-/// differed by at most the level the note of S14-A1 reports (measured in
-/// the T06 on its 20 frames).
-const SUBTITLE_LEVEL: u8 = 127;
 
 /// S14-A1 and S14-A5 (items 10 and 14).
 fn caption_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
@@ -1035,6 +1051,10 @@ fn caption_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
     let (width, height) = (video.width as usize, video.height as usize);
     let mut wanted = std::collections::BTreeSet::new();
     let mut expected = Vec::new();
+    // Where the export burnt the subtitles of each frame, and of the frame
+    // before it (of the clip before, at a seam), by the native engine.
+    let mut engine = ae_subtitles::Engine::new(ae_subtitles::builtin_fonts());
+    let mut masks = Vec::new();
     for &(clip, frame) in &samples {
         let placed = &clips[clip];
         let (output, at_us) = caption_frame(placed, frame as f64 / placed.fps, rate)
@@ -1043,6 +1063,26 @@ fn caption_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
         wanted.insert(export);
         wanted.insert(export - 1);
         expected.push((export, at_us));
+        let (before_clip, before_output) = if output > 0 {
+            (placed, output - 1)
+        } else {
+            let previous = &clips[clip.checked_sub(1).context("a frame before the first")?];
+            (previous, placed.export_frame - previous.export_frame - 1)
+        };
+        let before_us = rate
+            .frame_start(before_output)
+            .context("a frame before the start")?
+            .0;
+        masks.push((
+            burnt_mask(&mut engine, placed.scene.as_ref(), at_us, width, height),
+            burnt_mask(
+                &mut engine,
+                before_clip.scene.as_ref(),
+                before_us,
+                width,
+                height,
+            ),
+        ));
     }
     let decode = |video: &Path| crate::sprint04::decode_frames(video, &wanted, width * height * 3);
     let (with_frames, without_frames) = (decode(&with)?, decode(&without)?);
@@ -1055,12 +1095,12 @@ fn caption_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
     };
     let mut aligned = Vec::new();
     let mut before = Vec::new();
-    let mut outside_levels = Vec::new();
+    let mut empty = Vec::new();
     let mut crops = Vec::new();
     let mut late = Vec::new();
     let mut changed = 0usize;
-    for ((capture, &(export, at_us)), &(clip, frame)) in
-        captured.iter().zip(&expected).zip(&samples)
+    for (((capture, &(export, at_us)), &(clip, frame)), (mask, mask_before)) in
+        captured.iter().zip(&expected).zip(&samples).zip(&masks)
     {
         if let Some(error) = capture.get("error").and_then(Value::as_str) {
             bail!("frame {frame} of clip {clip}: {error}");
@@ -1088,45 +1128,47 @@ fn caption_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
             frame_of(&with_frames, export)?,
             frame_of(&without_frames, export)?,
         );
-        let (fraction, level) = caption_difference(&on, &under, width, crop, &rgba);
-        aligned.push(fraction);
-        outside_levels.push(level);
+        aligned.push(caption_difference(&on, &under, width, crop, &rgba, mask));
         crops.push(format!("{}x{}", crop.2, crop.3));
-        let (on_before, under_before) = (
-            frame_of(&with_frames, export - 1)?,
-            frame_of(&without_frames, export - 1)?,
-        );
-        // The control counts only the frames whose subtitles differ from
-        // those of the frame before, inside the crop it compares: the
-        // subtitles of each, alone, are where the export with them differs
-        // from the export without by more than `SUBTITLE_LEVEL`, above what
-        // the two encodings of the picture ever differ by.
-        let subtitles_change = {
-            let (x0, y0, w, h) = crop;
-            let alone = |a: &[u8], b: &[u8]| -> Vec<bool> {
-                a.chunks_exact(3)
-                    .zip(b.chunks_exact(3))
-                    .enumerate()
-                    .filter(|(index, _)| {
-                        let (x, y) = (index % width, index / width);
-                        x >= x0 && y >= y0 && x < x0 + w && y < y0 + h
-                    })
-                    .map(|(_, (x, y))| (0..3).any(|c| x[c].abs_diff(y[c]) > SUBTITLE_LEVEL))
-                    .collect()
-            };
-            let now = alone(&on, &under);
-            let then = alone(&on_before, &under_before);
-            let pixels = on.len() / 3;
-            now.iter().zip(&then).filter(|(a, b)| a != b).count() as f64 / pixels as f64
-                > crate::sprint04::MAX_DIFFERENT
-        };
-        if subtitles_change {
+        // The control of the empty capture: on every frame where the native
+        // engine draws a subtitle, a preview that drew nothing must fail.
+        if mask.iter().any(|&pixel| pixel) {
+            empty.push(caption_difference(
+                &on,
+                &under,
+                width,
+                (0, 0, 0, 0),
+                &[],
+                mask,
+            ));
+        }
+        // The control of the frame before: only the frames whose subtitles,
+        // as the native engine draws them, differ from those of the frame
+        // before; the capture is laid over the export frame before.
+        let moved = mask.iter().zip(mask_before).filter(|(a, b)| a != b).count() as f64
+            / mask.len().max(1) as f64;
+        if moved > crate::sprint04::MAX_DIFFERENT {
             changed += 1;
-            before.push(caption_difference(&on_before, &under_before, width, crop, &rgba).0);
+            let (on_before, under_before) = (
+                frame_of(&with_frames, export - 1)?,
+                frame_of(&without_frames, export - 1)?,
+            );
+            before.push(caption_difference(
+                &on_before,
+                &under_before,
+                width,
+                crop,
+                &rgba,
+                mask_before,
+            ));
         }
     }
     let worst = aligned.iter().copied().fold(0.0, f64::max);
     let caught = before
+        .iter()
+        .filter(|&&fraction| fraction > crate::sprint04::MAX_DIFFERENT)
+        .count();
+    let empty_caught = empty
         .iter()
         .filter(|&&fraction| fraction > crate::sprint04::MAX_DIFFERENT)
         .count();
@@ -1149,14 +1191,12 @@ fn caption_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
             pass: worst <= crate::sprint04::MAX_DIFFERENT && late.is_empty(),
             note: Some(format!(
                 "template social-media; captura sobre o quadro da exportação sem legendas, \
-                 contra o mesmo quadro com elas; tolerância {} por canal no recorte da camada \
-                 e {} fora dele; por quadro: {}; recorte por quadro: {}; maior diferença fora \
-                 do recorte, por quadro: {:?}; {}",
+                 contra o mesmo quadro com elas; tolerância {} por canal, fora do recorte só \
+                 onde o motor nativo desenha a legenda do quadro; por quadro: {}; recorte por \
+                 quadro: {}; {}",
                 crate::sprint04::PIXEL_TOLERANCE,
-                SUBTITLE_LEVEL,
                 percents(&aligned),
                 crops.join(", "),
-                outside_levels,
                 if late.is_empty() {
                     "todo atUs foi o começo do quadro esperado, no tempo do clipe".to_owned()
                 } else {
@@ -1174,6 +1214,17 @@ fn caption_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
             target: format!("= {changed} (todos reprovam)"),
             pass: changed > 0 && caught == changed,
             note: Some(format!("por quadro: {}", percents(&before))),
+        },
+        Metric {
+            id: "S14-A1-controle-vazio".into(),
+            description: "controle: uma captura vazia (a prévia sem legenda) em cada quadro em \
+                          que o motor nativo desenha legenda"
+                .into(),
+            value: empty_caught as f64,
+            unit: format!("de {}", empty.len()),
+            target: format!("= {} (todos reprovam)", empty.len()),
+            pass: !empty.is_empty() && empty_caught == empty.len(),
+            note: Some(format!("por quadro: {}", percents(&empty))),
         },
     ];
     metrics.extend(animation_metrics(&report, &clips, rate)?);
