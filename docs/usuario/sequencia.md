@@ -63,7 +63,7 @@ Na ferramenta **Faixas**, com a sequência na tela, a seção **Música da sequ�
 - cada trecho tem **Início** (em ms), **Volume**, **Entrada** e **Saída** (fades), **Abaixar sob a fala** e o botão de apagar;
 - o **ducking da sequência** tem os mesmos ajustes do ducking de um vídeo: ligado ou desligado, profundidade, ataque e soltura.
 
-A música abaixa sob a fala de cada clipe, pela análise de voz do vídeo dele, e o abaixamento pode atravessar uma emenda. Se um vídeo da sequência ainda não foi analisado, a exportação para e diz qual é o vídeo. Aguarde a análise dele ou desligue o ducking da sequência.
+A música abaixa sob a fala de cada clipe, pela análise de voz do vídeo dele, e o abaixamento pode atravessar uma emenda. Se um vídeo da sequência ainda não foi analisado, a seção **Música da sequência** já avisa, com o nome do vídeo: a música não abaixa sob os clipes dele na prévia. A exportação para e diz qual é o vídeo. Aguarde a análise dele ou desligue o ducking da sequência.
 
 A música e as sobreposições de **cada vídeo** não entram na exportação da sequência. O painel de faixas avisa isso no modo sequência.
 

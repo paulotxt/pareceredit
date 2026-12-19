@@ -68,24 +68,23 @@
      - toda troca de velocidade com o tom preservado (o esticamento de tempo do Chromium) tirava de 20 a 60 ms do `currentTime` do elemento;
      - todo pulo da imagem num corte custa uns 16 ms à música, mesmo sem tocar no elemento dela. O relógio do `AudioContext` acompanha o relógio de parede a ± 8 ms, então a saída de áudio não para. É o elemento que perde tempo.
      - Com a zona quieta de 40 ms, as perdas se acumulavam até a correção, e a correção afundava mais o atraso.
-     - **Valores adotados para a sequência (`SEQUENCE_MUSIC`):** 33 ms à frente na partida, 15 ms de zona quieta e `preservesPitch = false`. A correção vira reamostragem, de até 5 % por um instante, o que muda o tom em menos de 1 semitom enquanto dura.
+     - **Valores da sequência com o elemento (`SEQUENCE_MUSIC`, substituídos depois pela música por Web Audio, item 13):** 33 ms à frente na partida, 15 ms de zona quieta e `preservesPitch = false`. A correção vira reamostragem, de até 5 % por um instante, o que muda o tom em menos de 1 semitom enquanto dura.
      - O player de um vídeo continua com os valores de antes (`PLAYER_MUSIC`), e um teste de unidade garante isso.
-   - **Rodadas da sonda do S14-A4 na T06 (2026-12-18).** Cada rodada usa os 51 clipes da sonda do S14-A2. A regra conta, por clipe, as amostras a até 1/30 s a partir do 3º quadro. A mesma versão variou de uma rodada para outra: 502 e 511 amostras de música a até 1 quadro, e a voz 661, 657, 663 e 662 de 663 com o seguidor da voz intocado.
+   - **Rodadas da sonda do S14-A4 com o elemento (T06 e 1º ciclo da auditoria, 2026-12-18).** Cada rodada usa os 51 clipes da sonda do S14-A2. A contagem abaixo é a do xtask (`sound_shares`), refeita pelo `scripts/s14-a4-analise.py` corrigido: toda amostra a partir do 3º quadro conta, e o som parado conta como fora. Os números que a primeira versão deste item trazia (denominador 545, "ganho nas duas rodadas") vinham de um script que pulava as amostras paradas. Estavam errados, e a auditoria apontou isso.
 
-     | Rodada | Música da sequência | Música a até 1 quadro | Clipes abaixo de 95 % | Voz a até 1 quadro | Log |
+     | Rodada | Música da sequência | Música a até 1 quadro | Clipes abaixo de 95 % | Voz a até 1 quadro | Cópia da sonda |
      |---|---|---|---|---|---|
-     | anterior | pré-carregada, partida por relógio 100 ms antes | 511 de 546 | 16 | 661 de 663 | `logs/accept-s14-a2a4.log` |
-     | r1 | a mesma, sem mudança | 502 de 546 | 16 | 661 de 663 | `logs/accept-s14-a4-r1.log` |
-     | r2 | sem pré-carga (os valores acima) | 530 de 545 | 8 | 657 de 663 | `logs/accept-s14-a4-r2.log` |
-     | r3 | média de 6 quadros, correção até 3 ms, 50 ms à frente na partida | 533 de 545 | 5 | 663 de 663 | `logs/accept-s14-a4-r3.log` |
-     | r4 | a de r3, com 6 de velocidade por segundo de deriva | 494 de 545 | 14 | 662 de 663 | `logs/accept-s14-a4-r4.log` |
-     | r5 | a de r3, de novo | 536 de 545 | 6 | 661 de 663 | `logs/accept-s14-a4-r5.log` |
+     | r1 | pré-carregada, partida por relógio 100 ms antes | 502 de 546 | 16 | 661 de 663 | `logs/s14-a4-r1.json` |
+     | r2 | sem pré-carga: 33 ms à frente, zona quieta de 15 ms | 530 de 546 | 8 | 657 de 663 | `logs/s14-a4-r2.json` |
+     | r3 | média de 6 quadros, correção até 3 ms, 50 ms à frente | 533 de 546 | 6 | 663 de 663 | `logs/s14-a4-r3.json` |
+     | r4 | a de r3, com 6 de velocidade por segundo de deriva | 494 de 546 | 14 | 662 de 663 | `logs/s14-a4-r4.json` |
+     | r5 | a de r3, de novo | 536 de 546 | 7 | 661 de 663 | `logs/s14-a4-r5.json` |
+     | final | a de r3 | 528 de 546 | 6 | 662 de 663 | `logs/s14-a4-final.json` |
+     | auditoria | a de r3 | 506 de 546 | 9 | 662 de 663 | `logs/s14-a4-auditoria.json` |
 
-     - A pré-carga (`1af72b2`) piorou a música e foi revertida (`f6caec9`).
-     - **Valores adotados (`SEQUENCE_MUSIC`):** 50 ms à frente na partida, 15 ms de zona quieta, a deriva julgada pela média dos últimos 6 quadros e, fora da zona quieta, trazida de volta até 3 ms. Antes, a correção parava na borda da zona quieta, e a música ficava de +10 a +15 ms; cada emenda somava a isso o atraso da imagem que entra (0,3 a 0,8 quadro). O ganho sobre a versão sem pré-carga é pequeno (5 e 6 clipes abaixo contra 8), mas veio nas duas rodadas.
-     - A correção mais forte (r4) foi rejeitada: ela troca a velocidade a cada quadro, e cada troca custa tempo ao elemento, mesmo sem preservar o tom.
-     - **O que sobra, medido (`scripts/s14-a4-analise.py` sobre r1 a r5, cópias de `logs/s14-sonda-projeto-com-espera.json`):** quase todas as amostras fora de 1 quadro, de voz e de música, estão em clipes de 25 fps. Num monitor de 60 Hz, cada quadro de 25 fps fica 2 ou 3 atualizações na tela. A imagem de um clipe de 25 fps andou a 0,96–0,98 do relógio, e o desvio oscila uns 8 ms de quadro a quadro. Medianas nos clipes de 25 fps: voz de +5 a +9 ms, música de +11 a +16 ms; nos de 30 fps, perto de 0. Os quadros segurados depois do pulo de um corte não explicam as falhas: metade vem logo depois de um, metade não.
-     - Mirar o som mais cedo nos clipes de 25 fps, pelo viés medido, ficou de fora: o número depende da taxa da tela e da máquina da medida. O S14-A4 segue para a auditoria com esses números.
+     - A pré-carga (`1af72b2`) piorou e foi revertida (`f6caec9`). A média de 6 quadros (`fff2d6b`) ficou dentro do ruído entre rodadas, de 506 a 536, e também foi revertida (`7ef6ebc`). A correção mais forte (r4) piorou.
+     - **Em toda rodada algum clipe falha.** Com 8 a 18 amostras por clipe, 95 % quer dizer nenhuma falta no clipe. As faltas não são só dos clipes de 25 fps: o clipe 9 (30 fps, começo do trecho de música) falha em todas, e os clipes 26, 41, 47 e 48, de 30 fps, também falham. A explicação "quase tudo é de 25 fps" da primeira versão vinha da contagem errada.
+     - Esse caminho terminou com a música por Web Audio (esclarecimentos do item 13 e resultado abaixo, em "Resultado do 2º ciclo").
 
 ### Controles
 
