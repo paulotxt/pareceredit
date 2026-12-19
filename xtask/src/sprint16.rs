@@ -745,28 +745,33 @@ fn frame_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
     ])
 }
 
+/// The window into a clip, (before, after) frames of the sequence, and the
+/// frames the clip keeps, at the rate of the sequence.
+struct ClipWindow {
+    entry: Option<(i64, i64)>,
+    kept: Vec<ae_core::timemap::FrameSpan>,
+}
+
 /// Samples of the stage on screen whose layers are of another clip than its
 /// picture, or that the screen does not show, out of all of them, by the
 /// rule of S16-A4 (ADR 0030, item 12): inside the window of a transition,
 /// both stages may be on screen, and the one of the sample must be shown
 /// with the layers of its clip; out of the windows, the rule of S14-A2 (the
-/// stage of the sample alone on screen). A sample is inside a window when
-/// its frame is among the first `after` frames of its clip or the last
-/// `before` of the clip before the next one, in the rate of its video, with
-/// one frame of margin. Returns (wrong, all, inside).
+/// stage of the sample alone on screen).
+///
+/// A sample is inside a window when the middle of its frame, counted in the
+/// output of its clip (the cuts inside the clip closed), is among the first `after` frames
+/// of the clip or the last `before` before the next one, with one frame of
+/// margin. Returns (wrong, all, inside).
 fn window_layer_swaps(
     report: &Value,
-    windows: &[Option<(i64, i64)>],
+    windows: &[ClipWindow],
     sequence_fps: f64,
 ) -> Result<(usize, usize, usize)> {
     let samples = report
         .get("samples")
         .and_then(Value::as_array)
         .context("the probe reported no samples")?;
-    let clips = report
-        .get("clips")
-        .and_then(Value::as_array)
-        .context("the probe reported no clips")?;
     let (mut wrong, mut inside) = (0, 0);
     for sample in samples {
         let clip = sample.get("clip").and_then(Value::as_u64);
@@ -781,28 +786,31 @@ fn window_layer_swaps(
             continue;
         };
         let index = clip as usize;
-        let info = clips.get(index);
-        let get = |key: &str| info.and_then(|info| info.get(key)).and_then(Value::as_f64);
-        let (Some(fps), Some(first), Some(last)) =
-            (get("fps"), get("firstFrame"), get("lastFrame"))
-        else {
+        let Some(window) = windows.get(index) else {
             wrong += 1;
             continue;
         };
-        let frame = (time * fps).round();
-        let in_clip = |frames: i64| frames as f64 * fps / sequence_fps + 1.0;
-        let after = windows
-            .get(index)
-            .copied()
-            .flatten()
-            .map(|(_, after)| after);
+        // The frame of the sequence grid the middle of the frame of the
+        // video falls in: the start of a frame of 25 fps can fall a hair
+        // before the frame of 30 fps it is kept in.
+        let video_fps = report
+            .get("clips")
+            .and_then(|clips| clips.get(index))
+            .and_then(|info| info.get("fps"))
+            .and_then(Value::as_f64)
+            .unwrap_or(sequence_fps);
+        let source = ((time + 0.5 / video_fps) * sequence_fps).floor() as i64;
+        let output = crate::sprint04::output_frame(&window.kept, source);
+        let frames: i64 = window.kept.iter().map(|span| span.end - span.start).sum();
+        let after = window.entry.map(|(_, after)| after);
         let before = windows
             .get(index + 1)
-            .copied()
-            .flatten()
+            .and_then(|next| next.entry)
             .map(|(before, _)| before);
-        let in_window = after.is_some_and(|after| frame - first < in_clip(after))
-            || before.is_some_and(|before| last - frame < in_clip(before));
+        let in_window = output.is_some_and(|output| {
+            after.is_some_and(|after| output < after + 1)
+                || before.is_some_and(|before| frames - 1 - output < before + 1)
+        });
         let of = |index: u64| opacity.get(index as usize).and_then(Value::as_str);
         let shown = of(element).is_some_and(|value| value != "0");
         let alone = shown && of(1 - element.min(1)) == Some("0");
@@ -814,12 +822,9 @@ fn window_layer_swaps(
     Ok((wrong, samples.len(), inside))
 }
 
-/// The window of a transition into a clip: (before, after) frames of the
-/// sequence; `None` without one.
-type Windows = Vec<Option<(i64, i64)>>;
-
-/// The windows of each clip of `project`, and the rate of the sequence.
-fn project_windows(project: &Path, work: &Path) -> Result<(Windows, f64)> {
+/// The window and the kept frames of each clip of `project`, and the rate
+/// of the sequence.
+fn project_windows(project: &Path, work: &Path) -> Result<(Vec<ClipWindow>, f64)> {
     let store = ae_store::ProjectStore::open(project)?;
     let catalog = ae_effects::Catalog::load(&work.join("biblioteca"), &work.join("importados"))?;
     let preview = ae_batch::sequence_preview(
@@ -834,7 +839,10 @@ fn project_windows(project: &Path, work: &Path) -> Result<(Windows, f64)> {
         preview
             .clips
             .iter()
-            .map(|clip| clip.entry.map(|window| (window.before, window.after)))
+            .map(|clip| ClipWindow {
+                entry: clip.entry.map(|window| (window.before, window.after)),
+                kept: clip.kept_frames.clone(),
+            })
             .collect(),
         fps,
     ))
@@ -864,7 +872,10 @@ fn passage_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
             .get("clips")
             .and_then(Value::as_array)
             .map_or(0, Vec::len);
-        let with_window = windows.iter().filter(|window| window.is_some()).count();
+        let with_window = windows
+            .iter()
+            .filter(|window| window.entry.is_some())
+            .count();
         let passages = crate::sprint13::judge_passages(&report)?;
         let needed = (passages.total as f64 * 0.95).ceil() as usize;
         let jumps = sprint14::judge_jumps(&report)?;

@@ -108,6 +108,8 @@
     - **A regra do S16-A4 para as passagens e as camadas,** escrita no `xtask/src/sprint16.rs`, com o juiz do S14 intacto:
       - passagens pelo S13-A1, contadas no corte: dentro da janela, o quadro parado de A não conta como quadro errado;
       - camadas: dentro de uma janela, os dois palcos podem estar na tela, e as camadas do palco de cada amostra precisam ser as do clipe dele; fora delas, vale a regra do S14-A2;
+        - **Como a amostra cai na janela (fixado na S16-T08, antes da medição de registro):** o meio do quadro do vídeo da amostra vai para a grade de quadros da sequência e é contado na saída do clipe, com os cortes de dentro do clipe fechados. Ele está na janela se for um dos `after` primeiros quadros do clipe ou um dos `before` últimos antes do clipe seguinte, com 1 quadro de folga.
+        - Na medição de desenvolvimento, contar pelo início do quadro deixou 17 amostras dos vídeos de 25 fps fora da janela. O início de um quadro de 25 fps cai um pouco antes do quadro de 30 fps em que ele é mantido. Todas essas amostras estavam no quadro logo depois do corte de dentro do clipe, com os dois palcos na tela e as camadas certas.
       - pulos e voz pelas regras do S14-A2 e do S14-A4, com a guarda do ADR 0028; na rodada 7, os números da voz são os da tabela.
 
 ### A timeline (entrega 4)
