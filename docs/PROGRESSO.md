@@ -38,15 +38,13 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 ### Sprint 16 — Transições entre clipes
 
 - [x] S16-T01 (46f6f0a e o commit da emenda) — ADR 0030, com as decisões e as regras de medição antes de qualquer código. Red team: a curva do preto da exportação não bater com a da prévia; conferido com o FFmpeg (o `fadeblack` não divide no corte), corrigido com uma fórmula própria (item 9).
-- [ ] S16-T02 — modelo: a entrada do clipe (`ClipParams.entry`), a duração efetiva, `set_transition` e `clear_transition` no app e na CLI, dividir, aparar e mover conservando a entrada, com testes.
+- [x] S16-T02 (36143e9) — modelo: a entrada do clipe (`ClipParams.entry`), a duração efetiva, `set_transition` e `clear_transition` no app e na CLI, dividir, aparar e mover conservando a entrada, com testes.
 - [ ] S16-T03 — prova da prévia: os dois palcos tocando juntos na janela, com a cor ligada, pela regra do S13-A1 (item 12), antes da exportação.
 - [ ] S16-T04 — a transição na prévia da sequência: opacidade e voz pela fórmula do item 9.
 - [ ] S16-T05 — exportação: corte em quadros dos segmentos, as alças, a janela e o som dela; testes de unidade da soma dos quadros e o teste de exportação real do S16-A1 a S16-A3.
 - [ ] S16-T06 — a transição na timeline da sequência: botão na emenda, tipo, duração, apagar e desfazer; e2e do S16-A5 e o fps com 19 transições.
 - [ ] S16-T07 — FCPXML, EDL e XML do Premiere com transições (S16-A6) e o teste de compatibilidade (S16-A7).
 - [ ] S16-T08 — `cargo xtask accept --sprint 16`, guia do usuário, `verify` completo, relatório e auditoria.
-
-Sprint 15 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
 
 ### Sprint 15 — Faixas da sequência
 
