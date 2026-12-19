@@ -8,6 +8,14 @@
 //!   misses of the other samples, the guard of ADR 0028 and the passages and
 //!   jumps of S14-A2 come from the same run, for the A/B of item 21.
 //!
+//! - S17-A1: the METRIC line of `ae-batch --test sequence_overlays` (item 22).
+//! - S17-A2: the probe of the app on the project of the overlays (item 23).
+//! - S17-A3: `sequence-overlay-lane.spec.ts` and `sequence-fps.spec.ts` with
+//!   its control (item 24).
+//! - S17-A5: the `compat` of S16-A7 with the overlays of the sequence
+//!   (item 25).
+//! - The regressions of item 26: S16-A2, S16-A4, S15-A1 and S16-A5 again.
+//!
 //! `PARECEREDIT_ACCEPT_PROBES` (for development only, as
 //! `PARECEREDIT_ACCEPT_ONLY`) judges reports of the probe already written,
 //! separated by `;`, instead of running the app: the judge was checked on
@@ -15,6 +23,7 @@
 
 use std::fs;
 use std::path::Path;
+use std::process::Stdio;
 
 use anyhow::{Context, Result};
 use serde_json::Value;
@@ -790,9 +799,218 @@ fn overlay_preview_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
     ])
 }
 
+/// S16-A4-quadro again (item 26): its caveat (ADR 0030, item 18) still
+/// holds, so it is measured and reported, and what counts is its handle
+/// with the guard, as in Sprint 16.
+fn frame_again(metrics: Vec<Metric>) -> Vec<Metric> {
+    let mut metrics = again_metrics(metrics, |id| id.starts_with("S16-A4"));
+    let passes = |id: &str| metrics.iter().any(|metric| metric.id == id && metric.pass);
+    let caveat_holds = passes("S17-S16-A4-quadro-alca") && passes("S17-S16-A4-quadro-guarda");
+    for metric in &mut metrics {
+        if metric.id == "S17-S16-A4-quadro" && !metric.pass {
+            metric.target = format!(
+                "relatado: {} (a ressalva do ADR 0030, item 18, vale: passam o \
+                 S16-A4-quadro-alca e a guarda; ADR 0031, item 26)",
+                metric.target
+            );
+            metric.pass = caveat_holds;
+        }
+    }
+    metrics
+}
+
+/// The tests of `sequence-overlay-lane.spec.ts` (ADR 0031, item 24).
+const OVERLAY_LANE_TESTS: u32 = 4;
+
+/// S17-A1 (item 22): the opacity of an overlay of the sequence across its
+/// seams, in the real export.
+fn export_metric(root: &Path) -> Result<Metric> {
+    let log = "accept-s17-exportacao.log";
+    let (lines, passed) = crate::sprint16::json_lines(root, "ae-batch", "sequence_overlays", log)?;
+    let a1 = lines
+        .iter()
+        .find(|(name, _)| name == "s17a1")
+        .map(|(_, value)| value.clone())
+        .with_context(|| format!("the export test printed no METRIC s17a1: see logs/{log}"))?;
+    let judged = a1.get("judged").cloned().unwrap_or(Value::Null);
+    let first = judged.get("first").and_then(Value::as_u64);
+    let last = judged.get("last").and_then(Value::as_u64);
+    let side = crate::sprint16::number(&judged, "worstSide")?;
+    let step = crate::sprint16::number(&judged, "worstStep")?;
+    let flag = |line: &Value, key: &str| crate::sprint16::flag(line, key);
+    let controls = flag(&a1, "controlWithoutFails") && flag(&a1, "controlRestartFailsSeams");
+    let pass = passed
+        && flag(&a1, "passes")
+        && flag(&judged, "endsOk")
+        && flag(&judged, "seamsOk")
+        && controls
+        && flag(&a1, "sameEncodes");
+    Ok(Metric {
+        id: "S17-A1".into(),
+        description: "a imagem da sequência com fades atravessa um corte seco (no fade de \
+                      entrada) e um dissolver (no patamar) sem salto de opacidade, na \
+                      exportação real"
+            .into(),
+        value: side.max(step),
+        unit: "pontos de opacidade".into(),
+        target: "começo e fim a ± 1 quadro da regra do item 10; <= 2 de cada lado de cada \
+                 emenda e na diferença entre os lados; os dois controles reprovam"
+            .into(),
+        pass,
+        note: Some(format!(
+            "primeiro quadro {}, último {}; pior lado {side:.2}, pior degrau {step:.2}; \
+             controle sem a sobreposição reprova: {}; controle com o fade recomeçado em cada \
+             fatia reprova as emendas: {}; {} pedaços, {} janelas, as mesmas codificações \
+             sem a sobreposição: {}; log em logs/{log}",
+            first.map_or("nenhum".into(), |n| n.to_string()),
+            last.map_or("nenhum".into(), |n| n.to_string()),
+            flag(&a1, "controlWithoutFails"),
+            flag(&a1, "controlRestartFailsSeams"),
+            a1.get("pieces").and_then(Value::as_u64).unwrap_or(0),
+            a1.get("windows").and_then(Value::as_u64).unwrap_or(0),
+            flag(&a1, "sameEncodes"),
+        )),
+    })
+}
+
+/// S17-A3, the gestures: the e2e of the lane of the overlays.
+fn gesture_metric(root: &Path) -> Result<Metric> {
+    let log = "accept-s17-a3-gestos.log";
+    let ok = crate::sprint09::playwright(root, "e2e/sequence-overlay-lane.spec.ts", log, &[])?;
+    let text = fs::read_to_string(root.join("logs").join(log))?;
+    let passed = crate::sprint16::playwright_passed(&text);
+    Ok(Metric {
+        id: "S17-A3-gestos".into(),
+        description: "arrastar, aparar, mudar os fades, apagar e desfazer na faixa de \
+                      sobreposições da sequência, e o painel, contra as chamadas que cada gesto \
+                      faz (e2e com IPC simulado)"
+            .into(),
+        value: f64::from(passed),
+        unit: "testes".into(),
+        target: format!("{OVERLAY_LANE_TESTS} de {OVERLAY_LANE_TESTS}"),
+        pass: ok && passed == OVERLAY_LANE_TESTS,
+        note: Some(format!(
+            "e2e/sequence-overlay-lane.spec.ts; log em logs/{log}"
+        )),
+    })
+}
+
+/// The timeline test of the sequence with one of its simulations taken away
+/// (`variable`): it has to fail.
+fn fps_control(root: &Path, work: &Path, name: &str, variable: &str) -> Result<bool> {
+    let report = work.join(format!("sequence-timeline-fps-{name}.json"));
+    let log = fs::File::create(root.join(format!("logs/accept-s17-timeline-{name}.log")))?;
+    Ok(crate::util::shim("pnpm")
+        .args(["-C", "apps/desktop", "exec", "playwright", "test"])
+        .arg("e2e/sequence-fps.spec.ts")
+        .env("PARECEREDIT_SEQUENCE_TIMELINE_REPORT", &report)
+        .env(variable, "1")
+        .current_dir(root)
+        .stdin(Stdio::null())
+        .stdout(log.try_clone()?)
+        .stderr(log)
+        .status()
+        .context("failed to start pnpm")?
+        .success())
+}
+
+/// S17-A3, the frame rate with 50 overlays and its control; S15-A1 and
+/// S16-A5 again from the same run (item 26), right after the ceiling of the
+/// machine.
+fn timeline_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
+    let ceiling = crate::sprint11::ceiling(root, "S17-teto-fps")?;
+    let timeline = crate::sprint13::fps_metric(root, work)?;
+    let report_path = work.join("sequence-timeline-fps.json");
+    let text = fs::read_to_string(&report_path)
+        .with_context(|| format!("no report at {}", report_path.display()))?;
+    let report: Value = serde_json::from_str(&text)?;
+    let count = |key: &str| report.get(key).and_then(Value::as_u64).unwrap_or(0);
+    let (blocks, pieces) = (count("transitionBlocks"), count("musicPieces"));
+    let rows: Vec<u64> = report
+        .get("overlayBlocks")
+        .and_then(Value::as_array)
+        .map(|rows| rows.iter().filter_map(Value::as_u64).collect())
+        .unwrap_or_default();
+    let overlays_ok = rows == [25, 25];
+    let control = fps_control(
+        root,
+        work,
+        "controle",
+        "PARECEREDIT_SEQUENCE_OVERLAYS_UNSIMULATED",
+    )?;
+    let base = timeline.note.clone().unwrap_or_default();
+    let a3 = Metric {
+        id: "S17-A3-fps".into(),
+        description: "quadros por segundo da timeline de sequência com 50 sobreposições: 20 \
+                      clipes, 2 h, 3000 cortes, a música e 19 transições (regra do S13-A4)"
+            .into(),
+        value: timeline.value,
+        unit: "fps".into(),
+        target: ">= 58, no máximo 5% dos quadros acima de 25 ms, 50 sobreposições desenhadas \
+                 (25 em cada linha)"
+            .into(),
+        pass: timeline.pass && overlays_ok,
+        note: Some(format!(
+            "sobreposições desenhadas por linha: {rows:?}; {base}"
+        )),
+    };
+    let control = Metric {
+        id: "S17-A3-fps-controle".into(),
+        description: "controle: o mesmo teste com as sobreposições sem simulação precisa \
+                      reprovar"
+            .into(),
+        value: f64::from(u8::from(control)),
+        unit: "passou (1) ou não (0)".into(),
+        target: "0".into(),
+        pass: !control,
+        note: Some("log em logs/accept-s17-timeline-controle.log".into()),
+    };
+    let again = |id: &str, description: &str, pass: bool, note: String| Metric {
+        id: id.into(),
+        description: format!("de novo, ADR 0031: {description}"),
+        value: timeline.value,
+        unit: "fps".into(),
+        target: timeline.target.clone(),
+        pass,
+        note: Some(note),
+    };
+    Ok(vec![
+        ceiling,
+        a3,
+        control,
+        again(
+            "S17-S15-A1",
+            "a timeline da sequência com os 50 trechos da música (S15-A1)",
+            timeline.pass && pieces == 50,
+            format!("{pieces} trechos desenhados"),
+        ),
+        again(
+            "S17-S16-A5",
+            "a timeline da sequência com as 19 transições (S16-A5)",
+            timeline.pass && blocks == 19,
+            format!("{blocks} transições desenhadas"),
+        ),
+    ])
+}
+
+/// Item 26: the metrics of Sprint 16 measured again, under ids of this
+/// sprint. `keep` picks which of them count.
+fn again_metrics(metrics: Vec<Metric>, keep: impl Fn(&str) -> bool) -> Vec<Metric> {
+    metrics
+        .into_iter()
+        .filter(|metric| keep(&metric.id))
+        .map(|mut metric| {
+            metric.description = format!("de novo, ADR 0031: {}", metric.description);
+            metric.id = format!("S17-{}", metric.id);
+            metric
+        })
+        .collect()
+}
+
 /// The metrics a development run measures: all of them, unless
-/// `PARECEREDIT_ACCEPT_ONLY` names some (pulo, sobreposicao). The acceptance of the
-/// sprint always runs without it.
+/// `PARECEREDIT_ACCEPT_ONLY` names some (exportacao, pulo, sobreposicao,
+/// timeline, gestos, compat, regressao). The acceptance of the sprint always
+/// runs without it.
 fn wanted(group: &str) -> bool {
     std::env::var("PARECEREDIT_ACCEPT_ONLY").map_or(true, |only| {
         only.split(',').any(|name| name.trim() == group)
@@ -807,12 +1025,37 @@ pub fn measure(root: &Path) -> Result<Vec<Metric>> {
     fs::create_dir_all(&work)?;
     fs::create_dir_all(root.join("logs"))?;
     let mut metrics = Vec::new();
+    if wanted("exportacao") {
+        metrics.push(export_metric(root)?);
+    }
     if wanted("pulo") {
         metrics.extend(jump_group(root, &work)?);
     }
-    if wanted("sobreposicao") {
+    if wanted("sobreposicao") || wanted("regressao") {
         crate::sprint00::build_app(root)?;
+    }
+    if wanted("sobreposicao") {
         metrics.extend(overlay_preview_metrics(root, &work)?);
+    }
+    if wanted("timeline") {
+        metrics.extend(timeline_metrics(root, &work)?);
+    }
+    if wanted("gestos") {
+        metrics.push(gesture_metric(root)?);
+    }
+    if wanted("compat") {
+        metrics.push(crate::sprint13::compat_with_overlays(root)?);
+    }
+    if wanted("regressao") {
+        metrics.extend(again_metrics(
+            crate::sprint16::export_metrics(root)?,
+            |id| id.starts_with("S16-A2"),
+        ));
+        metrics.extend(frame_again(crate::sprint16::frame_metrics(root, &work)?));
+        metrics.extend(again_metrics(
+            crate::sprint16::passage_metrics(root, &work)?,
+            |id| id.starts_with("S16-A4"),
+        ));
     }
     Ok(metrics)
 }

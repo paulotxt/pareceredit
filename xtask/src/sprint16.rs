@@ -49,7 +49,7 @@ const MAX_MISSING_DB: f64 = -60.0;
 
 /// The `METRIC <label> {json}` lines of the test `test` of `krate`, with
 /// whether it passed; its output goes to `logs/<log>`.
-fn json_lines(
+pub(crate) fn json_lines(
     root: &Path,
     krate: &str,
     test: &str,
@@ -81,13 +81,13 @@ fn json_lines(
     Ok((lines, output.status.success()))
 }
 
-fn number(line: &Value, key: &str) -> Result<f64> {
+pub(crate) fn number(line: &Value, key: &str) -> Result<f64> {
     line.get(key)
         .and_then(Value::as_f64)
         .with_context(|| format!("the METRIC line has no {key}"))
 }
 
-fn flag(line: &Value, key: &str) -> bool {
+pub(crate) fn flag(line: &Value, key: &str) -> bool {
     line.get(key).and_then(Value::as_bool) == Some(true)
 }
 
@@ -99,7 +99,7 @@ fn numbers(line: &Value, key: &str) -> Vec<f64> {
 }
 
 /// S16-A1, S16-A2 (but its clock) and S16-A3, from the export test.
-fn export_metrics(root: &Path) -> Result<Vec<Metric>> {
+pub(crate) fn export_metrics(root: &Path) -> Result<Vec<Metric>> {
     let log = "accept-s16-exportacao.log";
     let (lines, passed) = json_lines(root, "ae-batch", "transitions", log)?;
     let line = |label: &str| {
@@ -467,7 +467,7 @@ fn clock_metric(root: &Path, work: &Path) -> Result<Metric> {
 /// its second clip and a black into its third. On the first frame after each
 /// cut, the middle of its window, the stage of the page with the lossless
 /// frame of each source against the export.
-fn frame_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
+pub(crate) fn frame_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
     let work = work.join("quadro");
     fs::create_dir_all(&work)?;
     let (project, _rates) = sprint14::framing_project(root, &work, &|index| match index {
@@ -851,7 +851,7 @@ fn project_windows(project: &Path, work: &Path) -> Result<(Vec<ClipWindow>, f64)
 /// S16-A4, the passages (item 18): the project of S14-A2 with every clip
 /// but the first coming in by a dissolve, and then by a black, in the probe
 /// of the app.
-fn passage_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
+pub(crate) fn passage_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
     let mut metrics = Vec::new();
     for (kind, name) in [
         (TransitionKind::Dissolve, "dissolver"),
@@ -950,7 +950,7 @@ fn passage_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
 }
 
 /// The count of the "  14 passed (12.3s)" line of Playwright.
-fn playwright_passed(text: &str) -> u32 {
+pub(crate) fn playwright_passed(text: &str) -> u32 {
     text.lines()
         .map(str::trim)
         .find_map(|line| {
