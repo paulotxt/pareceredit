@@ -100,6 +100,9 @@ interface Sample {
   clip: number;
   /** The clip each layer of the stage has: subtitles, colour, voice. */
   layers: [number, number, number, number];
+  /** The opacity of each stage (`style.opacity`), and the stage of the sample. */
+  opacity: string[];
+  element: number;
   /** Voice minus the frame on screen, in seconds; `null` when the voice is paused. */
   voice: number | null;
   /** Music minus where the export has it at the frame, in seconds, per piece playing. */
@@ -142,7 +145,20 @@ export function SequenceProjectProbe({ config }: { config: SequenceProbeConfig }
   };
   const view = useAppStore((state) => state.sequence);
   const assets = useAppStore((state) => state.assets);
-  const preview = useAppStore((state) => state.sequencePreview);
+  const read = useAppStore((state) => state.sequencePreview);
+  // The control of the layers: one clip whose voice cannot load.
+  const preview = useMemo(() => {
+    const broken = config.breakVoice;
+    if (read === null || broken === null || broken === undefined) return read;
+    return {
+      ...read,
+      clips: read.clips.map((clip, index) =>
+        index === broken
+          ? { ...clip, voiceUrl: `${clip.voiceUrl ?? "http://stream.localhost/"}-sem-arquivo` }
+          : clip,
+      ),
+    };
+  }, [read, config.breakVoice]);
   const fonts = useAppStore((state) => state.fonts);
   const fontUrls = useMemo(() => fonts.map((font) => font.url), [fonts]);
   const sequence = useMemo(() => (view === null ? null : sequenceOf(view)), [view]);
@@ -473,6 +489,13 @@ export function SequenceProjectProbe({ config }: { config: SequenceProbeConfig }
     counted.current[clip] = seen;
     const settled = seen > SETTLED_FRAMES;
     const stage = tags[element];
+    // What the screen shows: the opacity of each stage, not the element the
+    // engine calls active.
+    const opacity = ([0, 1] as const).map(
+      (index) =>
+        container.current?.querySelector<HTMLElement>(`[data-testid="sequence-stage-${index}"]`)
+          ?.style.opacity ?? "",
+    );
     const voice = container.current?.querySelector<HTMLAudioElement>(
       `[data-testid="sequence-voice-${element}"]`,
     );
@@ -503,6 +526,8 @@ export function SequenceProjectProbe({ config }: { config: SequenceProbeConfig }
       settled,
       clip,
       layers: [stage.picture, stage.captions, stage.colour, stage.voice],
+      opacity,
+      element,
       voice:
         voice === null || voice === undefined || voice.paused
           ? null

@@ -53,6 +53,9 @@ export interface ClipLayers {
 /** The layers of `clip`, when they were read for it as it is now. */
 export type LayersOf = (clip: PlayClip) => ClipLayers | null;
 
+/** The tag of a layer that failed to load: never the clip of the picture. */
+export const FAILED_LAYER = -2;
+
 /** The clip each layer of a stage has, by index; -1 for none (the probe of S14-A2). */
 export interface StageTags {
   picture: number;
@@ -269,6 +272,8 @@ export class ClipStage {
       if (run !== this.preparing) return;
       canvas.style.display = "none";
       this.parts.onColourError(error instanceof Error ? error.message : String(error));
+      this.colourClip = FAILED_LAYER;
+      return;
     }
     this.colourClip = clip;
   }
@@ -293,20 +298,28 @@ export class ClipStage {
     if (voice.getAttribute("src") !== url) {
       voice.src = url;
       if (!(await next(voice, "loadeddata", "error"))) {
-        if (run === this.preparing) this.voiceClip = clip;
+        if (run === this.preparing) this.voiceClip = FAILED_LAYER;
         return;
       }
       if (run !== this.preparing) return;
     }
     if (Math.abs(voice.currentTime - seconds) > 1e-3 || voice.seeking) {
       voice.currentTime = seconds;
-      await next(voice, "seeked", "error");
+      const sought = await next(voice, "seeked", "error");
       if (run !== this.preparing) return;
+      if (!sought) {
+        this.voiceClip = FAILED_LAYER;
+        return;
+      }
     }
     // Enough is buffered to start at the entry with the picture.
     if (voice.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
-      await next(voice, "canplay", "error");
+      const buffered = await next(voice, "canplay", "error");
       if (run !== this.preparing) return;
+      if (!buffered) {
+        this.voiceClip = FAILED_LAYER;
+        return;
+      }
     }
     this.voiceClip = clip;
   }

@@ -2275,6 +2275,11 @@ export type SequenceProbeConfig_Deserialize = {
 	 *  file behind each address it reads (ADR 0027, item 12).
 	 */
 	dump?: boolean,
+	/**
+	 *  The control of S14-A2-camadas: the voice of this clip gets an
+	 *  address that does not exist, so its frames must count as wrong.
+	 */
+	breakVoice?: number | null,
 };
 
 /**
@@ -2304,6 +2309,11 @@ export type SequenceProbeConfig_Serialize = {
 	 *  file behind each address it reads (ADR 0027, item 12).
 	 */
 	dump: boolean,
+	/**
+	 *  The control of S14-A2-camadas: the voice of this clip gets an
+	 *  address that does not exist, so its frames must count as wrong.
+	 */
+	breakVoice: number | null,
 };
 
 /**  A video of the sequence probe: a proxy and its rate. */

@@ -109,6 +109,10 @@ pub struct SequenceProbeConfig {
     /// file behind each address it reads (ADR 0027, item 12).
     #[serde(default)]
     pub dump: bool,
+    /// The control of S14-A2-camadas: the voice of this clip gets an
+    /// address that does not exist, so its frames must count as wrong.
+    #[serde(default)]
+    pub break_voice: Option<u32>,
 }
 
 /// A frame the subtitles probe of the sequence captures: the source time

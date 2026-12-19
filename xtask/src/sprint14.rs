@@ -394,7 +394,14 @@ fn passage_probe(
     data: &Path,
 ) -> Result<Value> {
     let name = if standby { "com-espera" } else { "controle" };
-    project_probe(root, work, project, name, standby, Value::Null, data)
+    // The control also breaks the voice of one clip: S14-A2-camadas must
+    // see its frames (item 11, clarification of the audit).
+    let mode = if standby {
+        Value::Null
+    } else {
+        serde_json::json!({ "breakVoice": BROKEN_VOICE_CLIP })
+    };
+    project_probe(root, work, project, name, standby, mode, data)
 }
 
 /// Runs the probe of the app on `project` (named `name` in its files and
@@ -477,27 +484,47 @@ fn judge_jumps(report: &Value) -> Result<Jumps> {
     Ok(judged)
 }
 
+/// The clip whose voice the control run of the passages breaks.
+const BROKEN_VOICE_CLIP: u64 = 10;
+
 /// Frames of the stage on screen whose subtitles, colour or voice are of
-/// another clip than its picture (item 11), out of all of them.
-fn layer_swaps(report: &Value) -> Result<(usize, usize)> {
+/// another clip than its picture, or failed to load (`FAILED_LAYER`), or
+/// whose stage is not the one the screen shows by opacity (item 11), out of
+/// all of them; and how many of the wrong ones are of `clip`.
+fn layer_swaps(report: &Value, clip_of_interest: u64) -> Result<(usize, usize, usize)> {
     let samples = report
         .get("samples")
         .and_then(Value::as_array)
         .context("the probe reported no samples")?;
-    let wrong = samples
+    let wrong: Vec<&Value> = samples
         .iter()
         .filter(|sample| {
             let clip = sample.get("clip").and_then(Value::as_i64);
             let layers = sample.get("layers").and_then(Value::as_array);
+            let element = sample.get("element").and_then(Value::as_u64);
+            let opacity = sample.get("opacity").and_then(Value::as_array);
+            let screen = match (element, opacity) {
+                (Some(element), Some(opacity)) if opacity.len() == 2 => {
+                    let of = |index: u64| opacity[index as usize].as_str();
+                    of(element) != Some("0") && of(1 - element.min(1)) == Some("0")
+                }
+                _ => false,
+            };
             match (clip, layers) {
                 (Some(clip), Some(layers)) => {
-                    layers.len() != 4 || layers.iter().any(|layer| layer.as_i64() != Some(clip))
+                    !screen
+                        || layers.len() != 4
+                        || layers.iter().any(|layer| layer.as_i64() != Some(clip))
                 }
                 _ => true,
             }
         })
+        .collect();
+    let of_interest = wrong
+        .iter()
+        .filter(|sample| sample.get("clip").and_then(Value::as_u64) == Some(clip_of_interest))
         .count();
-    Ok((wrong, samples.len()))
+    Ok((wrong.len(), samples.len(), of_interest))
 }
 
 /// Per clip, the share of the settled samples of the voice and of the music
@@ -600,7 +627,8 @@ fn passage_metrics(root: &Path, work: &Path, project: &Path) -> Result<Vec<Metri
     let needed = (passages.total as f64 * 0.95).ceil() as usize;
     let jumps = judge_jumps(&report)?;
     let jumps_needed = (jumps.total as f64 * 0.95).ceil() as usize;
-    let (swaps, frames) = layer_swaps(&report)?;
+    let (swaps, frames, _) = layer_swaps(&report, BROKEN_VOICE_CLIP)?;
+    let (control_swaps, control_frames, broken) = layer_swaps(&control, BROKEN_VOICE_CLIP)?;
 
     let shares = sound_shares(&report, 0.0)?;
     let shifted = sound_shares(&report, 0.1)?;
@@ -665,6 +693,20 @@ fn passage_metrics(root: &Path, work: &Path, project: &Path) -> Result<Vec<Metri
             target: "0".into(),
             pass: frames > 0 && swaps == 0,
             note: None,
+        },
+        Metric {
+            id: "S14-A2-camadas-controle".into(),
+            description: format!(
+                "controle: na sonda sem espera, a voz do clipe {BROKEN_VOICE_CLIP} aponta para um \
+                 arquivo que não existe; os quadros desse clipe precisam contar como errados"
+            ),
+            value: broken as f64,
+            unit: format!("quadros do clipe {BROKEN_VOICE_CLIP} contados"),
+            target: "> 0".into(),
+            pass: broken > 0,
+            note: Some(format!(
+                "{control_swaps} de {control_frames} quadros errados na sonda sem espera"
+            )),
         },
         Metric {
             id: "S14-A2-controle".into(),
@@ -1774,6 +1816,21 @@ pub fn measure(root: &Path) -> Result<Vec<Metric>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_layer_that_failed_or_a_stage_hidden_counts_as_wrong() {
+        let sample = |clip: u64, layers: [i64; 4], opacity: [&str; 2], element: u64| serde_json::json!({ "clip": clip, "layers": layers, "opacity": opacity, "element": element });
+        let report = serde_json::json!({ "samples": [
+            sample(3, [3, 3, 3, 3], ["1", "0"], 0),
+            sample(3, [3, 3, 3, -2], ["1", "0"], 0),
+            sample(4, [4, 4, -2, 4], ["0", "1"], 1),
+            sample(4, [4, 4, 4, 4], ["1", "0"], 1),
+            sample(4, [4, 3, 4, 4], ["0", "1"], 1),
+            sample(5, [5, 5, 5, 5], ["0", "1"], 1),
+        ]});
+        assert_eq!(layer_swaps(&report, 4).unwrap(), (4, 6, 3));
+        assert_eq!(layer_swaps(&report, 3).unwrap(), (4, 6, 1));
+    }
 
     #[test]
     fn the_clips_alternate_the_three_videos_without_overlapping_in_any() {
