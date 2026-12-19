@@ -398,7 +398,7 @@ Ampliação do escopo pedida pelo usuário em 2026-12-19 (`DECISOES.md`, item 18
 **Critérios de aceite:**
 
 - **S16-A1 [M]:** na exportação de uma sequência com uma transição de cada tipo, cada uma começa e termina no quadro esperado ± 1 quadro; no quadro do meio da dissolução, a cor é a mistura dos dois clipes, e no da passagem pelo preto, o quadro é preto.
-- **S16-A2 [M]:** os quadros fora das janelas de transição são idênticos (hash do quadro decodificado) aos da mesma sequência exportada sem transições, e a exportação com transições leva no máximo 25% a mais de tempo.
+- **S16-A2 [M]:** fora das janelas de transição, a diferença média por pixel em relação à mesma sequência exportada sem transições é de até 1% (regra do S9-A3), só os quadros das janelas passam por duas codificações, e a exportação com transições leva no máximo 25% a mais de tempo (emenda antes do código, ADR 0030, item 16).
 - **S16-A3 [M]:** no cruzamento do som, não há clique (regra do S15-A2) e o nível não cai mais de 3 dB na dissolução.
 - **S16-A4 [M]:** na prévia da sequência, o quadro do meio de cada transição dá o mesmo resultado que a exportação, com diferença de até 1% (regra do S9-A3), e a passagem continua atrasando no máximo 1 quadro (regra do S13-A1).
 - **S16-A5:** criar, trocar o tipo, mudar a duração, apagar e desfazer uma transição na timeline da sequência produzem as operações esperadas (e2e com IPC simulado), e a timeline de 20 clipes com 19 transições mantém ≥ 58 quadros por segundo (regra do S13-A4).
