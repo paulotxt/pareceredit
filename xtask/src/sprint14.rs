@@ -583,6 +583,58 @@ fn sound_shares(report: &Value, shift: f64) -> Result<Vec<(usize, f64, Option<f6
         .collect())
 }
 
+/// Every settled sample of the voice or of the music off by more than a
+/// frame, for the note of S14-A4 (the per-clip breakdown the audit asked
+/// for): clip, its rate, the time of its video, what was off and by how
+/// much, and whether it is the frame of a jump over a cut.
+fn sound_misses(report: &Value) -> Result<Vec<String>> {
+    let samples = report
+        .get("samples")
+        .and_then(Value::as_array)
+        .context("the probe reported no samples")?;
+    let clips = report.get("clips").and_then(Value::as_array);
+    let mut misses = Vec::new();
+    let mut previous: Option<(u64, f64)> = None;
+    for sample in samples {
+        let clip = sample.get("clip").and_then(Value::as_u64).unwrap_or(0);
+        let time = sample
+            .get("mediaTime")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0);
+        let fps = clips
+            .and_then(|clips| clips.get(clip as usize))
+            .and_then(|clip| clip.get("fps"))
+            .and_then(Value::as_f64)
+            .unwrap_or(30.0);
+        let jump = previous.is_some_and(|(before, at)| before == clip && time - at > 1.5 / fps);
+        previous = Some((clip, time));
+        if sample.get("settled").and_then(Value::as_bool) != Some(true) {
+            continue;
+        }
+        let sounds = std::iter::once(("voz", sample.get("voice").cloned())).chain(
+            sample
+                .get("music")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .map(|music| ("música", Some(music.clone()))),
+        );
+        for (what, delta) in sounds {
+            let delta = delta.as_ref().and_then(Value::as_f64);
+            let off = match delta {
+                None => "parada".to_owned(),
+                Some(delta) if delta.abs() > 1.0 / 30.0 => format!("{:+.1} ms", delta * 1000.0),
+                Some(_) => continue,
+            };
+            misses.push(format!(
+                "clipe {clip} ({fps:.0} fps) {time:.3} s {what} {off}{}",
+                if jump { " no pulo" } else { "" }
+            ));
+        }
+    }
+    Ok(misses)
+}
+
 /// Over all the settled samples, for the note of S14-A4: of the voice and
 /// of the music, how many are within a frame, of how many, and the worst
 /// distance in ms (a paused sound counts as off and has no distance).
@@ -742,7 +794,8 @@ fn passage_metrics(root: &Path, work: &Path, project: &Path) -> Result<Vec<Metri
             note: Some(format!(
                 "pior voz {:.1} %, pior música {:.1} % ({} clipes com música; abaixo de 95 %: \
                  [{}]); amostras a até 1 quadro: voz {} de {} (pior {:.0} ms), música {} de {} \
-                 (pior {:.0} ms)",
+                 (pior {:.0} ms); com ≥ 8 amostras por clipe, 95 % é nenhuma falta no clipe; \
+                 faltas: [{}]",
                 worst_voice * 100.0,
                 worst_music * 100.0,
                 with_music,
@@ -753,6 +806,7 @@ fn passage_metrics(root: &Path, work: &Path, project: &Path) -> Result<Vec<Metri
                 music_total.0,
                 music_total.1,
                 music_total.2,
+                sound_misses(&report)?.join("; "),
             )),
         },
         Metric {
