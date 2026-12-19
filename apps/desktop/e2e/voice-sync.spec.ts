@@ -45,7 +45,8 @@ test("the voice follows the picture from the 3rd frame on", async ({ page }) => 
       });
       const chunks: Blob[] = [];
       recorder.ondataavailable = (event) => chunks.push(event.data);
-      recorder.onstop = () => resolve(URL.createObjectURL(new Blob(chunks, { type: "video/webm" })));
+      recorder.onstop = () =>
+        resolve(URL.createObjectURL(new Blob(chunks, { type: "video/webm" })));
       let frame = 0;
       const draw = (): void => {
         if (paint !== null) {
@@ -80,7 +81,11 @@ test("the voice follows the picture from the 3rd frame on", async ({ page }) => 
     text(36, "data");
     wav.setUint32(40, samples * 2, true);
     for (let index = 0; index < samples; index += 1)
-      wav.setInt16(44 + index * 2, Math.round(Math.sin((index * 2 * Math.PI * 440) / rate) * 2000), true);
+      wav.setInt16(
+        44 + index * 2,
+        Math.round(Math.sin((index * 2 * Math.PI * 440) / rate) * 2000),
+        true,
+      );
     const voice = URL.createObjectURL(new Blob([wav.buffer], { type: "audio/wav" }));
 
     const once = (element: HTMLMediaElement, name: string): Promise<void> =>
