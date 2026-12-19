@@ -49,7 +49,15 @@ export interface EngineListener {
     callbackTime?: number,
     /** `presentationTime` and `presentedFrames` of the frame, for the probes. */
     presentation?: { time: number; frames: number },
+    /** A cut frame presented under the still of a jump: nobody sees it (ADR 0031, item 19). */
+    covered?: boolean,
   ) => void;
+  /**
+   * The still over the jump of a cut went away (ADR 0031, item 19): the
+   * frame at `mediaTime` can be seen from `time`, the first animation frame
+   * after it, for the probes.
+   */
+  revealed?: (element: number, clip: number, mediaTime: number, time: number) => void;
 }
 
 export type Element = 0 | 1;
@@ -66,6 +74,21 @@ export interface EngineStages {
   prepare: (element: Element, clip: PlayClip, seconds: number) => Promise<void>;
   /** Shows the picture of `element` as a still image, or its video again (ADR 0030, item 12). */
   still?: (element: Element, still: boolean) => void;
+  /**
+   * Covers the video of `element` with a still of its frame while it plays
+   * on under it, or uncovers it; whether it did (ADR 0031, item 19).
+   */
+  cover?: (element: Element, cover: boolean) => boolean;
+}
+
+/** A stage covered over the jump of a cut (ADR 0031, item 19). */
+interface Covering {
+  element: Element;
+  /** Where the element jumps to, in seconds of its video. */
+  target: number;
+  fps: number;
+  /** The frame the element got to once presented after the jump. */
+  mediaTime: number | null;
 }
 
 /** A sequence instant inside the window of a transition. */
@@ -115,6 +138,11 @@ export class SequenceEngine {
   private mixed = false;
   /** The clip leaving that plays on through its handle after the cut. */
   private tailing: { element: Element; coming: number } | null = null;
+  /**
+   * The stage covered over the jump of a cut (ADR 0031, item 19): where it
+   * jumps to, and the frame it got to once presented.
+   */
+  private covering: Covering | null = null;
 
   constructor(
     elements: [HTMLVideoElement, HTMLVideoElement],
@@ -144,6 +172,7 @@ export class SequenceEngine {
             metadata.expectedDisplayTime,
             now,
             { time: metadata.presentationTime, frames: metadata.presentedFrames },
+            this.underStill(number as Element, metadata.mediaTime),
           );
           handle = element.requestVideoFrameCallback(onFrame);
         };
@@ -359,6 +388,7 @@ export class SequenceEngine {
   private async seekNow(us: number): Promise<void> {
     this.run += 1;
     const run = this.run;
+    this.uncover();
     this.setPlaying(false);
     for (const element of this.elements) element.pause();
     const at = Math.min(Math.max(0, us), Math.max(0, this.sequence.durationUs - 1));
@@ -434,6 +464,7 @@ export class SequenceEngine {
   }
 
   pause(): void {
+    this.uncover();
     this.setPlaying(false);
     for (const element of this.elements) element.pause();
   }
@@ -450,6 +481,16 @@ export class SequenceEngine {
       if (run !== this.run || element !== this.active || !this.playing) return;
       const clip = this.list[this.index];
       if (clip === undefined) return;
+      const covering = this.covering;
+      if (covering?.element === element) {
+        // A cut frame the element still presents under the still before the
+        // jump: it is not of the sequence, and nobody sees it.
+        if (this.underStill(element, metadata.mediaTime)) {
+          video.requestVideoFrameCallback(onFrame);
+          return;
+        }
+        covering.mediaTime ??= metadata.mediaTime;
+      }
       const sourceUs = Math.round(metadata.mediaTime * 1_000_000);
       const at = toSequence(this.sequence, clip.index, sourceUs);
       if (at !== null) this.atUs = at;
@@ -468,13 +509,81 @@ export class SequenceEngine {
         return;
       }
       const target = skipTarget(clip.skips, metadata.mediaTime, clip.fps);
-      if (target !== null) video.currentTime = target;
+      if (target !== null) {
+        // The last frame before the cut stays on screen, as a still, for its
+        // own duration, while the element jumps under it once that frame is
+        // on screen (ADR 0031, item 19, the second approach).
+        if (this.covering === null && this.stages?.cover?.(element, true) === true) {
+          this.jumpUnderStill(element, clip, target, metadata.expectedDisplayTime, run);
+        } else {
+          video.currentTime = target;
+        }
+      }
       video.requestVideoFrameCallback(onFrame);
     };
     video.requestVideoFrameCallback(onFrame);
   }
 
   /** The last frame of `clip` is on screen: the next clip takes over. */
+  /**
+   * The jump of a cut under the still of the frame before it (ADR 0031, item
+   * 19, the second approach). The seek waits for the first animation frame
+   * from the instant that frame is on screen: a seek takes about two
+   * refreshes, so the frame after the cut is presented in its own place in
+   * the cadence, and so are the ones after it (a seek in the callback put
+   * them a refresh early, the first approach). The still goes at the first
+   * animation frame once that frame was on screen for its own duration
+   * (`handoverDue`, as a passage waits) and the frame after the cut was
+   * presented under it.
+   */
+  private jumpUnderStill(
+    element: Element,
+    clip: PlayClip,
+    target: number,
+    shownAt: number,
+    run: number,
+  ): void {
+    const covering: Covering = { element, target, fps: clip.fps, mediaTime: null };
+    this.covering = covering;
+    const due = handoverDue(shownAt, clip.fps);
+    let seeked = false;
+    const step = (now: number): void => {
+      if (run !== this.run || this.covering !== covering) return;
+      if (!seeked && now >= shownAt - 2) {
+        seeked = true;
+        this.elements[element].currentTime = target;
+      }
+      const mediaTime = covering.mediaTime;
+      if (mediaTime === null || now < due) {
+        requestAnimationFrame(step);
+        return;
+      }
+      this.covering = null;
+      this.stages?.cover?.(element, false);
+      requestAnimationFrame((time) =>
+        this.listener.revealed?.(element, clip.index, mediaTime, time),
+      );
+    };
+    requestAnimationFrame(step);
+  }
+
+  /** Whether `element` presents, under the still of a jump, a frame before where it jumps to. */
+  private underStill(element: Element, mediaTime: number): boolean {
+    const covering = this.covering;
+    return (
+      covering?.element === element &&
+      covering.mediaTime === null &&
+      mediaTime < covering.target - 0.5 / covering.fps
+    );
+  }
+
+  /** Takes the still of a jump away at once (a seek or a pause). */
+  private uncover(): void {
+    const covering = this.covering;
+    this.covering = null;
+    if (covering !== null) this.stages?.cover?.(covering.element, false);
+  }
+
   private handover(clip: PlayClip, displayedAt: number, run: number): void {
     const leaving = this.active;
     const after = this.list[clip.index + 1];
