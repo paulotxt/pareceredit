@@ -193,3 +193,13 @@ A regra foi medida pela regra do item 20 e **foi revertida**. O tocador continua
 - **A terceira rodada depois** não chegou a medir. A compilação do app falhou por um erro de tipo num teste que estava sendo escrito ao mesmo tempo. Ela não mudaria a decisão: mesmo com 0 faltas nela, a média fora do pulo seria 4 por rodada, contra 0,33 antes.
 - **Por que piorou:** pôr a música de volta a cada quadro a mais de 1/30 s cruza a música com ela mesma depois de cada corte. Enquanto o som que já está na fila (uns 40 ms, item 20) sai, cada volta gera novas faltas nos quadros seguintes. É o mesmo mecanismo da rodada w1 do ADR 0028, só que mais fraco.
 - **A pendência:** a causa 3 do ADR 0028 continua aberta. A ressalva da Sprint 14 (ADR 0028) continua valendo. Os números e o script de análise estão em `scripts/s15-reancoragem.py`, e as saídas em `logs/s15-ab-*`, fora do repositório.
+
+## Emendas depois da 1ª rodada do S15-A2 (achado da auditoria)
+
+Estas emendas foram escritas depois da 1ª rodada do teste, e não antes do código. A auditoria (1º ciclo, aprovada) apontou isso. Ela conferiu que as duas leituras dão os mesmos 6 começos.
+
+- **Item 13, começo medido:** o teste exige que o tom fique acima do limiar por 3 blocos de 1 quadro seguidos, e que a cor da sobreposição fique igual por 3 quadros seguidos. O começo relatado continua sendo o primeiro bloco ou quadro da série, então um atraso nunca fica escondido.
+  - **Por quê:** na 1ª rodada, um "s" da voz passou 25 dB acima da mediana no tom de 6 kHz, 6 quadros antes da música.
+  - **Conferido pela auditoria:** a leitura literal, de bloco ou quadro único, dá os mesmos começos no arquivo exportado.
+- **Item 13, a frequência da música do vídeo que fala:** 12 kHz, em vez de 6 kHz. Lá a voz sobe menos de 18 dB acima da mediana. O item só pedia uma frequência própria, então isso não muda a regra.
+- **Item 12, controle do S15-A1:** o controle reprova pelo aviso de erro do comando sem simulação, antes da contagem dos trechos. A contagem dos 50 trechos não tem um controle negativo próprio. Fica como melhoria para uma próxima medição: um segundo controle com `music: []`.

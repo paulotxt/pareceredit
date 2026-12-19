@@ -45,7 +45,9 @@ A entrega 2 de `SPRINTS.md`, o aviso de um vídeo não analisado, já tinha sido
 
 ## Resultados
 
-### `cargo xtask accept --sprint 15`, sobre 58f5daf: exit code 0
+### `cargo xtask accept --sprint 15`, sobre 46a1676: exit code 0
+
+O accept começou no código de 46a1676. O commit 58f5daf, feito durante a rodada, só mudou o guia do usuário.
 
 São 18 métricas, todas aprovadas (`logs/accept-s15-final.log`, [`sprint-15-metricas.json`](sprint-15-metricas.json)).
 
@@ -150,4 +152,19 @@ São 18 métricas, todas aprovadas (`logs/accept-s15-final.log`, [`sprint-15-met
   - A tentativa da S15-T06 piorou a medida e foi revertida.
   - A ressalva da Sprint 14 continua valendo enquanto a guarda passar, e ela passou nesta sprint.
 - **Fora do escopo (`SPRINTS.md`):** as transições entre clipes e as sobreposições que atravessam clipes. As duas exigem uma segunda codificação.
-- **Auditoria:** o ADR 0028 pede que a auditoria desta sprint confira a guarda, o seu controle e as recontagens feitas depois do 3º veredito da Sprint 14.
+- **O A/B da S15-T06** teve 2 rodadas válidas depois, e não as 3 que o item 20 pede. O script `logs/s15-ab.sh` copiou a sonda da rodada 2 por cima da 3, que não compilou: na próxima vez, ele deve parar quando o accept falha. A versão "depois" do código não foi commitada; ela está descrita no ADR 0029.
+
+## Auditoria
+
+**1º ciclo: APROVADA**, sem achado que bloqueie.
+- **O que o auditor refez:**
+  - `cargo test -p xtask`: 44 passaram;
+  - o teste de exportação do S15-A2, com a mesma linha METRIC byte a byte;
+  - o e2e da faixa: 5 passaram;
+  - as 15 rodadas da guarda do ADR 0028 com Web Audio e o seu controle, que conferem com o ADR, como o ADR 0028 pedia.
+- **Achados, nenhum bloqueante:**
+  1. A persistência de 3 blocos ou quadros nos começos do S15-A2 não estava no item 13. Foi registrada como emenda no ADR 0029; a leitura literal dá os mesmos 6 começos.
+  2. O A/B teve 2 rodadas válidas depois (veja "Pendências").
+  3. O controle do S15-A1 reprova pelo aviso de erro, antes da contagem dos trechos. Registrado no ADR 0029 como melhoria.
+  4. Textos: o status da sprint no `PROGRESSO.md`, a ordem dos ADRs no `DECISOES.md` e o commit da rodada do accept neste relatório. Os três foram corrigidos.
+  5. O aviso "media error 4" no log das passagens já aparece nos logs da Sprint 14 e não afeta as métricas.
