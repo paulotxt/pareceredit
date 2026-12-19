@@ -41,7 +41,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 - [x] S15-T04 (a5495de) — a música e as sobreposições de cada vídeo na prévia da sequência.
 - [x] S15-T05 (d87cbb8) — a faixa de música na timeline da sequência: desenho, arrastar, aparar, fades, ducking, apagar, desfazer e soltar um arquivo; e2e do S15-A3.
 - [x] S15-T06 (fac56fe) — a música da sequência volta no primeiro quadro a mais de 1 quadro (ADR 0028, causa 3): medida em A/B e **revertida**. Antes, música em 525 a 530 de 546 e 0 a 1 falta fora do pulo; depois, 507 e 514 e 4 a 8 faltas fora do pulo (ADR 0029, "Resultado do A/B"). A pendência continua aberta.
-- [ ] S15-T07 — `cargo xtask accept --sprint 15`: S15-A1 a S15-A4 e as regressões.
+- [x] S15-T07 (46a1676) — `cargo xtask accept --sprint 15`: S15-A1 a S15-A4 e as regressões; o teste de exportação real do S15-A2 (`ae-batch --test sequence_tracks`).
 - [ ] S15-T08 — guia do usuário, `verify` completo, accept, relatório e auditoria.
 
 (O agente lista aqui as tarefas da sprint em andamento: `- [ ]` pendente, `- [x]` feita com o hash do commit.)
