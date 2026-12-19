@@ -240,6 +240,10 @@
     - A v2.0 recusa com a mensagem que nomeia `clip`: as sobreposições ficam depois do primeiro clipe na ordem de leitura (`start_us, id`).
     - Depois do `sequence clear`, a v2.0 lê o mesmo de antes.
 26. **Regressões, na mesma rodada:** S16-A2, S16-A4 (passagens, pulos, camadas e voz), S15-A1, S14-A2 e a guarda do ADR 0028, como no accept da Sprint 16. A ressalva do S16-A4-quadro é medida de novo e relatada.
+    - **Emenda do fechamento (S17-T08): como o S16-A4-quadro conta.**
+      - **A regra:** a métrica original continua medida e relatada com o valor dela. Ela conta como aprovada quando o critério (a) da ressalva (S16-A4-quadro-alca) e a guarda (b) (S16-A4-quadro-guarda) passam na mesma rodada. É o tratamento que o S16-S14-A4 teve na Sprint 16 com a ressalva do ADR 0028.
+      - **Por quê:** a ressalva é da Sprint 16 (ADR 0030, item 18) e continua valendo. Esta sprint não mexe no quadro do meio do dissolver, e a regressão a vigiar é a alça e a guarda saírem do lugar.
+      - **A ordem:** a regra entrou no accept em 873b95f, antes da rodada de registro. Este texto veio depois, no fechamento, e não antes do código, como as outras emendas. O relatório diz isso.
 
 ## Resultado da 1ª abordagem do item 19 (S17-T03) e emenda antes da 2ª
 
