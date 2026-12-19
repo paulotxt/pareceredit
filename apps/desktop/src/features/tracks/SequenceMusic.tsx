@@ -25,11 +25,16 @@ import type { SequenceTracks } from "./types";
  * in sequence time, going down under the speech of each clip. Shown while
  * the sequence is on screen; the export of the sequence mixes it in.
  */
+const NONE: string[] = [];
+
 export function SequenceMusic() {
   const { t } = useTranslation();
   // Undo, redo and every edit of the sequence move the revision.
   const revision = useAppStore((state) => state.sequence?.revision ?? null);
   const lengthMs = useAppStore((state) => (state.sequence?.durationUs ?? 0) / 1000);
+  // Read with the preview: under the clips of these videos the music does
+  // not go down, in the preview as in the export (ADR 0027, item 2).
+  const notAnalysed = useAppStore((state) => state.sequencePreview?.notAnalysed ?? NONE);
   const [tracks, setTracks] = useState<SequenceTracks | null>(null);
 
   useEffect(() => {
@@ -73,6 +78,11 @@ export function SequenceMusic() {
       {tracks?.inOnedrive === true && (
         <p role="status" className="text-xs text-warning">
           {t("tracks.onedrive")}
+        </p>
+      )}
+      {tracks !== null && tracks.music.length > 0 && notAnalysed.length > 0 && (
+        <p role="status" className="text-xs text-warning">
+          {t("tracks.sequence.notAnalysed", { videos: notAnalysed.join(", ") })}
         </p>
       )}
       {tracks !== null && tracks.music.length === 0 && (

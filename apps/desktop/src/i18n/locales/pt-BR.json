@@ -1184,7 +1184,8 @@
     "outOfSequence": "A música e as sobreposições deste vídeo entram só na exportação dele sozinho. A exportação da sequência deixa as duas de fora.",
     "sequence": {
       "title": "Música da sequência",
-      "hint": "Vale para a sequência inteira e entra na exportação dela. A prévia da sequência toca só o som dos vídeos, sem esta música.",
+      "hint": "Vale para a sequência inteira. Toca na prévia da sequência e entra na exportação dela.",
+      "notAnalysed": "A música não abaixa sob os clipes destes vídeos, que ainda não têm a análise de voz: {{videos}}. A exportação da sequência só sai depois dessa análise.",
       "empty": "Nenhuma música na sequência. A música entra no ponto do cursor da sequência.",
       "list": "Trechos de música da sequência",
       "start": "Início",
