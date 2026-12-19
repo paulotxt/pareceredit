@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ops::{Anchor, OpId, OpKind, OpState, Operation, SourceRange};
 use crate::project::AssetId;
-use crate::time::{FrameRate, Micros};
+use crate::time::{FrameRate, Micros, Rational};
 use crate::timemap::TimeMap;
 
 /// Room left between two ranks, so a clip can move between any two
@@ -310,6 +310,56 @@ pub fn rank_between(before: Option<i64>, after: Option<i64>) -> Option<i64> {
 /// Ranks for `count` clips in order, `RANK_STEP` apart.
 pub fn renumbered(count: usize) -> Vec<i64> {
     (0..count as i64).map(|index| index * RANK_STEP).collect()
+}
+
+/// The smallest frame `n` of a program at `rate` whose middle,
+/// `(n + ½) / rate`, is at or after `at_us`.
+fn first_middle_at(at_us: i64, rate: Rational) -> i64 {
+    let (num, den) = (i128::from(rate.num()), i128::from(rate.den()));
+    let over = 2 * i128::from(at_us) * num - 1_000_000 * den;
+    let by = 2_000_000 * den;
+    let n = over.div_euclid(by) + i128::from(over.rem_euclid(by) != 0);
+    i64::try_from(n).unwrap_or(if n < 0 { i64::MIN } else { i64::MAX })
+}
+
+/// The frames `[first, end)` of a program at `rate` that an overlay of the
+/// sequence from `start_us` to `end_us` of the program is shown on: those
+/// whose middle `m_n = (n + ½) / rate` falls in `[start_us, end_us)`
+/// (ADR 0031, item 10). Counted in integers, so the export and the measure
+/// never disagree on a frame.
+pub fn overlay_frames(start_us: i64, end_us: i64, rate: Rational) -> (i64, i64) {
+    let first = first_middle_at(start_us, rate).max(0);
+    (first, first_middle_at(end_us, rate).max(first))
+}
+
+/// The opacity of an overlay of the sequence on frame `n` of the program
+/// (ADR 0031, item 10): `opacity × min(1, (m_n − start) / fade_in) ×
+/// min(1, (end − m_n) / fade_out)`, taken at the middle of the frame so the
+/// first frame of a fade is not invisible; a fade of zero counts 1, and a
+/// frame the overlay is not shown on is 0.
+pub fn overlay_alpha(
+    n: i64,
+    rate: Rational,
+    (start_us, end_us): (i64, i64),
+    (fade_in_us, fade_out_us): (i64, i64),
+    opacity: f64,
+) -> f64 {
+    let (first, end) = overlay_frames(start_us, end_us, rate);
+    if n < first || n >= end {
+        return 0.0;
+    }
+    let middle = (n as f64 + 0.5) * rate.den() as f64 / rate.num() as f64;
+    let ramp = |from: f64, fade_us: i64| {
+        if fade_us <= 0 {
+            1.0
+        } else {
+            (from / (fade_us as f64 / 1e6)).min(1.0)
+        }
+    };
+    let alpha = opacity
+        * ramp(middle - start_us as f64 / 1e6, fade_in_us)
+        * ramp(end_us as f64 / 1e6 - middle, fade_out_us);
+    alpha.clamp(0.0, 1.0)
 }
 
 #[cfg(test)]
@@ -731,5 +781,32 @@ mod tests {
             r#"{"rank":7,"entry":{"kind":"black","duration_us":500000}}"#
         );
         assert_eq!(serde_json::from_str::<ClipParams>(&text).unwrap(), with);
+    }
+
+    /// The numbers the preview's copy of the formula is tested with
+    /// (`sequenceOverlay.test.ts`).
+    #[test]
+    fn an_overlay_is_shown_and_faded_by_the_middle_of_each_frame() {
+        let rate = Rational::new(30, 1).unwrap();
+        // 1 s to 3 s: the frame 29 has its middle at 0.9833 s, the 30 at 1.0167 s.
+        assert_eq!(overlay_frames(1_000_000, 3_000_000, rate), (30, 90));
+        // A start on the middle of a frame shows that frame.
+        assert_eq!(overlay_frames(1_016_667, 3_000_000, rate).0, 31);
+        assert_eq!(overlay_frames(1_016_666, 3_000_000, rate).0, 30);
+        let alpha = |n| overlay_alpha(n, rate, (1_000_000, 3_000_000), (400_000, 250_000), 0.8);
+        assert_eq!(alpha(29), 0.0);
+        assert!((alpha(30) - 0.8 * (0.5 / 30.0) / 0.4).abs() < 1e-12);
+        assert!((alpha(35) - 0.8 * (5.5 / 30.0) / 0.4).abs() < 1e-12);
+        assert_eq!(alpha(60), 0.8);
+        assert!((alpha(89) - 0.8 * (0.5 / 30.0) / 0.25).abs() < 1e-12);
+        assert_eq!(alpha(90), 0.0);
+        // No fade: the opacity from the first frame to the last.
+        assert_eq!(
+            overlay_alpha(30, rate, (1_000_000, 3_000_000), (0, 0), 0.8),
+            0.8
+        );
+        // At 29.97 fps.
+        let ntsc = Rational::new(30_000, 1001).unwrap();
+        assert_eq!(overlay_frames(1_000_000, 2_000_000, ntsc), (30, 60));
     }
 }

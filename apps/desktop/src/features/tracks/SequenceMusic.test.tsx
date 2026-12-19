@@ -12,6 +12,7 @@ vi.mock("@/lib/backend");
 
 const tracks: SequenceTracks = {
   revision: 2,
+  overlays: [],
   music: [
     {
       id: 7,
@@ -54,6 +55,7 @@ function preview(notAnalysed: string[]): SequencePreviewView {
     music: [],
     regions: [],
     notAnalysed,
+    overlays: [],
   };
 }
 

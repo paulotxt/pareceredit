@@ -27,6 +27,7 @@ import {
   sequenceTracksFrom,
   tracksFrom,
   type MusicClip,
+  type SequenceOverlayClip,
   type SequenceTracks,
   type Tracks,
 } from "@/features/tracks/types";
@@ -1408,6 +1409,94 @@ export function setSequenceDucking(ducking: Tracks["ducking"]): Promise<Sequence
       ducking.releaseMs,
     ),
   );
+}
+
+/** Lays a picture over the sequence from `atMs` (ADR 0031, item 7). */
+export function addSequenceImage(path: string, atMs: number): Promise<SequenceTracks | null> {
+  return sequenceTracking(() => commands.addSequenceImage(path, Math.max(0, Math.round(atMs))));
+}
+
+/** Lays a text over the sequence from `atMs` (ADR 0031, item 7). */
+export function addSequenceText(content: string, atMs: number): Promise<SequenceTracks | null> {
+  return sequenceTracking(() => commands.addSequenceText(content, Math.max(0, Math.round(atMs))));
+}
+
+/** Moves or trims an overlay of the sequence (ADR 0031, item 16). */
+export function setSequenceOverlaySpan(
+  overlayId: number,
+  span: { startMs: number; endMs: number },
+): Promise<SequenceTracks | null> {
+  return sequenceTracking(() =>
+    commands.setSequenceOverlaySpan(
+      overlayId,
+      Math.max(0, Math.round(span.startMs)),
+      Math.round(span.endMs),
+    ),
+  );
+}
+
+/** Places an overlay of the sequence on its frame and on a layer. */
+export function setSequenceOverlayPlacement(
+  overlay: SequenceOverlayClip,
+  placement: Partial<Pick<SequenceOverlayClip, "x" | "y" | "width" | "opacity" | "layer">>,
+): Promise<SequenceTracks | null> {
+  const next = { ...overlay, ...placement };
+  return sequenceTracking(() =>
+    commands.setSequenceOverlayPlacement(
+      overlay.id,
+      next.x,
+      next.y,
+      next.width,
+      next.opacity,
+      next.layer,
+    ),
+  );
+}
+
+export function setSequenceOverlayFades(
+  overlayId: number,
+  fadeInMs: number,
+  fadeOutMs: number,
+): Promise<SequenceTracks | null> {
+  return sequenceTracking(() =>
+    commands.setSequenceOverlayFades(
+      overlayId,
+      Math.max(0, Math.round(fadeInMs)),
+      Math.max(0, Math.round(fadeOutMs)),
+    ),
+  );
+}
+
+/** Changes the text of an overlay of the sequence, its template and its size. */
+export function setSequenceOverlayText(
+  overlayId: number,
+  text: { content: string; template: string; size: number },
+): Promise<SequenceTracks | null> {
+  return sequenceTracking(() =>
+    commands.setSequenceOverlayText(overlayId, text.content, text.template, text.size),
+  );
+}
+
+export function deleteSequenceOverlay(overlayId: number): Promise<SequenceTracks | null> {
+  return sequenceTracking(() => commands.deleteSequenceOverlay(overlayId));
+}
+
+/** Asks for a picture to lay over the sequence (ADR 0031, item 3). */
+export async function pickSequencePicture(): Promise<string | null> {
+  try {
+    return await open({
+      multiple: false,
+      filters: [
+        {
+          name: i18n.t("dialogs.picture"),
+          extensions: ["png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff"],
+        },
+      ],
+    });
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
 }
 
 /** The music, ducking and overlays of `assetId`. */

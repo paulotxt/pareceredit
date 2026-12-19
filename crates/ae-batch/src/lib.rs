@@ -17,7 +17,8 @@ pub use pipeline::{
 };
 pub use recipe::{Listed, Recipe, RecipeError, RecipeStore, RECIPE_VERSION};
 pub use sequence::{
-    clip_edits, export_sequence, export_sequence_edits, read_sequence_edits, sequence_format,
-    sequence_preview, set_sequence_format, ClipPreview, SequenceEdits, SequenceExported,
-    SequenceFormat, SequencePreview, DEFAULT_TARGET_LUFS, FORMAT_KEY,
+    clip_edits, export_sequence, export_sequence_edits, export_sequence_edits_with,
+    read_sequence_edits, sequence_format, sequence_preview, set_sequence_format, ClipPreview,
+    SequenceEdits, SequenceExported, SequenceFormat, SequencePreview, SliceRule,
+    DEFAULT_TARGET_LUFS, FORMAT_KEY,
 };

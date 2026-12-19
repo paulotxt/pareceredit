@@ -24,12 +24,15 @@ import { frameFrom } from "@/features/frame/types";
 import { BufferMusic, sharedOutput } from "@/features/tracks/bufferMusic";
 import { musicFrom, overlayFrom, regionFrom } from "@/features/tracks/types";
 import type { Sequence } from "@/features/timeline/sequence";
+import { reportFailure } from "@/lib/backend";
 import { formatTimecode, framesPerSecond } from "@/lib/format";
 import { isTyping } from "@/lib/keys";
 import type { AssetView } from "@/lib/types";
 import { sequencePlayhead } from "@/store/playhead";
 
 import { ClipStage, type ClipLayers, type LayersOf, type StageTags } from "./clipStage";
+import { sceneDrawer } from "./sceneSnapshot";
+import { previewOverlayFrom, SequenceOverlayLayer } from "./sequenceOverlayLayer";
 import { clipMusicOf, SequenceSounds } from "./sequenceSounds";
 import { SequenceEngine, type Element } from "./sequenceEngine";
 import { playlist, type PlayClip } from "./sequencePlayback";
@@ -146,6 +149,7 @@ export function SequencePlayer({
   onFrame,
   onPlayingChange,
   onPresented,
+  onRevealed,
   standby = true,
   ref,
 }: {
@@ -175,7 +179,11 @@ export function SequencePlayer({
     callbackTime?: number,
     /** `presentationTime` and `presentedFrames` of the frame. */
     presentation?: { time: number; frames: number },
+    /** A cut frame presented under the still of a jump, which nobody sees. */
+    covered?: boolean,
   ) => void;
+  /** The still over the jump of a cut went away (ADR 0031, item 19), for the probes. */
+  onRevealed?: (element: number, clip: number, mediaTime: number, time: number) => void;
   /** Off only for the control of the probe: nothing waits on the next clip. */
   standby?: boolean;
   ref?: Ref<SequencePlayerHandle>;
@@ -183,6 +191,11 @@ export function SequencePlayer({
   const { t } = useTranslation();
   const area = useRef<HTMLDivElement>(null);
   const overlayBox = useRef<HTMLDivElement>(null);
+  // The overlays of the sequence, over both stages (ADR 0031, item 14).
+  const sequenceLayerHost = useRef<HTMLDivElement>(null);
+  const sequenceLayer = useRef<SequenceOverlayLayer | null>(null);
+  // Where the export starts each clip, against the sequence.
+  const exportShift = useRef<(clip: PlayClip) => number>(() => 0);
   const containers = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)] as const;
   const clipBoxes = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)] as const;
   const videos = [useRef<HTMLVideoElement>(null), useRef<HTMLVideoElement>(null)] as const;
@@ -226,10 +239,10 @@ export function SequencePlayer({
   const [waiting, setWaiting] = useState(false);
   // The error of a colour table stays until other layers are given.
   const [colourError, setColourError] = useState<{ layers: LayersOf; detail: string } | null>(null);
-  const listeners = useRef({ onFrame, onPresented, onPlayingChange });
+  const listeners = useRef({ onFrame, onPresented, onRevealed, onPlayingChange });
   useEffect(() => {
-    listeners.current = { onFrame, onPresented, onPlayingChange };
-  }, [onFrame, onPresented, onPlayingChange]);
+    listeners.current = { onFrame, onPresented, onRevealed, onPlayingChange };
+  }, [onFrame, onPresented, onRevealed, onPlayingChange]);
 
   const entries = useMemo(() => entriesOf(preview), [preview]);
   const list = useMemo(() => {
@@ -302,6 +315,9 @@ export function SequencePlayer({
           }
           if (clip !== null) listeners.current.onFrame?.(clip.assetId, mediaTime);
           sounds.frame(clip, mediaTime, us, displayTime);
+          sequenceLayer.current?.frameAt(
+            (us + (clip === null ? 0 : exportShift.current(clip))) / 1_000_000,
+          );
         },
         playing: (now: boolean) => {
           sounds.setPlaying(now);
@@ -317,6 +333,7 @@ export function SequencePlayer({
                 displayTime: number,
                 callbackTime?: number,
                 presentation?: { time: number; frames: number },
+                covered?: boolean,
               ) =>
                 listeners.current.onPresented?.(
                   element,
@@ -325,7 +342,10 @@ export function SequencePlayer({
                   displayTime,
                   callbackTime,
                   presentation,
+                  covered,
                 ),
+              revealed: (element: number, clip: number, mediaTime: number, time: number) =>
+                listeners.current.onRevealed?.(element, clip, mediaTime, time),
             }
           : {}),
       },
@@ -335,6 +355,7 @@ export function SequencePlayer({
         containers: [a.container, b.container],
         prepare: (element, clip, seconds) => made[element].prepare(clip, seconds),
         still: (element, still) => made[element].setStill(still),
+        cover: (element, cover) => made[element].cover(cover),
       },
     );
     engine.current = created;
@@ -347,6 +368,28 @@ export function SequencePlayer({
     // The refs are stable; the stages and the engine live as long as the player.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [standby]);
+
+  useEffect(() => {
+    const host = sequenceLayerHost.current;
+    if (host === null) return;
+    const drawer = sceneDrawer();
+    const layer = new SequenceOverlayLayer(host, drawer.draw, (detail) =>
+      reportFailure("sequenceText", detail),
+    );
+    sequenceLayer.current = layer;
+    return () => {
+      layer.dispose();
+      drawer.dispose();
+      sequenceLayer.current = null;
+    };
+  }, [standby]);
+  useEffect(() => {
+    sequenceLayer.current?.setOverlays(
+      (preview?.overlays ?? []).map(previewOverlayFrom),
+      preview?.frameRate ?? [30, 1],
+      [preview?.width ?? 0, preview?.height ?? 0],
+    );
+  }, [preview, standby]);
 
   // The box of the format of the sequence follows the size of the panel and
   // the format; each clip is placed in it as the export places it.
@@ -393,6 +436,7 @@ export function SequencePlayer({
   useEffect(() => {
     sounds.setEffects((clip) => layers(clip)?.effects ?? null);
     sounds.setShift((clip) => layers(clip)?.exportShiftUs ?? 0);
+    exportShift.current = (clip) => layers(clip)?.exportShiftUs ?? 0;
     for (const stage of stages.current ?? []) stage.setLayers(layers);
     engine.current?.refresh();
   }, [layers, sounds]);
@@ -497,6 +541,12 @@ export function SequencePlayer({
           </div>
         ))}
         <div ref={overlayBox} className="pointer-events-none absolute">
+          <div
+            ref={sequenceLayerHost}
+            aria-hidden
+            data-testid="sequence-layer"
+            className="pointer-events-none absolute inset-0 overflow-hidden"
+          />
           {overlay}
         </div>
         {waiting && (

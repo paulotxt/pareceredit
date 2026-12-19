@@ -162,16 +162,22 @@ fn sha256(path: &Path) -> Result<String> {
 /// S13-A5. Every step leaves one line in `checks`; the metric passes when
 /// all of them pass.
 pub(crate) fn compat_metric(root: &Path) -> Result<Metric> {
-    compat(root, false)
+    compat(root, false, false)
 }
 
 /// S16-A7 (ADR 0030, item 19): the same steps, the sequence split in two
 /// clips with a dissolve between them before the v2.0 is asked to read it.
 pub(crate) fn compat_with_transition(root: &Path) -> Result<Metric> {
-    compat(root, true)
+    compat(root, true, false)
 }
 
-fn compat(root: &Path, transition: bool) -> Result<Metric> {
+/// S17-A5 (ADR 0031, item 25): the check of S16-A7 with a picture and a
+/// text of the sequence beside the music of the sequence.
+pub(crate) fn compat_with_overlays(root: &Path) -> Result<Metric> {
+    compat(root, true, true)
+}
+
+fn compat(root: &Path, transition: bool, overlays: bool) -> Result<Metric> {
     let fixture = root.join("tests/fixtures/fala-base.mp4");
     if !fixture.is_file() {
         bail!("tests/fixtures is missing: run `cargo xtask fixtures`");
@@ -179,7 +185,9 @@ fn compat(root: &Path, transition: bool) -> Result<Metric> {
     let fixture_hash = sha256(&fixture)?;
     let old = old_cli(root)?;
     let new = crate::sprint01::build_cli(root)?;
-    let work = root.join(if transition {
+    let work = root.join(if overlays {
+        "target/accept/s17-compat"
+    } else if transition {
         "target/accept/s16-compat"
     } else {
         "target/accept/s13-compat"
@@ -383,19 +391,38 @@ fn compat(root: &Path, transition: bool) -> Result<Metric> {
             Some(ducking::RegionChoice::Depth { depth_db: 20.0 }),
         )?;
     }
+    // A picture and a text over the sequence (ADR 0031, item 25), stored on
+    // it after its first clip in the order of reading (`start_us`, `id`).
+    let mut laid = 0;
+    if overlays {
+        use ae_tracks::sequence_overlay;
+        let sequence_picture = work.join("selo da sequência.png");
+        lavfi(
+            "color=c=blue:size=64x64",
+            &["-frames:v", "1"],
+            &sequence_picture,
+        )?;
+        let mut store = ae_store::ProjectStore::open(&project)?;
+        let end = ae_sequence::Sequence::read(&store)?.map.duration().0;
+        let file = ae_tracks::probe_file(Path::new("ffprobe"), &sequence_picture)?.file;
+        sequence_overlay::add_sequence_image(&mut store, file, 500_000, end)?;
+        sequence_overlay::add_sequence_text(&mut store, "Sequência ação", 1_000_000, end)?;
+        laid = sequence_overlay::sequence_overlays(&ae_tracks::sequence_operations(&store)?)?.len();
+    }
     let refused = ae(&old, &args(&["operations"]))?;
     let (want_clips, want_entries) = if transition { (2, 1) } else { (1, 0) };
     checks.push((
         format!(
-            "{OLD_TAG} with a sequence of {clips} clips and {entries} transitions: exit {}, \
-             message `{}`",
+            "{OLD_TAG} with a sequence of {clips} clips, {entries} transitions and {laid} \
+             overlays: exit {}, message `{}`",
             if refused.ok { "0" } else { "non-zero" },
             refused.err
         ),
         !refused.ok
             && refused.err.contains("`clip`")
             && clips == want_clips
-            && entries == want_entries,
+            && entries == want_entries
+            && laid == if overlays { 2 } else { 0 },
     ));
 
     // 4. "Desfazer a sequência": the v2.0 reads it again, as before, the
@@ -422,11 +449,24 @@ fn compat(root: &Path, transition: bool) -> Result<Metric> {
         .collect::<Vec<_>>()
         .join("; ");
     Ok(Metric {
-        id: if transition { "S16-A7" } else { "S13-A5" }.into(),
+        id: if overlays {
+            "S17-A5"
+        } else if transition {
+            "S16-A7"
+        } else {
+            "S13-A5"
+        }
+        .into(),
         description: format!(
             "compatibility with the {OLD_TAG} CLI built from its tag: open, cuts, \
              refusal of a sequence{} and reading after it is taken apart",
-            if transition { " with a transition" } else { "" }
+            if overlays {
+                " with a transition and a picture and a text over it"
+            } else if transition {
+                " with a transition"
+            } else {
+                ""
+            }
         ),
         value: passed as f64,
         unit: "checks".into(),

@@ -1172,7 +1172,7 @@ pub(crate) struct PlacedClip {
     pub(crate) export_frame: i64,
     pub(crate) kept: Vec<ae_core::timemap::FrameSpan>,
     pub(crate) fps: f64,
-    native: Vec<i64>,
+    pub(crate) native: Vec<i64>,
     /// The subtitles of its video, in the output time of the clip, as the
     /// export burns them.
     scene: Option<ae_subtitles::Scene>,

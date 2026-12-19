@@ -16,8 +16,9 @@ use ae_core::project::MediaAsset;
 use ae_core::sequence::MAX_TRANSITION;
 use ae_core::time::{FrameRate, Micros, Rational};
 use ae_export::{
-    normalised_gain, validate_export, ExpectedLoudness, ExpectedOutput, ExportError, ExportPreset,
-    ExportReport, ExportSettings, Segment, SegmentTap, UpscaleReport,
+    normalised_gain, sequence_slice_graph, slice_alpha, validate_export, ExpectedLoudness,
+    ExpectedOutput, ExportError, ExportPreset, ExportReport, ExportSettings, Segment, SegmentTap,
+    SequenceSlice, UpscaleReport,
 };
 use ae_media::{
     encode_h264_mp4, fit_filter, plan_frame, run_ffprobe, segment_marks, write_atomically,
@@ -33,6 +34,7 @@ use ae_effects::suggest::speech_in_output;
 use ae_tracks::ducking::DuckingParams;
 use ae_tracks::mix::MusicBed;
 use ae_tracks::music::MusicClip;
+use ae_tracks::sequence_overlay::SequenceOverlay;
 
 use crate::pipeline::{
     export_segment_of, read_edits, read_edits_with, AssetEdits, BatchError, Environment, Target,
@@ -385,6 +387,9 @@ pub struct SequenceEdits {
     /// What the export reads around each clip to give it handles, aligned
     /// with `clips`; empty when the sequence has no transition.
     pub around: Vec<Around>,
+    /// The overlays of the sequence, in sequence time, from the lowest
+    /// layer up (ADR 0031).
+    pub overlays: Vec<SequenceOverlay>,
 }
 
 /// The video of a clip around it, for the handles of its transitions (ADR
@@ -431,6 +436,12 @@ impl SequenceEdits {
                         .map(|overlay| Path::new(&overlay.params.file.path)),
                 )
         });
+        // The pictures of the overlays of the sequence (ADR 0031, item 13).
+        let pictures = self
+            .overlays
+            .iter()
+            .filter_map(|overlay| overlay.params.file.as_ref())
+            .map(|file| Path::new(&file.path));
         self.sources
             .iter()
             .map(PathBuf::as_path)
@@ -438,6 +449,7 @@ impl SequenceEdits {
             .chain(bumpers)
             .chain(recorders)
             .chain(tracks)
+            .chain(pictures)
     }
 }
 
@@ -489,6 +501,9 @@ pub struct SequencePreview {
     /// The videos whose speech is not analysed yet: under their clips the
     /// music does not go down, and the export refuses (ADR 0027, item 2).
     pub not_analysed: Vec<String>,
+    /// The overlays of the sequence in the time of the export, as the
+    /// export moves them (ADR 0031, item 14).
+    pub overlays: Vec<SequenceOverlay>,
 }
 
 impl SequencePreview {
@@ -582,6 +597,7 @@ pub fn sequence_preview(
         regions: program.regions,
         region_assets: program.region_assets,
         not_analysed,
+        overlays: program.overlays,
     })
 }
 
@@ -627,6 +643,7 @@ fn read_sequence(
     let music = ae_tracks::music::clips(&operations)?;
     let ducking = ae_tracks::ducking::settings(&operations)?;
     let adjustments = ae_tracks::ducking::sequence_adjustments(&operations)?;
+    let overlays = ae_tracks::sequence_overlay::sequence_overlays(&operations)?;
     // The speech is read only when some music goes down under it.
     let needs_speech = ducking.enabled && music.iter().any(|clip| clip.params.ducked);
     let mut clips = Vec::new();
@@ -724,6 +741,7 @@ fn read_sequence(
         speech,
         entries,
         around,
+        overlays,
     };
     Ok((edits, placed, not_analysed))
 }
@@ -775,7 +793,43 @@ pub fn export_sequence_edits(
     settings: ExportSettings,
     env: &Environment<'_>,
     cancel: &CancelToken,
+    on_progress: impl FnMut(f32),
+) -> Result<SequenceExported, BatchError> {
+    export_sequence_edits_with(
+        edits,
+        output,
+        settings,
+        env,
+        cancel,
+        on_progress,
+        SliceRule::Program,
+    )
+}
+
+/// How the export times the fades of the overlays of the sequence in each
+/// piece. Only the test of S17-A1 asks for anything but `Program`, as the
+/// control of the rule of the seams (ADR 0031, item 22).
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SliceRule {
+    /// The fades in the time of the program: the same value of the formula
+    /// on both sides of a seam.
+    Program,
+    /// The error item 12 avoids: the fade in starts again at the first
+    /// frame of each piece.
+    RestartFades,
+}
+
+/// [`export_sequence_edits`] with the rule of the slices of the overlays.
+#[doc(hidden)]
+pub fn export_sequence_edits_with(
+    edits: &SequenceEdits,
+    output: &Path,
+    settings: ExportSettings,
+    env: &Environment<'_>,
+    cancel: &CancelToken,
     mut on_progress: impl FnMut(f32),
+    rule: SliceRule,
 ) -> Result<SequenceExported, BatchError> {
     let format = edits.format;
     let target = edits.target_lufs;
@@ -802,6 +856,14 @@ pub fn export_sequence_edits(
     for clip in &edits.music {
         ae_tracks::check(&clip.params.file)?;
     }
+    // So does a picture of an overlay of the sequence.
+    for file in edits
+        .overlays
+        .iter()
+        .filter_map(|overlay| overlay.params.file.as_ref())
+    {
+        ae_tracks::check(file)?;
+    }
     let work = WorkFolder::new(env.cache)?;
 
     let Program {
@@ -809,8 +871,12 @@ pub fn export_sequence_edits(
         regions,
         music,
         windows,
+        overlays,
         ..
     } = program(edits, frame_rate);
+    let pictures = overlay_pictures(&overlays, &work.0, size)?;
+    let slices_of =
+        |first: i64, frames: i64| slices(&overlays, &pictures, (first, frames), rate, rule);
     let clips: Vec<(usize, &MediaAsset, &AssetEdits, i64)> = edits
         .clips
         .iter()
@@ -843,6 +909,8 @@ pub fn export_sequence_edits(
         .as_ref()
         .and_then(|brand| brand.intro.as_ref())
         .map_or(0, |intro| frames_in(Micros(intro.duration_us), rate));
+    // The frames of the opener, which the program does not count.
+    let intro = at;
     // The handle of the clip before, for the window into the next one.
     let mut leaving: Option<Handle> = None;
     let (mut window_count, mut window_frames, mut main_frames) = (0usize, 0i64, 0i64);
@@ -877,6 +945,10 @@ pub fn export_sequence_edits(
                 Some(handle_plan(around, clip, frame_rate, into.0, out_of.1)?)
             }
         };
+        // The overlays of the sequence over the main part of the clip: it
+        // starts after the window into it.
+        let main_first = at - intro + entry.map_or(0, |window| window.before + window.after);
+        let main_slices = slices_of(main_first, frames - into.1 - out_of.0);
         let report = match &handles {
             None => {
                 let target = Target {
@@ -888,6 +960,7 @@ pub fn export_sequence_edits(
                         hold: (0, 0),
                         keep: None,
                         taps: &[],
+                        overlays: &main_slices,
                     }),
                 };
                 export_segment_of(asset, clip, &target, &segment_env, cancel, |fraction| {
@@ -923,6 +996,7 @@ pub fn export_sequence_edits(
                         hold: (front, back),
                         keep: Some((first + into.1, first + frames - out_of.0)),
                         taps: &taps,
+                        overlays: &main_slices,
                     }),
                 };
                 export_segment_of(
@@ -950,14 +1024,17 @@ pub fn export_sequence_edits(
                 frame: -window.before,
                 black: black_level(asset),
                 marks: segment_marks_of(asset),
+                colour: colour_of(asset),
             };
             let name = format!("win-{position:03}");
+            let window_slices = slices_of(at - intro, window.before + window.after);
             let piece = window_piece(
                 env,
                 &work.0,
                 &name,
                 window,
                 (&from, &into_handle),
+                &window_slices,
                 at,
                 (size, rate),
                 &settings,
@@ -987,6 +1064,7 @@ pub fn export_sequence_edits(
                 frame: frames - out_of.0,
                 black: black_level(asset),
                 marks: segment_marks_of(asset),
+                colour: colour_of(asset),
             });
         }
     }
@@ -1258,6 +1336,109 @@ pub fn export_sequence_edits(
     })
 }
 
+/// The still picture of each overlay of the sequence, by its operation:
+/// the file of the user, or its text drawn by the engine of the subtitles at
+/// the size of the sequence into a PAM in the work folder (ADR 0031,
+/// item 13).
+fn overlay_pictures(
+    overlays: &[SequenceOverlay],
+    work: &Path,
+    (width, height): (u32, u32),
+) -> Result<HashMap<ae_core::ops::OpId, PathBuf>, BatchError> {
+    let mut pictures = HashMap::new();
+    let mut engine = None;
+    for overlay in overlays {
+        let params = &overlay.params;
+        let path = match (&params.file, &params.text) {
+            (Some(file), _) => PathBuf::from(&file.path),
+            (None, Some(text)) => {
+                let scene = ae_tracks::sequence_overlay::text_scene(text, params.y, params.width)?;
+                let engine = engine.get_or_insert_with(|| {
+                    ae_subtitles::Engine::new(ae_subtitles::builtin_fonts())
+                });
+                let mut canvas = ae_subtitles::Canvas::new(width, height);
+                // `None` is a text that draws nothing: a blank picture would
+                // be exported without a word, so it is an error.
+                if engine.render_scene(&scene, 0, &mut canvas).is_none() {
+                    return Err(BatchError::Sequence(format!(
+                        "the text of the overlay {} of the sequence draws nothing: \
+                         check its content and its template",
+                        overlay.op.0
+                    )));
+                }
+                let path = work.join(format!("texto-{}.pam", overlay.op.0));
+                write_pam(&path, &canvas)?;
+                path
+            }
+            (None, None) => {
+                return Err(BatchError::Sequence(
+                    "an overlay of the sequence has neither a picture nor a text".into(),
+                ))
+            }
+        };
+        pictures.insert(overlay.op, path);
+    }
+    Ok(pictures)
+}
+
+/// Writes `canvas` as a PAM with straight RGBA, which FFmpeg reads as an
+/// image: no new dependency (ADR 0031, item 13).
+fn write_pam(path: &Path, canvas: &ae_subtitles::Canvas) -> std::io::Result<()> {
+    let mut bytes = format!(
+        "P7\nWIDTH {}\nHEIGHT {}\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n",
+        canvas.width(),
+        canvas.height()
+    )
+    .into_bytes();
+    bytes.extend_from_slice(canvas.pixels());
+    std::fs::write(path, bytes)
+}
+
+/// The slices of the overlays of the sequence that fall on the piece of
+/// `frames` frames starting at frame `first` of the program (ADR 0031,
+/// items 11 and 12), from the lowest layer up.
+fn slices<'a>(
+    overlays: &[SequenceOverlay],
+    pictures: &'a HashMap<ae_core::ops::OpId, PathBuf>,
+    (first, frames): (i64, i64),
+    rate: Rational,
+    rule: SliceRule,
+) -> Vec<SequenceSlice<'a>> {
+    overlays
+        .iter()
+        .filter_map(|overlay| {
+            let path = pictures.get(&overlay.op)?;
+            let (shown, after) =
+                ae_core::sequence::overlay_frames(overlay.start_us, overlay.end_us, rate);
+            let (from, to) = (shown.max(first), after.min(first + frames));
+            if to <= from {
+                return None;
+            }
+            let start_us = match rule {
+                SliceRule::Program => overlay.start_us,
+                SliceRule::RestartFades => overlay.start_us.max(frames_to_micros(first, rate).0),
+            };
+            let params = &overlay.params;
+            let text = params.text.is_some();
+            Some(SequenceSlice {
+                path,
+                // A text is drawn at the size of the frame, in its place.
+                x: if text { 0.5 } else { params.x },
+                y: if text { 0.5 } else { params.y },
+                width: (!text).then_some(params.width),
+                alpha: slice_alpha(
+                    (start_us, overlay.end_us),
+                    overlay.fades_us(),
+                    f64::from(params.opacity),
+                    first,
+                    rate,
+                ),
+                frames: (from - first, to - first),
+            })
+        })
+        .collect()
+}
+
 /// Where the clips, their speech and the music of the sequence fall in the
 /// exported program, at `rate`: the export and the preview read it here
 /// (ADR 0027, item 9a).
@@ -1279,6 +1460,9 @@ pub(crate) struct Program {
     /// The transition into each clip, in frames at `rate`; `None` where
     /// there is none or it does not fit (ADR 0030, items 3 and 5).
     pub windows: Vec<Option<Window>>,
+    /// The overlays of the sequence in the time of the program: each end
+    /// moved with the clip it falls in (ADR 0031, item 12, amended).
+    pub overlays: Vec<SequenceOverlay>,
 }
 
 /// A transition in the exported program: `before` frames of the clip
@@ -1424,7 +1608,17 @@ pub(crate) fn program(edits: &SequenceEdits, frame_rate: FrameRate) -> Program {
             }
         })
         .collect();
+    let overlays = edits
+        .overlays
+        .iter()
+        .map(|overlay| SequenceOverlay {
+            start_us: to_export(&starts, overlay.start_us),
+            end_us: to_export(&starts, overlay.end_us),
+            ..overlay.clone()
+        })
+        .collect();
     Program {
+        overlays,
         windows,
         frames,
         starts: placed.iter().map(|at| at.map(|at| at.export)).collect(),
@@ -1570,6 +1764,8 @@ struct Handle {
     black: i64,
     /// The colour description of its segment.
     marks: String,
+    /// The matrix and the range its colour chain read its pixels with.
+    colour: (&'static str, &'static str),
 }
 
 /// How a clip next to a transition is exported with its handles (ADR 0030,
@@ -1657,6 +1853,14 @@ fn black_level(asset: &MediaAsset) -> i64 {
     }
 }
 
+/// The matrix and the range the colour chain reads the pixels of `asset`
+/// with (`source_colour`).
+fn colour_of(asset: &MediaAsset) -> (&'static str, &'static str) {
+    asset.probe.video.as_ref().map_or(("bt709", "tv"), |video| {
+        ae_media::source_colour(video, asset.flags.hdr.is_some())
+    })
+}
+
 /// The colour description the segments of `asset` carry.
 fn segment_marks_of(asset: &MediaAsset) -> String {
     asset.probe.video.as_ref().map_or_else(
@@ -1708,6 +1912,7 @@ fn window_piece(
     name: &str,
     window: Window,
     (leaving, coming): (&Handle, &Handle),
+    overlays: &[SequenceSlice<'_>],
     at: i64,
     ((width, height), rate): ((u32, u32), Rational),
     settings: &ExportSettings,
@@ -1767,6 +1972,20 @@ fn window_piece(
         picture_mix(window, leaving.black, rate),
         leaving.marks,
     ));
+    // The overlays of the sequence over the mix (ADR 0031, item 11).
+    let (slice_inputs, slices, video_label) = sequence_slice_graph(
+        overlays,
+        "v",
+        coming_input + 1,
+        (width, frames, rate),
+        &work.join(name),
+        ae_export::SliceColour {
+            matrix: leaving.colour.0,
+            range: leaving.colour.1,
+            marks: &leaving.marks,
+        },
+    )?;
+    graph.push_str(&slices);
     std::fs::write(&graph_file, graph)?;
     let plan = TranscodePlan {
         width,
@@ -1774,10 +1993,11 @@ fn window_piece(
         frame_rate: rate,
         filter: String::new(),
     };
-    let picture_inputs = [PictureInput {
+    let mut picture_inputs = vec![PictureInput {
         path: &coming.video,
         options: Vec::new(),
     }];
+    picture_inputs.extend(slice_inputs);
     let (quality, bitrate_kbps) = settings.encoder_quality();
     let spec = EncodeSpec {
         ffmpeg: env.ffmpeg,
@@ -1794,7 +2014,7 @@ fn window_piece(
         audio_kbps: 192,
         graph: Some(GraphArgs {
             file: &graph_file,
-            video_label: "v",
+            video_label: &video_label,
             audio_label: Some("a"),
             output_duration: frames_to_micros(frames, rate),
         }),

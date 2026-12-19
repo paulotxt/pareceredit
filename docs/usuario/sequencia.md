@@ -109,14 +109,43 @@ A música e as sobreposições que você pôs num vídeo, na ferramenta **Faixas
 
 Um trecho de música ou uma sobreposição que atravessa dois clipes fica cortado na emenda. A marca de cada vídeo continua de fora: a sequência só usa a abertura e o encerramento do primeiro clipe.
 
+## Sobreposições da sequência
+
+Uma sobreposição da sequência é uma imagem (um logotipo, um selo) ou um texto por cima da sequência inteira. Ela fica sobre os clipes, as legendas e as transições, e atravessa as emendas sem recomeçar os fades. Na ferramenta **Faixas**, com a sequência na tela, a seção **Sobreposições da sequência** tem:
+
+- **Adicionar imagem:** escolha um PNG, JPG, WEBP, BMP ou TIFF. A imagem entra no ponto do cursor da sequência, por 5 s (ou até o fim da sequência).
+- **Adicionar texto:** digite o texto em **Texto novo** e aperte o botão (ou `Enter`). Ele entra no mesmo ponto, com o modelo **Minimalista**.
+- **A lista:** clique numa sobreposição para escolhê-la. O botão da lixeira a apaga.
+- **O formulário** da sobreposição escolhida tem **Início** e **Fim** (em ms), **Opacidade**, **Fade de entrada** e **Fade de saída**, **Camada** (de 1 a 4; a de número maior fica por cima) e **Largura**.
+  - Numa imagem, **Centro X** e **Centro Y** são o centro dela, em porcentagem do quadro da sequência.
+  - Num texto, **Base Y** é a borda de baixo do bloco, e **Largura** é a largura máxima da linha. O alinhamento vem do modelo. Há também **Texto** (com **Aplicar o texto**), **Modelo** (os modelos de legenda) e **Tamanho**, em porcentagem da altura do quadro, de 2 % a 20 %.
+
+Quando os dois fades não cabem na duração, eles diminuem na mesma proporção. O texto é parado: ele usa a fonte, a cor, o contorno, a sombra e o fundo do modelo, sem animação e sem a palavra destacada.
+
+### A faixa de sobreposições na timeline
+
+Entre os clipes e a música, a timeline da sequência tem a faixa de sobreposições, com uma linha por camada usada, a de número maior em cima. Uma imagem aparece em lilás, um texto em âmbar e uma imagem cujo arquivo sumiu em cinza. Cada bloco mostra o nome do arquivo ou o começo do texto, e as rampas dos fades nos cantos de cima. Na faixa:
+
+- **Mover:** arraste o corpo de um bloco.
+- **Aparar:** arraste a borda de um bloco.
+- **Fades:** arraste as alças no alto do bloco: a da esquerda marca o fim da entrada, a da direita o começo da saída. Cada fade vai até 10 s.
+- **Ímã:** com o ímã ligado (`N`), as bordas param nas bordas dos clipes, no playhead e nas bordas das outras sobreposições. `Alt` solta.
+- **Apagar:** escolha um bloco e aperte `Delete`, ou clique com o botão direito e escolha **Apagar a sobreposição**.
+
+O bloco escolhido na faixa é o mesmo escolhido no painel. Cada gesto é um passo do histórico: `Ctrl+Z` desfaz e `Ctrl+Y` refaz.
+
+### Na prévia e na exportação
+
+A prévia mostra a sobreposição nos mesmos pixels da exportação, com a opacidade do quadro. A exportação a põe em cada pedaço da sequência pela mesma conta: o fade não recomeça numa emenda nem na janela de uma transição. As sobreposições da sequência não vão para o FCPXML, a EDL nem o XML do Premiere, como a música. **Desfazer a sequência** apaga as sobreposições da sequência com ela, e `Ctrl+Z` as traz de volta.
+
 ## Exportar
 
 Com a sequência na tela, **Exportar** (ou `Ctrl+E`) abre **Exportar sequência**. Em **O que exportar**:
 
 - **Vídeo editado (MP4):** cada clipe sai pelo caminho de exportação do seu vídeo, com cortes, legendas, voz tratada, efeitos, enquadramento e cor. Depois, os segmentos são emendados sem uma segunda codificação da imagem. O som da sequência inteira é normalizado uma vez, no volume final do vídeo do primeiro clipe (ou −16 LUFS). A abertura e o encerramento do kit de marca do vídeo do primeiro clipe entram uma vez cada.
-- **FCPXML, EDL ou XML do Premiere:** só os cortes de cada clipe, na ordem da sequência, apontando para os vídeos originais, e as transições da imagem (dissolução e passagem pelo preto). Uma transição sai como corte seco quando não cabe nos trechos vizinhos ou quando falta alça no vídeo para a dissolução. O som não leva transição nesses arquivos. Vinhetas, música, legendas, áudio tratado e efeitos ficam de fora. Cada clipe tem os mesmos quadros do vídeo exportado. No EDL, cada evento traz também o caminho do arquivo, para separar dois vídeos de mesmo nome.
+- **FCPXML, EDL ou XML do Premiere:** só os cortes de cada clipe, na ordem da sequência, apontando para os vídeos originais, e as transições da imagem (dissolução e passagem pelo preto). Uma transição sai como corte seco quando não cabe nos trechos vizinhos ou quando falta alça no vídeo para a dissolução. O som não leva transição nesses arquivos. Vinhetas, música, sobreposições, legendas, áudio tratado e efeitos ficam de fora. Cada clipe tem os mesmos quadros do vídeo exportado. No EDL, cada evento traz também o caminho do arquivo, para separar dois vídeos de mesmo nome.
 
-A exportação nunca grava por cima de um arquivo que ela lê: os vídeos do projeto, a música da sequência, a música e as sobreposições de cada vídeo, as vinhetas e o som de um gravador externo.
+A exportação nunca grava por cima de um arquivo que ela lê: os vídeos do projeto, a música e as imagens da sequência, a música e as sobreposições de cada vídeo, as vinhetas e o som de um gravador externo.
 
 Ainda não testamos, num editor de verdade, a abertura de uma sequência com vídeos de taxas diferentes: no FCPXML, o Final Cut costuma ser estrito com o alinhamento de quadros nesse caso.
 

@@ -337,6 +337,18 @@ export const commands = {
 	setSequenceMusicFades: (musicId: number, fadeInMs: number, fadeOutMs: number, options?: InvokeOptions) => __TAURI_INVOKE<SequenceTracksView_Serialize>("set_sequence_music_fades", { musicId, fadeInMs, fadeOutMs }, options),
 	setSequenceMusicDucked: (musicId: number, ducked: boolean, options?: InvokeOptions) => __TAURI_INVOKE<SequenceTracksView_Serialize>("set_sequence_music_ducked", { musicId, ducked }, options),
 	deleteSequenceMusic: (musicId: number, options?: InvokeOptions) => __TAURI_INVOKE<SequenceTracksView_Serialize>("delete_sequence_music", { musicId }, options),
+	/** Lays a still picture over the sequence from `at_ms` (ADR 0031, item 7). */
+	addSequenceImage: (path: string, atMs: number, options?: InvokeOptions) => __TAURI_INVOKE<SequenceTracksView_Serialize>("add_sequence_image", { path, atMs }, options),
+	/** Lays a text over the sequence from `at_ms` (ADR 0031, item 7). */
+	addSequenceText: (content: string, atMs: number, options?: InvokeOptions) => __TAURI_INVOKE<SequenceTracksView_Serialize>("add_sequence_text", { content, atMs }, options),
+	/** Moves or trims an overlay of the sequence. */
+	setSequenceOverlaySpan: (overlayId: number, startMs: number, endMs: number, options?: InvokeOptions) => __TAURI_INVOKE<SequenceTracksView_Serialize>("set_sequence_overlay_span", { overlayId, startMs, endMs }, options),
+	/** Places an overlay of the sequence on the frame and on a layer. */
+	setSequenceOverlayPlacement: (overlayId: number, x: number | null, y: number | null, width: number | null, opacity: number | null, layer: number, options?: InvokeOptions) => __TAURI_INVOKE<SequenceTracksView_Serialize>("set_sequence_overlay_placement", { overlayId, x, y, width, opacity, layer }, options),
+	setSequenceOverlayFades: (overlayId: number, fadeInMs: number, fadeOutMs: number, options?: InvokeOptions) => __TAURI_INVOKE<SequenceTracksView_Serialize>("set_sequence_overlay_fades", { overlayId, fadeInMs, fadeOutMs }, options),
+	/** Changes the text of an overlay of the sequence, its template and its size. */
+	setSequenceOverlayText: (overlayId: number, content: string, template: string, size: number | null, options?: InvokeOptions) => __TAURI_INVOKE<SequenceTracksView_Serialize>("set_sequence_overlay_text", { overlayId, content, template, size }, options),
+	deleteSequenceOverlay: (overlayId: number, options?: InvokeOptions) => __TAURI_INVOKE<SequenceTracksView_Serialize>("delete_sequence_overlay", { overlayId }, options),
 	/** The settings of the ducking of the music of the sequence. */
 	setSequenceDucking: (enabled: boolean, depthDb: number | null, attackMs: number, releaseMs: number, options?: InvokeOptions) => __TAURI_INVOKE<SequenceTracksView_Serialize>("set_sequence_ducking", { enabled, depthDb, attackMs, releaseMs }, options),
 	/**
@@ -2042,6 +2054,63 @@ export type PreferencesView_Serialize = {
 	damagedCopies: string[],
 };
 
+/**
+ *  An overlay of the sequence as the preview draws it: in microseconds of
+ *  the export, as the export places it, so the formula of ADR 0031, item 10
+ *  gives the same frames.
+ */
+export type PreviewOverlayView = PreviewOverlayView_Serialize | PreviewOverlayView_Deserialize;
+
+/**
+ *  An overlay of the sequence as the preview draws it: in microseconds of
+ *  the export, as the export places it, so the formula of ADR 0031, item 10
+ *  gives the same frames.
+ */
+export type PreviewOverlayView_Deserialize = {
+	id: number,
+	startUs: number | null,
+	endUs: number | null,
+	/**  The fades as the export makes them. */
+	fadeInUs: number | null,
+	fadeOutUs: number | null,
+	x: number | null,
+	y: number | null,
+	width: number | null,
+	opacity: number | null,
+	layer: number,
+	image?: SequenceImageView | null,
+	/**
+	 *  A text: the scene the engine of the subtitles draws it with, in
+	 *  JSON, the same as the export's (ADR 0031, item 13).
+	 */
+	scene?: string | null,
+};
+
+/**
+ *  An overlay of the sequence as the preview draws it: in microseconds of
+ *  the export, as the export places it, so the formula of ADR 0031, item 10
+ *  gives the same frames.
+ */
+export type PreviewOverlayView_Serialize = {
+	id: number,
+	startUs: number | null,
+	endUs: number | null,
+	/**  The fades as the export makes them. */
+	fadeInUs: number | null,
+	fadeOutUs: number | null,
+	x: number | null,
+	y: number | null,
+	width: number | null,
+	opacity: number | null,
+	layer: number,
+	image: SequenceImageView | null,
+	/**
+	 *  A text: the scene the engine of the subtitles draws it with, in
+	 *  JSON, the same as the export's (ADR 0031, item 13).
+	 */
+	scene: string | null,
+};
+
 export type PreviewProbeConfig = {
 	mediaUrl: string,
 	frameRate: number,
@@ -2291,6 +2360,62 @@ export type SequenceFormatView = {
 	chosen: boolean,
 };
 
+/**  The picture of an overlay of the sequence. */
+export type SequenceImageView = {
+	/**  Height over width of the picture of the file. */
+	aspect: number | null,
+	name: string,
+	path: string,
+	missing: boolean,
+	url: string,
+};
+
+/**
+ *  An overlay of the sequence (ADR 0031): a picture or a text, in the time
+ *  of the sequence, placed by fractions of the frame of the sequence.
+ */
+export type SequenceOverlayView = SequenceOverlayView_Serialize | SequenceOverlayView_Deserialize;
+
+/**
+ *  An overlay of the sequence (ADR 0031): a picture or a text, in the time
+ *  of the sequence, placed by fractions of the frame of the sequence.
+ */
+export type SequenceOverlayView_Deserialize = {
+	id: number,
+	startMs: number,
+	endMs: number,
+	/**  The fades as the export makes them: shared out when they do not fit. */
+	fadeInMs: number,
+	fadeOutMs: number,
+	x: number | null,
+	y: number | null,
+	width: number | null,
+	opacity: number | null,
+	layer: number,
+	image?: SequenceImageView | null,
+	text?: SequenceTextView | null,
+};
+
+/**
+ *  An overlay of the sequence (ADR 0031): a picture or a text, in the time
+ *  of the sequence, placed by fractions of the frame of the sequence.
+ */
+export type SequenceOverlayView_Serialize = {
+	id: number,
+	startMs: number,
+	endMs: number,
+	/**  The fades as the export makes them: shared out when they do not fit. */
+	fadeInMs: number,
+	fadeOutMs: number,
+	x: number | null,
+	y: number | null,
+	width: number | null,
+	opacity: number | null,
+	layer: number,
+	image: SequenceImageView | null,
+	text: SequenceTextView | null,
+};
+
 /**
  *  The layers of every clip and the music of the sequence for its preview
  *  (ADR 0027, items 1 and 2).
@@ -2319,6 +2444,11 @@ export type SequencePreviewView_Deserialize = {
 	 *  down under their clips.
 	 */
 	notAnalysed: string[],
+	/**
+	 *  The overlays of the sequence in the time of the export, from the
+	 *  lowest layer up (ADR 0031, item 14).
+	 */
+	overlays: PreviewOverlayView_Deserialize[],
 };
 
 /**
@@ -2343,6 +2473,11 @@ export type SequencePreviewView_Serialize = {
 	 *  down under their clips.
 	 */
 	notAnalysed: string[],
+	/**
+	 *  The overlays of the sequence in the time of the export, from the
+	 *  lowest layer up (ADR 0031, item 14).
+	 */
+	overlays: PreviewOverlayView_Serialize[],
 };
 
 /**  A clip of the sequence probe: `video` is an index into the videos. */
@@ -2463,14 +2598,30 @@ export type SequenceRegionView = {
 	region: DuckRegionView,
 };
 
-/**  The music of the sequence and its ducking (ADR 0025, item 18). */
+/**  The text of an overlay of the sequence (ADR 0031, item 4). */
+export type SequenceTextView = {
+	content: string,
+	template: string,
+	/**  Size of the font, as a fraction of the frame height. */
+	size: number | null,
+};
+
+/**
+ *  The music of the sequence and its ducking (ADR 0025, item 18), and its
+ *  overlays (ADR 0031).
+ */
 export type SequenceTracksView = SequenceTracksView_Serialize | SequenceTracksView_Deserialize;
 
-/**  The music of the sequence and its ducking (ADR 0025, item 18). */
+/**
+ *  The music of the sequence and its ducking (ADR 0025, item 18), and its
+ *  overlays (ADR 0031).
+ */
 export type SequenceTracksView_Deserialize = {
 	revision: number,
 	/**  In sequence time. */
 	music: MusicView_Deserialize[],
+	/**  In sequence time, from the lowest layer up. */
+	overlays: SequenceOverlayView_Deserialize[],
 	ducking: DuckingView,
 	/**
 	 *  Where the music goes down, on the timeline of the sequence: read as
@@ -2481,11 +2632,16 @@ export type SequenceTracksView_Deserialize = {
 	inOnedrive: boolean,
 };
 
-/**  The music of the sequence and its ducking (ADR 0025, item 18). */
+/**
+ *  The music of the sequence and its ducking (ADR 0025, item 18), and its
+ *  overlays (ADR 0031).
+ */
 export type SequenceTracksView_Serialize = {
 	revision: number,
 	/**  In sequence time. */
 	music: MusicView_Serialize[],
+	/**  In sequence time, from the lowest layer up. */
+	overlays: SequenceOverlayView_Serialize[],
 	ducking: DuckingView,
 	/**
 	 *  Where the music goes down, on the timeline of the sequence: read as

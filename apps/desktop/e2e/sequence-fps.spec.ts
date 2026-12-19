@@ -30,13 +30,20 @@ test.use({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1.5 });
  * canvas, in the band at the foot of the row of clips; with
  * `PARECEREDIT_SEQUENCE_TRANSITIONS_UNSIMULATED` the sequence has none, and
  * the test must fail (the control).
+ *
+ * Criterion S17-A3 (ADR 0031, item 24) adds 50 overlays of the sequence on
+ * their lane: 25 pictures on layer 3 and 25 texts on layer 1, each 100 s
+ * long every 144 s, with fades. Their blocks are counted on the canvas, a
+ * row of the lane at a time; with `PARECEREDIT_SEQUENCE_OVERLAYS_UNSIMULATED`
+ * the sequence has none, and the test must fail (the control).
  */
 test("the timeline of a sequence of 20 clips and two hours runs at 60 fps", async ({ page }) => {
   const simulated = {
     withMusic: process.env.PARECEREDIT_SEQUENCE_MUSIC_UNSIMULATED === undefined,
     withTransitions: process.env.PARECEREDIT_SEQUENCE_TRANSITIONS_UNSIMULATED === undefined,
+    withOverlays: process.env.PARECEREDIT_SEQUENCE_OVERLAYS_UNSIMULATED === undefined,
   };
-  await page.addInitScript(({ withMusic, withTransitions }) => {
+  await page.addInitScript(({ withMusic, withTransitions, withOverlays }) => {
     const lengthsMs = [4_800_000, 2_998_400, 1_801_600];
     const pieces = [9, 6, 5];
     const CUT_EVERY = 3_200_000;
@@ -182,6 +189,37 @@ test("the timeline of a sequence of 20 clips and two hours runs at 60 fps", asyn
             bpm: 120,
           };
         }),
+        // 25 pictures on layer 3 (index 2) and 25 texts on layer 1 (index 0).
+        overlays: !withOverlays
+          ? []
+          : Array.from({ length: 50 }, (_, index) => {
+              const startMs = Math.floor(index / 2) * 288_000 + (index % 2) * 144_000;
+              const picture = index % 2 === 0;
+              return {
+                id: 500 + index,
+                startMs,
+                endMs: startMs + 100_000,
+                fadeInMs: 1500,
+                fadeOutMs: 2500,
+                x: 0.85,
+                y: 0.15,
+                width: 0.2,
+                opacity: 0.9,
+                layer: picture ? 2 : 0,
+                image: picture
+                  ? {
+                      name: `logotipo ${index}.png`,
+                      path: `C:\\marcas\\logotipo ${index}.png`,
+                      missing: false,
+                      url: "",
+                      aspect: 1,
+                    }
+                  : null,
+                text: picture
+                  ? null
+                  : { content: `Legenda ação ${index}`, template: "minimalista", size: 0.06 },
+              };
+            }),
         ducking: { enabled: true, depthDb: 15, attackMs: 250, releaseMs: 500 },
         regions: Array.from({ length: 300 }, (_, index) => {
           const at = index * 24_000;
@@ -208,6 +246,7 @@ test("the timeline of a sequence of 20 clips and two hours runs at 60 fps", asyn
         clips: [],
         regions: [],
         notAnalysed: [],
+        overlays: [],
       }),
       // The first video is the one chosen: its cuts, all accepted.
       edit_view: ({ assetId }: { assetId: number }) => {
@@ -320,152 +359,195 @@ test("the timeline of a sequence of 20 clips and two hours runs at 60 fps", asyn
   await expect(canvas).toHaveAccessibleName(
     simulated.withTransitions ? /19 transições$/ : /nenhuma transição$/,
   );
+  await expect(canvas).toHaveAccessibleName(
+    simulated.withOverlays ? /sobreposições: 50;/ : /sobreposições: nenhuma;/,
+  );
+  // The lane of the overlays has a row per layer used, and one when none is.
+  const overlayRows = simulated.withOverlays ? 2 : 1;
   // No error notice: every command the page needed was answered.
   await expect(page.getByRole("alert")).toHaveCount(0);
 
-  const result = await page.evaluate(async (seconds) => {
-    const element = document.querySelector<HTMLCanvasElement>('canvas[role="img"]');
-    if (element === null) throw new Error("there is no canvas");
-    const box = element.getBoundingClientRect();
-    /** Number of pixels of the canvas that are not the plain background. */
-    const drawn = (): number => {
-      const context = element.getContext("2d");
-      if (context === null) return 0;
-      const { data } = context.getImageData(0, 0, element.width, element.height);
-      const background = [data[0], data[1], data[2]];
-      let count = 0;
-      for (let index = 0; index < data.length; index += 4) {
-        if (
-          data[index] !== background[0] ||
-          data[index + 1] !== background[1] ||
-          data[index + 2] !== background[2]
-        ) {
-          count += 1;
+  const result = await page.evaluate(
+    async ({ seconds, overlayRows }) => {
+      const element = document.querySelector<HTMLCanvasElement>('canvas[role="img"]');
+      if (element === null) throw new Error("there is no canvas");
+      const box = element.getBoundingClientRect();
+      /** Number of pixels of the canvas that are not the plain background. */
+      const drawn = (): number => {
+        const context = element.getContext("2d");
+        if (context === null) return 0;
+        const { data } = context.getImageData(0, 0, element.width, element.height);
+        const background = [data[0], data[1], data[2]];
+        let count = 0;
+        for (let index = 0; index < data.length; index += 4) {
+          if (
+            data[index] !== background[0] ||
+            data[index + 1] !== background[1] ||
+            data[index + 2] !== background[2]
+          ) {
+            count += 1;
+          }
         }
-      }
-      return count;
-    };
-    /**
-     * The pieces of music drawn in the lane under the clips: runs of the green
-     * of a piece on a row of pixels near the bottom of the lane, below the
-     * envelope of the regions; a run of at most 2 px of another colour (a
-     * beat) does not split a piece.
-     */
-    const musicPieces = (): number => {
-      const context = element.getContext("2d");
-      if (context === null) return 0;
-      const row = Math.floor(((box.height - 5) * element.height) / box.height);
-      const { data } = context.getImageData(0, row, element.width, 1);
-      let pieces = 0;
-      let inside = false;
-      let gap = 0;
-      for (let x = 0; x < element.width; x += 1) {
-        const [red, green, blue] = [data[x * 4] ?? 0, data[x * 4 + 1] ?? 0, data[x * 4 + 2] ?? 0];
-        const isPiece = green > red + 40 && green > blue + 40;
-        if (isPiece) {
-          if (!inside) pieces += 1;
-          inside = true;
-          gap = 0;
-        } else if (inside && ++gap > 2) {
-          inside = false;
+        return count;
+      };
+      /**
+       * The pieces of music drawn in the lane under the clips: runs of the green
+       * of a piece on a row of pixels near the bottom of the lane, below the
+       * envelope of the regions; a run of at most 2 px of another colour (a
+       * beat) does not split a piece.
+       */
+      const musicPieces = (): number => {
+        const context = element.getContext("2d");
+        if (context === null) return 0;
+        const row = Math.floor(((box.height - 5) * element.height) / box.height);
+        const { data } = context.getImageData(0, row, element.width, 1);
+        let pieces = 0;
+        let inside = false;
+        let gap = 0;
+        for (let x = 0; x < element.width; x += 1) {
+          const [red, green, blue] = [data[x * 4] ?? 0, data[x * 4 + 1] ?? 0, data[x * 4 + 2] ?? 0];
+          const isPiece = green > red + 40 && green > blue + 40;
+          if (isPiece) {
+            if (!inside) pieces += 1;
+            inside = true;
+            gap = 0;
+          } else if (inside && ++gap > 2) {
+            inside = false;
+          }
         }
-      }
-      return pieces;
-    };
-    /**
-     * The blocks of the transitions drawn in their band, at the foot of the
-     * row of clips (over the music lane, 32 px, and its gap of 2 px): runs of
-     * the light blue of a block, brighter than any clip and bluer than the
-     * playhead.
-     */
-    const transitionBlocks = (): number => {
-      const context = element.getContext("2d");
-      if (context === null) return 0;
-      const row = Math.floor(((box.height - 41) * element.height) / box.height);
-      const { data } = context.getImageData(0, row, element.width, 1);
-      let blocks = 0;
-      let inside = false;
-      for (let x = 0; x < element.width; x += 1) {
-        const [red, blue] = [data[x * 4] ?? 0, data[x * 4 + 2] ?? 0];
-        const isBlock = red > 115 && blue > red + 35;
-        if (isBlock && !inside) blocks += 1;
-        inside = isBlock;
-      }
-      return blocks;
-    };
-    const signature = (): string => {
-      const context = element.getContext("2d");
-      if (context === null) return "";
-      const { data } = context.getImageData(0, Math.floor(element.height / 2), element.width, 1);
-      return Array.from(data.filter((_, index) => index % 16 === 0)).join(",");
-    };
-    const wheel = (deltaY: number, x: number, shiftKey: boolean): void => {
-      element.dispatchEvent(
-        new WheelEvent("wheel", {
-          deltaY,
-          clientX: box.left + x,
-          clientY: box.top + box.height / 2,
-          shiftKey,
-          ctrlKey: !shiftKey,
-          bubbles: true,
-          cancelable: true,
-        }),
-      );
-    };
-    const nextFrame = (): Promise<number> =>
-      new Promise((resolve) => requestAnimationFrame(resolve));
-    // The sprites decode before the timing starts.
-    await new Promise((resolve) => setTimeout(resolve, 800));
+        return pieces;
+      };
+      /**
+       * The blocks of the transitions drawn in their band, at the foot of the
+       * row of clips (over the music lane, 32 px, and its gap of 2 px): runs of
+       * the light blue of a block, brighter than any clip and bluer than the
+       * playhead.
+       */
+      const transitionBlocks = (): number => {
+        const context = element.getContext("2d");
+        if (context === null) return 0;
+        // Over the music lane (32 px) and the lane of the overlays (16 px a row and 2).
+        const lane = overlayRows * 16 + 2;
+        const row = Math.floor(((box.height - 41 - lane) * element.height) / box.height);
+        const { data } = context.getImageData(0, row, element.width, 1);
+        let blocks = 0;
+        let inside = false;
+        for (let x = 0; x < element.width; x += 1) {
+          const [red, blue] = [data[x * 4] ?? 0, data[x * 4 + 2] ?? 0];
+          const isBlock = red > 115 && blue > red + 35;
+          if (isBlock && !inside) blocks += 1;
+          inside = isBlock;
+        }
+        return blocks;
+      };
+      /**
+       * The blocks of the overlays drawn on each row of their lane, under the
+       * clips and over the music: runs of the accent of a picture or the amber
+       * of a text, on a row of pixels near the foot of the blocks, under their
+       * fade handles.
+       */
+      const overlayBlocks = (): number[] => {
+        const context = element.getContext("2d");
+        if (context === null) return [];
+        const laneTop = box.height - 32 - (overlayRows * 16 + 2);
+        return Array.from({ length: overlayRows }, (_, index) => {
+          const y = laneTop + index * 16 + 11;
+          const row = Math.floor((y * element.height) / box.height);
+          const { data } = context.getImageData(0, row, element.width, 1);
+          let blocks = 0;
+          let inside = false;
+          for (let x = 0; x < element.width; x += 1) {
+            const [red, green, blue] = [
+              data[x * 4] ?? 0,
+              data[x * 4 + 1] ?? 0,
+              data[x * 4 + 2] ?? 0,
+            ];
+            const picture = red > 130 && blue > red + 50;
+            const text = red > 200 && green > 140 && green < 220 && blue < 130;
+            const isBlock = picture || text;
+            if (isBlock && !inside) blocks += 1;
+            inside = isBlock;
+          }
+          return blocks;
+        });
+      };
+      const signature = (): string => {
+        const context = element.getContext("2d");
+        if (context === null) return "";
+        const { data } = context.getImageData(0, Math.floor(element.height / 2), element.width, 1);
+        return Array.from(data.filter((_, index) => index % 16 === 0)).join(",");
+      };
+      const wheel = (deltaY: number, x: number, shiftKey: boolean): void => {
+        element.dispatchEvent(
+          new WheelEvent("wheel", {
+            deltaY,
+            clientX: box.left + x,
+            clientY: box.top + box.height / 2,
+            shiftKey,
+            ctrlKey: !shiftKey,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      };
+      const nextFrame = (): Promise<number> =>
+        new Promise((resolve) => requestAnimationFrame(resolve));
+      // The sprites decode before the timing starts.
+      await new Promise((resolve) => setTimeout(resolve, 800));
 
-    // Zoom in around a moving point, scroll back and forth, zoom out; the
-    // canvas is not read while frames are timed.
-    const frames: number[] = [];
-    const started = performance.now();
-    let previous = await nextFrame();
-    let index = 0;
-    while (performance.now() - started < seconds * 1000) {
-      const phase = (performance.now() - started) / (seconds * 1000);
-      if (phase < 0.4) wheel(-100, box.width * (0.2 + 0.6 * phase), false);
-      else if (phase < 0.8) wheel(index % 120 < 60 ? 180 : -180, box.width / 2, true);
-      else wheel(100, box.width / 2, false);
-      const now = await nextFrame();
-      frames.push(now - previous);
-      previous = now;
-      index += 1;
-    }
-    const elapsed = performance.now() - started;
+      // Zoom in around a moving point, scroll back and forth, zoom out; the
+      // canvas is not read while frames are timed.
+      const frames: number[] = [];
+      const started = performance.now();
+      let previous = await nextFrame();
+      let index = 0;
+      while (performance.now() - started < seconds * 1000) {
+        const phase = (performance.now() - started) / (seconds * 1000);
+        if (phase < 0.4) wheel(-100, box.width * (0.2 + 0.6 * phase), false);
+        else if (phase < 0.8) wheel(index % 120 < 60 ? 180 : -180, box.width / 2, true);
+        else wheel(100, box.width / 2, false);
+        const now = await nextFrame();
+        frames.push(now - previous);
+        previous = now;
+        index += 1;
+      }
+      const elapsed = performance.now() - started;
 
-    for (let notch = 0; notch < 40; notch += 1) wheel(100, box.width / 2, false);
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    const whole = {
-      drawn: drawn(),
-      signature: signature(),
-      music: musicPieces(),
-      transitions: transitionBlocks(),
-    };
-    for (let notch = 0; notch < 12; notch += 1) wheel(-100, box.width / 2, false);
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    const zoomed = signature();
-    const sorted = [...frames].sort((a, b) => a - b);
-    const size = (window as unknown as { __sequenceSize: Record<string, number> }).__sequenceSize;
-    return {
-      frames: frames.length,
-      seconds: elapsed / 1000,
-      fps: (frames.length * 1000) / frames.reduce((sum, value) => sum + value, 0),
-      medianMs: sorted[Math.floor(sorted.length / 2)] ?? 0,
-      p95Ms: sorted[Math.floor(sorted.length * 0.95)] ?? 0,
-      worstMs: sorted[sorted.length - 1] ?? 0,
-      slowFrames: frames.filter((value) => value > 25).length,
-      drawnAtStart: whole.drawn,
-      musicPieces: whole.music,
-      transitionBlocks: whole.transitions,
-      pictureChanged: zoomed !== whole.signature,
-      canvasWidth: element.width,
-      clips: size.clips,
-      cuts: size.cuts,
-      durationUs: size.durationUs,
-    };
-  }, SECONDS);
+      for (let notch = 0; notch < 40; notch += 1) wheel(100, box.width / 2, false);
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      const whole = {
+        drawn: drawn(),
+        signature: signature(),
+        music: musicPieces(),
+        transitions: transitionBlocks(),
+        overlays: overlayBlocks(),
+      };
+      for (let notch = 0; notch < 12; notch += 1) wheel(-100, box.width / 2, false);
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      const zoomed = signature();
+      const sorted = [...frames].sort((a, b) => a - b);
+      const size = (window as unknown as { __sequenceSize: Record<string, number> }).__sequenceSize;
+      return {
+        frames: frames.length,
+        seconds: elapsed / 1000,
+        fps: (frames.length * 1000) / frames.reduce((sum, value) => sum + value, 0),
+        medianMs: sorted[Math.floor(sorted.length / 2)] ?? 0,
+        p95Ms: sorted[Math.floor(sorted.length * 0.95)] ?? 0,
+        worstMs: sorted[sorted.length - 1] ?? 0,
+        slowFrames: frames.filter((value) => value > 25).length,
+        drawnAtStart: whole.drawn,
+        musicPieces: whole.music,
+        transitionBlocks: whole.transitions,
+        overlayBlocks: whole.overlays,
+        pictureChanged: zoomed !== whole.signature,
+        canvasWidth: element.width,
+        clips: size.clips,
+        cuts: size.cuts,
+        durationUs: size.durationUs,
+      };
+    },
+    { seconds: SECONDS, overlayRows },
+  );
 
   const picture = process.env.PARECEREDIT_SEQUENCE_TIMELINE_PICTURE;
   if (picture !== undefined) {
@@ -485,6 +567,8 @@ test("the timeline of a sequence of 20 clips and two hours runs at 60 fps", asyn
   expect(result.musicPieces).toBe(50);
   // The 19 transitions, each drawn on its seam.
   expect(result.transitionBlocks).toBe(19);
+  // The 50 overlays, 25 pictures on the top row and 25 texts under them.
+  expect(result.overlayBlocks).toEqual([25, 25]);
   expect(result.fps).toBeGreaterThanOrEqual(58);
   expect(result.slowFrames).toBeLessThanOrEqual(Math.ceil(result.frames * 0.05));
 });

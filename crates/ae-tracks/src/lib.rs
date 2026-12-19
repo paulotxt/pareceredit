@@ -12,6 +12,7 @@ pub mod mix;
 pub mod music;
 pub mod overlay;
 pub mod reference;
+pub mod sequence_overlay;
 
 pub use common::{sequence_operations, Track, TracksError};
 pub use reference::{check, probe_file, AddedFile, FileRef};

@@ -24,6 +24,8 @@ import type {
 export type InterfaceErrorCode =
   | "unexpected"
   | "captionEngine"
+  /** The text of an overlay of the sequence could not be drawn in the preview. */
+  | "sequenceText"
   | "playback"
   /** A panel asked for an instant of a video that has no clip in the sequence. */
   | "notInSequence";
@@ -67,6 +69,11 @@ interface AppState {
    * until it is loaded.
    */
   sequenceTracks: SequenceTracks | null;
+  /**
+   * The overlay of the sequence chosen on its lane or in the panel (ADR
+   * 0031, item 16): the panel shows its form.
+   */
+  sequenceOverlaySelected: number | null;
   /** Words of the selected asset; `null` until they are loaded. */
   transcript: TranscriptView | null;
   /** The subtitles of the selection. */
@@ -99,6 +106,7 @@ interface AppState {
   setSequence: (sequence: SequenceView | null) => void;
   setSequencePreview: (preview: SequencePreviewView | null) => void;
   setSequenceTracks: (tracks: SequenceTracks | null) => void;
+  selectSequenceOverlay: (id: number | null) => void;
   setTranscript: (transcript: TranscriptView | null) => void;
   setCaptions: (captions: CaptionsView | null) => void;
   setFonts: (fonts: FontView[]) => void;
@@ -127,6 +135,7 @@ export const useAppStore = create<AppState>((set) => ({
   sequence: null,
   sequencePreview: null,
   sequenceTracks: null,
+  sequenceOverlaySelected: null,
   transcript: null,
   captions: null,
   fonts: [],
@@ -148,6 +157,7 @@ export const useAppStore = create<AppState>((set) => ({
           sequence: null,
           sequencePreview: null,
           sequenceTracks: null,
+          sequenceOverlaySelected: null,
           transcript: null,
           captions: null,
           audio: null,
@@ -166,6 +176,7 @@ export const useAppStore = create<AppState>((set) => ({
         sequence: null,
         sequencePreview: null,
         sequenceTracks: null,
+        sequenceOverlaySelected: null,
         transcript: null,
         captions: null,
         audio: null,
@@ -218,7 +229,17 @@ export const useAppStore = create<AppState>((set) => ({
     set((state) => (edits === null || edits.assetId === state.selectedAssetId ? { edits } : {})),
   setSequence: (sequence) => set({ sequence }),
   setSequencePreview: (sequencePreview) => set({ sequencePreview }),
-  setSequenceTracks: (sequenceTracks) => set({ sequenceTracks }),
+  setSequenceTracks: (sequenceTracks) =>
+    set((state) => ({
+      sequenceTracks,
+      // An overlay that is gone is no longer chosen.
+      sequenceOverlaySelected: sequenceTracks?.overlays.some(
+        (overlay) => overlay.id === state.sequenceOverlaySelected,
+      )
+        ? state.sequenceOverlaySelected
+        : null,
+    })),
+  selectSequenceOverlay: (sequenceOverlaySelected) => set({ sequenceOverlaySelected }),
   setTranscript: (transcript) =>
     set((state) =>
       transcript === null || transcript.assetId === state.selectedAssetId ? { transcript } : {},

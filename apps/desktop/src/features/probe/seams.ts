@@ -23,6 +23,8 @@ export interface PresentedFrame {
    * Absent means shown (S13 recorded no such field).
    */
   shown?: boolean;
+  /** A cut frame presented under the still of a jump (ADR 0031, item 19): no one sees it. */
+  covered?: boolean;
 }
 
 /** What the rule needs of a clip: its rate and its first and last frames. */
