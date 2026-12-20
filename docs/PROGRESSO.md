@@ -40,7 +40,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 ### Sprint 18 — Cor das camadas queimadas
 
 - [x] S18-T01 — ADR 0032, a Sprint 18 e a 19 em `SPRINTS.md` e o item 19 de `DECISOES.md`, antes de qualquer código. Red team: a prévia não lê toda fonte sem marca como BT.709; medido no Edge, ela lê BT.601 abaixo de 720 linhas de altura codificada, e o plano passou a seguir essa regra (ADR 0032, "O que foi medido antes do ADR").
-- [ ] S18-T02 — Medidas de antes: a descrição que a cadeia de cor deixa na saída e o desvio de cor das camadas no código de hoje.
+- [x] S18-T02 — Medidas de antes: a descrição que a cadeia de cor deixa na saída e o desvio de cor das camadas no código de hoje. Medido: até 19 níveis nas fontes HD e 22 no B-roll sobre a fonte SD; achado maior, a exportação de um vídeo perde a descrição de cor de toda fonte (ADR 0032, emendas da S18-T02).
 - [ ] S18-T03 — `source_colour` pela altura (ADR 0032, itens 1 e 2), em todos os usos, com testes.
 - [ ] S18-T04 — Camadas queimadas: base marcada, B-roll lido pela própria descrição, a descrição de antes de volta (itens 3 a 5 e 7), com testes.
 - [ ] S18-T05 — Descrição da saída de um vídeo quando a altura muda a leitura (item 6), com testes.

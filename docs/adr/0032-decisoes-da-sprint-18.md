@@ -33,7 +33,9 @@ O Edge escolhe pela **altura codificada**: abaixo de 720 linhas, BT.601; a parti
    - Para um vídeo de sobreposição (B-roll), a prévia toca o próprio arquivo (`OverlayLayer.tsx`). Então a regra usa a **altura codificada do arquivo**.
    - `source_colour` passa a receber a altura que vale. Toda conta que a usa segue a regra: a cadeia de cor (`colour_filter`), as camadas queimadas (itens 3 a 5) e as fatias da sequência (ADR 0031, item 23).
    - Uma fonte com a matriz marcada não muda. Uma fonte HDR continua mapeada para BT.709.
-2. **Nenhuma fixture atual muda:** todas têm 720 linhas ou mais (`tests/fixtures`: 1280x720 e 3840x2160). A regra só muda o resultado de fontes SD sem marca. Para elas, a cadeia de cor e as fatias da sequência passam a usar a matriz que a prévia já usava.
+2. **Nenhuma fixture de `tests/fixtures` muda:** todas têm 720 linhas ou mais (1280x720 e 3840x2160). A regra só muda o resultado de fontes SD sem marca. Para elas, a cadeia de cor e as fatias da sequência passam a usar a matriz que a prévia já usava.
+   - **Emenda (S18-T02, antes do código):** o teste de cor (`ae-export/tests/colour.rs`) gera a sua própria fonte, `imagem colorida.mp4`, de 320x240 e sem marca. Ela alimenta a guarda do S9-A3 e o despejo do `e2e/colour-parity.spec.ts`. Com a regra, a cadeia de cor dela passa a ser BT.601, como o Edge a lê. Esses testes passam a decodificar cada arquivo pela regra do item 12, e não mais sempre por BT.709. O critério deles (1 %) não muda.
+   - **Medido na S18-T02:** com LUT, a cadeia de cor deixa na saída `color_space` com a matriz dela e `color_range=tv`, e as primárias e a transferência sem marca (`com cor a.mp4` do teste de cor: `tv, bt709, unknown, unknown`). Sem LUT, a saída de uma fonte sem marca sai sem marca.
 
 ### As camadas queimadas (entrega 2)
 
@@ -45,7 +47,8 @@ O Edge escolhe pela **altura codificada**: abaixo de 720 linhas, BT.601; a parti
    - Uma imagem (PNG, JPEG, WebP) já é RGB e não muda.
 5. **A descrição de antes volta depois da última camada.** A imagem sai das camadas com a descrição que tinha antes delas:
    - num segmento da sequência, `segment_marks` da fonte, como hoje no fim do segmento. A emenda por cópia continua vendo a mesma descrição em todo segmento;
-   - numa exportação de um vídeo, a descrição que a imagem tinha antes da primeira camada. Ela é conhecida pelo grafo: a da fonte, ou a que a cadeia de cor deixa quando há LUT (a S18-T02 mede qual é, pelo `ffprobe` de uma exportação de hoje). Uma exportação de um vídeo sem marca e sem LUT continua saindo sem marca (salvo o item 6).
+   - numa exportação de um vídeo, também `segment_marks` da fonte (veja a emenda abaixo). Uma exportação de um vídeo sem marca continua saindo sem marca (salvo o item 6). Com LUT, ela saía marcada `bt709` e limitada (item 2, medido na S18-T02), e passa a sair sem marca: as duas são lidas como BT.709 numa imagem de 720 linhas ou mais.
+   - **Emenda (S18-T02, antes do código da correção).** A medida do S18-A1, rodada no código de hoje, achou um defeito maior: **a exportação de um vídeo perde a descrição de cor da fonte.** As cinco exportações saem sem marca nenhuma, inclusive as das fontes marcadas BT.601 e BT.709 de faixa completa (`ffprobe`: `unknown` em matriz, faixa, primárias e transferência). Um player lê então a imagem inteira de uma fonte BT.601 como BT.709, e a de faixa completa como limitada. Por isso, **a exportação de um vídeo passa a terminar sempre com `segment_marks` da fonte**, como cada segmento da sequência já termina. A cadeia de cor mantém a matriz e a faixa da fonte, então essa descrição continua sendo a dos pixels quando há LUT. Com isso, o teste do S18-A2 sobre as exportações "Original" passa a medir também esse defeito.
 6. **A descrição da saída de um vídeo (entrega 3).** A saída sem marca é lida pelo tamanho dela (item 1). Quando a fonte não tem marca de matriz e a regra do item 1 dá matrizes diferentes para a fonte e para a saída, a saída é marcada com a matriz dos seus pixels (`colorspace`, com a faixa limitada; primárias e transferência continuam sem marca).
    - O caso real é o "Teste rápido" (lado menor 540) de uma fonte HD sem marca: os pixels são BT.709, e uma saída de 960x540 sem marca seria lida como BT.601.
    - O caso contrário também vale: uma fonte SD sem marca levada a 1080 linhas sai marcada BT.601.
@@ -59,8 +62,8 @@ O Edge escolhe pela **altura codificada**: abaixo de 720 linhas, BT.601; a parti
 
 ## Como os critérios são medidos (regras fixadas antes do código)
 
-10. **As fontes da medida.** Cópias em `target/accept/sprint18/`, feitas pelo FFmpeg a partir de `fala-base.mp4` e de um quadro de cores sintético. As mídias do usuário não entram. São cinco fontes de 3 s, a 30 fps:
-    - `sem-marca-hd`: 1920x1080, sem marca (cópia do `fala-base.mp4` escalada, como a fixture);
+10. **As fontes da medida.** Geradas pelo FFmpeg em `target/accept/sprint18/`, a partir de um quadro de cores sintético (`testsrc2`). As mídias do usuário não entram. A imagem colorida é de propósito: o controle do S18-A2 compara a imagem inteira, e uma cena de pouca cor esconderia a troca de matriz. São cinco fontes de 3 s, a 30 fps:
+    - `sem-marca-hd`: 1920x1080, sem marca;
     - `bt709`: 1920x1080, marcada BT.709 de faixa limitada;
     - `bt601`: 1920x1080, marcada `smpte170m` de faixa limitada, com os pixels convertidos em BT.601;
     - `sem-marca-sd`: 640x480, sem marca, com os pixels em BT.601;
@@ -78,7 +81,7 @@ O Edge escolhe pela **altura codificada**: abaixo de 720 linhas, BT.601; a parti
     - **Meta:** a diferença em cada canal é de no máximo 3 níveis (de 255), em toda região de toda exportação.
     - **Controle:** as mesmas regiões, lidas com a outra matriz (BT.601 no lugar de BT.709 e vice-versa), precisam reprovar a meta em pelo menos uma região de cada exportação. Isso mostra que a medida separa as duas leituras.
     - **Guarda da leitura:** um teste de Playwright, só no accept, abre cada exportação no Edge e lê as mesmas regiões por um `<canvas>`. A leitura do item 12 precisa concordar com a do Edge em até 2 níveis por canal. Isso confere a regra do item 1 no próprio arquivo exportado.
-    - O valor de antes da correção é medido uma vez, no início da S18-T02, e vai para o relatório.
+    - O valor de antes da correção é medido uma vez, no início da S18-T02, e vai para o relatório. **Medido (S18-T02, `logs/s18-t02-antes.log`):** 19 níveis no pior canal das fontes HD (o amarelo do PNG sai 255, 236, 0); 22 níveis no vídeo de sobreposição HD sobre a fonte SD; a legenda da fonte SD sai certa (1 nível), por acaso, como o item 1 previa.
 14. **S18-A2 [M], descrição da saída.** Pelo `ffprobe`:
     - as cinco exportações do item 11, no formato "Original", saem com a descrição da fonte (`color_space`, `color_range`, `color_primaries`, `color_transfer`);
     - uma exportação "Teste rápido" de `sem-marca-hd` sai com `color_space=bt709`;
