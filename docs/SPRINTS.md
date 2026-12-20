@@ -425,3 +425,41 @@ Ampliação do escopo pedida pelo usuário em 2026-12-19 (`DECISOES.md`, item 18
 - **S17-A3:** arrastar, aparar, mudar os fades, apagar e desfazer na faixa de sobreposições da sequência produzem as operações esperadas (e2e com IPC simulado), e a timeline mantém ≥ 58 quadros por segundo com 50 sobreposições (regra do S13-A4).
 - **S17-A4 [M]:** na prévia da sequência, a música fica no máximo 1 quadro distante da imagem também no primeiro quadro depois de um pulo de corte, em pelo menos 95% dos pulos, sem piorar os quadros fora do pulo (medido como no ADR 0029, "Resultado do A/B", com 3 rodadas válidas de cada lado).
 - **S17-A5:** a v2.0 continua lendo um projeto sem sequência e recusando com mensagem só um projeto com sequência, agora também com as sobreposições da sequência (teste, como o S13-A5).
+
+---
+
+## Sprint 18 — Cor das camadas queimadas
+
+Ampliação do escopo pedida pelo usuário em 2026-12-19 (`DECISOES.md`, item 19). Ela fecha o defeito achado na Sprint 17: numa fonte sem marca de cor, as legendas e as sobreposições de um vídeo saem da exportação com a cor convertida como BT.601, enquanto a prévia as mostra sobre a imagem lida como BT.709. O amarelo (253, 254, 0) de uma legenda sai (255, 238, 0). O S4-A1 não pega o defeito, porque tolera 32 níveis por canal. O ADR da sprint fixa antes de qualquer código a regra de leitura de uma imagem sem marca, medida no Edge: BT.601 abaixo de 720 linhas e BT.709 a partir delas.
+
+**Entregas:**
+
+1. Uma imagem sem marca de matriz é lida como o WebView a lê, pela altura, em toda a exportação: a cadeia de cor, as camadas queimadas e as fatias da sequência.
+2. As legendas e as sobreposições de um vídeo (imagem e vídeo) são compostas com a matriz e a faixa dos pixels da base; um vídeo de sobreposição é lido pela própria descrição; a descrição de antes volta depois das camadas.
+3. A saída de um vídeo é marcada com a matriz dos seus pixels quando a fonte não tem marca e a mudança de altura mudaria a leitura (por exemplo, o "Teste rápido" de uma fonte HD).
+4. Pendências pequenas da Sprint 17: o teste do texto da sequência que não desenha nada e o teto do S16-A4-quadro.
+
+**Critérios de aceite:**
+
+- **S18-A1 [M]:** em exportações de cinco fontes (sem marca HD, BT.709, BT.601, sem marca SD e BT.709 de faixa completa), com legenda de caixa sólida, imagem e vídeo de sobreposição, a cor média de cada região sólida, lida como o WebView lê a exportação, difere no máximo 3 níveis por canal da cor que a prévia mostra. O controle (a outra matriz) reprova, e a leitura concorda com a do Edge em até 2 níveis.
+- **S18-A2 [M]:** as exportações "Original" saem com a descrição de cor da fonte; o "Teste rápido" de uma fonte HD sem marca e a exportação 1080p de uma fonte SD sem marca saem marcados com a matriz dos seus pixels, e a imagem delas difere em até 1 % da exportação "Original" da mesma fonte (regra do S9-A3).
+- **S18-A3:** o grafo de uma exportação sem camadas de uma fonte HD (sem marca, BT.709, BT.601 e HDR) é o mesmo de antes (teste).
+- **S18-A4 [M]:** sem regressão no S4-A1, no S4-A4, no S9-A3, no S14-A3, no S16-A2, no S16-A4 (com o S16-A4-quadro até 1,10 %), no S17-A1 e no S17-A2.
+- **S18-A5:** o texto da sequência que não desenha nada tem teste próprio da mensagem de erro.
+
+---
+
+## Sprint 19 — Sequência com fontes de cores diferentes
+
+Ampliação do escopo pedida pelo usuário em 2026-12-19 (`DECISOES.md`, item 19). Ela fecha a pendência do ADR 0027, item 12: uma sequência com fontes de descrições de cor diferentes (por exemplo, um celular marcado BT.709 e uma gravação de tela sem marca) não emenda por cópia e falha com mensagem. Fecha também o caso que a Sprint 18 deixa: uma fonte SD sem marca numa sequência HD, cujos pixels BT.601 saem num segmento que o leitor adivinha como BT.709. O ADR da sprint fixa antes de qualquer código o espaço comum e as regras de medição.
+
+**Entregas:**
+
+1. Quando as fontes de uma sequência não dão a mesma leitura no tamanho da sequência, todo segmento é convertido para um espaço comum (BT.709 de faixa limitada, marcado), com as camadas queimadas na cor certa; quando dão, nada muda.
+2. A prévia da sequência continua igual, e a exportação passa a ter, em cada clipe, a cor que a prévia mostra.
+
+**Critérios de aceite:**
+
+- **S19-A1 [M]:** uma sequência com clipes das cinco fontes da Sprint 18 exporta, com os segmentos emendados por cópia, e cada clipe difere em até 1 % da sua fonte lida como o WebView a lê (regra do S14-A3). O controle, sem a conversão, reprova.
+- **S19-A2 [M]:** uma sequência cujas fontes dão a mesma leitura sai com a mesma descrição de cor e os mesmos quadros de antes.
+- **S19-A3 [M]:** sem regressão no S14-A3, no S16-A2, no S16-A4 (com o teto da Sprint 18), no S17-A2 e no S18-A1, e a conversão custa no máximo 15 % a mais de tempo de exportação.

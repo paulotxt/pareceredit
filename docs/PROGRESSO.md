@@ -3,8 +3,8 @@
 > Atualizado pelo agente a cada tarefa. É a fonte da verdade para retomar o trabalho depois de uma interrupção ou compactação de contexto.
 
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
-- **Escopo:** v1 + v2, Sprints 0 a 11; ampliado em 2026-12-16 com as Sprints 12 e 13 (timeline de edição e sequência de vários vídeos, `DECISOES.md` item 15); ampliado em 2026-12-18 com as Sprints 14 e 15 (prévia completa e faixas da sequência, `DECISOES.md` item 16); ampliado em 2026-12-19 com as Sprints 16 e 17 (transições e sobreposições da sequência, `DECISOES.md` item 18)
-- **Sprint atual:** nenhuma. A Sprint 17, a última do escopo (`DECISOES.md` item 18), está CONCLUÍDA COM RESSALVAS. Não há release pública, por decisão do usuário (`DECISOES.md` item 17).
+- **Escopo:** v1 + v2, Sprints 0 a 11; ampliado em 2026-12-16 com as Sprints 12 e 13 (timeline de edição e sequência de vários vídeos, `DECISOES.md` item 15); ampliado em 2026-12-18 com as Sprints 14 e 15 (prévia completa e faixas da sequência, `DECISOES.md` item 16); ampliado em 2026-12-19 com as Sprints 16 e 17 (transições e sobreposições da sequência, `DECISOES.md` item 18); ampliado em 2026-12-19 com as Sprints 18 e 19 (cor das camadas queimadas e sequência com fontes de cores diferentes, `DECISOES.md` item 19)
+- **Sprint atual:** 18 — Cor das camadas queimadas (EM ANDAMENTO, branch `sprint/18-layer-colour`). Não há release pública, por decisão do usuário (`DECISOES.md` item 17).
 - **Última verificação completa:** 2026-12-19, `verify` com exit code 0, 11 de 11 passos, sobre o fechamento da Sprint 17 (873b95f, `logs/verify-s17.log`; a rodada do auditor sobre a620b51 em `logs/auditoria-17-verify.log`)
 - **Resumo do projeto:** [ANDAMENTO.md](ANDAMENTO.md)
 
@@ -32,103 +32,21 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 15 | Faixas da sequência | CONCLUÍDA | 2026-12-18 | 2026-12-19 | APROVADA (1ª auditoria) | [sprint-15.md](sprints/sprint-15.md) | sprint-15 |
 | 16 | Transições entre clipes | CONCLUÍDA COM RESSALVAS | 2026-12-19 | 2026-12-19 | APROVADA COM RESSALVAS (1ª auditoria) | [sprint-16.md](sprints/sprint-16.md) | sprint-16 |
 | 17 | Sobreposições da sequência e música depois do pulo | CONCLUÍDA COM RESSALVAS | 2026-12-19 | 2026-12-19 | APROVADA COM RESSALVAS (2ª auditoria) | [sprint-17.md](sprints/sprint-17.md) | sprint-17 |
+| 18 | Cor das camadas queimadas | EM ANDAMENTO | 2026-12-19 | | | | |
+| 19 | Sequência com fontes de cores diferentes | PENDENTE | | | | | |
 
 ## Tarefas da sprint atual
 
-### Sprint 17 — Sobreposições da sequência e música depois do pulo
+### Sprint 18 — Cor das camadas queimadas
 
-- [x] S17-T01 — ADR 0031, com as decisões e as regras de medição antes de qualquer código; as tarefas seguintes saem dele. Red team: o palco que espera já fica ocupado com o clipe seguinte, e as entradas depois de uma passagem têm faltas próprias (conferido nas sondas da Sprint 15); a primeira abordagem da música passou a ser o pulo sob um quadro parado.
-- [x] S17-T02 (c6780ec) — A/B da música: `scripts/s17-ab.sh` e `s17-ab.py`, o grupo `pulo` do `accept --sprint 17`. O juiz pela posição acha, nas 3 sondas "antes" da Sprint 15, os mesmos 42 pulos (os dos clipes com música) que a assinatura da busca, nenhuma assinatura fora deles, e as mesmas faltas do ADR 0029 (16, 18 e 20 no pulo; 0, 0 e 1 fora). Rodadas antes, sobre c6780ec: música no pulo em 23, 25 e 22 de 42; faltas fora do pulo 3, 0 e 1 (soma 4); guarda, passagens e pulos passando nas 3 (`logs/s17-ab-antes-*`).
-- [x] S17-T03a (2919cc4, revertido) — 1ª abordagem, o pulo sob um quadro parado: música no pulo em 41, 42 e 42 de 42, mas faltas fora do pulo 5, 2 e 1 (soma 8 contra 4 antes). Revertida pela regra do item 20; resultado e causa no ADR 0031, com a emenda da 2ª abordagem antes do código dela.
-- [x] S17-T03b (e968c07) — 2ª abordagem, o quadro parado com a busca adiada: música no pulo em 42, 42 e 42 de 42; faltas fora do pulo 0, 0 e 4 (soma 4, igual à de antes); guarda, passagens e pulos passando nas 3. Fica (ADR 0031, "Resultado da 2ª abordagem"). As 3 faltas seguidas do clipe 32 na rodada 3 são do padrão da causa 3 do ADR 0028, que continua aberta.
-- [x] S17-T04 — Modelo e comandos das sobreposições da sequência: `SequenceOverlayParams` próprio (emenda do item 2, antes do código), com imagem ou texto e fades, em `ae-tracks/src/sequence_overlay.rs`; os comandos do app e a vista `SequenceTracksView.overlays`; bindings. As sobreposições de vídeo não mudam. Testes: a regra dos fades, a validação do texto e da imagem, e os comandos com desfazer, sem que um vídeo leia as da sequência.
-- [x] S17-T05 — Exportação das sobreposições da sequência: o `fade` reprovou no teste do FFmpeg (arredonda `st` e `d` para quadros; emenda do item 12), e a opacidade vai por `sendcmd [expr]` num `colorchannelmixer` com nome de instância; fatia no segmento principal (depois do encaixe e do `keep`) e na janela (depois da mistura); texto desenhado pelo `ae-subtitles` num PAM. `ae-export --test sequence_slice`: pior 0,0059 contra 2/255, controle de 1 quadro 0,069. S17-A1 (`ae-batch --test sequence_overlays`): primeiro quadro 31 (item 10: 30), último 149 (149), emendas a até 0,53 pontos e degrau a até 0,39; os dois controles reprovam; mesmas 4 peças e 1 janela.
-- [x] S17-T06 — Prévia: a camada da sequência (imagem e texto pelo worker), a opacidade por quadro, e a captura do S17-A2 na sonda. A primeira rodada reprovou a imagem (3,45 %) e mostrou três defeitos do grafo da fatia (a base sem marca lida como BT.601, o canto par do `overlay` em 4:2:0, a escala bicúbica com alfa direto); a exportação foi corrigida e a prévia põe a imagem nos pixels da exportação (ADR 0031, emenda dos itens 12, 14 e 23). Rodada nova: S17-A2 0,816 % (piso 4:2:0 0,573 %), controle 5,11 %, guarda 0,000 %, caixa 240,134 160×90 exata. O mesmo defeito de matriz afeta as legendas e as sobreposições de um vídeo numa fonte sem marca (amarelo 253,254,0 sai 255,238,0): fica registrado no relatório como pendência fora do escopo.
-- [x] S17-T07 — Timeline: a faixa de sobreposições (uma linha de 16 px por camada usada, entre os clipes e a música), os gestos (mover, aparar, fades, Delete, menu, Ctrl+Z), a escolha comum ao painel, e o painel "Sobreposições da sequência" (adicionar imagem e texto no cursor, formulário de tempo, fades, posição, largura, opacidade, camada, texto, modelo e tamanho). S17-A3: `sequence-overlay-lane.spec.ts` 4/4, cada gesto com a operação esperada no IPC; fluidez 60,0 fps, 0 quadros lentos, blocos contados [25, 25]; o controle sem as sobreposições reprova (blocos [0]) e o das transições também (0 de 19).
-- [x] S17-T08 (873b95f, 2f328f1, e65dcd5) — `compat` do S17-A5 (7 de 7), os grupos restantes do `accept --sprint 17` e as regressões do item 26, o guia do usuário (seção "Sobreposições da sequência"). `verify` completo sobre 873b95f: exit 0, 11 de 11 passos. `accept --sprint 17` sobre 873b95f: exit 0, fixtures inalteradas. Relatório em `docs/sprints/sprint-17.md`. Emenda do item 26 (como o S16-A4-quadro conta), escrita no fechamento, depois do código. 1ª auditoria: REPROVADA por documentação (PROGRESSO e a lista das emendas do relatório), corrigida; o texto que não desenha nada passou a ser erro na exportação (2c2e307, recomendação do auditor; S17-A2 medido de novo: 0,816 %). 2ª auditoria: APROVADA COM RESSALVAS (a herdada do S16-A4-quadro).
-
-### Sprint 16 — Transições entre clipes
-
-- [x] S16-T01 (46f6f0a e o commit da emenda) — ADR 0030, com as decisões e as regras de medição antes de qualquer código. Red team: a curva do preto da exportação não bater com a da prévia; conferido com o FFmpeg (o `fadeblack` não divide no corte), corrigido com uma fórmula própria (item 9).
-- [x] S16-T02 (36143e9) — modelo: a entrada do clipe (`ClipParams.entry`), a duração efetiva, `set_transition` e `clear_transition` no app e na CLI, dividir, aparar e mover conservando a entrada, com testes.
-- [x] S16-T03 (fdc446e) — prova da prévia pela regra do S13-A1 (item 12): os dois palcos tocando juntos reprovaram (10 de 50 passagens). Em 8 rodadas medidas (tabela no ADR 0030, item 12), a prévia adotada deixa parado o lado que espera, como imagem, e não mistura a voz: 50 de 50 passagens, 51 de 51 pulos e a guarda da voz passando, com um dissolver em cada clipe.
-- [x] S16-T04 (fdc446e) — a transição na prévia da sequência: a janela vem do programa da exportação, a opacidade segue a fórmula do item 9a e o lado parado é um canvas; testes de unidade da janela (Rust e TS) e do palco parado.
-- [x] S16-T05 (dc0cdfd) — exportação: cada clipe vizinho de uma transição exportado uma vez sobre o trecho com as alças (emenda do item 8), o principal cortado em quadros, as janelas sem perda e misturadas pelo `blend`, o som cruzado e a fala das alças no ducking; teste de unidade das alças a 25, 29,97 e 30 fps e testes de exportação real das três janelas do S16-A1 e do som da alça que falta.
-- [x] S16-T06 (527fa4d) — a transição na timeline da sequência: bloco da largura da janela efetiva (calculada no Rust, como na exportação), + na emenda, menu de tipo e duração, borda arrastada, Delete e Ctrl+Z; e2e do S16-A5 (14/14) e o teste de fps com 19 transições contadas no canvas: 60,0 fps, p95 16,8 ms, e o controle sem transições falha.
-- [x] S16-T07 (1f6caae) — FCPXML, EDL e XML do Premiere com transições: as janelas da exportação, vindas do `ae_core`; transição como corte quando não cabe no trecho ou falta alça no arquivo (emenda do item 14). S16-A6: 3 de 3 taxas idênticas no validador, com controles; S16-A7: 7 de 7 conferências com a CLI v2.0.0.
-- [x] S16-T08 (a10163f, aec53d0, 3a7a601, fb260b4, 455f2d6, b4956b3) — aceite: `xtask/src/sprint16.rs` e o teste de exportação real com as linhas METRIC; duas correções da prévia achadas pela medição (fundo preto nos palcos, `windowFrame` pelo quadro que contém o instante); emendas dos itens 12, 16, 17 e 18 antes da medição de registro; guia do usuário. `verify` completo com exit code 0. `accept --sprint 16` com 34 de 35 métricas passando: o S16-A4-quadro (1,016 %) tem a ressalva do item 18, com o critério (a) em 0,705 % e a guarda (b) passando.
-- [x] Auditoria da Sprint 16: APROVADA COM RESSALVAS no 1º ciclo (ressalva do S16-A4-quadro, ADR 0030, item 18); os achados de texto foram corrigidos.
-
-### Sprint 15 — Faixas da sequência
-
-- [x] S15-T01 — ADR 0029, com as decisões e as regras de medição antes de qualquer código. Red team: a faixa nova não caber na altura da timeline da sequência; conferido no código (a fila de clipes ocupa o que sobra), descartado.
-- [x] S15-T02 (b189b15) — a música, o ducking e as sobreposições de cada vídeo presos ao clipe na exportação (`clip_edits`, `inputs()`), com testes.
-- [x] S15-T03 (adb1457) — os ajustes de região do ducking da sequência (`Anchor::Sequence`, comando novo) e as regiões no `SequenceTracksView`, com testes.
-- [x] S15-T04 (a5495de) — a música e as sobreposições de cada vídeo na prévia da sequência.
-- [x] S15-T05 (d87cbb8) — a faixa de música na timeline da sequência: desenho, arrastar, aparar, fades, ducking, apagar, desfazer e soltar um arquivo; e2e do S15-A3.
-- [x] S15-T06 (fac56fe) — a música da sequência volta no primeiro quadro a mais de 1 quadro (ADR 0028, causa 3): medida em A/B e **revertida**. Antes, música em 525 a 530 de 546 e 0 a 1 falta fora do pulo; depois, 507 e 514 e 4 a 8 faltas fora do pulo (ADR 0029, "Resultado do A/B"). A pendência continua aberta.
-- [x] S15-T07 (46a1676) — `cargo xtask accept --sprint 15`: S15-A1 a S15-A4 e as regressões; o teste de exportação real do S15-A2 (`ae-batch --test sequence_tracks`).
-- [x] S15-T08 (0b5ead1) — guia do usuário (58f5daf), `verify` completo (exit 0), `accept --sprint 15` (18 de 18, exit 0), relatório e auditoria: APROVADA no 1º ciclo, achados não bloqueantes registrados no ADR 0029 e no relatório.
-
-(O agente lista aqui as tarefas da sprint em andamento: `- [ ]` pendente, `- [x]` feita com o hash do commit.)
-
-Sprint 13 (as tarefas das sprints anteriores estão nos relatórios em `docs/sprints/`):
-
-- [x] S13-T01 (320c84b, 7f82ee6) — ADR 0025 (decisões e regras de medição, antes de qualquer código) e prova da reprodução sem pausa entre dois vídeos (S13-A1, item 12 e 19)
-- [x] S13-T02 (c42b87e) — modelo: `OpKind::Clip`, `Anchor::Sequence`, `SequenceMap` em Rust com testes de propriedade (o espelho em TypeScript entra com a timeline, no S13-T04; o teste de compatibilidade com a v2.0.0, no S13-T03, que cria a sequência)
-- [x] S13-T03 (5f17a13, 4ccc4c6) — comandos do app e da CLI: montar e desfazer a sequência, inserir, mover, aparar, dividir, apagar, trecho; importar acrescenta ao fim
-- [x] S13-T04 (785b477, 391f4cc, 7c3d2a0) — timeline de sequência: clipes de vários vídeos, arrastar da lista, reordenar com ripple, ímã, clique escolhe o vídeo; 60 fps com 20 clipes (S13-A4)
-- [x] S13-T05 (48099ae, ef70a52) — player da sequência (resultado da prova)
-- [x] S13-T06 (bd3a45a, 157707e, 0c3af76, c23833b) — formato da sequência e exportação por segmentos: emenda por cópia, loudness da sequência, vinhetas uma vez; fixture de 25 fps (S13-A2)
-- [x] S13-T07 (725d55b, 74c333b, 2a65514, ec5454c) — música da sequência com ducking pela fala de cada clipe
-- [x] S13-T08 (aa177c9, 20ff2f4, b43b1e5, a97e82a) — FCPXML, EDL e XML do Premiere com várias fontes (S13-A3)
-- [x] S13-T09 (e3c4752, bbdbf9e, 1e707b3, b6d8cae, 35c396b e o commit de fechamento) — `accept --sprint 13`, documentação do usuário, relatório, auditoria, merge e tag
-
-### Sprint 14 — Prévia completa da sequência
-
-- [x] S14-T01 (73c6076, f58da1e e a emenda do ADR) — escopo das Sprints 14 e 15 (`DECISOES.md` item 16) e ADR 0027, com as decisões e as regras de medição antes de qualquer código. Red team: sondas do S14-A1 e do S14-A3 alimentadas por cenas feitas à mão, sem passar pelo `clip_edits` — conferido no `xtask` do S4 (a sonda recebe a cena pronta) — corrigido: o `xtask` monta um projeto real e chama a mesma função do comando (ADR 0027, item 1)
-- [x] S14-T02 (99cb369, 3d315c0) — `sequence_preview` no Rust e no app: as camadas de cada clipe pelo `clip_edits` e as regiões de ducking da música da sequência, com testes contra a exportação. A leitura é a mesma do `read_sequence_edits` (função `read_sequence`); sem análise, a prévia nomeia o vídeo em vez de recusar. Testes: as edições de cada clipe iguais às da exportação, 75 e 50 quadros a 25 fps (o vídeo de 30 fps no grid da sequência), e a região na emenda dos 4 s no teste da música (`logs/s14-t02.log`, `logs/s14-t02b.log`); `verify --quick` ok (`logs/vq-s14-t02.log`). Depois do advisor: o id do clipe vem da mesma leitura das edições, e o comando recebe o preset da exportação, como o `frame_view`; o Vertical dá 1080 × 1920 (`logs/s14-t02c.log`, `logs/vq-s14-t02b.log`)
-- [x] S14-T03 (1b8c4a2, 7a30318 e o teste de legendas) — palco por elemento: geometria do encaixe, enquadramento e cor num módulo comum aos dois players (`features/frame/stage.ts`); legendas por palco. O worker confirma a cena por uma marca e devolve a marca de cada quadro; cada camada tem estatísticas próprias; o motor esmaece o palco inteiro e só conta o elemento como estacionado com a cena confirmada, a tabela de cor posta e o quadro da entrada desenhado; camadas novas são redesenhadas sem pausa; a prévia é lida de novo a cada revisão e com o preset da exportação. Testes: Vitest 277/277; e2e `sequence-stage.spec.ts` (clipe 9:16 com barras numa sequência 16:9, janela na borda, cor invertida, legenda só no palco do clipe que a tem) e as specs da sequência (`logs/s14-e2e-stage.log`, `logs/s14-e2e-t03.log`); `verify --quick` ok (`logs/vq-s14-t03b.log`)
-- [x] S14-T04 (699bb96, 8ca61e4) — som na prévia da sequência: voz tratada por palco, efeitos do clipe e música da sequência com ducking. Prova da voz antes do código (`e2e/voice-sync.spec.ts`, `logs/s14-voice-spike.json`): a correção de hoje deixa 58 % das amostras a até 1 quadro; adiantar 50 ms e mirar o `mediaTime` do quadro deu 100 % nas 4 passadas (pior 18 ms). Esse é o ajuste dos palcos, anotado no item 6 do ADR 0027; o player de um vídeo fica como estava. A correção sai para `voiceFollower.ts`; os efeitos e a música passam por `SequenceSounds` (testes unitários da emenda); a música da sequência entra na prévia; a voz que falta é gerada uma vez por vídeo. Testes: Vitest 280/280; e2e da voz nos palcos e as specs de player e sequência, 20/20 (`logs/s14-e2e-t04.log`); `verify --quick` ok (`logs/vq-s14-t04.log`)
-- [x] S14-T05 (74f5a0a) — controles no modo sequência (Antes/Depois, área segura, quadro inteiro), textos e e2e. A dica `player.sequence.previewOnly` sai dos três controles e do i18n. O quadro inteiro mantém a cor, como no player de um vídeo (nota no item 9 do ADR 0027). O e2e novo, em `sequence-stage.spec.ts`, aciona os três pelos painéis com a sequência na tela. Testes: Vitest 280/280; e2e da sequência, de áudio, imagem e legendas, 20/20 (`logs/s14-e2e-t05b.log`) mais o do palco, 2/2 (`logs/s14-e2e-t05.log`); `verify --quick` ok (`logs/vq-s14-t05.log`)
-- [x] S14-T06 — sondas e `accept --sprint 14` (S14-A1 a S14-A5 e as auxiliares). Antes das sondas: medir, na lista de clipes da sonda do S14-A2, a distância entre o início de cada clipe na prévia (µs exato) e na exportação (grade de quadros); acima de 1 quadro numa emenda, decidir no ADR 0027 qual relógio vale
-  - feito: relógio da exportação na música (item 9a, `e53108f`); métricas S14-relogio ok (1 µs; controle 113344 µs).
-  - feito: **bug achado pela sonda do app real** — os proxies vêm de `stream://`, outra origem. Sem `crossOrigin`, a tela da cor não lia o quadro (`SecurityError` no `texImage2D`). Corrigido nos dois players (`94e90e1`).
-    - Medido no palco da sequência: o erro aparecia no log do app e parava a reprodução na 1ª emenda.
-    - No player de um vídeo é **inferência, não medida**: mesmo esquema, sem `crossOrigin`. Daí a prévia de cor não teria desenhado no app real desde a Sprint 9, v2.1.0 incluída. Nenhuma sonda anterior do app real usava cor (0 erros de `texImage2D` nos logs antigos).
-  - feito: voz e música seguem os valores medidos no WebView2 (`00ea39f`); sonda A2/A4 no projeto real (`7a644c9`). A música pré-carregada e começada antes (`1af72b2`) foi medida depois e revertida (`f6caec9`, ver o S14-A4 abaixo).
-  - feito: **bug achado pelo S14-A1** — depois de um seek, e na entrada de cada emenda, o palco desenhava as legendas do quadro seguinte num clipe de 30 fps. Agora desenha para o começo do quadro na tela (`60b28ef`).
-  - feito: S14-A1 e S14-A5 no app real (`01bdc49`). Esclarecimento do item 10 no ADR 0027, medido antes de mudar a conta: ruído das duas codificações fora das legendas.
-    - S14-A1: 0,346 % (≤ 0,5), todo `atUs` no começo do quadro; controle 3 de 3.
-    - S14-A5: 100 %, sincronia 100 %.
-  - Rodadas de A2/A4 da T06: os números e as causas que esta entrada trazia vinham de um script que pulava as amostras paradas. A contagem certa está no ADR 0027, item 8, e no relatório.
-  - feito: **bug achado pelo S14-A3 na exportação** (Sprint 13, v2.1.0 incluída). Uma sequência com cor em alguns clipes e não em outros não exportava: a cadeia de cor marcava o segmento como BT.709 e a emenda por cópia recusava. Agora cada segmento leva a descrição de cor da sua fonte (`00ec699`). Teste de exportação real que reprova sem a correção.
-  - feito: **imprecisão da prévia achada pelo S14-A3** — o palco encaixava o clipe 9:16 meio pixel fora da exportação. Agora encaixa com o arredondamento do `fit_filter` (`e464b19`).
-  - feito: S14-A3 no palco da página, com o que o app real leu do projeto (`logs/accept-s14-a3.log`):
-    - pior quadro 0,672 % (≤ 1), barras 0,007 %;
-    - controles: LUT do vizinho ≥ 3,603 %, deslocamento de 2 px ≥ 1,143 %.
-  - Pendência registrada no ADR 0027, item 12: fontes com descrições de cor diferentes continuam sem emenda por cópia (erro explícito, como antes).
-  - Disco cheio no meio da T06 (0 bytes livres): apagado só `target/debug/incremental` (cache de compilação), 42 GB livres. `target/debug/build` tem 70 GB.
-  - feito: métricas auxiliares do item 15, pelas funções das sprints que as fixaram (`logs/accept-s14-aux.log`): teto da página vazia 60,0 fps; S13-A4 de novo 60,0 fps; S13-A5 de novo 6 de 6.
-  - feito: guia do usuário, seção "Prévia" de `docs/usuario/sequencia.md`.
-  - S14-A4 com o elemento `<audio>`, 7 rodadas recontadas pela regra do xtask (ADR 0027, item 8): música de 494 a 536 de 546, de 6 a 16 clipes abaixo de 95 %. A pré-carga (`1af72b2`) e a média de 6 quadros (`fff2d6b`) foram revertidas (`f6caec9`, `7ef6ebc`).
-  - feito: o guia diz o que foi medido do som na prévia.
-  - e2e do palco depois das mudanças da T06 (`frameStartSeconds`, `exportFitBox`, `drawSource`): `frame-preview.spec.ts` e `sequence-stage.spec.ts`, 3/3 (`logs/s14-e2e-t06.log`).
-- [ ] S14-T07 — `verify` completo, `accept --sprint 14`, documentação do usuário, relatório, auditoria, merge e tag
-  - feito: 1ª rodada completa (`logs/verify-s14.log` exit 0 sobre 925feed; `logs/accept-s14.log`, 17 de 18, S14-A4 reprovado) e relatório (9d354c4).
-  - 1º ciclo de auditoria: REPROVADA. Correções:
-    - aviso de vídeo não analisado na seção da música da sequência (698ae1d);
-    - camadas que falham e controle das camadas (255bc4b, 45e61d9), com `clipStage.test.ts` (4 testes, que reprovam com as mutações);
-    - S14-A1 pela legenda do motor nativo, com o controle da captura vazia (c15c518, 2a90d42): 0,346 %, controles 6 de 6 e 16 de 16;
-    - música da sequência por Web Audio (esclarecimentos e3278fc, 0a822f5, 77d6971; código 84904b8; nota com cada falta b587040; recontagem do item 8 11f5bf0; ee4ee45);
-    - verify: e2e com a dica antiga e um teste sem formatação (4634019).
-  - Rodadas do S14-A4 com Web Audio: f1 a f5 com música 523 / 526 / 528 de 546 (mín / mediana / máx), 17 / 20 / 20 clipes abaixo, voz 659 / 662 / 663 de 663. A base só de 30 fps dá 512 e 509, com 34 clipes. O que sobra é o quadro do pulo de um corte, cujo instante na tela o WebView2 não informa (ADR 0027, item 13, "Resultado do 2º ciclo"). Proposta de critério registrada, não aplicada.
-  - `verify` completo sobre 4634019: exit code 0, 11 de 11 (`logs/verify-s14-c2b.log`). Instalador gerado e conferido (`installer --check` exit 0), cópia em `dist/`, a pedido do Paulo, com o resumo em `docs/ANDAMENTO.md`.
-  - 2º ciclo de auditoria: REPROVADA, só pelo S14-A4. 3º ciclo:
-    - esclarecimento d2c378a, depois correções defbd40 e dfa3c1f: o erro engolido do `AudioContext`, o quadro do pulo medido nas duas pontas, as causas da voz e da imagem segurada, e as contagens;
-    - rodadas c3f1 a c3f5 e o accept de registro (`logs/accept-s14-c3.log`, 20 de 21, S14-A4 reprovado; `S14-A4-pulo` 17 cedo e 0 tarde); `verify` completo exit 0 (`logs/verify-s14-c3.log`);
-    - ADR 0028 (ressalva proposta: quadro do pulo pela faixa, ≥ 99 % de todas as amostras; as 14 rodadas com Web Audio de 99,17 % a 100 %).
-  - Accept de registro do 2º ciclo (`logs/accept-s14-c2.log`, sobre ee4ee45): 19 de 20 métricas; S14-A4 reprovado (música 528 de 546, 18 clipes; voz 663 de 663). Teto 60,0 fps; S13-A4 60,0 fps; S13-A5 6 de 6.
+- [x] S18-T01 — ADR 0032, a Sprint 18 e a 19 em `SPRINTS.md` e o item 19 de `DECISOES.md`, antes de qualquer código. Red team: a prévia não lê toda fonte sem marca como BT.709; medido no Edge, ela lê BT.601 abaixo de 720 linhas de altura codificada, e o plano passou a seguir essa regra (ADR 0032, "O que foi medido antes do ADR").
+- [ ] S18-T02 — Medidas de antes: a descrição que a cadeia de cor deixa na saída e o desvio de cor das camadas no código de hoje.
+- [ ] S18-T03 — `source_colour` pela altura (ADR 0032, itens 1 e 2), em todos os usos, com testes.
+- [ ] S18-T04 — Camadas queimadas: base marcada, B-roll lido pela própria descrição, a descrição de antes de volta (itens 3 a 5 e 7), com testes.
+- [ ] S18-T05 — Descrição da saída de um vídeo quando a altura muda a leitura (item 6), com testes.
+- [ ] S18-T06 — Teste do texto que não desenha nada e teto de 1,10 % do S16-A4-quadro (itens 8 e 9).
+- [ ] S18-T07 — `cargo xtask accept --sprint 18`: fontes, exportações, S18-A1 com a guarda do Edge, S18-A2 e as regressões.
+- [ ] S18-T08 — Documentação do usuário, `verify` completo, `accept`, relatório e auditoria.
 
 ## Diário
 
