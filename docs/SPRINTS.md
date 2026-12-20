@@ -443,7 +443,7 @@ Ampliação do escopo pedida pelo usuário em 2026-12-19 (`DECISOES.md`, item 19
 
 - **S18-A1 [M]:** em exportações de cinco fontes (sem marca HD, BT.709, BT.601, sem marca SD e BT.709 de faixa completa), com legenda de caixa sólida, imagem e vídeo de sobreposição, a cor média de cada região sólida, lida como o WebView lê a exportação, difere no máximo 3 níveis por canal da cor que a prévia mostra. O controle (a outra matriz) reprova, e a leitura concorda com a do Edge em até 2 níveis.
 - **S18-A2 [M]:** as exportações "Original" saem com a descrição de cor da fonte; o "Teste rápido" de uma fonte HD sem marca e a exportação 1080p de uma fonte SD sem marca saem marcados com a matriz dos seus pixels, e a imagem delas difere em até 1 % da exportação "Original" da mesma fonte (regra do S9-A3).
-- **S18-A3:** o grafo de uma exportação sem camadas de uma fonte HD (sem marca, BT.709, BT.601 e HDR) é o mesmo de antes (teste).
+- **S18-A3:** o grafo de uma exportação sem camadas de uma fonte HD (sem marca, BT.709, BT.601 e HDR) é o mesmo de antes, mais o `setparams` final com as marcas da fonte (teste; emenda da S18-T04 no ADR 0032, item 7).
 - **S18-A4 [M]:** sem regressão no S4-A1, no S4-A4, no S9-A3, no S14-A3, no S16-A2, no S16-A4 (com o S16-A4-quadro até 1,10 %), no S17-A1 e no S17-A2.
 - **S18-A5:** o texto da sequência que não desenha nada tem teste próprio da mensagem de erro.
 

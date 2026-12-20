@@ -53,7 +53,8 @@ O Edge escolhe pela **altura codificada**: abaixo de 720 linhas, BT.601; a parti
    - O caso real é o "Teste rápido" (lado menor 540) de uma fonte HD sem marca: os pixels são BT.709, e uma saída de 960x540 sem marca seria lida como BT.601.
    - O caso contrário também vale: uma fonte SD sem marca levada a 1080 linhas sai marcada BT.601.
    - Isso vale só para a exportação de um vídeo. Na sequência, todo segmento tem o tamanho da sequência, e a mistura de descrições é a Sprint 19.
-7. **Sem mudança onde não há camada e a regra não muda nada:** o grafo de uma exportação de uma fonte HD, sem legendas e sem sobreposições, é o mesmo de antes, texto por texto. Um teste confere isso para uma fonte sem marca, uma BT.709, uma BT.601 e uma HDR.
+7. **Sem mudança onde não há camada e a regra não muda nada:** o grafo de uma exportação de uma fonte HD, sem legendas e sem sobreposições, é o mesmo de antes, texto por texto, mais o `setparams` final com as marcas da fonte (emenda da S18-T02, item 5). Um teste confere isso para uma fonte sem marca, uma BT.709, uma BT.601 e uma HDR.
+   - **Emenda (S18-T04, antes do código):** a primeira redação dizia "o mesmo de antes", sem o `setparams` final. A emenda da S18-T02 fez toda exportação de um vídeo terminar com as marcas da fonte, então o grafo ganha esse único filtro. O teste confere que o resto do grafo não muda.
 
 ### Pendências pequenas (entrega 4)
 
