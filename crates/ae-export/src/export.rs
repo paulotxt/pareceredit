@@ -19,8 +19,8 @@ use ae_frame::{
 };
 use ae_media::{
     encode_frames, encode_h264_mp4, fit_filter, plan_frame, segment_marks, source_colour,
-    write_atomically, EncodeSpec, Frame, GraphArgs, H264Encoder, MediaError, OverlayInput,
-    PictureInput, TranscodePlan,
+    unmarked_matrix, write_atomically, EncodeSpec, Frame, GraphArgs, H264Encoder, MediaError,
+    OverlayInput, PictureInput, TranscodePlan,
 };
 use ae_subtitles::{Canvas, Engine, Scene};
 use ae_tasks::CancelToken;
@@ -543,6 +543,11 @@ pub struct Overlay<'a> {
     /// Width as a fraction of the width of the output.
     pub width: f32,
     pub opacity: f32,
+    /// The matrix and the range a video is read with, by the names of the
+    /// `scale` filter: those the preview shows it with
+    /// ([`ae_media::file_colour`], ADR 0032, item 4). `None` for a still
+    /// picture, which is RGB already.
+    pub colour: Option<(&'static str, &'static str)>,
 }
 
 /// Output pad of the picture with the overlays laid over it.
@@ -597,11 +602,24 @@ fn overlay_graph<'a>(
         let input = first_input + index;
         let next = format!("{OVERLAID_LABEL}{index}");
         let (start, end) = (seconds(Micros(overlay.start_us)), seconds(Micros(end_us)));
+        // A video is turned into RGBA by its own description, rounded
+        // exactly (ADR 0032, item 4 and its S18-T04 note): FFmpeg would
+        // guess BT.601 for any unmarked one. A `setparams` on this input
+        // would enter the colour negotiation of the whole graph.
+        let read = overlay.colour.map_or(String::new(), |(matrix, range)| {
+            format!(
+                ":in_color_matrix={matrix}:in_range={range}:\
+                 flags=bicubic+accurate_rnd+full_chroma_int"
+            )
+        });
+        // `format=yuv420`: the base stays in YUV and only the layer is
+        // converted, by the marks of the base; `auto` would take the whole
+        // base to RGBA and back (ADR 0032, S18-T04 note on items 3 and 4).
         graph.push_str(&format!(
-            ";\n[{input}:v]setpts=PTS-STARTPTS+{start}/TB,fps={num}/{den},scale={pixels}:-2,\
+            ";\n[{input}:v]setpts=PTS-STARTPTS+{start}/TB,fps={num}/{den},scale={pixels}:-2{read},\
              format=rgba,colorchannelmixer=aa={opacity:.4}[{next}in];\n\
              [{label}][{next}in]overlay=x=W*{x:.6}-w/2:y=H*{y:.6}-h/2:\
-             enable='between(t,{start},{end})':eof_action=pass:format=auto[{next}]\n",
+             enable='between(t,{start},{end})':eof_action=pass:format=yuv420[{next}]\n",
             num = rate.num(),
             den = rate.den(),
             opacity = overlay.opacity.clamp(0.0, 1.0),
@@ -638,6 +656,10 @@ pub struct Subtitles<'a> {
 const SUBTITLED_LABEL: &str = "vsub";
 /// The picture of a segment at the size of the sequence.
 const FITTED_LABEL: &str = "vfit";
+/// The picture marked with its matrix and range before the burned layers.
+const MARKED_LABEL: &str = "vbase";
+/// The picture of an export of one video with the description it ends with.
+const DESCRIBED_LABEL: &str = "vdesc";
 /// The end of the sound of a segment: stereo, neither normalised nor
 /// limited (ADR 0025, item 15).
 const SEGMENT_STEREO: &str = "aformat=channel_layouts=stereo";
@@ -806,6 +828,22 @@ pub fn is_same_file(a: &Path, b: &Path) -> std::io::Result<bool> {
     }
 }
 
+/// The plan of an export without edits, ending with the description of its
+/// pixels (ADR 0032, items 5 to 7): the graph of [`plan`] and one
+/// `setparams` after it.
+fn described_plan(request: &ExportRequest<'_>) -> Result<TranscodePlan, ExportError> {
+    let mut plan = plan(request)?;
+    if let Some(video) = &request.info.video {
+        plan.filter.push(',');
+        plan.filter.push_str(&output_marks(
+            video,
+            request.flags.hdr.is_some(),
+            plan.height,
+        ));
+    }
+    Ok(plan)
+}
+
 /// Exports the source at its own size as H.264 + AAC, upright, SDR and with a
 /// constant frame rate, and validates the result before putting it in place.
 ///
@@ -822,7 +860,7 @@ pub fn export_unedited(
     if is_same_file(request.input, request.output)? {
         return Err(ExportError::WouldOverwriteSource);
     }
-    let plan = plan(request)?;
+    let plan = described_plan(request)?;
     let (quality, bitrate_kbps) = request.settings.encoder_quality();
     let has_audio = request
         .info
@@ -1146,6 +1184,49 @@ fn colorspace_mark(matrix: &str) -> &'static str {
     }
 }
 
+/// The mark of the pixels of `video` before the burned layers (ADR 0032,
+/// item 3): `overlay` converts an RGBA picture by the marks of its base,
+/// and reads an unmarked base as BT.601.
+fn base_marks(video: &ae_core::media::VideoStream, hdr: bool) -> String {
+    let (matrix, range) = source_colour(video, hdr);
+    format!(
+        "setparams=colorspace={}:range={range}",
+        colorspace_mark(matrix)
+    )
+}
+
+/// The step that marks the picture before its burned layers, when it has
+/// any (ADR 0032, items 3 and 7): without layers the graph keeps going
+/// from the cut picture as before.
+fn marked_base(video: &ae_core::media::VideoStream, hdr: bool, layered: bool) -> Option<String> {
+    layered.then(|| {
+        format!(
+            ";\n[{VIDEO_LABEL}]{}[{MARKED_LABEL}]\n",
+            base_marks(video, hdr)
+        )
+    })
+}
+
+/// The description an export of one video ends with (ADR 0032, items 5
+/// and 6): that of its source, as every segment of a sequence ends. When
+/// the source does not say its matrix and the export is `lines` high, a
+/// reader that guesses by the height would read the pixels with another
+/// matrix: the export then says the matrix of its pixels.
+fn output_marks(video: &ae_core::media::VideoStream, hdr: bool, lines: u32) -> String {
+    let marks = segment_marks(video, hdr);
+    let (matrix, _) = source_colour(video, hdr);
+    if !marks.contains(":colorspace=unknown:") || unmarked_matrix(lines) == matrix {
+        return marks;
+    }
+    marks
+        .replacen(
+            ":colorspace=unknown:",
+            &format!(":colorspace={}:", colorspace_mark(matrix)),
+            1,
+        )
+        .replacen("setparams=range=unknown:", "setparams=range=tv:", 1)
+}
+
 /// Lays `slices` over the picture `base` of a piece of `piece_frames`
 /// frames at `rate`, in order; the pictures are inputs from `first_input`
 /// on. The commands of each slice go to a file next to `prefix`. Returns
@@ -1229,7 +1310,7 @@ pub fn sequence_slice_graph<'a>(
             ";\n[{input}:v]format=rgba,{scale}sendcmd=f={commands},\
              colorchannelmixer@{name}=aa=0[{name}in];\n\
              [{label}][{name}in]overlay=x=2*floor((W*{x:.6}-w/2)/2):y=2*floor((H*{y:.6}-h/2)/2):\
-             enable='between(n,{first},{last})':eof_action=pass:format=auto[{next}]\n",
+             enable='between(n,{first},{last})':eof_action=pass:format=yuv420[{next}]\n",
             input = first_input + inputs.len() - 1,
             commands = filter_path(&commands),
             x = slice.x,
@@ -1439,9 +1520,19 @@ fn export_with(
     // The overlays (B-roll, logo) come after the sound files, over the cut
     // picture and under the subtitles.
     let audio_count = usize::from(sound_file.is_some()) + usize::from(effects.is_some());
+    // The base says the matrix and the range of its pixels before the
+    // first burned layer (ADR 0032, item 3).
+    let layered = subtitles.is_some() || !edits.overlays.is_empty();
+    let base = match marked_base(video, request.flags.hdr.is_some(), layered) {
+        Some(step) => {
+            filter.push_str(&step);
+            MARKED_LABEL
+        }
+        None => VIDEO_LABEL,
+    };
     let (picture_inputs, overlaid, under_subtitles) = overlay_graph(
         edits.overlays,
-        VIDEO_LABEL,
+        base,
         voice_input + audio_count,
         plan.width,
         plan.frame_rate,
@@ -1451,11 +1542,23 @@ fn export_with(
     let video_label = match subtitles {
         Some(_) => {
             filter.push_str(&format!(
-                ";\n[{under_subtitles}][1:v]overlay=0:0:eof_action=pass:format=auto,format=yuv420p[{SUBTITLED_LABEL}]\n"
+                ";\n[{under_subtitles}][1:v]overlay=0:0:eof_action=pass:format=yuv420,format=yuv420p[{SUBTITLED_LABEL}]\n"
             ));
             SUBTITLED_LABEL.to_owned()
         }
         None => under_subtitles,
+    };
+    // An export of one video ends with the description of its source
+    // (ADR 0032, items 5 and 6); a segment ends with it after the fit.
+    let video_label = match segment {
+        Some(_) => video_label,
+        None => {
+            filter.push_str(&format!(
+                ";\n[{video_label}]{}[{DESCRIBED_LABEL}]\n",
+                output_marks(video, request.flags.hdr.is_some(), plan.height)
+            ));
+            DESCRIBED_LABEL.to_owned()
+        }
     };
     // A segment is brought to the size of the sequence after everything
     // else, its captions included (ADR 0025, item 14).
@@ -1881,6 +1984,197 @@ mod tests {
         assert_eq!(
             gain_filters(&[(range, -50)]),
             "volume=volume=-0.50dB:enable='between(t,0.000000,1.000000)'"
+        );
+    }
+
+    fn stream(width: u32, height: u32, tags: [Option<&str>; 4]) -> ae_core::media::VideoStream {
+        let [space, range, primaries, transfer] = tags.map(|tag| tag.map(str::to_owned));
+        ae_core::media::VideoStream {
+            index: 0,
+            codec: "h264".into(),
+            width,
+            height,
+            pix_fmt: Some("yuv420p".into()),
+            frame_rate: Rational::new(30, 1).ok(),
+            avg_frame_rate: Rational::new(30, 1).ok(),
+            color_transfer: transfer,
+            color_primaries: primaries,
+            color_space: space,
+            color_range: range,
+            rotation: 0,
+            dolby_vision: false,
+            duration: Some(Micros(3_000_000)),
+        }
+    }
+
+    /// The four HD sources of S18-A3: unmarked, BT.709, BT.601 and HDR.
+    fn hd_sources() -> Vec<(&'static str, ae_core::media::VideoStream)> {
+        vec![
+            ("sem marca", stream(1920, 1080, [None; 4])),
+            (
+                "bt709",
+                stream(
+                    1920,
+                    1080,
+                    [Some("bt709"), Some("tv"), Some("bt709"), Some("bt709")],
+                ),
+            ),
+            (
+                "bt601",
+                stream(
+                    1920,
+                    1080,
+                    [
+                        Some("smpte170m"),
+                        Some("tv"),
+                        Some("smpte170m"),
+                        Some("smpte170m"),
+                    ],
+                ),
+            ),
+            (
+                "hdr",
+                stream(
+                    3840,
+                    2160,
+                    [
+                        Some("bt2020nc"),
+                        Some("tv"),
+                        Some("bt2020"),
+                        Some("smpte2084"),
+                    ],
+                ),
+            ),
+        ]
+    }
+
+    /// The graph of an export without edits of an HD source of 30 fps
+    /// before Sprint 18 (b3f1318), text by text: the "before" of S18-A3.
+    fn graph_before(hdr: bool, preset: ExportPreset) -> String {
+        let size = match preset {
+            ExportPreset::Original | ExportPreset::Uhd4k if hdr => "scale=3840:2160:flags=bicubic",
+            ExportPreset::Original | ExportPreset::Full1080 | ExportPreset::Uhd4k => {
+                "scale=1920:1080:flags=bicubic"
+            }
+            ExportPreset::Vertical => {
+                "scale=1080:1920:force_original_aspect_ratio=increase:flags=bicubic,crop=1080:1920"
+            }
+            ExportPreset::QuickTest => "scale=960:540:flags=bicubic",
+        };
+        let tone = if hdr {
+            ",zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,\
+             tonemap=tonemap=mobius:param=0.7:desat=0,zscale=t=bt709:m=bt709:r=tv"
+        } else {
+            ""
+        };
+        format!("{size}{tone},fps=30/1,format=yuv420p,setsar=1")
+    }
+
+    /// S18-A3 (ADR 0032, item 7 and its S18-T04 note): without layers, the
+    /// graph of an HD source is the one of before, then one `setparams`
+    /// with the marks of the source; no step marks a base.
+    #[test]
+    fn an_hd_export_without_layers_only_gains_the_final_marks() {
+        let encoders: [H264Encoder; 0] = [];
+        for (name, video) in hd_sources() {
+            let info = ae_core::media::MediaInfo {
+                container: "mov,mp4,m4a,3gp,3g2,mj2".into(),
+                duration: Micros(3_000_000),
+                start_time: Micros(0),
+                size_bytes: 1,
+                video: Some(video.clone()),
+                audio: Vec::new(),
+            };
+            let flags = info.stream_flags();
+            let hdr = flags.hdr.is_some();
+            assert_eq!(hdr, name == "hdr");
+            for preset in ExportPreset::ALL {
+                let request = ExportRequest {
+                    ffmpeg: Path::new("ffmpeg"),
+                    ffprobe: Path::new("ffprobe"),
+                    input: Path::new("fonte.mp4"),
+                    output: Path::new("saida.mp4"),
+                    info: &info,
+                    flags: &flags,
+                    voice_track: 0,
+                    encoders: &encoders,
+                    settings: ExportSettings {
+                        preset,
+                        frame_rate: None,
+                        quality: None,
+                    },
+                };
+                let before = plan(&request).expect("a plan");
+                assert_eq!(
+                    before.filter,
+                    graph_before(hdr, preset),
+                    "{name}, {preset:?}"
+                );
+                let after = described_plan(&request).expect("a plan");
+                // Every preset keeps 720 lines or more, except the quick
+                // test, whose 540 lines change the reading of an unmarked
+                // source (item 6).
+                let marks = if name == "sem marca" && preset == ExportPreset::QuickTest {
+                    "setparams=range=tv:colorspace=bt709:color_primaries=unknown:\
+                     color_trc=unknown"
+                        .to_owned()
+                } else {
+                    segment_marks(&video, hdr)
+                };
+                assert_eq!(
+                    after.filter,
+                    format!("{},{marks}", before.filter),
+                    "{name}, {preset:?}"
+                );
+                assert_eq!((after.width, after.height), (before.width, before.height));
+            }
+            assert_eq!(marked_base(&video, hdr, false), None, "{name}");
+            assert!(marked_base(&video, hdr, true).is_some(), "{name}");
+        }
+    }
+
+    /// ADR 0032, item 6: an unmarked source whose output height changes the
+    /// reading gets the matrix of its pixels at the limited range; a marked
+    /// one keeps its own description.
+    #[test]
+    fn the_output_says_its_matrix_when_its_height_would_change_the_reading() {
+        let unmarked_hd = stream(1920, 1080, [None; 4]);
+        assert_eq!(
+            output_marks(&unmarked_hd, false, 540),
+            "setparams=range=tv:colorspace=bt709:color_primaries=unknown:color_trc=unknown"
+        );
+        assert_eq!(
+            output_marks(&unmarked_hd, false, 1080),
+            segment_marks(&unmarked_hd, false)
+        );
+        let unmarked_sd = stream(640, 480, [None; 4]);
+        assert_eq!(
+            output_marks(&unmarked_sd, false, 1080),
+            "setparams=range=tv:colorspace=smpte170m:color_primaries=unknown:color_trc=unknown"
+        );
+        assert_eq!(
+            output_marks(&unmarked_sd, false, 480),
+            segment_marks(&unmarked_sd, false)
+        );
+        // A full-range source without a matrix keeps its range.
+        let full = stream(1920, 1080, [None, Some("pc"), None, None]);
+        assert_eq!(
+            output_marks(&full, false, 540),
+            "setparams=range=pc:colorspace=bt709:color_primaries=unknown:color_trc=unknown"
+        );
+        let marked = stream(
+            1920,
+            1080,
+            [
+                Some("smpte170m"),
+                Some("tv"),
+                Some("smpte170m"),
+                Some("smpte170m"),
+            ],
+        );
+        assert_eq!(
+            output_marks(&marked, false, 540),
+            segment_marks(&marked, false)
         );
     }
 }

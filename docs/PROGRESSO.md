@@ -41,10 +41,10 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 
 - [x] S18-T01 — ADR 0032, a Sprint 18 e a 19 em `SPRINTS.md` e o item 19 de `DECISOES.md`, antes de qualquer código. Red team: a prévia não lê toda fonte sem marca como BT.709; medido no Edge, ela lê BT.601 abaixo de 720 linhas de altura codificada, e o plano passou a seguir essa regra (ADR 0032, "O que foi medido antes do ADR").
 - [x] S18-T02 — Medidas de antes: a descrição que a cadeia de cor deixa na saída e o desvio de cor das camadas no código de hoje. Medido: até 19 níveis nas fontes HD e 22 no B-roll sobre a fonte SD; achado maior, a exportação de um vídeo perde a descrição de cor de toda fonte (ADR 0032, emendas da S18-T02).
-- [ ] S18-T03 — `source_colour` pela altura (ADR 0032, itens 1 e 2), em todos os usos, com testes. Escrita; os testes do `ae-media` passaram. Sem commit: parada pelo B16 (disco cheio).
-- [ ] S18-T04 — Camadas queimadas: base marcada, B-roll lido pela própria descrição, a descrição de antes de volta (itens 3 a 5 e 7), com testes. Escrita na árvore de trabalho, sem verificação: o build caiu por falta de espaço (B16).
-- [ ] S18-T05 — Descrição da saída de um vídeo quando a altura muda a leitura (item 6), com testes.
-- [ ] S18-T06 — Teste do texto que não desenha nada e teto de 1,10 % do S16-A4-quadro (itens 8 e 9).
+- [x] S18-T03 — `source_colour` pela altura (ADR 0032, itens 1 e 2), em todos os usos, com testes. O build passou a rodar no F: (B16 resolvido com uma junção, sem apagar nada).
+- [x] S18-T04 — Camadas queimadas: base marcada, B-roll lido pela própria descrição, a descrição de antes de volta (itens 3 a 5 e 7), com testes. A primeira medida deu 5 a 23 níveis: o `overlay=format=auto` do FFmpeg 9.1 levava a base inteira ao RGBA e de volta, e o `setparams` do B-roll entrava na negociação de cor do grafo. As camadas passaram a `format=yuv420` e o B-roll é lido no próprio `scale` (emenda dos itens 3 e 4). O S10-A3 e o S8-A2 (`anchors.rs`) foram revistos na mesma emenda.
+- [x] S18-T05 — Descrição da saída de um vídeo quando a altura muda a leitura (item 6), com testes; o S18-A2 no `layer_colour.rs` (emenda do item 14: o "1080p" da fonte SD é quadrado, porque o plano sem formato nunca amplia).
+- [x] S18-T06 — Teste do texto que não desenha nada (item 8). O teto de 1,10 % do S16-A4-quadro (item 9) entra com o accept da sprint, na S18-T07, com teste próprio no `xtask`.
 - [ ] S18-T07 — `cargo xtask accept --sprint 18`: fontes, exportações, S18-A1 com a guarda do Edge, S18-A2 e as regressões.
 - [ ] S18-T08 — Documentação do usuário, `verify` completo, `accept`, relatório e auditoria.
 
