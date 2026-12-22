@@ -8,7 +8,7 @@
   - nota dos itens 3 e 4 (S18-T04): o `overlay=format=auto` levava a base inteira ao RGBA e de volta, e um `setparams` na entrada de um vídeo de sobreposição entrava na negociação de cor do grafo inteiro;
   - item 15 (S18-T04): o S10-A3 caiu de 0,399 % para 0,567 % e voltou a 0,084 % com a correção dos itens 3 e 4, com o teste original sem mudança;
   - nota da S18-T07: o S18-A1 no limite (3,00 níveis) vem do PNG em YUV de 8 bits; as flags exatas na escala da imagem não mudaram nenhum valor;
-  - nota da S18-T08 no item 16: a régua das regressões da sequência e a ressalva do S9-A3-picture.
+  - nota da S18-T08 no item 16: a régua das regressões da sequência e a ressalva do S9-A3-picture. Ela foi escrita antes da edição do código, mas foi para o mesmo commit (5bac18a), então o Git não prova a ordem. O log da reprovação que a motivou fica em `logs/s18-t08-accept.log`.
 - **Pedido:** `DECISOES.md`, item 19
 - **Documentação do usuário:** [Exportação](../usuario/exportacao.md), seção "Cor"
 
@@ -130,4 +130,12 @@ Rodado sobre 5bac18a, com 11 de 11 passos (`logs/verify-s18.log`): rustfmt, clip
 
 - **O que o auditor refez:** o `verify` completo (11 de 11) e o `accept --sprint 18` completo (exit 0, 37 de 37) sobre 37741e7, o sha256 das 10 fixtures antes e depois (iguais), e os testes do S18-A3 e do S18-A5 isolados. O `caption_alpha.rs` é idêntico ao de b3f1318.
 - **O que ele julgou:** a régua nova das medidas da sequência é uma correção legítima, e não um afrouxamento. A meta e os controles não mudaram, e o `S17-A2-controle` continua reprovando (5,212 %). As ressalvas do S9-A3-picture e do S16-A4-quadro têm ADR com a medição real.
-- **O que reprovou:** o `PROGRESSO.md` (última verificação da Sprint 17, a auditoria dada como feita, as tarefas sem hashes, nenhuma entrada no Diário) e a lista de arquivos criados deste relatório. Corrigido.
+- **O que reprovou:** o `PROGRESSO.md` (última verificação da Sprint 17, a auditoria dada como feita, as tarefas sem hashes, nenhuma entrada no Diário) e a lista de arquivos criados deste relatório. Corrigido em 47d656c.
+
+**2º ciclo: APROVADA COM RESSALVAS.**
+
+- O auditor conferiu as correções do C4 e que nada de código mudou desde 37741e7 (`git diff 37741e7 HEAD -- crates apps xtask` vazio).
+- Ressalvas aceitas, com ADR: o S9-A3-picture (1,179 %, teto de 1,22 %; ADR 0020, item 24; ADR 0023, item 6; ADR 0032, item 16) e o S16-A4-quadro (1,016 %, teto de 1,10 %; ADR 0030, item 18; ADR 0032, item 9).
+- Problemas baixos, que ficam nas pendências: o teste do S18-A3 não cobre o `export_with` com cortes, e o `picture_again` grava `pass: true` sob a ressalva.
+
+**Status da sprint:** CONCLUÍDA COM RESSALVAS.

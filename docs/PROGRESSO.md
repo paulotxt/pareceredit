@@ -4,7 +4,7 @@
 
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11; ampliado em 2026-12-16 com as Sprints 12 e 13 (timeline de edição e sequência de vários vídeos, `DECISOES.md` item 15); ampliado em 2026-12-18 com as Sprints 14 e 15 (prévia completa e faixas da sequência, `DECISOES.md` item 16); ampliado em 2026-12-19 com as Sprints 16 e 17 (transições e sobreposições da sequência, `DECISOES.md` item 18); ampliado em 2026-12-19 com as Sprints 18 e 19 (cor das camadas queimadas e sequência com fontes de cores diferentes, `DECISOES.md` item 19)
-- **Sprint atual:** 18 — Cor das camadas queimadas (EM AUDITORIA, branch `sprint/18-layer-colour`). Não há release pública, por decisão do usuário (`DECISOES.md` item 17).
+- **Sprint atual:** 19 — Sequência com fontes de cores diferentes (EM ANDAMENTO, branch `sprint/19-mixed-colour`). Não há release pública, por decisão do usuário (`DECISOES.md` item 17).
 - **Última verificação completa:** 2026-12-22, `verify` com exit code 0, 11 de 11 passos, sobre a Sprint 18 (5bac18a, `logs/verify-s18.log`; a rodada do auditor sobre 37741e7, também 11 de 11, em `logs/auditoria-18.log`)
 - **Resumo do projeto:** [ANDAMENTO.md](ANDAMENTO.md)
 
@@ -32,7 +32,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 15 | Faixas da sequência | CONCLUÍDA | 2026-12-18 | 2026-12-19 | APROVADA (1ª auditoria) | [sprint-15.md](sprints/sprint-15.md) | sprint-15 |
 | 16 | Transições entre clipes | CONCLUÍDA COM RESSALVAS | 2026-12-19 | 2026-12-19 | APROVADA COM RESSALVAS (1ª auditoria) | [sprint-16.md](sprints/sprint-16.md) | sprint-16 |
 | 17 | Sobreposições da sequência e música depois do pulo | CONCLUÍDA COM RESSALVAS | 2026-12-19 | 2026-12-19 | APROVADA COM RESSALVAS (2ª auditoria) | [sprint-17.md](sprints/sprint-17.md) | sprint-17 |
-| 18 | Cor das camadas queimadas | EM AUDITORIA | 2026-12-19 | | 1º ciclo REPROVADA, só pelo C4 | [sprint-18.md](sprints/sprint-18.md) | |
+| 18 | Cor das camadas queimadas | CONCLUÍDA COM RESSALVAS | 2026-12-19 | 2026-12-22 | APROVADA COM RESSALVAS (2ª auditoria) | [sprint-18.md](sprints/sprint-18.md) | sprint-18 |
 | 19 | Sequência com fontes de cores diferentes | PENDENTE | | | | | |
 
 ## Tarefas da sprint atual
@@ -46,12 +46,12 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 - [x] S18-T05 (5b23af5) — Descrição da saída de um vídeo quando a altura muda a leitura (item 6), com testes; o S18-A2 no `layer_colour.rs` (emenda do item 14: o "1080p" da fonte SD é quadrado, porque o plano sem formato nunca amplia).
 - [x] S18-T06 (90eea1d) — Teste do texto que não desenha nada (item 8). O teto de 1,10 % do S16-A4-quadro (item 9) entra com o accept da sprint, na S18-T07, com teste próprio no `xtask`.
 - [x] S18-T07 (1088227) — `cargo xtask accept --sprint 18`: fontes, exportações, S18-A1 com a guarda do Edge, S18-A2 e as regressões, com o teto de 1,10 % do S16-A4-quadro (item 9) e o teste dele. Accept parcial (camadas, Edge, testes): S18-A1 3,00 níveis, a guarda do Edge 0,038 nível em 70 regiões, S18-A2 0,490 % com controle de 3,072 %, as cinco descrições iguais às da fonte.
-- [x] S18-T08 (1342ac9, 5bac18a, 37741e7) — Documentação do usuário, `verify` completo (11 de 11), `accept --sprint 18` (exit 0, 37 métricas) e relatório. A primeira rodada completa reprovou o S17-A2 pela régua (BT.709 fixo) e o S9-A3-picture pela ressalva da Sprint 9; a emenda do item 16 veio antes do código.
-- [ ] S18-T09 — Auditoria. 1º ciclo REPROVADA só pelo C4 (este arquivo e a lista de arquivos do relatório); os critérios técnicos se reproduziram (verify 11 de 11, accept 37 de 37).
+- [x] S18-T08 (1342ac9, 5bac18a, 37741e7) — Documentação do usuário, `verify` completo (11 de 11), `accept --sprint 18` (exit 0, 37 métricas) e relatório. A primeira rodada completa reprovou o S17-A2 pela régua (BT.709 fixo) e o S9-A3-picture pela ressalva da Sprint 9; a emenda do item 16 foi escrita antes da edição do código, no mesmo commit (5bac18a), o que o Git não prova; o log da reprovação fica em `logs/s18-t08-accept.log`.
+- [x] S18-T09 — Auditoria. 1º ciclo REPROVADA só pelo C4 (este arquivo e a lista de arquivos do relatório; corrigido em 47d656c); os critérios técnicos se reproduziram (verify 11 de 11, accept 37 de 37). 2º ciclo APROVADA COM RESSALVAS (S9-A3-picture e S16-A4-quadro, com ADR).
 
 ## Diário
 
-- 2026-12-22 — Sprint 18: S18-T03 a S18-T08 feitas, depois do disco cheio (B16, resolvido com uma junção de `target/` para o F:, sem apagar nada). A causa do desvio de cor das camadas era o `overlay=format=auto` do FFmpeg 9.1 e a negociação de cor de um `setparams` na entrada do vídeo de sobreposição. A primeira rodada completa do accept reprovou o S17-A2 (2,115 %) pela régua das medidas da sequência, que lia tudo como BT.709, e o S9-A3-picture (1,179 %) pela ressalva da Sprint 9. A emenda do item 16 do ADR 0032 veio antes do código, e o accept fechou com exit 0. O 1º ciclo da auditoria reprovou só pelo C4.
+- 2026-12-22 — Sprint 18: S18-T03 a S18-T08 feitas, depois do disco cheio (B16, resolvido com uma junção de `target/` para o F:, sem apagar nada). A causa do desvio de cor das camadas era o `overlay=format=auto` do FFmpeg 9.1 e a negociação de cor de um `setparams` na entrada do vídeo de sobreposição. A primeira rodada completa do accept reprovou o S17-A2 (2,115 %) pela régua das medidas da sequência, que lia tudo como BT.709, e o S9-A3-picture (1,179 %) pela ressalva da Sprint 9. A emenda do item 16 do ADR 0032 veio antes do código, e o accept fechou com exit 0. O 1º ciclo da auditoria reprovou só pelo C4; o 2º aprovou com ressalvas. Merge em `main` e tag `sprint-18`.
 - 2026-12-16 — Sprint 13 iniciada no branch `sprint/13-sequence`, a partir de `main` com a Sprint 12. ADR 0025 com as decisões e as regras de medição antes de qualquer código.
 - 2026-12-16 — Sprint 13: S13-T01 feita. A prova dos dois `<video>` alternados passou no Edge: 900 emendas entre proxies de 30 e 25 fps, 0 quadros errados, 100 % em dia, atraso máximo de 0,82 quadro. O controle sem espera deu de 80 % a 86 %. O player segue o ADR 0025, item 12, com os dois ajustes da nota. Próximo passo: S13-T02 (modelo).
 - 2026-12-16 — Sprint 13: S13-T02 e S13-T03 feitas.
