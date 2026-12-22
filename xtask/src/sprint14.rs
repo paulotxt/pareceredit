@@ -1972,7 +1972,7 @@ pub(crate) fn decode_picture(file: &Path, size: usize) -> Result<Vec<u8>> {
 /// S14-A3 (item 12): the stage of the page, fed with what the app read for
 /// a real project and with the lossless frame of each source, against the
 /// export, 3 frames of each of the 3 clips.
-fn colour_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
+pub(crate) fn colour_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
     let (project, _rates) = build_project(root, work, &FRAMING_PROJECT)?;
     let (clips, _rate) = placed_clips(&project, work)?;
     let exported = work.join("cor.mp4");

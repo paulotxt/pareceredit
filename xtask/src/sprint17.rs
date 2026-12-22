@@ -524,7 +524,7 @@ fn through_420(file: &Path, size: usize) -> Result<Vec<u8>> {
 /// S17-A2 (ADR 0031, item 23, amended): the overlays of the sequence in the
 /// preview against the export, on six frames, with the control without the
 /// fades and the guard without the overlays.
-fn overlay_preview_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
+pub(crate) fn overlay_preview_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
     use crate::sprint14::{
         decode_bt709, decode_picture, export_project, placed_clips, region_difference,
     };
@@ -824,7 +824,7 @@ const OVERLAY_LANE_TESTS: u32 = 4;
 
 /// S17-A1 (item 22): the opacity of an overlay of the sequence across its
 /// seams, in the real export.
-fn export_metric(root: &Path) -> Result<Metric> {
+pub(crate) fn export_metric(root: &Path) -> Result<Metric> {
     let log = "accept-s17-exportacao.log";
     let (lines, passed) = crate::sprint16::json_lines(root, "ae-batch", "sequence_overlays", log)?;
     let a1 = lines
