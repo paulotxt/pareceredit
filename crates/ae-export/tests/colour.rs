@@ -362,8 +362,12 @@ fn export(fixture: &Fixture, name: &str, grid: Option<&Path>) -> Option<PathBuf>
     Some(output)
 }
 
-/// One frame, decoded with BT.709 and the limited range said explicitly.
+/// One frame, decoded with the matrix and the range said explicitly: those
+/// the webview reads the file with (ADR 0032, items 1 and 12), its marks or,
+/// without them, its coded height.
 fn decoded(fixture: &Fixture, file: &Path, at_ms: i64) -> Vec<u8> {
+    let video = probe(Path::new("ffprobe"), file).unwrap().video.unwrap();
+    let (matrix, range) = ae_media::file_colour(&video);
     let output = Command::new("ffmpeg")
         .args(["-v", "error", "-nostdin", "-ss"])
         .arg(format!("{}.{:03}", at_ms / 1000, at_ms % 1000))
@@ -373,7 +377,7 @@ fn decoded(fixture: &Fixture, file: &Path, at_ms: i64) -> Vec<u8> {
             "-frames:v",
             "1",
             "-vf",
-            "scale=in_color_matrix=bt709:in_range=tv,format=rgb24",
+            &format!("scale=in_color_matrix={matrix}:in_range={range},format=rgb24"),
             "-f",
             "rawvideo",
             "-",
