@@ -44,7 +44,7 @@
 
 A rodada veio antes do commit, com a mesma árvore: o commit só juntou o código medido e as métricas.
 
-O log está em `logs/accept-s18.log`, e as métricas em [sprint-18-metricas.json](sprint-18-metricas.json). As fixtures não mudaram. São 37 métricas, todas ok.
+O log está em `logs/accept-s18.log`. As métricas em [sprint-18-metricas.json](sprint-18-metricas.json) são as da rodada do auditor, sobre 37741e7, com o mesmo código, também com exit 0 e 37 de 37. A única diferença é o S18-S14-A3, que deu 0,672 % contra 0,600 %: a variação está num só quadro, o 54 do clipe 0. As fixtures não mudaram. São 37 métricas, todas ok.
 
 | Critério | Medido | Meta | Passou |
 |---|---|---|---|
@@ -68,7 +68,7 @@ O S18-A1 ficou no limite, em 3,00 níveis. A imagem PNG sai de 2 a 3 níveis mai
 | S18-S4-A4 | 100 % | — | ≥ 97 % | sim |
 | S18-S9-A3-speech / hlg / paridade | 0,584 %; 0,437 %; 0,156 % | — | ≤ 1 % | sim |
 | **S18-S9-A3-picture** | **1,179 %** | 1,22 % (Sprints 9 e 11) | ≤ 1 %, relatado sob a ressalva da Sprint 9 até 1,22 % | **com ressalva** |
-| S18-S14-A3 / controles | 0,600 %; LUT 3,603 %, geometria 1,143 % | — | ≤ 1 %; > 1 % | sim |
+| S18-S14-A3 / controles | 0,600 % na rodada de registro, 0,672 % na rodada do auditor; LUT 3,603 %, geometria 1,143 % | 0,672 % (Sprint 14) | ≤ 1 %; > 1 % | sim |
 | S18-S16-A2 | 0,000 %; 45 quadros codificados duas vezes | — | ≤ 1 %; 45 | sim |
 | S18-S16-A4-quadro-alca / guarda | 0,705 %; 0,348 % | — | ≤ 1 %; 0,353 ± 0,1 | sim |
 | **S18-S16-A4-quadro** | **1,016 %** | 1,016 % | relatado até 1,10 % (item 9) | **com ressalva** |
@@ -90,7 +90,8 @@ Rodado sobre 5bac18a, com 11 de 11 passos (`logs/verify-s18.log`): rustfmt, clip
   - `crates/ae-export/tests/layer_colour.rs`;
   - `apps/desktop/e2e/layer-colour.spec.ts`;
   - `xtask/src/sprint18.rs`;
-  - `docs/adr/0032-decisoes-da-sprint-18.md`.
+  - `docs/adr/0032-decisoes-da-sprint-18.md`;
+  - `docs/sprints/sprint-18.md` e `docs/sprints/sprint-18-metricas.json`.
 - **Alterados:**
   - Rust:
     - `crates/ae-media/src/{lib,transcode}.rs`;
@@ -117,8 +118,16 @@ Rodado sobre 5bac18a, com 11 de 11 passos (`logs/verify-s18.log`): rustfmt, clip
 - **S16-A4-quadro:** a ressalva do ADR 0030, item 18, continua (1,016 %, teto de 1,10 %).
 - **S9-A3-picture:** a ressalva da Sprint 9 continua (1,179 %, teto de 1,22 %).
 - **O custo do `format=yuv420` com alfa parcial** (item 6 dos problemas) fica registrado. Ele ainda cabe no S17-A2.
+- **O S18-A1 não tem folga:** 3,00 níveis contra a meta de 3. Uma mudança do codificador ou do FFmpeg pode derrubá-lo.
+- **O teste do S18-A3 cobre o caminho sem edições** (`plan` e `described_plan`). O caminho com cortes e sem camadas (`export_with`) é conferido só por `marked_base(..., false) == None` (sugestão do auditor, baixa).
+- **O S9-A3-picture grava `pass: true`** quando a ressalva vale, com o alvo "relatado". Na Sprint 11 ele ficava `pass: false` e a ressalva era listada à parte (sugestão do auditor, baixa).
+- **O S9-A3-picture desta sprint é lido pela regra nova** (a fonte de 320x240 sem marca passou a BT.601), então 1,179 % contra 1,22 % não é uma comparação igual por igual.
 - **Sprint 19:** sequência com fontes de cores diferentes.
 
 ## Auditoria
 
-PREENCHER_AUDITORIA
+**1º ciclo: REPROVADA, só pelo C4 (documentação).**
+
+- **O que o auditor refez:** o `verify` completo (11 de 11) e o `accept --sprint 18` completo (exit 0, 37 de 37) sobre 37741e7, o sha256 das 10 fixtures antes e depois (iguais), e os testes do S18-A3 e do S18-A5 isolados. O `caption_alpha.rs` é idêntico ao de b3f1318.
+- **O que ele julgou:** a régua nova das medidas da sequência é uma correção legítima, e não um afrouxamento. A meta e os controles não mudaram, e o `S17-A2-controle` continua reprovando (5,212 %). As ressalvas do S9-A3-picture e do S16-A4-quadro têm ADR com a medição real.
+- **O que reprovou:** o `PROGRESSO.md` (última verificação da Sprint 17, a auditoria dada como feita, as tarefas sem hashes, nenhuma entrada no Diário) e a lista de arquivos criados deste relatório. Corrigido.

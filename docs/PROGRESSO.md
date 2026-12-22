@@ -4,8 +4,8 @@
 
 - **Fase 0 (entrevista):** CONCLUÍDA (2026-12-09)
 - **Escopo:** v1 + v2, Sprints 0 a 11; ampliado em 2026-12-16 com as Sprints 12 e 13 (timeline de edição e sequência de vários vídeos, `DECISOES.md` item 15); ampliado em 2026-12-18 com as Sprints 14 e 15 (prévia completa e faixas da sequência, `DECISOES.md` item 16); ampliado em 2026-12-19 com as Sprints 16 e 17 (transições e sobreposições da sequência, `DECISOES.md` item 18); ampliado em 2026-12-19 com as Sprints 18 e 19 (cor das camadas queimadas e sequência com fontes de cores diferentes, `DECISOES.md` item 19)
-- **Sprint atual:** 18 — Cor das camadas queimadas (EM ANDAMENTO, branch `sprint/18-layer-colour`). Não há release pública, por decisão do usuário (`DECISOES.md` item 17).
-- **Última verificação completa:** 2026-12-19, `verify` com exit code 0, 11 de 11 passos, sobre o fechamento da Sprint 17 (873b95f, `logs/verify-s17.log`; a rodada do auditor sobre a620b51 em `logs/auditoria-17-verify.log`)
+- **Sprint atual:** 18 — Cor das camadas queimadas (EM AUDITORIA, branch `sprint/18-layer-colour`). Não há release pública, por decisão do usuário (`DECISOES.md` item 17).
+- **Última verificação completa:** 2026-12-22, `verify` com exit code 0, 11 de 11 passos, sobre a Sprint 18 (5bac18a, `logs/verify-s18.log`; a rodada do auditor sobre 37741e7, também 11 de 11, em `logs/auditoria-18.log`)
 - **Resumo do projeto:** [ANDAMENTO.md](ANDAMENTO.md)
 
 ## Sprints
@@ -32,24 +32,26 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 | 15 | Faixas da sequência | CONCLUÍDA | 2026-12-18 | 2026-12-19 | APROVADA (1ª auditoria) | [sprint-15.md](sprints/sprint-15.md) | sprint-15 |
 | 16 | Transições entre clipes | CONCLUÍDA COM RESSALVAS | 2026-12-19 | 2026-12-19 | APROVADA COM RESSALVAS (1ª auditoria) | [sprint-16.md](sprints/sprint-16.md) | sprint-16 |
 | 17 | Sobreposições da sequência e música depois do pulo | CONCLUÍDA COM RESSALVAS | 2026-12-19 | 2026-12-19 | APROVADA COM RESSALVAS (2ª auditoria) | [sprint-17.md](sprints/sprint-17.md) | sprint-17 |
-| 18 | Cor das camadas queimadas | EM ANDAMENTO | 2026-12-19 | | | | |
+| 18 | Cor das camadas queimadas | EM AUDITORIA | 2026-12-19 | | 1º ciclo REPROVADA, só pelo C4 | [sprint-18.md](sprints/sprint-18.md) | |
 | 19 | Sequência com fontes de cores diferentes | PENDENTE | | | | | |
 
 ## Tarefas da sprint atual
 
 ### Sprint 18 — Cor das camadas queimadas
 
-- [x] S18-T01 — ADR 0032, a Sprint 18 e a 19 em `SPRINTS.md` e o item 19 de `DECISOES.md`, antes de qualquer código. Red team: a prévia não lê toda fonte sem marca como BT.709; medido no Edge, ela lê BT.601 abaixo de 720 linhas de altura codificada, e o plano passou a seguir essa regra (ADR 0032, "O que foi medido antes do ADR").
-- [x] S18-T02 — Medidas de antes: a descrição que a cadeia de cor deixa na saída e o desvio de cor das camadas no código de hoje. Medido: até 19 níveis nas fontes HD e 22 no B-roll sobre a fonte SD; achado maior, a exportação de um vídeo perde a descrição de cor de toda fonte (ADR 0032, emendas da S18-T02).
-- [x] S18-T03 — `source_colour` pela altura (ADR 0032, itens 1 e 2), em todos os usos, com testes. O build passou a rodar no F: (B16 resolvido com uma junção, sem apagar nada).
-- [x] S18-T04 — Camadas queimadas: base marcada, B-roll lido pela própria descrição, a descrição de antes de volta (itens 3 a 5 e 7), com testes. A primeira medida deu 5 a 23 níveis: o `overlay=format=auto` do FFmpeg 9.1 levava a base inteira ao RGBA e de volta, e o `setparams` do B-roll entrava na negociação de cor do grafo. As camadas passaram a `format=yuv420` e o B-roll é lido no próprio `scale` (emenda dos itens 3 e 4). O S10-A3 e o S8-A2 (`anchors.rs`) foram revistos na mesma emenda.
-- [x] S18-T05 — Descrição da saída de um vídeo quando a altura muda a leitura (item 6), com testes; o S18-A2 no `layer_colour.rs` (emenda do item 14: o "1080p" da fonte SD é quadrado, porque o plano sem formato nunca amplia).
-- [x] S18-T06 — Teste do texto que não desenha nada (item 8). O teto de 1,10 % do S16-A4-quadro (item 9) entra com o accept da sprint, na S18-T07, com teste próprio no `xtask`.
-- [x] S18-T07 — `cargo xtask accept --sprint 18`: fontes, exportações, S18-A1 com a guarda do Edge, S18-A2 e as regressões, com o teto de 1,10 % do S16-A4-quadro (item 9) e o teste dele. Accept parcial (camadas, Edge, testes): S18-A1 3,00 níveis, a guarda do Edge 0,038 nível em 70 regiões, S18-A2 0,490 % com controle de 3,072 %, as cinco descrições iguais às da fonte.
-- [x] S18-T08 — Documentação do usuário, `verify` completo (11 de 11), `accept --sprint 18` (exit 0, 37 métricas), relatório e auditoria. A primeira rodada completa reprovou o S17-A2 pela régua (BT.709 fixo) e o S9-A3-picture pela ressalva da Sprint 9; emenda do item 16 antes do código.
+- [x] S18-T01 (e54fb80) — ADR 0032, a Sprint 18 e a 19 em `SPRINTS.md` e o item 19 de `DECISOES.md`, antes de qualquer código. Red team: a prévia não lê toda fonte sem marca como BT.709; medido no Edge, ela lê BT.601 abaixo de 720 linhas de altura codificada, e o plano passou a seguir essa regra (ADR 0032, "O que foi medido antes do ADR").
+- [x] S18-T02 (268eed2) — Medidas de antes: a descrição que a cadeia de cor deixa na saída e o desvio de cor das camadas no código de hoje. Medido: até 19 níveis nas fontes HD e 22 no B-roll sobre a fonte SD; achado maior, a exportação de um vídeo perde a descrição de cor de toda fonte (ADR 0032, emendas da S18-T02).
+- [x] S18-T03 (4f341e9) — `source_colour` pela altura (ADR 0032, itens 1 e 2), em todos os usos, com testes. O build passou a rodar no F: (B16 resolvido com uma junção, sem apagar nada).
+- [x] S18-T04 (5b23af5) — Camadas queimadas: base marcada, B-roll lido pela própria descrição, a descrição de antes de volta (itens 3 a 5 e 7), com testes. A primeira medida deu 5 a 23 níveis: o `overlay=format=auto` do FFmpeg 9.1 levava a base inteira ao RGBA e de volta, e o `setparams` do B-roll entrava na negociação de cor do grafo. As camadas passaram a `format=yuv420` e o B-roll é lido no próprio `scale` (emenda dos itens 3 e 4). O S10-A3 e o S8-A2 (`anchors.rs`) foram revistos na mesma emenda.
+- [x] S18-T05 (5b23af5) — Descrição da saída de um vídeo quando a altura muda a leitura (item 6), com testes; o S18-A2 no `layer_colour.rs` (emenda do item 14: o "1080p" da fonte SD é quadrado, porque o plano sem formato nunca amplia).
+- [x] S18-T06 (90eea1d) — Teste do texto que não desenha nada (item 8). O teto de 1,10 % do S16-A4-quadro (item 9) entra com o accept da sprint, na S18-T07, com teste próprio no `xtask`.
+- [x] S18-T07 (1088227) — `cargo xtask accept --sprint 18`: fontes, exportações, S18-A1 com a guarda do Edge, S18-A2 e as regressões, com o teto de 1,10 % do S16-A4-quadro (item 9) e o teste dele. Accept parcial (camadas, Edge, testes): S18-A1 3,00 níveis, a guarda do Edge 0,038 nível em 70 regiões, S18-A2 0,490 % com controle de 3,072 %, as cinco descrições iguais às da fonte.
+- [x] S18-T08 (1342ac9, 5bac18a, 37741e7) — Documentação do usuário, `verify` completo (11 de 11), `accept --sprint 18` (exit 0, 37 métricas) e relatório. A primeira rodada completa reprovou o S17-A2 pela régua (BT.709 fixo) e o S9-A3-picture pela ressalva da Sprint 9; a emenda do item 16 veio antes do código.
+- [ ] S18-T09 — Auditoria. 1º ciclo REPROVADA só pelo C4 (este arquivo e a lista de arquivos do relatório); os critérios técnicos se reproduziram (verify 11 de 11, accept 37 de 37).
 
 ## Diário
 
+- 2026-12-22 — Sprint 18: S18-T03 a S18-T08 feitas, depois do disco cheio (B16, resolvido com uma junção de `target/` para o F:, sem apagar nada). A causa do desvio de cor das camadas era o `overlay=format=auto` do FFmpeg 9.1 e a negociação de cor de um `setparams` na entrada do vídeo de sobreposição. A primeira rodada completa do accept reprovou o S17-A2 (2,115 %) pela régua das medidas da sequência, que lia tudo como BT.709, e o S9-A3-picture (1,179 %) pela ressalva da Sprint 9. A emenda do item 16 do ADR 0032 veio antes do código, e o accept fechou com exit 0. O 1º ciclo da auditoria reprovou só pelo C4.
 - 2026-12-16 — Sprint 13 iniciada no branch `sprint/13-sequence`, a partir de `main` com a Sprint 12. ADR 0025 com as decisões e as regras de medição antes de qualquer código.
 - 2026-12-16 — Sprint 13: S13-T01 feita. A prova dos dois `<video>` alternados passou no Edge: 900 emendas entre proxies de 30 e 25 fps, 0 quadros errados, 100 % em dia, atraso máximo de 0,82 quadro. O controle sem espera deu de 80 % a 86 %. O player segue o ADR 0025, item 12, com os dois ajustes da nota. Próximo passo: S13-T02 (modelo).
 - 2026-12-16 — Sprint 13: S13-T02 e S13-T03 feitas.

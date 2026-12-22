@@ -105,7 +105,7 @@
       "unit": "%",
       "target": ">= 97, and the layer redrawn as it plays",
       "pass": true,
-      "note": "15 s from 2 s of source, across the joins, four passes in one launch, layer and still in turn; pass 1 (layer): 449 of 449 (100.0%), 0 dropped, missing [], 59 redraws (p95 6.6 ms), 0 long tasks (longest 0 ms), animation frames p95 16.9 ms max 17.0 ms, focus (true, true), visible (true, true); pass 2 (still): 449 of 449 (100.0%), 0 dropped, missing [], 0 redraws (p95 0.0 ms), 0 long tasks (longest 0 ms), animation frames p95 16.9 ms max 17.0 ms, focus (true, true), visible (true, true); pass 3 (layer): 449 of 449 (100.0%), 0 dropped, missing [], 59 redraws (p95 6.7 ms), 0 long tasks (longest 0 ms), animation frames p95 16.9 ms max 17.0 ms, focus (true, true), visible (true, true); pass 4 (still): 449 of 449 (100.0%), 0 dropped, missing [], 0 redraws (p95 0.0 ms), 0 long tasks (longest 0 ms), animation frames p95 16.9 ms max 17.0 ms, focus (true, true), visible (true, true)"
+      "note": "15 s from 2 s of source, across the joins, four passes in one launch, layer and still in turn; pass 1 (layer): 449 of 449 (100.0%), 0 dropped, missing [], 59 redraws (p95 7.0 ms), 0 long tasks (longest 0 ms), animation frames p95 16.9 ms max 17.0 ms, focus (true, true), visible (true, true); pass 2 (still): 449 of 449 (100.0%), 0 dropped, missing [], 0 redraws (p95 0.0 ms), 0 long tasks (longest 0 ms), animation frames p95 16.8 ms max 17.0 ms, focus (true, true), visible (true, true); pass 3 (layer): 449 of 449 (100.0%), 0 dropped, missing [], 59 redraws (p95 7.2 ms), 0 long tasks (longest 0 ms), animation frames p95 16.9 ms max 17.0 ms, focus (true, true), visible (true, true); pass 4 (still): 449 of 449 (100.0%), 0 dropped, missing [], 0 redraws (p95 0.0 ms), 0 long tasks (longest 0 ms), animation frames p95 16.8 ms max 17.0 ms, focus (true, true), visible (true, true)"
     },
     {
       "id": "S18-S9-A3-speech",
@@ -146,11 +146,11 @@
     {
       "id": "S18-S14-A3",
       "description": "de novo, ADR 0032: diferença absoluta média entre o palco da página (o player da sequência, com o quadro sem perdas da fonte) e a exportação, pior de 9 quadros (3 de cada clipe: 9:16 com barras, zoom, LUT e ajustes), na imagem do clipe e nas barras",
-      "value": 0.6003209091444386,
+      "value": 0.6722475595024614,
       "unit": "% de 255",
       "target": "<= 1 em todo quadro, imagem e barras",
       "pass": true,
-      "note": "clipe 0, quadro 54 da fonte: imagem 0.558 %, barras 0.007 %, deslocada 2 px 1.425 %; clipe 0, quadro 90 da fonte: imagem 0.600 %, barras 0.006 %, deslocada 2 px 1.493 %; clipe 0, quadro 126 da fonte: imagem 0.582 %, barras 0.006 %, deslocada 2 px 1.421 %; clipe 0: imagem nas colunas 435..842 de 1280; clipe 1, quadro 54 da fonte: imagem 0.041 %, deslocada 2 px 1.162 %, LUT do vizinho 3.740 %; clipe 1, quadro 90 da fonte: imagem 0.184 %, deslocada 2 px 1.224 %, LUT do vizinho 3.603 %; clipe 1, quadro 126 da fonte: imagem 0.063 %, deslocada 2 px 1.143 %, LUT do vizinho 3.734 %; clipe 1: imagem nas colunas 0..1280 de 1280; clipe 2, quadro 54 da fonte: imagem 0.415 %, deslocada 2 px 1.327 %, LUT do vizinho 3.806 %; clipe 2, quadro 90 da fonte: imagem 0.424 %, deslocada 2 px 1.322 %, LUT do vizinho 3.799 %; clipe 2, quadro 126 da fonte: imagem 0.436 %, deslocada 2 px 1.317 %, LUT do vizinho 3.806 %; clipe 2: imagem nas colunas 0..1280 de 1280"
+      "note": "clipe 0, quadro 54 da fonte: imagem 0.672 %, barras 0.007 %, deslocada 2 px 1.547 %; clipe 0, quadro 90 da fonte: imagem 0.600 %, barras 0.006 %, deslocada 2 px 1.493 %; clipe 0, quadro 126 da fonte: imagem 0.582 %, barras 0.006 %, deslocada 2 px 1.421 %; clipe 0: imagem nas colunas 435..842 de 1280; clipe 1, quadro 54 da fonte: imagem 0.041 %, deslocada 2 px 1.162 %, LUT do vizinho 3.740 %; clipe 1, quadro 90 da fonte: imagem 0.184 %, deslocada 2 px 1.224 %, LUT do vizinho 3.603 %; clipe 1, quadro 126 da fonte: imagem 0.063 %, deslocada 2 px 1.143 %, LUT do vizinho 3.734 %; clipe 1: imagem nas colunas 0..1280 de 1280; clipe 2, quadro 54 da fonte: imagem 0.415 %, deslocada 2 px 1.327 %, LUT do vizinho 3.806 %; clipe 2, quadro 90 da fonte: imagem 0.424 %, deslocada 2 px 1.322 %, LUT do vizinho 3.799 %; clipe 2, quadro 126 da fonte: imagem 0.436 %, deslocada 2 px 1.317 %, LUT do vizinho 3.806 %; clipe 2: imagem nas colunas 0..1280 de 1280"
     },
     {
       "id": "S18-S14-A3-controle-lut",
@@ -228,7 +228,7 @@
       "unit": "de 50",
       "target": ">= 48 e 0 quadros errados",
       "pass": true,
-      "note": "atraso de 0.29 a 0.80 quadro; 0 errados (0 sem os quadros da regra); 50 janelas; sonda do app (WebView2); relatório em logs/accept-s16-passagens-dissolver.json"
+      "note": "atraso de 0.30 a 0.81 quadro; 0 errados (0 sem os quadros da regra); 50 janelas; sonda do app (WebView2); relatório em logs/accept-s16-passagens-dissolver.json"
     },
     {
       "id": "S18-S16-A4-pulos-dissolver",
@@ -254,7 +254,7 @@
       "unit": "passou (1) ou não (0)",
       "target": "1",
       "pass": true,
-      "note": "clipes reprovados: []; pior clipe pela regra do S14-A4: 87.5 %"
+      "note": "clipes reprovados: []; pior clipe pela regra do S14-A4: 92.3 %"
     },
     {
       "id": "S18-S16-A4-passagens-preto",
@@ -263,7 +263,7 @@
       "unit": "de 50",
       "target": ">= 48 e 0 quadros errados",
       "pass": true,
-      "note": "atraso de 0.29 a 0.80 quadro; 0 errados (0 sem os quadros da regra); 50 janelas; sonda do app (WebView2); relatório em logs/accept-s16-passagens-preto.json"
+      "note": "atraso de 0.29 a 0.81 quadro; 0 errados (0 sem os quadros da regra); 50 janelas; sonda do app (WebView2); relatório em logs/accept-s16-passagens-preto.json"
     },
     {
       "id": "S18-S16-A4-pulos-preto",
@@ -289,7 +289,7 @@
       "unit": "passou (1) ou não (0)",
       "target": "1",
       "pass": true,
-      "note": "clipes reprovados: []; pior clipe pela regra do S14-A4: 87.5 %"
+      "note": "clipes reprovados: []; pior clipe pela regra do S14-A4: 94.4 %"
     },
     {
       "id": "S18-S17-A1",
