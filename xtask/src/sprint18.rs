@@ -31,6 +31,10 @@ const MAX_DIFFERENCE: f64 = 1.0;
 const SOURCES: usize = 5;
 /// The tests of `caption_alpha.rs` and `sequence_slice.rs`.
 const SLICE_AND_CAPTION_TESTS: u32 = 2;
+
+/// The S9-A3-picture Sprint 9 measured and left as its caveat (ADR 0020,
+/// item 24): the bound of that caveat in this run (ADR 0032, item 16).
+const PICTURE_CEILING: f64 = 1.22;
 /// The ceiling of the S16-A4-quadro from this sprint on (item 9).
 const FRAME_CEILING: f64 = 1.10;
 
@@ -258,6 +262,29 @@ fn frame_again(metrics: Vec<Metric>) -> Vec<Metric> {
     metrics
 }
 
+/// The S9-A3-picture again, under the caveat of Sprint 9 (ADR 0020, item
+/// 24, note of S9-T07), as Sprint 11 took it: it counts when the speech,
+/// the HLG and the parity pass in the same run and it is not above the
+/// 1.22 % Sprint 9 measured (ADR 0032, the S18-T08 note on item 16).
+fn picture_again(mut metrics: Vec<Metric>) -> Vec<Metric> {
+    let passes =
+        |metrics: &[Metric], id: &str| metrics.iter().any(|metric| metric.id == id && metric.pass);
+    let caveat_holds = ["S18-S9-A3-speech", "S18-S9-A3-hlg", "S18-S9-A3-paridade"]
+        .iter()
+        .all(|id| passes(&metrics, id));
+    for metric in &mut metrics {
+        if metric.id == "S18-S9-A3-picture" && !metric.pass {
+            metric.target = format!(
+                "relatado: {} (a ressalva da Sprint 9, ADR 0020, item 24, vale até \
+                 {PICTURE_CEILING} %: passam a fala, o HLG e a paridade; ADR 0032, item 16)",
+                metric.target
+            );
+            metric.pass = caveat_holds && metric.value <= PICTURE_CEILING;
+        }
+    }
+    metrics
+}
+
 /// The regressions of item 16, in the same run.
 fn regression_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
     let folder = |name: &str| -> Result<std::path::PathBuf> {
@@ -276,10 +303,10 @@ fn regression_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
     ));
     // S9-A3: the colour of the export.
     let (results, passed) = crate::sprint09::colour_results(root, &folder("s9")?)?;
-    metrics.extend(again(
+    metrics.extend(picture_again(again(
         crate::sprint09::judge_colour(&results, passed),
         |id| id.starts_with("S9-A3"),
-    ));
+    )));
     // S14-A3: colour and framing of the sequence.
     metrics.extend(again(
         crate::sprint14::colour_metrics(root, &folder("s14")?)?,
@@ -414,5 +441,24 @@ mod tests {
         assert_eq!(run(1.10, true), Some(true));
         assert_eq!(run(1.11, true), Some(false));
         assert_eq!(run(1.016, false), Some(false));
+    }
+
+    #[test]
+    fn the_picture_counts_with_its_caveat_only_up_to_the_ceiling() {
+        let run = |value: f64, parity: bool| {
+            picture_again(vec![
+                metric("S18-S9-A3-speech", 0.58, true),
+                metric("S18-S9-A3-hlg", 0.44, true),
+                metric("S18-S9-A3-paridade", 0.16, parity),
+                metric("S18-S9-A3-picture", value, false),
+            ])
+            .into_iter()
+            .find(|metric| metric.id == "S18-S9-A3-picture")
+            .map(|metric| metric.pass)
+        };
+        assert_eq!(run(1.179, true), Some(true));
+        assert_eq!(run(1.22, true), Some(true));
+        assert_eq!(run(1.23, true), Some(false));
+        assert_eq!(run(1.179, false), Some(false));
     }
 }

@@ -526,7 +526,8 @@ fn through_420(file: &Path, size: usize) -> Result<Vec<u8>> {
 /// fades and the guard without the overlays.
 pub(crate) fn overlay_preview_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
     use crate::sprint14::{
-        decode_bt709, decode_picture, export_project, placed_clips, region_difference,
+        decode_picture, decode_read, export_project, file_reading, placed_clips, region_difference,
+        source_reading,
     };
 
     let work = work.join("sobreposicao");
@@ -569,7 +570,12 @@ pub(crate) fn overlay_preview_metrics(root: &Path, work: &Path) -> Result<Vec<Me
             .get((frame - placed.export_frame) as usize)
             .with_context(|| format!("frame {frame} is not in clip {clip}"))?;
         let asset = assets.get(clip).context("a clip without its video")?;
-        let decoded = decode_bt709(Path::new(&asset.original_path), &[source].into(), size)?;
+        let decoded = decode_read(
+            Path::new(&asset.original_path),
+            &[source].into(),
+            size,
+            source_reading(asset),
+        )?;
         let file = format!("fonte-{index}.rgb");
         fs::write(folder.join(&file), &decoded[0])?;
         manifest.push(serde_json::json!({
@@ -646,8 +652,8 @@ pub(crate) fn overlay_preview_metrics(root: &Path, work: &Path) -> Result<Vec<Me
     }
     let wanted: std::collections::BTreeSet<i64> =
         OVERLAY_SAMPLES.iter().map(|&(frame, _)| frame).collect();
-    let with_frames = decode_bt709(&with_file, &wanted, size)?;
-    let without_frames = decode_bt709(&without_file, &wanted, size)?;
+    let with_frames = decode_read(&with_file, &wanted, size, file_reading(&with_file)?)?;
+    let without_frames = decode_read(&without_file, &wanted, size, file_reading(&without_file)?)?;
     let at = |frames: &[Vec<u8>], frame: i64| -> Result<Vec<u8>> {
         let index = wanted
             .iter()

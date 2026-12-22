@@ -1904,16 +1904,40 @@ pub(crate) fn picture_columns(frames: &[&[u8]], width: usize) -> std::ops::Range
     first..end
 }
 
-/// Decodes the frames `wanted` of `video` as RGB, reading its pixels as
-/// BT.709 at the limited range: the reading of the colour chain for a
-/// source that says nothing (`ae_media::source_colour`), so that the
-/// frames the stage draws and those of the export are read alike. FFmpeg
-/// alone reads such a source as BT.601 (item 12, clarification).
-pub(crate) fn decode_bt709(
+/// How the pixels of a source are read: as the colour chain reads them
+/// (`ae_media::source_colour`), by its marks or, without them, by its shown
+/// height (ADR 0032, item 1 and the S18-T08 note on item 16).
+pub(crate) fn source_reading(asset: &ae_core::project::MediaAsset) -> (&'static str, &'static str) {
+    asset.probe.video.as_ref().map_or(("bt709", "tv"), |video| {
+        ae_media::source_colour(video, asset.flags.hdr.is_some())
+    })
+}
+
+/// How the webview reads the pixels of an exported file: by its marks or,
+/// without them, by its coded height (`ae_media::file_colour`; ADR 0032,
+/// item 12 and the S18-T08 note on item 16).
+pub(crate) fn file_reading(video: &Path) -> Result<(&'static str, &'static str)> {
+    let info = ae_media::probe(Path::new("ffprobe"), video)?;
+    let stream = info
+        .video
+        .as_ref()
+        .with_context(|| format!("{}: no video stream", video.display()))?;
+    Ok(ae_media::file_colour(stream))
+}
+
+/// Decodes the frames `wanted` of `video` as RGB, reading its pixels with
+/// the matrix and the range of `reading` (`source_reading` or
+/// `file_reading`), so that the frames the stage draws and those of the
+/// export are read as the preview and the webview read them. FFmpeg alone
+/// reads a file that says nothing as BT.601 at any height (item 12,
+/// clarification).
+pub(crate) fn decode_read(
     video: &Path,
     wanted: &std::collections::BTreeSet<i64>,
     size: usize,
+    reading: (&str, &str),
 ) -> Result<Vec<Vec<u8>>> {
+    let (matrix, range) = reading;
     let select = wanted
         .iter()
         .map(|frame| format!("eq(n\\,{frame})"))
@@ -1925,7 +1949,7 @@ pub(crate) fn decode_bt709(
         .args([
             "-vf",
             &format!(
-                "select='{select}',scale=in_color_matrix=bt709:in_range=tv:\
+                "select='{select}',scale=in_color_matrix={matrix}:in_range={range}:\
                  flags=accurate_rnd+full_chroma_int,format=rgb24"
             ),
             "-fps_mode",
@@ -2018,7 +2042,7 @@ pub(crate) fn colour_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
             samples.push((clip, source, export));
         }
     }
-    let export_frames = decode_bt709(&exported, &wanted, size)?;
+    let export_frames = decode_read(&exported, &wanted, size, file_reading(&exported)?)?;
     let export_of = |export: i64| -> Result<&Vec<u8>> {
         let index = wanted
             .iter()
@@ -2032,7 +2056,7 @@ pub(crate) fn colour_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
             .get(clip)
             .with_context(|| format!("no video for clip {clip}"))?;
         let path = Path::new(&asset.original_path);
-        let frames = decode_bt709(path, &[source].into(), size)?;
+        let frames = decode_read(path, &[source].into(), size, source_reading(asset))?;
         let file = format!("fonte-{index}.rgb");
         fs::write(folder.join(&file), &frames[0])?;
         manifest.push(serde_json::json!({

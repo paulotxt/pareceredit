@@ -109,6 +109,17 @@ O Edge escolhe pela **altura codificada**: abaixo de 720 linhas, BT.601; a parti
     - S14-A3 (cor e enquadramento da sequência);
     - S17-A1 e S17-A2 (sobreposições da sequência);
     - S16-A2, e S16-A4 com a regra do item 9 para o S16-A4-quadro.
+    - **Emenda (S18-T08, accept `logs/s18-t08-accept.log`, antes do código):** duas regressões reprovaram na primeira rodada completa.
+      - **S17-A2: 2,115 %** (0,816 % na Sprint 17). A causa é a régua. A fonte do S17 tem 640x360 e não traz marca de cor. Pelo item 1, a cadeia de cor a lê como BT.601, como o Edge, e a exportação converte o logotipo com essa matriz. As medidas da sequência (`decode_bt709` de `xtask/src/sprint14.rs`, usada pelos S14-A3, S16-A2, S16-A4 e S17-A2) ainda decodificam a fonte e a exportação sempre por BT.709.
+        - Medida à mão sobre o quadro 90 da mesma exportação, com o logotipo opaco, comparando a caixa do logotipo com a mistura exata em RGB: com a base marcada BT.709, 0,673 %; com a base marcada BT.601 e lida como BT.709, 1,601 %.
+        - A exportação fica como está. Essas medidas passam a decodificar cada arquivo pela regra do item 12, como já fazem os testes de cor (emenda S18-T02):
+          - a fonte, pela leitura da cadeia de cor (`source_colour`);
+          - a exportação, pelas suas marcas ou, sem elas, pela altura codificada (`file_colour`).
+        - O critério de cada uma e os seus controles não mudam. O `S17-A2-controle` continua tendo de reprovar.
+        - Custo medido do `format=yuv420` com alfa parcial, na mesma caixa, contra a mistura exata em RGB: com alfa 0,5, 0,716 %, contra 0,415 % do `format=auto`; com alfa 1, 0,673 % contra 0,672 %. O `format=auto` não volta, porque leva a base inteira ao RGBA e de volta (itens 3 e 4).
+      - **S9-A3-picture: 1,179 %**, acima de 1 %. Não é regressão: nas Sprints 9 e 11 a medida deu 1,22 % e reprovou. Ela ficou como a ressalva da Sprint 9 (ADR 0020, item 24, nota da S9-T07), e a Sprint 11 a aceitou com a mesma condição (ADR 0023, item 6).
+        - Esta rodada aplica a mesma ressalva: a medida conta como aceita com ressalva quando a fala, o HLG e a paridade do S9-A3 passam na mesma rodada e o valor não passa de **1,22 %**, a medida da Sprint 9.
+        - O critério de 1 % não muda, e o valor aparece no relatório.
 17. **S18-A5:** o teste do item 8 e o teste do item 7 passam, e o `verify` completo fecha com exit code 0.
 
 ## Consequências

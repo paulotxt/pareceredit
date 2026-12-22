@@ -517,8 +517,12 @@ pub(crate) fn frame_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
         let asset = assets
             .get(clip)
             .with_context(|| format!("no video for clip {clip}"))?;
-        let frames =
-            sprint14::decode_bt709(Path::new(&asset.original_path), &[frame].into(), size)?;
+        let frames = sprint14::decode_read(
+            Path::new(&asset.original_path),
+            &[frame].into(),
+            size,
+            sprint14::source_reading(asset),
+        )?;
         frames.into_iter().next().context("no frame decoded")
     };
     // The two transitions, and the dissolve again with the stage that waits
@@ -610,7 +614,8 @@ pub(crate) fn frame_metrics(root: &Path, work: &Path) -> Result<Vec<Metric>> {
     if captures.len() != kinds.len() {
         bail!("{} of {} frames captured", captures.len(), kinds.len());
     }
-    let export_frames = sprint14::decode_bt709(&exported, &wanted, size)?;
+    let export_frames =
+        sprint14::decode_read(&exported, &wanted, size, sprint14::file_reading(&exported)?)?;
     let mut lines = Vec::new();
     let (mut worst, mut control_least, mut handle) = (0.0_f64, f64::INFINITY, f64::NAN);
     let mut worst_black = 0.0_f64;
