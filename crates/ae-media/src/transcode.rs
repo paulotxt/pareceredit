@@ -305,26 +305,57 @@ pub fn segment_marks(video: &VideoStream, hdr: bool) -> String {
     )
 }
 
-/// The matrix and the range of the pixels of `video`, by the names of the
-/// `scale` filter: BT.709 at the limited range when it says nothing, as the
-/// players read a source in high definition; an HDR source is mapped to
-/// BT.709 by the export.
+/// From this many coded lines on, the webview reads a picture without a
+/// matrix as BT.709; under it, as BT.601 (measured in Edge, ADR 0032).
+pub const UNMARKED_BT709_LINES: u32 = 720;
+
+/// The matrix and the range of the pixels of the source `video`, by the
+/// names of the `scale` filter: what the preview shows it with. The preview
+/// plays the proxy, whose height is the shown height of the source capped
+/// at 720 lines, so an unmarked matrix follows the shown height (ADR 0032,
+/// item 1). An HDR source is mapped to BT.709 by the export.
 pub fn source_colour(video: &VideoStream, hdr: bool) -> (&'static str, &'static str) {
     if hdr {
         return ("bt709", "tv");
     }
+    picture_colour(video, video.display_size().1)
+}
+
+/// The matrix and the range of the pixels of a video the preview plays as
+/// it is (a video overlay): an unmarked matrix follows its coded height,
+/// as the webview reads it (ADR 0032, item 1).
+pub fn file_colour(video: &VideoStream) -> (&'static str, &'static str) {
+    picture_colour(video, video.height)
+}
+
+/// The matrix and the range of `video` when the picture played is `lines`
+/// high: its own marks, and the webview's reading where it has none
+/// (BT.601 under [`UNMARKED_BT709_LINES`], BT.709 from there; the limited
+/// range).
+fn picture_colour(video: &VideoStream, lines: u32) -> (&'static str, &'static str) {
     let matrix = match video.color_space.as_deref() {
         Some("smpte170m" | "bt470bg") => "bt601",
         Some("bt2020nc" | "bt2020c") => "bt2020",
         Some("fcc") => "fcc",
         Some("smpte240m") => "smpte240m",
-        _ => "bt709",
+        Some("bt709") => "bt709",
+        _ => unmarked_matrix(lines),
     };
     let range = match video.color_range.as_deref() {
         Some("pc" | "jpeg") => "pc",
         _ => "tv",
     };
     (matrix, range)
+}
+
+/// How the webview reads the matrix of a picture `lines` high that does
+/// not say it.
+pub fn unmarked_matrix(lines: u32) -> &'static str {
+    if lines < UNMARKED_BT709_LINES {
+        "bt601"
+    } else {
+        "bt709"
+    }
 }
 
 /// A file read by the graph for its picture, with the options that go
@@ -608,10 +639,30 @@ mod tests {
             segment_marks(&video, false),
             "setparams=range=pc:colorspace=smpte170m:color_primaries=smpte170m:color_trc=bt709"
         );
-        // Unmarked: read as high definition by the colour chain.
+        // Unmarked: read as the webview reads it, by the height (ADR 0032,
+        // item 1). The source follows its shown height, a file played as it
+        // is its coded height.
         video.color_space = None;
         video.color_range = None;
+        assert_eq!(source_colour(&video, false), ("bt601", "tv"));
+        assert_eq!(file_colour(&video), ("bt601", "tv"));
+        video.height = 720;
+        video.width = 1280;
         assert_eq!(source_colour(&video, false), ("bt709", "tv"));
+        assert_eq!(file_colour(&video), ("bt709", "tv"));
+        // Shown 544 lines high, coded 1280 wide and 544 high.
+        video.height = 544;
+        video.rotation = 90;
+        assert_eq!(source_colour(&video, false), ("bt709", "tv"));
+        assert_eq!(file_colour(&video), ("bt601", "tv"));
+        video.rotation = 0;
+        // A marked matrix is kept at any height; HDR is mapped to BT.709.
+        video.color_space = Some("bt709".into());
+        assert_eq!(source_colour(&video, false), ("bt709", "tv"));
+        video.color_space = Some("bt470bg".into());
+        video.color_range = Some("jpeg".into());
+        assert_eq!(source_colour(&video, false), ("bt601", "pc"));
+        assert_eq!(source_colour(&video, true), ("bt709", "tv"));
     }
     use ae_core::time::Micros;
 

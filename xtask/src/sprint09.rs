@@ -428,7 +428,10 @@ fn cli_metric(root: &Path, work: &Path) -> Result<Metric> {
 }
 
 /// The `results.json` of the colour measurement.
-fn colour_results(root: &Path, work: &Path) -> Result<(serde_json::Map<String, Value>, bool)> {
+pub(crate) fn colour_results(
+    root: &Path,
+    work: &Path,
+) -> Result<(serde_json::Map<String, Value>, bool)> {
     let dump = work.join("cor");
     let output = Command::new("cargo")
         .current_dir(root)
@@ -477,7 +480,7 @@ const FIXTURES: [(&str, &str); 3] = [
 ];
 const ADJUSTMENTS: [&str; 3] = ["a", "b", "c"];
 
-fn judge_colour(results: &serde_json::Map<String, Value>, passed: bool) -> Vec<Metric> {
+pub(crate) fn judge_colour(results: &serde_json::Map<String, Value>, passed: bool) -> Vec<Metric> {
     let get = |name: &str| results.get(name).and_then(Value::as_f64);
     let lossless_ok = ADJUSTMENTS.iter().all(|a| {
         get(&format!("s9a3_lossless_{a}_pct")).is_some_and(|v| v <= COLOUR_LIMIT)

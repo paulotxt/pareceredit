@@ -2463,4 +2463,56 @@ mod tests {
             .collect();
         assert_eq!(sizes, [Some((1920, 1080)), Some((1080, 1920))]);
     }
+
+    fn text_overlay(content: &str) -> ae_tracks::sequence_overlay::SequenceOverlay {
+        use ae_tracks::sequence_overlay::{
+            SequenceOverlay, SequenceOverlayParams, TextParams, TEXT_SIZE, TEXT_TEMPLATE,
+        };
+        SequenceOverlay {
+            op: ae_core::ops::OpId(7),
+            start_us: 0,
+            end_us: 1_000_000,
+            params: SequenceOverlayParams {
+                file: None,
+                text: Some(TextParams {
+                    content: content.into(),
+                    template: TEXT_TEMPLATE.into(),
+                    size: TEXT_SIZE,
+                }),
+                x: 0.5,
+                y: 0.9,
+                width: 0.8,
+                opacity: 1.0,
+                layer: 0,
+                fade_in_ms: 0,
+                fade_out_ms: 0,
+            },
+        }
+    }
+
+    /// S18-A5 (ADR 0032, item 8): a text with no word draws nothing, and the
+    /// export stops with a message that names the overlay. The same overlay
+    /// with a word is the control: it gives a picture.
+    #[test]
+    fn a_text_that_draws_nothing_is_an_error_that_names_the_overlay() {
+        let work = std::env::temp_dir().join(format!("ae-s18a5-{}", std::process::id()));
+        std::fs::create_dir_all(&work).expect("a work folder");
+        let error = overlay_pictures(&[text_overlay(" \n\t ")], &work, (1280, 720))
+            .expect_err("a text without a word draws nothing");
+        assert_eq!(
+            error.to_string(),
+            BatchError::Sequence(
+                "the text of the overlay 7 of the sequence draws nothing: \
+                 check its content and its template"
+                    .into()
+            )
+            .to_string()
+        );
+        assert!(matches!(error, BatchError::Sequence(_)));
+        let pictures = overlay_pictures(&[text_overlay("Título")], &work, (1280, 720))
+            .expect("a text with a word gives a picture");
+        let picture = &pictures[&ae_core::ops::OpId(7)];
+        assert!(picture.is_file());
+        std::fs::remove_dir_all(&work).expect("the work folder removed");
+    }
 }

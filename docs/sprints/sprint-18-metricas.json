@@ -1,0 +1,329 @@
+{
+  "sprint": 18,
+  "fixtures_unchanged": true,
+  "metrics": [
+    {
+      "id": "S18-A1",
+      "description": "cor média de cada região sólida das camadas queimadas (legenda de caixa, imagem e vídeo de sobreposição sem marca e BT.601), lida como o WebView lê a exportação, contra a cor que a prévia mostra: pior canal em cinco fontes",
+      "value": 3.0,
+      "unit": "níveis de 255",
+      "target": "<= 3 em toda região de toda exportação",
+      "pass": true,
+      "note": "5 fontes; sem-marca-hd: 2.00 (bt709 tv); bt709: 2.00 (bt709 tv); bt601: 2.00 (bt601 tv); sem-marca-sd: 2.00 (bt601 tv); bt709-completa: 3.00 (bt709 pc); log em logs/accept-s18-camadas.log"
+    },
+    {
+      "id": "S18-A1-controle",
+      "description": "controle: as mesmas regiões lidas com a outra matriz, o pior canal da exportação que menos reprova",
+      "value": 19.0,
+      "unit": "níveis de 255",
+      "target": "> 3 em cada exportação",
+      "pass": true
+    },
+    {
+      "id": "S18-A2-descricao",
+      "description": "exportações \"Original\" com a descrição de cor da fonte (matriz, faixa, primárias e transferência, pelo ffprobe)",
+      "value": 5.0,
+      "unit": "exportações",
+      "target": "= 5",
+      "pass": true
+    },
+    {
+      "id": "S18-A2",
+      "description": "\"Teste rápido\" de uma fonte HD sem marca e \"1080p\" quadrado de uma fonte SD sem marca: marcados com a matriz dos seus pixels, e a imagem contra a exportação \"Original\" da mesma fonte (regra do S9-A3)",
+      "value": 0.48977371298313566,
+      "unit": "% de 255, pior quadro",
+      "target": "<= 1, as duas saídas marcadas certo",
+      "pass": true,
+      "note": "4 de 4 quadros com a marca certa"
+    },
+    {
+      "id": "S18-A2-controle",
+      "description": "controle: as mesmas saídas lidas pela regra sem a marca (pela altura)",
+      "value": 3.071981410877108,
+      "unit": "% de 255, menor diferença",
+      "target": "> 1",
+      "pass": true
+    },
+    {
+      "id": "S18-A1-edge",
+      "description": "guarda da leitura: o Edge lê as mesmas regiões das mesmas exportações por um canvas, contra a leitura da regra do item 12",
+      "value": 0.03826992753623237,
+      "unit": "níveis de 255, pior canal",
+      "target": "<= 2 em todas as 70 regiões",
+      "pass": true,
+      "note": "70 regiões lidas; log em logs/accept-s18-edge.log"
+    },
+    {
+      "id": "S18-A3",
+      "description": "o grafo de uma exportação sem camadas de uma fonte HD (sem marca, BT.709, BT.601 e HDR) é o de antes mais o setparams final, em todos os formatos; a saída diz a matriz quando a altura mudaria a leitura",
+      "value": 2.0,
+      "unit": "testes",
+      "target": ">= 2, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-export --lib -- an_hd_export_without_layers_only_gains_the_final_marks the_output_says_its_matrix_when_its_height_would_change_the_reading: 2 passaram, 0 falharam"
+    },
+    {
+      "id": "S18-A3-legendas",
+      "description": "os testes das fatias da sequência e das legendas continuam passando: o vídeo de legendas com alfa sobre a exportação sem elas (S10-A3, com a emenda do item 15)",
+      "value": 2.0,
+      "unit": "testes",
+      "target": ">= 2, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-export --test caption_alpha --test sequence_slice: 2 passaram, 0 falharam"
+    },
+    {
+      "id": "S18-A5",
+      "description": "o texto da sequência que não desenha nada para a exportação com uma mensagem que nomeia a sobreposição; o mesmo texto com uma palavra dá a imagem",
+      "value": 1.0,
+      "unit": "testes",
+      "target": ">= 1, 0 falhas",
+      "pass": true,
+      "note": "cargo test -p ae-batch --lib -- a_text_that_draws_nothing_is_an_error_that_names_the_overlay: 1 passaram, 0 falharam"
+    },
+    {
+      "id": "S18-S4-A1",
+      "description": "de novo, ADR 0032: pixels that differ between the preview layer of the app and the export, worst of 20 frames",
+      "value": 0.04306520061728395,
+      "unit": "% of the frame",
+      "target": "<= 0.5, on the output frame the export shows",
+      "pass": true,
+      "note": "highlight template, 18 blocks, cuts joining at 4, 9 and 14 s of output; tolerance 32 per channel (4:2:0 export); per frame: 0.043, 0.017, 0.030, 0.017, 0.030, 0.030, 0.012, 0.043, 0.011, 0.034, 0.008, 0.039, 0.015, 0.028, 0.011, 0.034, 0.008, 0.039, 0.026, 0.039; every capture showed the output time of its own frame"
+    },
+    {
+      "id": "S18-S4-A1-controle",
+      "description": "de novo, ADR 0032: the same captures against the export frame before: comparisons that fail, as they must",
+      "value": 20.0,
+      "unit": "of 20",
+      "target": "= 20 (a preview one frame off is caught)",
+      "pass": true,
+      "note": "least difference one frame off: 0.774% of the frame; per frame: 1.386, 0.949, 1.276, 0.949, 1.276, 1.276, 0.774, 1.386, 1.894, 1.882, 1.194, 2.227, 1.832, 1.574, 1.894, 1.882, 1.194, 2.227, 1.907, 2.502"
+    },
+    {
+      "id": "S18-S4-A4",
+      "description": "de novo, ADR 0032: frames presented by the player of the app while the highlight subtitles animate, 30 fps (requestVideoFrameCallback), worst of the layer passes",
+      "value": 100.0,
+      "unit": "%",
+      "target": ">= 97, and the layer redrawn as it plays",
+      "pass": true,
+      "note": "15 s from 2 s of source, across the joins, four passes in one launch, layer and still in turn; pass 1 (layer): 449 of 449 (100.0%), 0 dropped, missing [], 59 redraws (p95 7.0 ms), 0 long tasks (longest 0 ms), animation frames p95 16.9 ms max 17.0 ms, focus (true, true), visible (true, true); pass 2 (still): 449 of 449 (100.0%), 0 dropped, missing [], 0 redraws (p95 0.0 ms), 0 long tasks (longest 0 ms), animation frames p95 16.8 ms max 17.0 ms, focus (true, true), visible (true, true); pass 3 (layer): 449 of 449 (100.0%), 0 dropped, missing [], 59 redraws (p95 7.2 ms), 0 long tasks (longest 0 ms), animation frames p95 16.9 ms max 17.0 ms, focus (true, true), visible (true, true); pass 4 (still): 449 of 449 (100.0%), 0 dropped, missing [], 0 redraws (p95 0.0 ms), 0 long tasks (longest 0 ms), animation frames p95 16.8 ms max 17.0 ms, focus (true, true), visible (true, true)"
+    },
+    {
+      "id": "S18-S9-A3-speech",
+      "description": "de novo, ADR 0032: fala base: o shader real da prévia sobre a exportação sem cor contra a exportação com a cor, pior de 5 quadros e de 3 ajustes, média da diferença absoluta",
+      "value": 0.5836809810729847,
+      "unit": "%",
+      "target": "<= 1 em cada quadro",
+      "pass": true,
+      "note": "(a) 0.46% (p99 22; pela tabela neutra 0.35%; controle B×E 16.93%); (b) 0.58% (p99 58; pela tabela neutra 0.45%; controle B×E 4.09%); (c) 0.55% (p99 48; pela tabela neutra 0.41%; controle B×E 3.06%); diagnóstico, fora do critério: decodificador do Edge contra o FFmpeg, sem cor, 0.59% (ADR 0020, item 24, nota da S9-T07)"
+    },
+    {
+      "id": "S18-S9-A3-picture",
+      "description": "de novo, ADR 0032: imagem colorida: o shader real da prévia sobre a exportação sem cor contra a exportação com a cor, pior de 5 quadros e de 3 ajustes, média da diferença absoluta",
+      "value": 1.1787905092592592,
+      "unit": "%",
+      "target": "relatado: <= 1 em cada quadro (a ressalva da Sprint 9, ADR 0020, item 24, vale até 1.22 %: passam a fala, o HLG e a paridade; ADR 0032, item 16)",
+      "pass": true,
+      "note": "(a) 0.95% (p99 36; pela tabela neutra 0.47%; controle B×E 17.83%); (b) 1.18% (p99 75; pela tabela neutra 0.90%; controle B×E 2.01%); (c) 1.14% (p99 63; pela tabela neutra 0.82%; controle B×E 1.98%); diagnóstico, fora do critério: decodificador do Edge contra o FFmpeg, sem cor, 1.34% (ADR 0020, item 24, nota da S9-T07)"
+    },
+    {
+      "id": "S18-S9-A3-hlg",
+      "description": "de novo, ADR 0032: HLG: o shader real da prévia sobre a exportação sem cor contra a exportação com a cor, pior de 5 quadros e de 3 ajustes, média da diferença absoluta",
+      "value": 0.4367607343863472,
+      "unit": "%",
+      "target": "<= 1 em cada quadro",
+      "pass": true,
+      "note": "(a) 0.42% (p99 7; pela tabela neutra 0.41%; controle B×E 15.42%); (b) 0.38% (p99 26; pela tabela neutra 0.37%; controle B×E 7.46%); (c) 0.44% (p99 20; pela tabela neutra 0.43%; controle B×E 6.11%); diagnóstico, fora do critério: decodificador do Edge contra o FFmpeg, sem cor, 0.67% (ADR 0020, item 24, nota da S9-T07)"
+    },
+    {
+      "id": "S18-S9-A3-paridade",
+      "description": "de novo, ADR 0032: o shader real contra o lut3d do FFmpeg na mesma imagem, sem codificação, pior dos 3 ajustes",
+      "value": 0.1560900054466231,
+      "unit": "%",
+      "target": "<= 1, no máximo 1 nível por pixel; vizinho mais próximo e tabela deslocada acima de 1 nível",
+      "pass": true,
+      "note": "maior desvio de um pixel: (a) 1, (b) 1, (c) 1; controles: vizinho mais próximo 3 níveis (0.26%), tabela deslocada em uma célula 4 níveis (0.41%). O controle por pixel foi escrito depois da medição, porque os controles pela média não passaram de 1% (ADR 0020, item 24, nota da S9-T07)"
+    },
+    {
+      "id": "S18-S14-A3",
+      "description": "de novo, ADR 0032: diferença absoluta média entre o palco da página (o player da sequência, com o quadro sem perdas da fonte) e a exportação, pior de 9 quadros (3 de cada clipe: 9:16 com barras, zoom, LUT e ajustes), na imagem do clipe e nas barras",
+      "value": 0.6722475595024614,
+      "unit": "% de 255",
+      "target": "<= 1 em todo quadro, imagem e barras",
+      "pass": true,
+      "note": "clipe 0, quadro 54 da fonte: imagem 0.672 %, barras 0.007 %, deslocada 2 px 1.547 %; clipe 0, quadro 90 da fonte: imagem 0.600 %, barras 0.006 %, deslocada 2 px 1.493 %; clipe 0, quadro 126 da fonte: imagem 0.582 %, barras 0.006 %, deslocada 2 px 1.421 %; clipe 0: imagem nas colunas 435..842 de 1280; clipe 1, quadro 54 da fonte: imagem 0.041 %, deslocada 2 px 1.162 %, LUT do vizinho 3.740 %; clipe 1, quadro 90 da fonte: imagem 0.184 %, deslocada 2 px 1.224 %, LUT do vizinho 3.603 %; clipe 1, quadro 126 da fonte: imagem 0.063 %, deslocada 2 px 1.143 %, LUT do vizinho 3.734 %; clipe 1: imagem nas colunas 0..1280 de 1280; clipe 2, quadro 54 da fonte: imagem 0.415 %, deslocada 2 px 1.327 %, LUT do vizinho 3.806 %; clipe 2, quadro 90 da fonte: imagem 0.424 %, deslocada 2 px 1.322 %, LUT do vizinho 3.799 %; clipe 2, quadro 126 da fonte: imagem 0.436 %, deslocada 2 px 1.317 %, LUT do vizinho 3.806 %; clipe 2: imagem nas colunas 0..1280 de 1280"
+    },
+    {
+      "id": "S18-S14-A3-controle-lut",
+      "description": "de novo, ADR 0032: controle: o segundo e o terceiro clipe com a tabela do vizinho, menor diferença na imagem",
+      "value": 3.6032883986928104,
+      "unit": "% de 255",
+      "target": "> 1 em todo quadro",
+      "pass": true
+    },
+    {
+      "id": "S18-S14-A3-controle-geometria",
+      "description": "de novo, ADR 0032: controle: a captura lida 2 px deslocada, menor diferença na imagem",
+      "value": 1.1430318171434806,
+      "unit": "% de 255",
+      "target": "> 1 em todo quadro",
+      "pass": true
+    },
+    {
+      "id": "S18-S16-A2",
+      "description": "de novo, ADR 0032: fora das janelas, diferença média por pixel da exportação com transições contra a mesma sem elas (regra do S9-A3), pior quadro",
+      "value": 0.0,
+      "unit": "% de 255",
+      "target": "<= 1, com o mesmo número de quadros",
+      "pass": true,
+      "note": "240 quadros com transições, 240 sem; 195 quadros comparados; média 0.0000%"
+    },
+    {
+      "id": "S18-S16-A2-codificacoes",
+      "description": "de novo, ADR 0032: quadros codificados uma vez (os clipes) e duas (as janelas), pela contagem da exportação",
+      "value": 45.0,
+      "unit": "quadros codificados duas vezes",
+      "target": "45 (3 janelas de 15), e clipes + janelas = todos os quadros",
+      "pass": true,
+      "note": "com transições: 3 janelas, 45 quadros nelas, 195 nos clipes, 240 no arquivo; sem: 0 janelas, 240 quadros"
+    },
+    {
+      "id": "S18-S16-A4-quadro-alca",
+      "description": "de novo, ADR 0032: critério (a) da emenda do item 18: o mesmo dissolver com o palco que espera desenhado com o quadro que a exportação mistura ali (o 1º da alça), no lugar do último do clipe, contra a exportação",
+      "value": 0.7054853451797386,
+      "unit": "% de 255, pior transição",
+      "target": "<= 1",
+      "pass": true,
+      "note": "dissolver 0.705 %, preto 0.388 %"
+    },
+    {
+      "id": "S18-S16-A4-quadro-guarda",
+      "description": "de novo, ADR 0032: guarda (b) da emenda do item 18: as duas capturas do dissolver diferem só pelo lado parado, w_A × |A(N−1) − A(N)| nas colunas da imagem do 1º clipe",
+      "value": 0.34824048543028324,
+      "unit": "% de 255",
+      "target": "0.353 ± 0,1",
+      "pass": true,
+      "note": "w_A = 0.5; |A(N−1) − A(N)| = 2.222 % nas colunas 435..842 de 1280"
+    },
+    {
+      "id": "S18-S16-A4-quadro",
+      "description": "de novo, ADR 0032: diferença absoluta média entre o palco da página (regra de captura do S14-A3) e a exportação no quadro do meio de cada transição (o primeiro depois do corte): um dissolver e um preto no projeto do S14-A3",
+      "value": 1.0159132171387073,
+      "unit": "% de 255, pior transição",
+      "target": "relatado: <= 1 (com a ressalva do ADR 0030, item 18: vale o S16-A4-quadro-alca com a guarda) (a ressalva do ADR 0030, item 18, vale até 1.1 %: passam o S16-A4-quadro-alca e a guarda; ADR 0032, item 9)",
+      "pass": true,
+      "note": "dissolver no clipe 1, quadro 120 da exportação: 1.016 %; o clipe que entra sozinho: 17.175 %; opacidades [\"1\",\"0.5\"]; preto no clipe 2, quadro 240 da exportação: 0.388 %; o clipe que entra sozinho: 46.610 %; opacidades null; diagnóstico, o palco que espera com o 1º quadro da alça, como a exportação: 0.705 %; no dissolver, a prévia mostra o último quadro do clipe que sai, e a exportação o primeiro da alça dele (ADR 0030, item 12); log em logs/accept-playwright-s16-quadro.log"
+    },
+    {
+      "id": "S18-S16-A4-quadro-controle",
+      "description": "de novo, ADR 0032: controle: a captura contra o quadro do clipe que entra sozinho, sem a mistura, menor diferença",
+      "value": 17.175393036265433,
+      "unit": "% de 255",
+      "target": "> 1",
+      "pass": true
+    },
+    {
+      "id": "S18-S16-A4-passagens-dissolver",
+      "description": "de novo, ADR 0032: passagens na prévia da sequência com uma transição (dissolver, 500 ms) em cada clipe menos o primeiro, em dia (|atraso| <= 1 quadro, regra do S13-A1) e no quadro certo, contadas no corte; 51 clipes do projeto do S14-A2",
+      "value": 50.0,
+      "unit": "de 50",
+      "target": ">= 48 e 0 quadros errados",
+      "pass": true,
+      "note": "atraso de 0.30 a 0.81 quadro; 0 errados (0 sem os quadros da regra); 50 janelas; sonda do app (WebView2); relatório em logs/accept-s16-passagens-dissolver.json"
+    },
+    {
+      "id": "S18-S16-A4-pulos-dissolver",
+      "description": "de novo, ADR 0032: pulos dos cortes dentro dos clipes, pela regra do S14-A2",
+      "value": 51.0,
+      "unit": "de 51",
+      "target": ">= 49 e 0 quadros errados",
+      "pass": true,
+      "note": "0 no quadro errado"
+    },
+    {
+      "id": "S18-S16-A4-camadas-dissolver",
+      "description": "de novo, ADR 0032: amostras do palco com as camadas de outro clipe que o da imagem, ou fora da tela, pela regra do S16-A4 (item 12): nas janelas, os dois palcos podem estar na tela",
+      "value": 0.0,
+      "unit": "de 765 amostras (621 nas janelas)",
+      "target": "0",
+      "pass": true
+    },
+    {
+      "id": "S18-S16-A4-voz-dissolver",
+      "description": "de novo, ADR 0032: voz pela guarda do ADR 0028 (mediana de cada clipe a até 1/30 s e toda amostra a até 2/30 s)",
+      "value": 1.0,
+      "unit": "passou (1) ou não (0)",
+      "target": "1",
+      "pass": true,
+      "note": "clipes reprovados: []; pior clipe pela regra do S14-A4: 92.3 %"
+    },
+    {
+      "id": "S18-S16-A4-passagens-preto",
+      "description": "de novo, ADR 0032: passagens na prévia da sequência com uma transição (preto, 500 ms) em cada clipe menos o primeiro, em dia (|atraso| <= 1 quadro, regra do S13-A1) e no quadro certo, contadas no corte; 51 clipes do projeto do S14-A2",
+      "value": 50.0,
+      "unit": "de 50",
+      "target": ">= 48 e 0 quadros errados",
+      "pass": true,
+      "note": "atraso de 0.29 a 0.81 quadro; 0 errados (0 sem os quadros da regra); 50 janelas; sonda do app (WebView2); relatório em logs/accept-s16-passagens-preto.json"
+    },
+    {
+      "id": "S18-S16-A4-pulos-preto",
+      "description": "de novo, ADR 0032: pulos dos cortes dentro dos clipes, pela regra do S14-A2",
+      "value": 51.0,
+      "unit": "de 51",
+      "target": ">= 49 e 0 quadros errados",
+      "pass": true,
+      "note": "0 no quadro errado"
+    },
+    {
+      "id": "S18-S16-A4-camadas-preto",
+      "description": "de novo, ADR 0032: amostras do palco com as camadas de outro clipe que o da imagem, ou fora da tela, pela regra do S16-A4 (item 12): nas janelas, os dois palcos podem estar na tela",
+      "value": 0.0,
+      "unit": "de 765 amostras (621 nas janelas)",
+      "target": "0",
+      "pass": true
+    },
+    {
+      "id": "S18-S16-A4-voz-preto",
+      "description": "de novo, ADR 0032: voz pela guarda do ADR 0028 (mediana de cada clipe a até 1/30 s e toda amostra a até 2/30 s)",
+      "value": 1.0,
+      "unit": "passou (1) ou não (0)",
+      "target": "1",
+      "pass": true,
+      "note": "clipes reprovados: []; pior clipe pela regra do S14-A4: 94.4 %"
+    },
+    {
+      "id": "S18-S17-A1",
+      "description": "de novo, ADR 0032: a imagem da sequência com fades atravessa um corte seco (no fade de entrada) e um dissolver (no patamar) sem salto de opacidade, na exportação real",
+      "value": 0.3260869565217317,
+      "unit": "pontos de opacidade",
+      "target": "começo e fim a ± 1 quadro da regra do item 10; <= 2 de cada lado de cada emenda e na diferença entre os lados; os dois controles reprovam",
+      "pass": true,
+      "note": "primeiro quadro 31, último 149; pior lado 0.33, pior degrau 0.11; controle sem a sobreposição reprova: true; controle com o fade recomeçado em cada fatia reprova as emendas: true; 4 pedaços, 1 janelas, as mesmas codificações sem a sobreposição: true; log em logs/accept-s17-exportacao.log"
+    },
+    {
+      "id": "S18-S17-A2",
+      "description": "de novo, ADR 0032: diferença média por pixel entre a prévia (a imagem da página, com a camada da sequência por cima do palco) e a exportação, na caixa de cada sobreposição, pior de 6 quadros: a imagem e o texto no meio do fade de entrada, no patamar e no meio do fade de saída",
+      "value": 0.8269026155483062,
+      "unit": "% de 255",
+      "target": "<= 1, a camada no quadro da amostra e a caixa da imagem nos pixels da exportação",
+      "pass": true,
+      "note": "quadro 54 (imagem): 0.646 %, piso 4:2:0 0.394 %, guarda 0.000 %, sem fades 17.825 %, camada no quadro 54, caixa 240.00,134.00 160.00x90.00; quadro 90 (imagem): 0.827 %, piso 4:2:0 0.630 %, guarda 0.000 %, sem fades 0.827 % (patamar), camada no quadro 90, caixa 240.00,134.00 160.00x90.00; quadro 144 (imagem): 0.458 %, piso 4:2:0 0.290 %, guarda 0.000 %, sem fades 14.626 %, camada no quadro 144, caixa 240.00,134.00 160.00x90.00; quadro 18 (texto): 0.537 %, piso 4:2:0 0.371 %, guarda 0.000 %, sem fades 5.363 %, camada no quadro 18; quadro 75 (texto): 0.722 %, piso 4:2:0 0.571 %, guarda 0.000 %, sem fades 0.722 % (patamar), camada no quadro 75; quadro 161 (texto): 0.467 %, piso 4:2:0 0.381 %, guarda 0.000 %, sem fades 5.212 %, camada no quadro 161; caixa da exportação 240,134 160x90; piso 4:2:0 da captura, pior 0.630 %"
+    },
+    {
+      "id": "S18-S17-A2-controle",
+      "description": "de novo, ADR 0032: a mesma captura com a opacidade sem os fades, nos 4 quadros do meio de um fade: a menor diferença",
+      "value": 5.212422588958017,
+      "unit": "% de 255",
+      "target": "> 1 (o controle reprova)",
+      "pass": true
+    },
+    {
+      "id": "S18-S17-A2-guarda",
+      "description": "de novo, ADR 0032: a mesma região sem as sobreposições dos dois lados (a camada escondida e a exportação sem elas): a pior diferença",
+      "value": 0.0,
+      "unit": "% de 255",
+      "target": "<= 1",
+      "pass": true
+    }
+  ]
+}

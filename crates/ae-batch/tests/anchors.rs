@@ -232,8 +232,11 @@ fn a_b_roll_stays_on_the_timeline_while_a_subtitle_moves_with_its_word() {
         |_| {},
     )
     .unwrap();
-    // Above the subtitles, which sit low in the picture.
+    // Above the subtitles, which sit low in the picture. Before the B-roll
+    // the point shows the source, whose bar there is yellow at 12.5 s of
+    // the source; the middle of the picture is blue in the source itself
+    // (ADR 0032, S18-T04 note on items 3 and 4).
     assert!(is_blue(colour_at(&output, 10_500, 0.5, 0.3)), "10.5 s");
-    assert!(!is_blue(colour_at(&output, 9_500, 0.5, 0.3)), "9.5 s");
+    assert!(!is_blue(colour_at(&output, 9_500, 0.4, 0.3)), "9.5 s");
     assert!(is_blue(colour_at(&output, 10_900, 0.2, 0.2)), "10.9 s");
 }

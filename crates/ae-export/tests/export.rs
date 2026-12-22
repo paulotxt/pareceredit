@@ -775,6 +775,7 @@ fn overlays_sit_in_output_time_over_the_picture_and_under_the_subtitles() {
             y: 0.5,
             width: 1.0,
             opacity: 1.0,
+            colour: None,
         },
         Overlay {
             path: &blue,
@@ -786,6 +787,9 @@ fn overlays_sit_in_output_time_over_the_picture_and_under_the_subtitles() {
             y: 0.3,
             width: 0.25,
             opacity: 1.0,
+            colour: Some(ae_media::file_colour(
+                &ae_media::probe(ffprobe(), &blue).unwrap().video.unwrap(),
+            )),
         },
     ];
     let report = export_edited(

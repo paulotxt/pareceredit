@@ -661,21 +661,35 @@ fn export_to(
             has_audio: file.has_audio,
         }
     }
+    // A video is read by its own description, as the preview plays it
+    // (ADR 0032, item 4); a still picture is RGB already.
     let overlays: Vec<Overlay<'_>> = edits
         .overlays
         .iter()
-        .map(|clip| Overlay {
-            path: Path::new(&clip.params.file.path),
-            image: clip.params.file.image,
-            trim_us: clip.params.trim_us,
-            start_us: clip.start_us,
-            end_us: clip.end_us,
-            x: clip.params.x,
-            y: clip.params.y,
-            width: clip.params.width,
-            opacity: clip.params.opacity,
+        .map(|clip| -> Result<Overlay<'_>, BatchError> {
+            let path = Path::new(&clip.params.file.path);
+            let colour = if clip.params.file.image {
+                None
+            } else {
+                ae_media::probe(env.ffprobe, path)?
+                    .video
+                    .as_ref()
+                    .map(ae_media::file_colour)
+            };
+            Ok(Overlay {
+                path,
+                image: clip.params.file.image,
+                trim_us: clip.params.trim_us,
+                start_us: clip.start_us,
+                end_us: clip.end_us,
+                x: clip.params.x,
+                y: clip.params.y,
+                width: clip.params.width,
+                opacity: clip.params.opacity,
+                colour,
+            })
         })
-        .collect();
+        .collect::<Result<_, _>>()?;
     // Outside the holds the window stays in the middle; following the face
     // needs the model (B8), which no build has yet.
     let middle = |_: Micros| {
