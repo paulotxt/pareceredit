@@ -22,6 +22,12 @@ A escolha fica lembrada para a próxima exportação.
 - Com placa de vídeo compatível (NVIDIA, AMD ou Intel), o vídeo é codificado por ela. Sem placa, pelo processador.
 - Cada exportação é conferida no fim: duração, faixas e loudness.
 
+## Cor
+
+- As legendas, as imagens e os vídeos por cima saem com a cor que a prévia mostra, sobre qualquer fonte: BT.709, BT.601, faixa completa ou sem marca de cor.
+- O vídeo exportado leva a descrição de cor da fonte, para que o player e as redes sociais o leiam como ela.
+- Uma fonte sem marca de cor é lida como os players a leem: pela altura, BT.601 abaixo de 720 linhas e BT.709 a partir delas. Quando a exportação muda essa altura (o **Teste rápido** de um vídeo HD, por exemplo), ela é marcada com a cor dos seus pixels, e assim continua sendo lida igual.
+
 ## Outros formatos
 
 No diálogo de exportação, **O que exportar** oferece, além do vídeo editado:
