@@ -46,7 +46,7 @@ Status possíveis: `PENDENTE`, `EM ANDAMENTO`, `EM AUDITORIA`, `CONCLUÍDA`, `CO
 - [x] S18-T05 — Descrição da saída de um vídeo quando a altura muda a leitura (item 6), com testes; o S18-A2 no `layer_colour.rs` (emenda do item 14: o "1080p" da fonte SD é quadrado, porque o plano sem formato nunca amplia).
 - [x] S18-T06 — Teste do texto que não desenha nada (item 8). O teto de 1,10 % do S16-A4-quadro (item 9) entra com o accept da sprint, na S18-T07, com teste próprio no `xtask`.
 - [x] S18-T07 — `cargo xtask accept --sprint 18`: fontes, exportações, S18-A1 com a guarda do Edge, S18-A2 e as regressões, com o teto de 1,10 % do S16-A4-quadro (item 9) e o teste dele. Accept parcial (camadas, Edge, testes): S18-A1 3,00 níveis, a guarda do Edge 0,038 nível em 70 regiões, S18-A2 0,490 % com controle de 3,072 %, as cinco descrições iguais às da fonte.
-- [ ] S18-T08 — Documentação do usuário, `verify` completo, `accept`, relatório e auditoria.
+- [x] S18-T08 — Documentação do usuário, `verify` completo (11 de 11), `accept --sprint 18` (exit 0, 37 métricas), relatório e auditoria. A primeira rodada completa reprovou o S17-A2 pela régua (BT.709 fixo) e o S9-A3-picture pela ressalva da Sprint 9; emenda do item 16 antes do código.
 
 ## Diário
 
